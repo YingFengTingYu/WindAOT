@@ -47,6 +47,7 @@ internal sealed class Arguments
     internal int CppUnitKiB { get; private set; } = 1024;
     internal TargetProfile Profile { get; private set; } = null!;
     internal WindowsPackage? WindowsApp { get; private set; }
+    internal string? CustomNativeMain { get; private set; }
     internal UwpProject? Uwp { get; private set; }
     internal string? RuntimePack { get; private set; }
     internal bool ExternalRuntimePack { get; private set; }
@@ -84,6 +85,7 @@ internal sealed class Arguments
                                          Experimental Linux targets include armv5, armv6, riscv32, riscv64, ppc32,
                                          mips32, mips32le, mips64, mips64le, s390x, loongarch32, loongarch64, sparc64 and sh4.
         --platform <windows|linux|android> Select the target OS. Default is the conversion host.
+        --custom-native-main <mode>       Windows x64 desktop host calls __managed__Main (executable or shared).
         --windows-model <model>           desktop (default), uwp (uap), store, phone81 (WinRT), phone80 (native).
         --windows-sdk <version>           Windows 10 SDK build (e.g. 10.0.26100.0) or historical 8.0 / 8.1 SDK.
         --windows-toolset <toolset>       MSVC toolset family, e.g. v143. Historical targets pin their Store CRT.
@@ -241,6 +243,11 @@ internal sealed class Arguments
                 case "--application-id" when id == null: id = Next(); break;
                 case "--ndk-version" when ndk == null: ndk = Next(); break;
                 case "--platform" when platform is null: platform = Next(); break;
+                case "--custom-native-main" when result.CustomNativeMain == null:
+                    result.CustomNativeMain = Next().ToLowerInvariant();
+                    if (result.CustomNativeMain is not ("executable" or "shared"))
+                        throw new ArgumentException("--custom-native-main expects executable or shared.");
+                    break;
                 case "--windows-model" when model == null: model = Next(); break;
                 case "--windows-sdk" when windowsSdk == null: windowsSdk = Next(); break;
                 case "--windows-toolset" when toolset == null: toolset = Next(); break;
@@ -466,6 +473,9 @@ internal sealed class Arguments
         }
         if (result.Archive && result.Profile.System != TargetSystem.Windows)
             throw new ArgumentException("--windows-project requires a Windows target.");
+        if (result.CustomNativeMain != null && (result.Profile.System != TargetSystem.Windows ||
+            result.Profile.Cpu != TargetCpu.X64 || result.WindowsApp != null || result.Uwp != null))
+            throw new ArgumentException("--custom-native-main requires a Windows x64 desktop target.");
         if (result.CompactConsole && result.Platform != "windows")
             throw new ArgumentException("--compact-console is only applicable to Windows.");
         if (result.Check && (result.Content.Count > 0 || result.Output != null))

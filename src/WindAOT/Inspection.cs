@@ -186,6 +186,7 @@ internal static class ReportJson
     internal static void TargetOptions(Utf8JsonWriter json, Arguments options)
     {
         options.WindowsApp?.Describe(json);
+        if (options.CustomNativeMain != null) json.WriteString("customNativeMain", options.CustomNativeMain);
         if (options.RequestedFramework is { } requested) json.WriteString("requestedFramework", requested.Version);
         if (options.Platform == "windows" && options.WindowsApp == null)
             json.WriteBoolean("startupHookSupport", options.StartupHookSupport);

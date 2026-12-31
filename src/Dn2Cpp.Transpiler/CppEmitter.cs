@@ -3463,6 +3463,9 @@ internal sealed partial class CppEmitter
         var byName = new Dictionary<string, MethodInfo>();
         foreach (var m in exports)
         {
+            if (_backend is ConsoleBackend { CustomNativeMain: true } &&
+                (!IsBareCIdentifier(m.UnmanagedEntryPoint!) || m.UnmanagedEntryPoint is "__managed__Main" or "main" or "wmain"))
+                throw new NotSupportedException($"Invalid or reserved native host export '{m.UnmanagedEntryPoint}'.");
             if (!m.IsStatic)
                 throw new NotSupportedException(
                     $"{m.DeclaringClass.FullName}.{m.Name}: [UnmanagedCallersOnly] on an instance method is invalid");
@@ -3484,6 +3487,9 @@ internal sealed partial class CppEmitter
         if (exports.Count == 0)
             return;
         var library = _backend as AndroidLibraryBackend;
+        bool host = _backend is ConsoleBackend { CustomNativeMain: true };
+        if (host)
+            sb.AppendLine("static void dn2cpp_initialize_host();");
         if (library != null)
             sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int32_t windaot_runtime_init(void);");
         sb.AppendLine("// ---- [UnmanagedCallersOnly] exports ----");
@@ -3511,6 +3517,17 @@ internal sealed partial class CppEmitter
             if (library != null)
             {
                 library.EmitExport(sb, m, ret, string.Join(", ", ps), guard, call);
+                continue;
+            }
+            if (host)
+            {
+                sb.AppendLine($"DN2CPP_UCO_EXPORT {ret} {m.UnmanagedEntryPoint}({string.Join(", ", ps)})");
+                sb.AppendLine("{");
+                sb.AppendLine("    dn2cpp_initialize_host();");
+                sb.AppendLine("    try {");
+                sb.AppendLine($"        {guard}{(m.Signature.ReturnType.IsVoid ? "" : "return ")}{call};");
+                ConsoleBackend.EmitHostFailure(sb);
+                sb.AppendLine("}");
                 continue;
             }
             sb.AppendLine($"DN2CPP_UCO_EXPORT {ret} {m.UnmanagedEntryPoint}({string.Join(", ", ps)}) "
@@ -3868,15 +3885,8 @@ internal sealed partial class CppEmitter
             sb.AppendLine("    dn2cpp_install_aot_generic_ranges(aotGenericRanges);");
         }
         sb.AppendLine("    dn2cpp_init_strings();");
-        if (CommandLineSlot is { } commandLineSlot)
-        {
-            // NativeAOT publishes argv before module initializers. Main gets a
-            // separate array of the same strings, excluding the executable.
-            var ti = MethodCompiler.PreciseArrayTypeInfoExprOf(TypeDesc.MakePrimitive(PrimitiveTypeCode.String));
-            string nativeArgs = _backend is AndroidLibraryBackend ? "0, nullptr" : "argc, argv";
-            sb.AppendLine($"    auto* commandLine = dn2cpp_command_line_args({nativeArgs}, {ti});");
-            sb.AppendLine($"    dn2cpp_gc_store_ref(&{commandLineSlot}, commandLine);");
-        }
+        if (_backend is not ConsoleBackend { CustomNativeMain: true })
+            EmitCommandLine(sb);
         if (_c.AppContextDataSetter is { } setter)
         {
             // Seed the real CoreLib data store before any module initializer.
@@ -3912,6 +3922,17 @@ internal sealed partial class CppEmitter
             SetProperty("System.Globalization.PredefinedCulturesOnly", _c.AppContextGlobalization.Predefined);
         }
         EmitModuleInitializerCalls(sb, cctors);
+    }
+
+    // Custom native hosts can call an unmanaged export before passing argv
+    // to __managed__Main. Only the latter owns the command-line snapshot.
+    internal void EmitCommandLine(StringBuilder sb)
+    {
+        if (CommandLineSlot is not { } commandLineSlot) return;
+        var ti = MethodCompiler.PreciseArrayTypeInfoExprOf(TypeDesc.MakePrimitive(PrimitiveTypeCode.String));
+        string nativeArgs = _backend is AndroidLibraryBackend ? "0, nullptr" : "argc, argv";
+        sb.AppendLine($"    auto* commandLine = dn2cpp_command_line_args({nativeArgs}, {ti});");
+        sb.AppendLine($"    dn2cpp_gc_store_ref(&{commandLineSlot}, commandLine);");
     }
 
     /// <summary>Emits the startup pass over the module initializers in
