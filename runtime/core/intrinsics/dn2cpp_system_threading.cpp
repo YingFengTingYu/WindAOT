@@ -132,13 +132,9 @@ static inline void dn2cpp_atomic_store_u8(uint64_t* p, uint64_t v) { __atomic_st
 // the same calls: CompareExchange/Exchange return the ORIGINAL value, Add returns
 // the NEW value (Increment/Decrement lower to Add(±1) in the transpiler).
 //
-// 32-bit-target note: the 64-bit (_i8) variants below,
-// the 64-bit Volatile read/write further down, and the std::atomic<uint64_t>
-// task-id counter use __atomic_* builtins on int64_t. On a 64-bit target these
-// are native lock-free instructions. On a 32-bit target they lower to out-of-line
-// __atomic_*_8 calls that live in libatomic, so the final link must add -latomic
-// (the gate build probes this; the CMake build mirrors it). The runtime code
-// itself stays unchanged across word sizes — only the link line differs.
+// Compilers can lower any width to out-of-line operations, including byte
+// operations on a machine with native 64-bit atomics. Keep the CMake link
+// probe in sync when adding operations here.
 
 Dn2CppObject* dn2cpp_interlocked_cmpxchg_ref(Dn2CppObject** loc, Dn2CppObject* value, Dn2CppObject* comparand)
 {

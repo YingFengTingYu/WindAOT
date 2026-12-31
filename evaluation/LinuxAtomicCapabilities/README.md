@@ -15,12 +15,49 @@ timeout 30 qemu-ppc -L /usr/powerpc-linux-gnu "$out/atomic"
 timeout 30 qemu-ppc -L /usr/powerpc-linux-gnu "$out/futex"
 ```
 
-Try linking the atomic probe without `-latomic` first when identifying a new
-toolchain. The runtime checks whether 64-bit operations link directly and
-retries with the target atomic library if needed. Compile-time and run-time
-lock-free checks for integers and pointers cover the stricter requirements
-of signal handlers and GC slots. The program also checks the representation
-of both kinds of slots, then performs real 64-bit updates.
+## Atomic link regression
+
+To test the [runtime's actual link check](../../runtime/cmake/dn2cpp_atomics.cmake),
+configure this directory with the same toolchain and flags as the application.
+For cross builds supply the usual CMake toolchain file and set
+`CMAKE_CROSSCOMPILING_EMULATOR` to a command list such as
+`qemu-riscv64;-L;/path/to/sysroot` for CTest. The configure step only links.
+
+```bash
+out=$(mktemp -d)
+cmake -S evaluation/LinuxAtomicCapabilities -B "$out" -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build "$out" --verbose
+ctest --test-dir "$out" --output-on-failure
+```
+
+The check links 8-, 16-, 32- and 64-bit operations into an executable even
+when other [CMake checks](https://cmake.org/cmake/help/latest/module/CheckCXXSourceCompiles.html)
+use static libraries. It includes the thread dependency and retries with
+`atomic` only after a link failure. On Linux, failure of both links stops
+configuration. Compile-time and run-time lock-free checks for integers and
+pointers still apply to signal and GC slots. The executable checks their
+representation and performs wide, byte and halfword updates.
+
+[Local results on 2026-12-31](link-20261231.json) include x64 and RISC-V64
+GCC 13.2 direct links. RISC-V64 GCC 12.3, RISC-V32 GCC 13.3, ARMv6 and
+little-endian MIPS32 GCC 13.2 required an explicit library. All six probes
+ran. On [Bootlin riscv64-lp64d stable 2024.02-1](https://toolchains.bootlin.com/releases_riscv64-lp64d.html)
+the word and doubleword operations link directly but subword operations need
+helpers. With this compiler, adding `-pthread` also supplies the library
+implicitly. Reconfiguring the same directory with and without this flag
+changed the decision in both directions. Placing an empty `libatomic.a` first
+on the search path without `-pthread` reproduced the configuration error.
+
+One local Release build of [BclAbi](../BclAbi) was used for both the x64
+Linux CoreCLR 11.0.1 control and `--platform linux --target riscv64
+--invariant-globalization true`. The exported project used the above Bootlin
+toolchain, C++11 and `-DDN2CPP_USE_CURL=OFF`. A second build directory
+imported the first build's `dn2cpp-targets.cmake` with `DN2CPP_RUNTIME_EXPORT`.
+Both generated link commands included `-latomic`. The two ELF files were
+identical and require `libatomic.so.1` in the target environment. Both ran
+under QEMU and matched the control byte for byte. The local DLL has a
+different hash from the [frozen cloud input](https://github.com/YingFengTingYu/WindAOT/blob/5334c1d49b20c4cb7f0c664d293a116ad66fba5c/evaluation/LinuxBclRegression/failure-riscv64-BclAbi.json).
+The failure at `f002ff30` remains recorded separately.
 
 The futex probe calls the PAL helper. A wait with an unequal comparand must
 return `EAGAIN` and a wake with no waiters must return zero. These operations

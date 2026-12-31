@@ -63,7 +63,7 @@ python3 "$test" --tool "$tool" --invariant-globalization --target loongarch64 --
 - [Portability](../evaluation/Portability/Program.cs) 检查紧凑布局、RVA 初始化、泛型分派、跨回收的内部指针和宽整数运算。[LinuxFileTime64](../evaluation/LinuxFileTime64/Program.cs) 在稀疏文件超过 4 GiB 的位置读写并回读 2042 年的时间戳。对照使用同一份 IL 的 x64 CoreCLR 输出，只按目标调整架构、指针宽度和字节序相关字段。
 - 默认 Unity GC 下 15 × 3 个程序均运行两次。LoongArch64、SPARC64 用上游 BDWGC 另跑 2 × 3 个程序，并验证独立调试文件及目标端序下的调试链接校验值。17 组 `Portability` 另在全停顿和增量模式各运行一次，逐次核对模式和回收计数。独立的[原生收集器探针](../evaluation/UnityGCArchitecture/README.md) 还覆盖工作线程、弱引用、终结器和写屏障。
 - PPC32、RISC-V32、LoongArch64、SPARC64 另跑 `UnalignedVariants`、`BitCastContracts`、`AsyncFiles`、`UnixSockets`，每个程序各两次。总计 67 个 ELF、134 次输出对照，另有 34 次 GC 模式检查。
-- [原子与 futex 探针](../evaluation/LinuxAtomicCapabilities/README.md) 验证整数和指针的无锁条件。ARMv6、PPC32、MIPS32 两种端序和 RISC-V32 的 64 位操作需要 `libatomic`。RISC-V32 的无超时等待与唤醒使用 `futex_time64`。带超时的系统调用必须另行核对时间结构布局。
+- [原子与 futex 探针](../evaluation/LinuxAtomicCapabilities/README.md) 验证整数和指针的无锁条件。构建时还会实际链接 8、16、32 和 64 位原子操作，按需引入 `libatomic`。例如 [RISC-V64 的两套 GCC](../evaluation/LinuxAtomicCapabilities/link-20261231.json) 都能直接处理 64 位操作，但其中的 GCC 12.3 需要额外的字节与半字操作符号。以前测试的 ARMv6、PPC32、MIPS32 两种端序和 RISC-V32 工具链需要该库提供 64 位操作。RISC-V32 的无超时等待与唤醒使用 `futex_time64`。带超时的系统调用必须另行核对时间结构布局。
 - [Linux PAL 探针](../evaluation/LinuxAbiProbe/README.md) 验证文件锁、映射、时钟、信号、套接字与 epoll。在七种 32 位目标上，QEMU 8.2.2、10.0.13 和 11.1.4 的套接字超时检查失败，单独调用 libc 也能复现。同一二进制和用户态库在 [QEMU 开发快照 a8576ec5](https://github.com/qemu/qemu/blob/a8576ec53c3204c6335270e7b71270da272bf56a/linux-user/syscall.c#L2661-L2695) 上通过。x86 直接使用宿主内核也通过。
 - 全部主程序的 `GNU_STACK` 都为 `RW`。本轮 MIPS O32 sysroot 的部分共享库仍请求可执行栈，部署时需独立核对依赖库。
 

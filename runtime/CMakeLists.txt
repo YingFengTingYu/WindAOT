@@ -12,7 +12,7 @@
 #      DN2CPP_GDEXTENSION, a GDExtension shared library.
 #
 # This mirrors gates/_common.sh's clang invocation exactly on macOS (-std=c++17
-# -O2 -Wall, PIC, threads, the int64-atomic probe, the Boehm-GC compile flags) so
+# -O2 -Wall, PIC, threads, the atomic link probe, the Boehm-GC compile flags) so
 # the gate suite is behaviour-identical under DN2CPP_USE_CMAKE=1. The MSVC /
 # clang-cl / em++ / console-toolchain arms are reached through CMake's native
 # per-platform handling (compiler id, output naming, link model) plus toolchain
@@ -671,23 +671,8 @@ else()
         endif()
     endif()
 
-    # 64-bit atomic link requirement (mirrors gates/_common.sh::_resolve_atomic_flags):
-    # the Interlocked/Volatile/async int64 atomics lower to native lock-free ops on a
-    # 64-bit target (no extra lib) but to out-of-line __atomic_*_8 (libatomic) on a
-    # 32-bit one. Probe the actual question rather than hard-coding arch detection.
-    set(_atomic_probe "#include <cstdint>\nint main(){int64_t v=0,e=0;\n__atomic_fetch_add(&v,1,__ATOMIC_SEQ_CST);\n__atomic_compare_exchange_n(&v,&e,2,false,__ATOMIC_SEQ_CST,__ATOMIC_SEQ_CST);\n__atomic_exchange_n(&v,3,__ATOMIC_SEQ_CST);\n__atomic_store_n(&v,4,__ATOMIC_SEQ_CST);\nreturn (int)__atomic_load_n(&v,__ATOMIC_SEQ_CST);}")
-    check_cxx_source_compiles("${_atomic_probe}" DN2CPP_ATOMIC_LOCKFREE)
-    set(DN2CPP_ATOMIC_LIBS "")
-    if(NOT DN2CPP_ATOMIC_LOCKFREE)
-        set(CMAKE_REQUIRED_LIBRARIES atomic)
-        check_cxx_source_compiles("${_atomic_probe}" DN2CPP_ATOMIC_NEEDS_LIBATOMIC)
-        unset(CMAKE_REQUIRED_LIBRARIES)
-        if(DN2CPP_ATOMIC_NEEDS_LIBATOMIC)
-            set(DN2CPP_ATOMIC_LIBS atomic)
-        elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            message(FATAL_ERROR "The target must link 64-bit atomic operations, either directly or with libatomic.")
-        endif()
-    endif()
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_atomics.cmake")
+    dn2cpp_atomic_libraries(DN2CPP_ATOMIC_LIBS ${_dn2cpp_threads})
 
     set(_rt_export_targets dn2cpp_runtime)
 

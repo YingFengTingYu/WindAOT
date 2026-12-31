@@ -27,5 +27,12 @@ int main()
     if (wide.fetch_add(1) != expected - 1 || !wide.compare_exchange_strong(expected, 5) ||
         wide.exchange(7) != 5 || wide.load() != 7)
         return 4;
+    // The compiler may inline every word and doubleword operation above,
+    // yet still need a runtime library for these two widths.
+    std::atomic<uint8_t> byte(0x80);
+    std::atomic<uint16_t> half(0x8000);
+    if (byte.fetch_or(1) != 0x80 || byte.exchange(0) != 0x81 || byte.load() ||
+        half.fetch_or(1) != 0x8000 || half.exchange(0) != 0x8001 || half.load())
+        return 5;
     return 0;
 }

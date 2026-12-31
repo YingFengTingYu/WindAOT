@@ -1,0 +1,190 @@
+{
+  "scope": "Local CMake atomic link regression, not cloud matrix acceptance",
+  "cmake": "cmake version 3.31.6",
+  "qemu": "qemu-riscv64 version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1)",
+  "runtimeFiles": {
+    "runtime/CMakeLists.txt": "01c489a15f217913c42f3491f1b17f1eb32d58e5bb2907c86bfa3097949389c8",
+    "runtime/cmake/dn2cpp_atomics.cmake": "396619becb9b5777ee0778ed74f5a85a9845c58d4f512ed1bacbe2e4aa002dc8"
+  },
+  "probeSha256": "27658553111e11148bf43b05794ab4ac6be053b11bf4e89e7ac69547ea12ed4e",
+  "probes": [
+    {
+      "target": "x64",
+      "gcc": "13.2.0",
+      "execution": "native",
+      "explicitAtomic": false,
+      "needed": [
+        "libc.so.6"
+      ],
+      "exit": 0,
+      "stderrBytes": 0,
+      "stdout": [
+        "pointer=8/8 atomic_pointer=8/8 macro_int=2 macro_ptr=2 int_lock_free=1 ptr_lock_free=1 wide_lock_free=1"
+      ],
+      "stdoutSha256": "30f15af52ce46a6fc9fe18b2504ae9a19d92b8c873720442bce52966ef0e7942",
+      "imageSha256": "8bbf0466c67a2f7d8090b7adddce013cacbdd0199fd7d1259c96d3382484b1c6"
+    },
+    {
+      "target": "riscv64",
+      "gcc": "12.3.0",
+      "execution": "qemu-riscv64",
+      "explicitAtomic": true,
+      "needed": [
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-riscv64-lp64d.so.1"
+      ],
+      "exit": 0,
+      "stderrBytes": 0,
+      "stdout": [
+        "pointer=8/8 atomic_pointer=8/8 macro_int=2 macro_ptr=2 int_lock_free=1 ptr_lock_free=1 wide_lock_free=1"
+      ],
+      "stdoutSha256": "30f15af52ce46a6fc9fe18b2504ae9a19d92b8c873720442bce52966ef0e7942",
+      "imageSha256": "31325118e00f2bf5cab49bcfb684fe567025a580c56de093e46f28d3dbbdd2d7"
+    },
+    {
+      "target": "riscv64",
+      "gcc": "13.2.0",
+      "execution": "qemu-riscv64",
+      "explicitAtomic": false,
+      "needed": [
+        "libc.so.6",
+        "ld-linux-riscv64-lp64d.so.1"
+      ],
+      "exit": 0,
+      "stderrBytes": 0,
+      "stdout": [
+        "pointer=8/8 atomic_pointer=8/8 macro_int=2 macro_ptr=2 int_lock_free=1 ptr_lock_free=1 wide_lock_free=1"
+      ],
+      "stdoutSha256": "30f15af52ce46a6fc9fe18b2504ae9a19d92b8c873720442bce52966ef0e7942",
+      "imageSha256": "5672103a6336e4f233241391d11aff986158db5a8b56a52bf97cd61522d70dde"
+    },
+    {
+      "target": "riscv32",
+      "gcc": "13.3.0",
+      "execution": "qemu-riscv32",
+      "explicitAtomic": true,
+      "needed": [
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-riscv32-ilp32d.so.1"
+      ],
+      "exit": 0,
+      "stderrBytes": 0,
+      "stdout": [
+        "pointer=4/4 atomic_pointer=4/4 macro_int=2 macro_ptr=2 int_lock_free=1 ptr_lock_free=1 wide_lock_free=0"
+      ],
+      "stdoutSha256": "36c135bd378e0c8ffccf8f0445f3ad9b5c0df16bc7b3f7e305d7adf7f0fbf72d",
+      "imageSha256": "fae5d8d83514121ec804df5017624cdf284abe606b73c1924507bf7562d4bd36"
+    },
+    {
+      "target": "armv6",
+      "gcc": "13.2.0",
+      "execution": "qemu-arm",
+      "explicitAtomic": true,
+      "needed": [
+        "libatomic.so.1",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux.so.3"
+      ],
+      "exit": 0,
+      "stderrBytes": 0,
+      "stdout": [
+        "pointer=4/4 atomic_pointer=4/4 macro_int=2 macro_ptr=2 int_lock_free=1 ptr_lock_free=1 wide_lock_free=0"
+      ],
+      "stdoutSha256": "36c135bd378e0c8ffccf8f0445f3ad9b5c0df16bc7b3f7e305d7adf7f0fbf72d",
+      "imageSha256": "158b7b794f1a723bbc078a80776d3163a45546f37de053873361c1d64caad9f1"
+    },
+    {
+      "target": "mips32le",
+      "gcc": "13.2.0",
+      "execution": "qemu-mipsel",
+      "explicitAtomic": true,
+      "needed": [
+        "libatomic.so.1",
+        "libc.so.6",
+        "ld.so.1"
+      ],
+      "exit": 0,
+      "stderrBytes": 0,
+      "stdout": [
+        "pointer=4/4 atomic_pointer=4/4 macro_int=2 macro_ptr=2 int_lock_free=1 ptr_lock_free=1 wide_lock_free=0"
+      ],
+      "stdoutSha256": "36c135bd378e0c8ffccf8f0445f3ad9b5c0df16bc7b3f7e305d7adf7f0fbf72d",
+      "imageSha256": "d5bbcea119b205d157049ddbd73cf52d31199b45f4dff79f576f849678fbfc96"
+    }
+  ],
+  "emptyAtomicLibrary": "configure rejected",
+  "bclAbi": {
+    "tool": "0.3.0-preview.2+d10c4a4a5acce114ba0ebe6a7b8bc302728d64ec",
+    "sdk": "11.0.101",
+    "release": true,
+    "sourcePack": "11.0.1-windaot.coreclr.linux-riscv64",
+    "coreLibSha256": "c8905e03902a8e678f66e4ea3489275fa62a9c1232d1c6260b3283158adf7340",
+    "exportSha256": "7e363fefbf8fc28b4734ceee363854700a1aae7dbb338ceb841c16d1fc697dfd",
+    "toolchain": "Bootlin riscv64-lp64d glibc stable 2024.02-1",
+    "archiveSha256": "3caf08a0fa2447698a4fb51d61c0af9fcfda0c6245509bb00499309ee09cf422",
+    "buildOptions": [
+      "CMAKE_BUILD_TYPE=Release",
+      "CMAKE_CXX_STANDARD=11",
+      "DN2CPP_USE_CURL=OFF"
+    ],
+    "localCoreClr": {
+      "exit": 0,
+      "stderrBytes": 0,
+      "stdout": [
+        "abi ptr=8 long=8 nfloat=8 little=True",
+        "PASS BCL ABI"
+      ],
+      "stdoutSha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+      "inputDllSha256": "124228ef235b83cbf3413b574517f18351f9c954d9bdcf6b51da6fd75845387c"
+    },
+    "localNative": [
+      {
+        "build": "normal",
+        "needed": [
+          "libatomic.so.1",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-riscv64-lp64d.so.1"
+        ],
+        "exit": 0,
+        "stderrBytes": 0,
+        "stdout": [
+          "abi ptr=8 long=8 nfloat=8 little=True",
+          "PASS BCL ABI"
+        ],
+        "stdoutSha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+        "imageSha256": "81407c8f4236c573fd1ade33dcbc906205438d86cfb73ff365052ad2f29913e4"
+      },
+      {
+        "build": "runtimeExport",
+        "needed": [
+          "libatomic.so.1",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-riscv64-lp64d.so.1"
+        ],
+        "exit": 0,
+        "stderrBytes": 0,
+        "stdout": [
+          "abi ptr=8 long=8 nfloat=8 little=True",
+          "PASS BCL ABI"
+        ],
+        "stdoutSha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+        "imageSha256": "81407c8f4236c573fd1ade33dcbc906205438d86cfb73ff365052ad2f29913e4"
+      }
+    ]
+  }
+}
