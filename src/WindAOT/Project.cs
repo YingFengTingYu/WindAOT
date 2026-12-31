@@ -81,7 +81,7 @@ internal static class Project
         string template = File.ReadAllText(Path.Combine(local, "templates", "CMakeLists.txt"));
         string project = template.Replace("@APP_NAME@", app).Replace("@PLATFORM@", options.Platform)
             .Replace("@RUNTIME_ROOT@", shared ? ".." : "native")
-            .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
+            .Replace("@ABI@", options.Profile.Abi).Replace("@LIBC@", options.Profile.Libc).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
             .Replace("@WINDOWS_MODEL@", options.WindowsApp == null ? "" : options.Profile.Windows!.Model)
             .Replace("@CUSTOM_NATIVE_MAIN@", options.WindowsLibrary ? "shared" : options.CustomNativeMain ?? "")
             .Replace("@WINDOWS_SDK@", options.Profile.Windows?.Sdk ?? "")

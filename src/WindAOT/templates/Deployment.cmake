@@ -90,6 +90,9 @@ if(_platform STREQUAL "android")
         endif()
     endif()
 elseif(_platform STREQUAL "linux")
+    if(_libc STREQUAL "musl" AND NOT "${WINDAOT_MIN_OS}" STREQUAL "")
+        message(FATAL_ERROR "WINDAOT_MIN_OS is a glibc symbol-version ceiling; it is not supported for musl.")
+    endif()
     if(NOT "${WINDAOT_MIN_OS}" STREQUAL "" AND NOT WINDAOT_MIN_OS MATCHES "^2[.](0|[1-9][0-9]*)$")
         message(FATAL_ERROR "Expected a glibc ABI version such as 2.17 for WINDAOT_MIN_OS.")
     endif()
@@ -165,7 +168,7 @@ function(windaot_check_deployment target)
         BYPRODUCTS "${_checked}"
         COMMAND "${CMAKE_COMMAND}" "-DWINDAOT_IMAGE=$<TARGET_FILE:${target}>"
             "-DWINDAOT_READELF=${CMAKE_READELF}" "-DWINDAOT_DUMPBIN=${WINDAOT_DUMPBIN}"
-            "-DWINDAOT_PLATFORM=${_platform}" "-DWINDAOT_CPU=${_arch}" "-DWINDAOT_ABI=${_abi}"
+            "-DWINDAOT_PLATFORM=${_platform}" "-DWINDAOT_CPU=${_arch}" "-DWINDAOT_ABI=${_abi}" "-DWINDAOT_LIBC=${_libc}"
             "-DLEGACY=${_legacy_android}" "-DWINDAOT_MIN_OS=${WINDAOT_MIN_OS}" ${_image_checks}
             -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${_script}"
         COMMAND "${CMAKE_COMMAND}" -E touch "${_checked}"

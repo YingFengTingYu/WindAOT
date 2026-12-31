@@ -103,7 +103,7 @@ internal sealed class TargetProfile
     internal int AndroidApi { get; }
     internal bool UsesPrivateAndroidPack => System == TargetSystem.Android &&
         Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.RiscV64;
-    internal bool Experimental => Windows is { Packaged: true } || UsesPrivateAndroidPack || (System == TargetSystem.Windows && Cpu == TargetCpu.Arm32) || Cpu is
+    internal bool Experimental => Libc == "musl" || Windows is { Packaged: true } || UsesPrivateAndroidPack || (System == TargetSystem.Windows && Cpu == TargetCpu.Arm32) || Cpu is
         TargetCpu.Armv5 or TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
         or TargetCpu.Mips32le or TargetCpu.Mips64 or TargetCpu.Mips64le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64 or TargetCpu.Sh4 or TargetCpu.LoongArch32;
     internal string Platform => System switch
@@ -147,10 +147,7 @@ internal sealed class TargetProfile
     };
     internal int? CLongBits => System == TargetSystem.Windows ? 32 : PointerBits;
     internal int? NFloatBits => PointerBits;
-    internal string Libc => System switch
-    {
-        TargetSystem.Windows => "windows-crt", TargetSystem.Android => "bionic", _ => "glibc"
-    };
+    internal string Libc { get; }
     // Keep in step with runtime/core/dn2cpp_process_architecture.h. Several
     // Linux ports have a process RID but no .NET 11 Architecture enum value.
     internal int ArchitectureCode => Cpu switch
@@ -167,20 +164,20 @@ internal sealed class TargetProfile
     internal string BaselineKind => System switch
     {
         TargetSystem.Windows => "windows",
-        TargetSystem.Linux => "glibc",
+        TargetSystem.Linux => Libc,
         TargetSystem.Android => "android-api",
         _ => throw new InvalidOperationException()
     };
     internal string RidOS => System == TargetSystem.Windows ? "win" : Platform;
     internal string RidArch => Cpu == TargetCpu.Arm32 ? "arm" : Architecture;
     // Linux process identifiers describe the target even when Microsoft ships no runtime pack.
-    internal string? RuntimeIdentifier => Cpu == TargetCpu.Auto || UsesPrivateAndroidPack ? null : RidOS + "-" + RidArch;
+    internal string? RuntimeIdentifier => Cpu == TargetCpu.Auto || UsesPrivateAndroidPack ? null : RidOS + (Libc == "musl" ? "-musl-" : "-") + RidArch;
 
     // Experimental CoreLib builds have private identities outside the RID graph.
     internal string? ImplementationIdentifier => UsesPrivateAndroidPack ? "windaot-experimental-android-" + Abi : RuntimeIdentifier;
 
     private TargetProfile(TargetSystem system, TargetCpu cpu, string abi, string isa,
-                          string? minOS, int api = 0, WindowsTarget? windows = null)
+                          string? minOS, int api = 0, WindowsTarget? windows = null, string? linuxLibc = null)
     {
         System = system;
         Cpu = cpu;
@@ -188,12 +185,19 @@ internal sealed class TargetProfile
         InstructionSet = isa;
         MinOS = minOS;
         AndroidApi = api;
+        Libc = system switch { TargetSystem.Windows => "windows-crt", TargetSystem.Android => "bionic", _ => linuxLibc ?? "glibc" };
         Windows = windows;
     }
 
     internal static TargetProfile Resolve(string platform, string? architecture, string? abi, string? minOS,
-        string? windowsModel = null, string? windowsSdk = null, string? windowsToolset = null, string? windowsFamily = null)
+        string? windowsModel = null, string? windowsSdk = null, string? windowsToolset = null, string? windowsFamily = null, string? linuxLibc = null)
     {
+        if (linuxLibc != null && (platform != "linux" || linuxLibc is not ("glibc" or "musl")))
+            throw new ArgumentException("--linux-libc glibc or musl requires --platform linux.");
+        if (linuxLibc == "musl" && minOS != null)
+            throw new ArgumentException("--min-os sets a glibc symbol-version ceiling, not a musl version.");
+        if (linuxLibc == "musl" && architecture is not ("x64" or "arm64" or "x86" or "arm32" or "riscv64"))
+            throw new ArgumentException("The experimental musl targets are x64, arm64, x86, arm32 and riscv64.");
         if (platform != "windows" && (windowsModel ?? windowsSdk ?? windowsToolset ?? windowsFamily) != null)
             throw new ArgumentException("Windows deployment options require --platform windows.");
         if (platform == "android") return Android(architecture, abi, minOS);
@@ -256,7 +260,7 @@ internal sealed class TargetProfile
             else if (!minOS.StartsWith("2.", StringComparison.Ordinal) || !Number(minOS[2..], out _))
                 throw new ArgumentException("For Linux --min-os specifies a glibc ABI ceiling such as 2.17.");
         }
-        return new TargetProfile(os, cpu, nativeAbi, isa, minOS, windows: deployment);
+        return new TargetProfile(os, cpu, nativeAbi, isa, minOS, windows: deployment, linuxLibc: linuxLibc);
     }
 
     private static TargetProfile Android(string? architecture, string? abi, string? minOS)

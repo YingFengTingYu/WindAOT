@@ -609,6 +609,7 @@ internal sealed partial class Compilation
             "win" => "windows",
             var value => value,
         };
+        _targetLibc = options.TargetLibc;
         UsePortableMemoryMaps = !CoreIntrinsicTypeMaps.UseWindowsPlatform(_targetOS);
         if (options.UseFrameworkHttp && !SupportsSocketPal)
             throw new NotSupportedException("Framework HTTP requires a target with a socket PAL.");

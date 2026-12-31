@@ -101,11 +101,12 @@ internal sealed partial class RuntimePack
             profile = TargetProfile.Resolve("android", null, rid[experimental.Length..], null);
         else
         {
-            int dash = rid.IndexOf('-');
+            int dash = rid.StartsWith("linux-musl-", StringComparison.Ordinal) ? "linux-musl".Length : rid.IndexOf('-');
             if (dash <= 0) throw new InvalidDataException($"Invalid external target '{rid}'.");
             string cpu = rid[(dash + 1)..];
-            profile = TargetProfile.Resolve(rid[..dash] == "win" ? "windows" : rid[..dash],
-                cpu == "arm" ? "arm32" : cpu, null, null);
+            string os = rid[..dash];
+            profile = TargetProfile.Resolve(os == "win" ? "windows" : os == "linux-musl" ? "linux" : os,
+                cpu == "arm" ? "arm32" : cpu, null, null, linuxLibc: os == "linux-musl" ? "musl" : null);
         }
         if (profile.ImplementationIdentifier != rid) throw new InvalidDataException($"Invalid external target '{rid}'.");
         return profile;

@@ -93,6 +93,7 @@ internal sealed class Arguments
                                          Experimental Linux targets include armv5, armv6, riscv32, riscv64, ppc32,
                                          mips32, mips32le, mips64, mips64le, s390x, loongarch32, loongarch64, sparc64 and sh4.
         --platform <windows|linux|android> Select the target OS. Default is the conversion host.
+        --linux-libc <glibc|musl>         Linux C ABI (glibc default; experimental musl).
         --custom-native-main <mode>       Windows x64 desktop host calls __managed__Main (executable or shared).
         --windows-library                 Windows x64 DLL with named UnmanagedCallersOnly exports and no Main.
         --windows-model <model>           desktop (default), uwp (uap), store, phone81 (WinRT), phone80 (native).
@@ -173,7 +174,7 @@ internal sealed class Arguments
     internal static Arguments Parse(string[] args)
     {
         var result = new Arguments();
-        string? platform = null, architecture = null, abi = null, minimum = null;
+        string? platform = null, architecture = null, abi = null, minimum = null, linuxLibc = null;
         string? model = null, windowsSdk = null, toolset = null, family = null;
         string? package = null, publisher = null, version = null, productId = null, winmd = null;
         string? configuration = null, msbuild = null, manifest = null, assets = null, resources = null;
@@ -266,6 +267,7 @@ internal sealed class Arguments
                 case "--application-id" when id == null: id = Next(); break;
                 case "--ndk-version" when ndk == null: ndk = Next(); break;
                 case "--platform" when platform is null: platform = Next(); break;
+                case "--linux-libc" when linuxLibc is null: linuxLibc = Next(); break;
                 case "--custom-native-main" when result.CustomNativeMain == null:
                     result.CustomNativeMain = Next().ToLowerInvariant();
                     if (result.CustomNativeMain is not ("executable" or "shared"))
@@ -459,6 +461,7 @@ internal sealed class Arguments
         result.RuntimePack ??= WindAOT.RuntimePack.Installed;
         if (android)
         {
+            if (linuxLibc != null) throw new ArgumentException("--linux-libc requires a Linux target.");
             if (platform is not (null or "android"))
                 throw new ArgumentException("--android-project requires an Android target.");
             // A library does not impose a targetSdk on its consuming application.
@@ -477,7 +480,7 @@ internal sealed class Arguments
             if (os != "android" && architecture is null or "auto") architecture = "x64";
             if (windowsSdk == null && model?.ToLowerInvariant() is "uwp" or "uap")
                 windowsSdk = WindowsPackage.InstalledSdk(architecture!);
-            result.Profile = TargetProfile.Resolve(os, architecture, abi, minimum, model, windowsSdk, toolset, family);
+            result.Profile = TargetProfile.Resolve(os, architecture, abi, minimum, model, windowsSdk, toolset, family, linuxLibc);
             AndroidProject.ValidateToolchain(result.Profile, result.LegacyAndroid);
         }
         if (result.Profile.Windows is { Packaged: true } deployment)

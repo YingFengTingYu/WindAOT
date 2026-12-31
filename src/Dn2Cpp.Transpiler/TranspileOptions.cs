@@ -33,6 +33,7 @@ public sealed record TranspileOptions
     /// <summary>Target operating system for evaluating CoreLib platform checks.
     /// Omit it when the same generated sources target more than one OS.</summary>
     public string? TargetOS { get; init; }
+    public string? TargetLibc { get; init; }
 
     /// <summary>Validated target implementation files keyed by simple assembly name.
     /// When supplied this is the only automatic framework search space. A pack can

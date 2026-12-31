@@ -24,7 +24,7 @@ LINUX = ("libSystem.Native.a", "libSystem.Globalization.Native.a",
          "libSystem.Security.Cryptography.Native.OpenSsl.a")
 SOURCES = {"win": "win-x64", "linux": "linux-x64", "android": "android-arm64"}
 CONTROLS = ("win-x64", "win-x86", "win-arm64", "linux-x64", "linux-arm", "linux-arm64",
-            "android-arm", "android-arm64", "android-x64")
+            "android-arm", "android-arm64", "android-x64", "linux-musl-x64")
 HEADER = ("version", "tfm", "runtimeCommit", "vmrCommit", "contract")
 FORMAT = "windaot-runtime-v1"
 
