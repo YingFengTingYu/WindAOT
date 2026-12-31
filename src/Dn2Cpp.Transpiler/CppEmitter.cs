@@ -4134,8 +4134,10 @@ internal sealed partial class CppEmitter
             if (bodiless)
                 o.Data.AppendLine(
                     $"[[noreturn]] void {cc.CppName}__bodiless() {{ dn2cpp_throw_platform_not_supported({CppUtf8Literal(typeName + "::.cctor has no IL body")}); }}");
+            string failureType = _backend is ConsoleBackend { CustomNativeMain: true } && cc.DeclaringClass.Name == "<Module>"
+                ? "nullptr" : CppUtf8Literal(typeName);
             o.Data.AppendLine($"DN2CPP_NOINLINE void {cc.CppName}__ensure_slow() "
-                + $"{{ dn2cpp_cctor_run_once(&{cc.CppName}__done, {body}, {CppUtf8Literal(typeName)}); }}");
+                + $"{{ dn2cpp_cctor_run_once(&{cc.CppName}__done, {body}, {failureType}); }}");
         }
         o.Header.AppendLine("#undef DN2CPP_CCTOR_SLOW_COLD");
         o.Header.AppendLine();
