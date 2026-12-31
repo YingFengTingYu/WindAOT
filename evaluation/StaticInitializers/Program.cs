@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics.X86;
+using System.Runtime.InteropServices;
 
 static class Numbers
 {
@@ -512,6 +513,33 @@ static class Program
             if (Series.Data[i] != i * i + 1) return 40;
         if (!HasConstructor(typeof(DelayedSeries)) || External.Effects != 8
             || DelayedSeries.Data[1] != 9 || External.Effects != 9) return 41;
+        var deltas = Tables.Deltas;
+        if ((GC.GetGeneration(deltas) == int.MaxValue) == lazy
+            || (GC.GetGeneration(Buffers.Left) == int.MaxValue) == lazy
+            || (GC.GetGeneration(Tables.Pairs) == int.MaxValue) == lazy) return 42;
+        var copy = (short[])deltas.Clone();
+        if (ReferenceEquals(copy, deltas) || GC.GetGeneration(copy) == int.MaxValue
+            || copy[0] != -500 || copy[4] != 300) return 43;
+        var weak = new WeakReference(deltas);
+        var pin = GCHandle.Alloc(deltas, GCHandleType.Pinned);
+        try
+        {
+            lock (deltas)
+            {
+                fixed (short* data = deltas)
+                {
+                    if ((IntPtr)data != pin.AddrOfPinnedObject()) return 44;
+                    data[0] = 37;
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    if (!ReferenceEquals(weak.Target, deltas) || (GC.GetGeneration(weak) == int.MaxValue) == lazy
+                        || Tables.Deltas[0] != 37 || copy[0] != -500 || (IntPtr)data != pin.AddrOfPinnedObject())
+                        return 45;
+                }
+            }
+        }
+        finally { pin.Free(); }
         return 100;
     }
 }

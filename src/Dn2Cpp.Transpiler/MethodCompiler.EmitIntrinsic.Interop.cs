@@ -1748,8 +1748,7 @@ internal sealed partial class MethodCompiler
             case ("System.GC", "GetGenerationInternal")
                 when callee.IsStatic && callee.Signature.ParameterTypes is [{ IsObject: true }]
                     && callee.Signature.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }:
-                Pop();
-                Push(StackKind.I4, "int32_t", "0");
+                Push(StackKind.I4, "int32_t", $"dn2cpp_gc_get_generation((const void*)({Pop().Expr}))");
                 return true;
             case ("System.GC", "GetMaxGeneration")
                 when callee.IsStatic && callee.Signature.ParameterTypes.Length == 0

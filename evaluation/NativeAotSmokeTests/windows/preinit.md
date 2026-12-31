@@ -215,3 +215,30 @@ The WindAOT diagnostic still reports an unknown alternative for the parameter. T
 private constructor and its call both worked. CoreCLR, SDK NativeAOT, WindAOT x64 with the
 switch on and off, and WindAOT x86 with it on all returned 100. Both WindAOT CPU modes agreed.
 The unchanged application returned to its previous first failure at line 1129 in both x64 runs.
+
+## Writable image arrays
+
+[RhGetGeneration](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/Runtime/GCHelpers.cpp)
+consults [GCHeap::WhichGeneration](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/gc/interface.cpp#L894)
+for the frozen-object distinction. WindAOT now places eligible arrays with no managed element
+references in aligned writable image storage. Constants are written in the target layout before
+managed startup. Each image registers a sorted table of its exact array object addresses. The
+generation query and atomic clone allocation consult these tables. Ordinary allocation does
+no table lookup. Heap objects still use the collector's single generation.
+
+The first MSVC build caught an implicit conversion to the runtime's `Dn2CppLength` enum. The
+emitter now uses the same explicit conversion as the existing array allocators. The probe checks
+generation on packed, integer and struct arrays, independent heap cloning, pinning, fixed-address
+writes, locking and weak references through two collections.
+
+The probe returned 100 on CoreCLR, SDK NativeAOT and WindAOT x64 with the switch on and off.
+With the switch enabled, x64 and x86 returned 100 in all four combinations of incremental GC
+on or off and CPU features detected or masked. An initial incremental x86 link had reused an
+older runtime object. After checking both source digests and rebuilding the affected objects,
+the x86 PE machine was 0x14c. The upstream first failure was still line 1129 in both x64 runs.
+
+A separate `--custom-native-main shared` x64 probe used an image array containing 100 and 42.
+Each `__managed__Main` entry checked generation, clone, alignment, identity and locking across
+a collection, then returned the old first element while incrementing it. Loading two DLL copies
+and the first DLL again in one process gave 100, 100, 101, 102, 101, 103 in both GC modes.
+This exercised repeated entry and independent images. Unloading a live image was not tested.

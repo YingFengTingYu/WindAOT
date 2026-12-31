@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <new> // placement construction in aligned image storage
 #include <cstddef> // offsetof — the decimal layout assertions below
 #include <cstdlib>
 #include <cstring>
@@ -5573,6 +5574,17 @@ void* dn2cpp_alloc_atomic(size_t size);
 // Whether a block, given by its first byte, came from dn2cpp_alloc_atomic. The calloc
 // fallback cannot tell and has no collector that would scan: false.
 bool dn2cpp_gc_is_atomic(const void* block);
+
+// Writable process-lifetime arrays without managed element references.
+// Registration sorts the image-owned addresses once before publishing them.
+struct Dn2CppStaticArrayTable
+{
+    const void** starts;
+    size_t count;
+    const Dn2CppStaticArrayTable* next;
+};
+void dn2cpp_register_static_arrays(Dn2CppStaticArrayTable* table);
+int32_t dn2cpp_gc_get_generation(const void* object);
 
 // Pinned (uncollectable but scanned) allocation for objects whose only
 // reference lives outside the GC heap (e.g. inside Godot engine objects).
