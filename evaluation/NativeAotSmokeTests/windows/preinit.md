@@ -28,7 +28,7 @@ It does not infer NativeAOT's optimization defaults or map unrelated ILC switche
   detection. Other getters, including opportunistic X86Serialize, remain lazy. No host CPU capability
   or new minimum instruction set is encoded in the exported project.
 
-## Evidence
+## Initial scalar and string support
 
 The [Windows runner](README.md#reproduce) used the locked source-built CoreLib 11.0.1 win-x64,
 MSVC, Release and two jobs on top of `4a4e63f4`. Both controls and the full run used
@@ -42,9 +42,6 @@ The managed DLL SHA-256 was `6460d99470fa8d171016625dd1a99f460254d8b21c4a9ea8f85
 | WindAOT with explicit preinitialization | 0xC0000409 at line 209, TestPointers. Hardware intrinsics, string identity, exception and thread-static cases completed. |
 | Same executable with `DN2CPP_CPU_FEATURES=none` | Same line 209 failure |
 
-The original project is still failing. Array and object serialization, frozen GC storage and generic
-initializers remain outside this subset. No result for an assertion after the first failure is implied.
-
 The independent [StaticInitializers probe](../../StaticInitializers/Program.cs) checks signed widths,
 floating-point negative zero, string identity, a helper loop, reflection reads, explicit class
 initialization, CPU masking and lazy fallbacks. Build Release and publish a separate win-x64 SDK
@@ -54,3 +51,20 @@ Run CoreCLR and the default WindAOT build with the argument `lazy`. Run SDK Nati
 opt-in WindAOT build with no arguments. All four returned 100. Both WindAOT builds also returned
 100 under `DN2CPP_CPU_FEATURES=none`. Incremental native builds reused the identical runtime source tree
 after comparing the exported native file digests.
+
+## Native pointers and primitive arrays
+
+The next change after `da82530b` evaluates direct integer-to-native conversions, pointer arguments
+and returns, and bounded single-dimensional arrays of integers or primitive pointers. As in
+`TypePreinit`, a negative length, more than 8192 elements, a bad index or an unsupported operation
+rejects the whole initializer. Allocation is charged against the shared work budget. The target C++
+compiler supplies the native width. The startup code copies the image data to ordinary mutable GC
+arrays and sets each reference through the write barrier, preserving both distinct objects and aliases.
+This does not implement NativeAOT's frozen object heap.
+
+Re-exporting the same upstream DLL on Windows x64 advanced through `TestPointers` and `TestConstants`
+to the first failed assertion at `TestArray` line 283 (0xC0000409), with either default CPU detection
+or all CPU features masked. The expanded independent probe checks signed pointer conversion,
+pointer-array type identity, mutable aliases, distinct arrays, packed sub-word storage and a failing
+initializer that must throw on first access. All four configurations above returned 100 again,
+including both masked WindAOT runs. The original project still fails. No later assertions are counted.

@@ -8,6 +8,15 @@ namespace Dn2Cpp;
 // to a target CPU capability. The latter is never read on the compiler host.
 internal readonly record struct InitialFieldValue(ConstValue Scalar, double? Floating = null, IsaFamily? Capability = null);
 
+internal sealed class InitialArray(TypeDesc element, MethodInfo method, int token, int length)
+{
+    internal readonly TypeDesc Element = element;
+    internal readonly MethodInfo Method = method;
+    internal readonly int Token = token;
+    internal readonly ulong[] Bits = new ulong[length];
+    internal string? TypeInfo;
+}
+
 internal sealed partial class Compilation
 {
     private readonly bool _preinitializeStatics;
@@ -39,6 +48,25 @@ internal sealed partial class Compilation
         owner.PreinitializedFields = evaluator.Fields!;
         _preinitializedIsa |= owner.PreinitializedFields.Values.Any(value => value.Capability is not null);
         NoteForceEmit(owner);
+        foreach (var field in owner.PreinitializedFields.Values)
+        {
+            if (field.Scalar.Array is not { TypeInfo: null } array)
+                continue;
+            // Keep the same exact SZArray identity and interface dependencies as
+            // MethodCompiler.EmitNewarr. A pointer array uses a TypeSpec recipe.
+            if (array.Element.Kind == TypeKind.Pointer)
+            {
+                var element = CppEmitter.DecodeReflectionType(this, array.Method, array.Token);
+                var binding = new CppEmitter.BindingSignature(6, children: new[] { element.Binding });
+                array.TypeInfo = NoteReflectionTypeToken(array.Method, array.Token, binding, "_array") + "()";
+            }
+            else
+            {
+                NoteConstructedArrayElement(array.Element);
+                array.TypeInfo = MethodCompiler.PreciseArrayTypeInfoExprOf(array.Element);
+            }
+            AddConservativeArraySearchType(array.Element);
+        }
         NoteFoldedMethodUse(cctor);
         if (evaluator.Helpers is { } helpers)
             foreach (var method in helpers)
@@ -50,13 +78,34 @@ internal sealed partial class Compilation
     {
         internal readonly Dictionary<FieldInfo, InitialFieldValue>? Fields = initializer is null ? null : new();
 
+        private PrimitiveTypeCode ScalarType(TypeDesc type) => type.Kind switch
+        {
+            TypeKind.Primitive => type.Primitive,
+            TypeKind.Pointer when initializer is not null && !type.IsFunctionPointer => PrimitiveTypeCode.UIntPtr,
+            _ => throw new NotSupportedException("expected a supported scalar"),
+        };
+
+        private void StoreStatic(Instruction op, ConstValue value)
+        {
+            var field = StaticField(op);
+            if (field.Type.Kind == TypeKind.SZArray)
+            {
+                if (value.Array is not { } array || IdentityMangle(field.Type.Element!) != IdentityMangle(array.Element))
+                    throw new NotSupportedException("expected an array of the declared element type");
+            }
+            else
+                value = Store(ScalarType(field.Type), value);
+            Fields![field] = new InitialFieldValue(value);
+        }
+
         private ConstValue LoadStatic(Instruction op)
         {
             var field = StaticField(op);
             if (!Fields!.TryGetValue(field, out var stored))
-                return field.Type.Primitive switch
+                return ScalarType(field.Type) switch
                 {
                     PrimitiveTypeCode.String => ConstValue.String(null),
+                    PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr => ConstValue.Native(0),
                     PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => ConstValue.I8(0),
                     _ => Store(field.Type.Primitive, ConstValue.I4(0)),
                 };
@@ -71,11 +120,60 @@ internal sealed partial class Compilation
             var handle = SRME.EntityHandle(op.Token);
             if (handle.Kind != HandleKind.FieldDefinition
                 || owner.Fields.FirstOrDefault(f => f.Handle == (FieldDefinitionHandle)handle) is not
-                    { IsStatic: true, IsThreadStatic: false, IsLiteral: false, Type.Kind: TypeKind.Primitive } field
+                    { IsStatic: true, IsThreadStatic: false, IsLiteral: false } field
                 || (field.Attributes & FieldAttributes.HasFieldRVA) != 0
                 || owner.Module.Reader.GetFieldDefinition(field.Handle).GetCustomAttributes().Count != 0)
                 throw new NotSupportedException("preinitialization requires an ordinary static field on the same type");
             return field;
+        }
+
+        private ConstValue NewArray(MethodInfo method, Instruction op, ConstValue count)
+        {
+            // Match TypePreinit's per-array limit and charge allocations to the
+            // shared evaluation budget even if a loop drops each object.
+            if (count.Kind != StackKind.I4 || count.Bits is < 0 or > 8192)
+                throw new NotSupportedException("unsupported constant array length");
+            Spend((int)count.Bits + 1);
+            var module = method.Module;
+            var handle = SRME.EntityHandle(op.Token);
+            TypeDesc? element = null;
+            if (handle.Kind == HandleKind.TypeReference)
+            {
+                var reference = (TypeReferenceHandle)handle;
+                string name = module.Reader.GetString(module.Reader.GetTypeReference(reference).Name);
+                if (IsRuntimeSystemTypeReference(module, reference, name))
+                    element = WellKnownPrimitive("System." + name);
+            }
+            else if (handle.Kind == HandleKind.TypeSpecification)
+            {
+                var type = module.Reader.GetTypeSpecification((TypeSpecificationHandle)handle)
+                    .DecodeSignature(compilation.SigProvider, method.Context);
+                if (type is { Kind: TypeKind.Pointer, IsFunctionPointer: false, Element.Kind: TypeKind.Primitive })
+                    element = type;
+            }
+            if (element is null || ScalarType(element) is not (>= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.UInt64
+                or PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr))
+                throw new NotSupportedException("unsupported constant array element type");
+            return ConstValue.Vector(new InitialArray(element, method, op.Token, (int)count.Bits));
+        }
+
+        private void StoreElement(ILOpCode op, ConstValue instance, ConstValue index, ConstValue value)
+        {
+            if (instance.Array is not { } array || index.Kind != StackKind.I4
+                || (uint)index.Bits >= (uint)array.Bits.Length)
+                throw new NotSupportedException("invalid constant array store");
+            var type = ScalarType(array.Element);
+            var expected = type switch
+            {
+                PrimitiveTypeCode.Boolean or PrimitiveTypeCode.Byte or PrimitiveTypeCode.SByte => ILOpCode.Stelem_i1,
+                PrimitiveTypeCode.Char or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16 => ILOpCode.Stelem_i2,
+                PrimitiveTypeCode.Int32 or PrimitiveTypeCode.UInt32 => ILOpCode.Stelem_i4,
+                PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => ILOpCode.Stelem_i8,
+                _ => ILOpCode.Stelem_i,
+            };
+            if (op != expected)
+                throw new NotSupportedException("array store width disagrees with its element type");
+            array.Bits[(int)index.Bits] = Store(type, value).Unsigned;
         }
 
         // Relocations and floating-point stores have no integer stack semantics.

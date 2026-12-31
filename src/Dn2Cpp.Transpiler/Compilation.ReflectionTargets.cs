@@ -109,6 +109,7 @@ internal sealed partial class Compilation
         private string? _unknown;
         // A field annotation describes the required contract, not what all stores proved.
         public bool UnknownFromAnnotatedField;
+        public bool IndirectValueType;
         /// <summary>The member names and preserve-descriptor kind an unknown-owner lookup
         /// selects by exact name, so a remedy names that member instead of preserving the
         /// whole owner; null when any unknown alternative leaves the member open.</summary>
@@ -272,6 +273,7 @@ internal sealed partial class Compilation
         public required MethodInfo Method;
         public required ReflectionSummary Summary;
         public required bool Canonical;
+        public Dictionary<int, RResolved>? TypeInputs;
         /// <summary>The alternatives the resolved terms hold together.</summary>
         public int Resolved;
         public readonly Dictionary<int, RResolved> Terms = new();
@@ -792,10 +794,11 @@ internal sealed partial class Compilation
 
     /// <summary>A site re-applied when its finite template alternative gains a static
     /// instantiation.</summary>
-    private readonly record struct PendingSelection(int Module, int Definition, MethodInfo Method, int Site);
+    private readonly record struct PendingSelection(int Module, int Definition, MethodInfo Method, int Site,
+        Dictionary<int, RResolved>? TypeInputs);
 
     private readonly List<PendingSelection> _pendingReflectionSelections = new();
-    private readonly HashSet<(int, int, MethodInfo, int)> _pendingReflectionSelectionsSeen = new();
+    private readonly HashSet<PendingSelection> _pendingReflectionSelectionsSeen = new();
     private int _pendingSelectionClassCursor;
 
     /// <summary>Definitions a recognized MakeGenericType receives whose closed type exists
@@ -835,6 +838,7 @@ internal sealed partial class Compilation
                 // A member that does not decode is not reflectively reachable either.
             }
         }
+        ObserveGenericReflectionCalls(app, liveness);
         ApplyTypeContracts(m, summary, liveness);
     }
 
@@ -2791,8 +2795,21 @@ internal sealed partial class Compilation
                                 null, null, null);
                     }
                     var type = TypeDesc.MakeClass(cls);
-                    NoteTypeIdentityClosure(type);
-                    result.Add(TypeEntity(type));
+                    // An inferred helper result can describe the requested shape,
+                    // but NativeAOT cannot root an exact value-type instantiation
+                    // from this caller's IL. Keep the identity for MakeGenericType.
+                    // An independent token or usage may still root the handle.
+                    if (ReflectionMembers != ReflectionMemberPolicy.Default
+                        && args.Items.All(a => a.Elements?.Any(element => element.IndirectValueType) == true))
+                    {
+                        NoteTypeIdentityClosure(type, keepSeed: false);
+                        result.Unknown ??= "MakeGenericType with a value type returned by a helper";
+                    }
+                    else
+                    {
+                        NoteTypeIdentityClosure(type);
+                        result.Add(TypeEntity(type));
+                    }
                 }
             }
             if (!argsKnown)
@@ -2836,8 +2853,12 @@ internal sealed partial class Compilation
             if (!growing.Contains((module, definition)))
                 growing.Add((module, definition));
         }
-        if (app.Site >= 0 && _pendingReflectionSelectionsSeen.Add((module, definition, app.Method, app.Site)))
-            _pendingReflectionSelections.Add(new PendingSelection(module, definition, app.Method, app.Site));
+        // A template may become a static instantiation after a different
+        // member of the same type is selected. Re-read this site's arguments
+        // in the very same calling context when that happens.
+        var selection = new PendingSelection(module, definition, app.Method, app.Site, app.TypeInputs);
+        if (app.Site >= 0 && _pendingReflectionSelectionsSeen.Add(selection))
+            _pendingReflectionSelections.Add(selection);
     }
 
     /// <summary>The first level below the template levels of a clone of
@@ -3908,7 +3929,11 @@ internal sealed partial class Compilation
                 var m = pending.Method;
                 if (!m.Module.ReflectionSummaries.TryGetValue(m.Handle, out var summary))
                     continue;
-                var app = new ReflectionApplication { Method = m, Summary = summary, Canonical = ContextIsCanonical(m.Context) };
+                var app = new ReflectionApplication
+                {
+                    Method = m, Summary = summary, Canonical = ContextIsCanonical(m.Context),
+                    TypeInputs = pending.TypeInputs,
+                };
                 try
                 {
                     ApplySite(app, pending.Site);
@@ -4992,12 +5017,17 @@ internal sealed partial class Compilation
         var result = new RResolved();
         for (int i = 0; i < value.Count; i++)
             result.Merge(ResolveTerm(app, value.Alternatives![i]));
+        if (app.TypeInputs is { } inputs && value.TypeParameters is { } parameters)
+            foreach (int position in parameters)
+                if (inputs.TryGetValue(position, out var input))
+                    result.AddRange(input.Items);
         if (value.Unknown >= 0)
         {
             var unknown = app.Summary.Unknowns[value.Unknown];
             if (unknown is { Reason: UnknownReason.CallResult, MultipleOrigins: false, Token: not 0 }
                 && ReturnedTypeToken(app.Method, unknown.Token) is { } returned)
             {
+                result.IndirectValueType = value.Count == 0 && !IsReferenceArg(returned);
                 AddType(result, returned, app);
                 return result;
             }

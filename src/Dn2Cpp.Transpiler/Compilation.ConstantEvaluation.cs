@@ -9,19 +9,28 @@ internal readonly struct ConstValue
     internal readonly StackKind Kind;
     internal readonly long Bits;
     internal readonly string? Text;
+    internal readonly InitialArray? Array;
 
-    private ConstValue(StackKind kind, long bits, string? text = null)
+    private ConstValue(StackKind kind, long bits, string? text = null, InitialArray? array = null)
     {
         Kind = kind;
         Bits = bits;
         Text = text;
+        Array = array;
     }
 
     internal static ConstValue I4(long bits) => new(StackKind.I4, unchecked((int)bits));
     internal static ConstValue I8(long bits) => new(StackKind.I8, bits);
     internal static ConstValue String(string? text) => new(StackKind.Ref, 0, text);
+    internal static ConstValue Vector(InitialArray array) => new(StackKind.Ref, 0, array: array);
+    internal static ConstValue Native(long bits) => new(StackKind.Ptr, bits);
     internal ulong Unsigned => Kind == StackKind.I4 ? unchecked((uint)Bits) : unchecked((ulong)Bits);
-    internal bool IsTrue => Kind == StackKind.Ref ? Text is not null : Bits != 0;
+    internal bool IsTrue => Kind switch
+    {
+        StackKind.Ref => Text is not null || Array is not null,
+        StackKind.Ptr => throw new NotSupportedException("cannot branch on a target-width pointer"),
+        _ => Bits != 0,
+    };
 }
 
 internal sealed partial class Compilation
@@ -55,7 +64,7 @@ internal sealed partial class Compilation
     internal static bool TryConvertConstant(ILOpCode op, ConstValue input, out ConstValue value)
     {
         value = default;
-        if (input.Kind == StackKind.Ref)
+        if (input.Kind is not (StackKind.I4 or StackKind.I8))
             return false;
         long bits = input.Bits;
         switch (op)
@@ -151,7 +160,8 @@ internal sealed partial class Compilation
                 }
             }
             if (value.Kind == StackKind.I8 && type is PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64
-                || value.Kind == StackKind.Ref && type == PrimitiveTypeCode.String)
+                || value.Kind == StackKind.Ref && value.Array is null && type == PrimitiveTypeCode.String
+                || value.Kind == StackKind.Ptr && type is PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr)
                 return value;
             throw new NotSupportedException("expected a fixed-width integer or string of the declared type");
         }
@@ -182,17 +192,17 @@ internal sealed partial class Compilation
             var body = CheckMethod(method);
             var module = method.Module;
             var signature = method.Signature;
-            if (args.Length != signature.ParameterTypes.Length || signature.ReturnType.Kind != TypeKind.Primitive
-                || signature.ReturnType.Primitive is (< PrimitiveTypeCode.Boolean or > PrimitiveTypeCode.UInt64)
-                    && !(initializer is not null && (signature.ReturnType.IsString || method == initializer && depth == 0)))
+            var resultType = ScalarType(signature.ReturnType);
+            if (args.Length != signature.ParameterTypes.Length
+                || resultType is (< PrimitiveTypeCode.Boolean or > PrimitiveTypeCode.UInt64)
+                    && !(initializer is not null && (resultType is PrimitiveTypeCode.String
+                        or PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr || method == initializer && depth == 0)))
                 throw new NotSupportedException("expected constant arguments and a fixed-width integer result");
             Spend(body.GetILReader().Length);
             Spend(body.MaxStack + args.Length);
             for (int i = 0; i < args.Length; i++)
             {
-                if (signature.ParameterTypes[i].Kind != TypeKind.Primitive)
-                    throw new NotSupportedException("expected fixed-width integer or string parameters");
-                args[i] = Store(signature.ParameterTypes[i].Primitive, args[i]);
+                args[i] = Store(ScalarType(signature.ParameterTypes[i]), args[i]);
             }
             var types = LocalTypes(module, body);
             Spend(types.Length);
@@ -252,7 +262,7 @@ internal sealed partial class Compilation
                     if ((uint)arg >= (uint)args.Length)
                         throw new NotSupportedException("invalid argument index in constant method");
                     if (op is ILOpCode.Starg or ILOpCode.Starg_s)
-                        args[arg] = Store(signature.ParameterTypes[arg].Primitive, Pop());
+                        args[arg] = Store(ScalarType(signature.ParameterTypes[arg]), Pop());
                     else
                         Push(args[arg]);
                 }
@@ -262,11 +272,25 @@ internal sealed partial class Compilation
                 {
                     case ILOpCode.Nop: break;
                     case ILOpCode.Stsfld when initializer is not null:
-                        var field = StaticField(insn);
-                        Fields![field] = new InitialFieldValue(Store(field.Type.Primitive, Pop()));
+                        StoreStatic(insn, Pop());
                         break;
                     case ILOpCode.Ldsfld when initializer is not null:
                         Push(LoadStatic(insn));
+                        break;
+                    case ILOpCode.Conv_i or ILOpCode.Conv_u when initializer is not null:
+                        var integer = Pop();
+                        if (integer.Kind is not (StackKind.I4 or StackKind.I8))
+                            throw new NotSupportedException("expected a constant integer for a pointer");
+                        Push(ConstValue.Native(op == ILOpCode.Conv_i ? integer.Bits : unchecked((long)integer.Unsigned)));
+                        break;
+                    case ILOpCode.Newarr when initializer is not null:
+                        Push(NewArray(method, insn, Pop()));
+                        break;
+                    case ILOpCode.Stelem_i or ILOpCode.Stelem_i1 or ILOpCode.Stelem_i2
+                        or ILOpCode.Stelem_i4 or ILOpCode.Stelem_i8 when initializer is not null:
+                        var value = Pop();
+                        var subscript = Pop();
+                        StoreElement(op, Pop(), subscript, value);
                         break;
                     case ILOpCode.Pop: Pop(); break;
                     case ILOpCode.Dup:
@@ -290,7 +314,7 @@ internal sealed partial class Compilation
                         break;
                     case ILOpCode.Not or ILOpCode.Neg:
                         var operand = Pop();
-                        if (operand.Kind == StackKind.Ref)
+                        if (operand.Kind is not (StackKind.I4 or StackKind.I8))
                             throw new NotSupportedException("expected an integer operand");
                         // The native self-host wraps addition even when signed negation would overflow.
                         long bits = op == ILOpCode.Not ? ~operand.Bits : unchecked(~operand.Bits + 1);
@@ -304,17 +328,17 @@ internal sealed partial class Compilation
                             return default;
                         if (top != 1)
                             throw new NotSupportedException("expected one constant result");
-                        return Store(signature.ReturnType.Primitive, Pop());
+                        return Store(resultType, Pop());
                     default:
                         if (top < 2)
                             throw new NotSupportedException($"unsupported instruction {op} at IL_{insn.Offset:X4}");
                         var right = Pop();
                         var left = Pop();
-                        // All non-null references the initializer evaluator admits
-                        // are interned by value in the image's single LiteralPool.
+                        // LiteralPool interns strings. Each newarr is a distinct object.
                         var result = initializer is not null && left.Kind == StackKind.Ref && right.Kind == StackKind.Ref
                             && op is ILOpCode.Ceq or ILOpCode.Beq or ILOpCode.Bne_un
-                            ? ConstValue.I4((left.Text == right.Text) == (op != ILOpCode.Bne_un) ? 1 : 0)
+                            ? ConstValue.I4((left.Text == right.Text && left.Array == right.Array)
+                                == (op != ILOpCode.Bne_un) ? 1 : 0)
                             : Binary(op, left, right);
                         if (!ILDecoder.IsBranch(op))
                             Push(result);
@@ -399,7 +423,7 @@ internal sealed partial class Compilation
                 && op is ILOpCode.Ceq or ILOpCode.Beq or ILOpCode.Bne_un or ILOpCode.Cgt_un)
                 return CompareReference(op, left, right);
             bool shift = op is ILOpCode.Shl or ILOpCode.Shr or ILOpCode.Shr_un;
-            if (left.Kind == StackKind.Ref || right.Kind != (shift ? StackKind.I4 : left.Kind))
+            if (left.Kind is not (StackKind.I4 or StackKind.I8) || right.Kind != (shift ? StackKind.I4 : left.Kind))
                 throw new NotSupportedException($"expected integer operands for {op}");
             long a = left.Bits, b = right.Bits;
             bool narrow = left.Kind == StackKind.I4;
@@ -443,7 +467,7 @@ internal sealed partial class Compilation
         // cgt.un against null is the IL form of a not-null test.
         private static ConstValue CompareReference(ILOpCode op, ConstValue left, ConstValue right)
         {
-            bool leftNull = left.Text is null, rightNull = right.Text is null;
+            bool leftNull = !left.IsTrue, rightNull = !right.IsTrue;
             if (!leftNull && !rightNull)
                 throw new NotSupportedException($"{op} compares string references only with null");
             bool result = op == ILOpCode.Cgt_un ? !leftNull && rightNull

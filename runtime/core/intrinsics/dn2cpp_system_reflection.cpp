@@ -11,7 +11,6 @@
 #include "platform/dn2cpp_pal.h"
 
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -67,6 +66,21 @@ int32_t dn2cpp_type_is_type_definition(const Dn2CppTypeInfo* ti)
     return dn2cpp_signature_kind(ti) == 0
         && (ti->flags & (DN2CPP_TF_ARRAY | DN2CPP_TF_GENERICPARAM)) == 0
         && !dn2cpp_type_is_constructed_generic(ti) ? 1 : 0;
+}
+
+// The runtime also uses Dn2CppTypeInfo to describe metadata-only identities.
+// Only the public TypeHandle getter requires a usable runtime handle.
+const Dn2CppTypeInfo* dn2cpp_type_handle(const Dn2CppType* type)
+{
+    const auto* ti = dn2cpp_type_require(type);
+    if ((ti->reflection().activation & DN2CPP_TA_METADATA_ONLY) != 0)
+    {
+        std::string message("No runtime type handle is available for '");
+        dn2cpp_append_type_tostring(ti, message);
+        message += "'.";
+        dn2cpp_throw_of_msg(&dn2cpp_not_supported_exception_type, message.c_str());
+    }
+    return ti;
 }
 
 int32_t dn2cpp_type_contains_generic_parameters(const Dn2CppTypeInfo* ti)
@@ -7216,10 +7230,27 @@ static Dn2CppObject* dn2cpp_invoke_answer(Dn2CppMetadataHandle<Dn2CppMethodInfo>
     }
 }
 
+// Each length after the first initializes one more level of a jagged vector.
+// Allocate children separately, and only when the parent has elements.
+static Dn2CppObject* dn2cpp_construct_jagged(const Dn2CppTypeInfo* type, Dn2CppObject** args, int32_t count)
+{
+    Dn2CppObject* result = dn2cpp_array_construct_ranked(type, args, false);
+    if (count > 1)
+    {
+        auto* array = reinterpret_cast<Dn2CppArrayRef*>(result);
+        for (int32_t i = 0; i < array->length; ++i)
+            dn2cpp_stelem_ref_unchecked(array, i, dn2cpp_construct_jagged(type->elementType, args + 1, count - 1));
+    }
+    return result;
+}
+
 static Dn2CppObject* dn2cpp_ranked_array_ctor_invoker(void* arity, Dn2CppObject*, Dn2CppObject** args,
     const Dn2CppTypeInfo* declaring)
 {
-    return dn2cpp_array_construct_ranked(declaring, args, *static_cast<int32_t*>(arity) != declaring->arrayRank);
+    const int32_t count = *static_cast<int32_t*>(arity);
+    if (dn2cpp_is_sz_array(declaring))
+        return dn2cpp_construct_jagged(declaring, args, count);
+    return dn2cpp_array_construct_ranked(declaring, args, count != declaring->arrayRank);
 }
 
 static bool dn2cpp_is_ranked_array_ctor(void* invoker)
@@ -8006,6 +8037,8 @@ Dn2CppObject* dn2cpp_delegate_create(Dn2CppType* dt, Dn2CppObject* target,
             // have the same layout. Use the normal closed binding signature.
             Dn2CppParamInfo receiver{};
             receiver.passKind = DN2CPP_PASS_BYREF;
+            if ((declTi->flags & DN2CPP_TF_BYREFLIKE) != 0)
+                receiver.passKind |= DN2CPP_PASS_BYREFLIKE;
             receiver.paramType = receiver.passType = declTi;
             if (!dn2cpp_dgbind_parameter(*inv->parameters[0], receiver, false, unknown, dti, declTi))
                 return fail();
@@ -10090,7 +10123,7 @@ Dn2CppObject* dn2cpp_delegate_get_method(Dn2CppObject* d)
 static Dn2CppTypeReflection dn2cpp_constructor_metadata(const Dn2CppTypeInfo* ti)
 {
     auto reflection = ti->reflection();
-    if (!dn2cpp_is_md_array(ti) || ti->elementType == nullptr || ti->arrayRank < 1 || ti->arrayRank > 32
+    if ((ti->flags & DN2CPP_TF_ARRAY) == 0 || ti->elementType == nullptr || ti->arrayRank < 1 || ti->arrayRank > 32
         || reflection.ctorCount != 0 || dn2cpp_type_contains_generic_parameters(ti))
         return reflection;
     struct Signature
@@ -10117,7 +10150,7 @@ static Dn2CppTypeReflection dn2cpp_constructor_metadata(const Dn2CppTypeInfo* ti
         }
     };
     using Signatures = std::unordered_map<int32_t, Signature>;
-    using Constructors = std::array<Dn2CppMethodDelta, 2>;
+    using Constructors = std::vector<Dn2CppMethodDelta>;
     using Arrays = std::unordered_map<const Dn2CppTypeInfo*, Constructors>;
     static auto& signatures = dn2cpp_never_destroyed<Signatures>();
     static auto& arrays = dn2cpp_never_destroyed<Arrays>();
@@ -10126,8 +10159,17 @@ static Dn2CppTypeReflection dn2cpp_constructor_metadata(const Dn2CppTypeInfo* ti
     auto found = arrays.find(ti);
     if (found == arrays.end())
     {
-        Constructors ctors{};
-        for (int32_t i = 0; i < 2; i++)
+        // A rectangular array takes lengths or (bound, length) pairs. A vector
+        // takes one length for each requested prefix of consecutive SZ levels.
+        int32_t count = 2;
+        if (dn2cpp_is_sz_array(ti))
+        {
+            count = 1;
+            for (auto* element = ti->elementType; dn2cpp_is_sz_array(element); element = element->elementType)
+                ++count;
+        }
+        Constructors ctors(count);
+        for (int32_t i = 0; i < count; i++)
         {
             int32_t arity = (i + 1) * ti->arrayRank;
             auto signature = signatures.find(arity);
@@ -10137,10 +10179,10 @@ static Dn2CppTypeReflection dn2cpp_constructor_metadata(const Dn2CppTypeInfo* ti
             ctors[i].original = &signature->second.row;
             ctors[i].declaringType = ti;
         }
-        found = arrays.emplace(ti, ctors).first;
+        found = arrays.emplace(ti, std::move(ctors)).first;
     }
     reflection.ctors = Dn2CppMetadataTable<Dn2CppMethodInfo>::from_raw(found->second.data());
-    reflection.ctorCount = 2;
+    reflection.ctorCount = static_cast<int32_t>(found->second.size());
     return reflection;
 }
 

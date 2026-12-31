@@ -1,0 +1,94 @@
+# Windows x64 reflection controls
+
+These runs use the [Windows runner](README.md#reproduce) with the original
+[SmokeTests at ee358105](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests),
+MSVC 19.52 and the locked win-x64 source pack. The SDK NativeAOT 11.0.1
+controls were published afresh with the runner's offline cache option. All
+three returned 100. Their hashes are below. The runner verified the original
+input files after execution.
+
+| Project | SDK executable SHA-256 |
+| --- | --- |
+| AttributeTrimming | `86521f9c361cb1ff3fd3ac68b2e167b7a2aa793882af25a3c73889edb9eb9e8e` |
+| Reflection | `b2cd85c35451465a77dae8c19db2b6bf27f9c186db1199189ff2878ce805f1d0` |
+| Reflection_FromUsage | `a29992b91ccd073e5d3fc6dfb2f01f366387a4ab824f2e4f7a0ad04541adcf91` |
+
+## Method attributes
+
+The [NativeAOT attribute dependency algorithm](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/CustomAttributeBasedDependencyAlgorithm.cs)
+conditions a method's attributes on the corresponding metadata reader.
+Getting a method's name alone leaves that reader unused. WindAOT now skips
+unread method attributes under the aggressive roots and usage profiles while
+preserving constructors reached independently. Its reader detection remains
+conservative. An attribute query on another kind of provider can still keep
+method attributes. Default member retention is unchanged.
+
+The original Release AttributeTrimming returned 100 in the full runner and
+again with `DN2CPP_GC_INCREMENTAL=0` and `1` on the same executable.
+Its managed SHA-256 was `203a6fd28d8815704ac05a9a30e33336993e844e1ad7c72887a38bf28785375c`
+and native SHA-256 was `6679b92ef1a8344aef367b48a7ab3255d6807971cd1def50e5f0071351ee0289`.
+The CoreCLR control terminated with `0xE0434352`. It does not trim method
+attributes.
+
+The first four [MetadataHandles](../../MetadataHandles/Program.cs) checks
+also passed with SDK NativeAOT and with both WindAOT GC modes. They cover a
+non-entry method, a type attribute, an unread method attribute and a second
+attribute with an independent constructor call. Use a Release build with
+`--reflection-discovery retained --reflection-members roots` and publish
+the SDK control with `-p:EnableAggressiveTrimming=true -p:IlcTrimMetadata=true`.
+
+## Runtime type handles and abstract slots
+
+[TypeMetadataNode](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/TypeMetadataNode.cs)
+requires an enclosing type's metadata. A method on a nested type can have
+an invocation mapping while its enclosing type has no MethodTable.
+[RuntimeTypeInfo.TypeHandle](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/TypeInfos/RuntimeTypeInfo.cs)
+then requests a [NotSupportedException naming the type](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.Reflection.Execution/src/Internal/Reflection/Execution/PayForPlayExperience/MissingMetadataExceptionCreator.cs).
+WindAOT records the distinction in the existing activation flags of application
+types. Internal type descriptors remain available for metadata operations.
+
+The [NativeAOT MakeGenericType scanner](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/HandleCallAction.cs)
+roots exact instantiations when the arguments can be established locally.
+A static field may have storage without a runtime handle for the closed
+owner. WindAOT can infer a value type returned from a simple helper. The
+trimmed profiles now use this inference for the type's identity alone.
+The usage profile separately retains field accesses and called abstract
+slots. For the latter see
+[`GetDependenciesDueToVirtualMethodReflectability`](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs).
+
+[TypeHandleVisibility](../../TypeHandleVisibility/Program.cs) returned 100
+for both SDK controls and both WindAOT collectors in each profile. Use
+the [MetadataVisibility build and run options](README.md#reproduce) with
+this project. Five checks run in roots mode and six in usage mode. The
+extra check reads the static field. The test also checks the exception type
+and the type name in the diagnostic. This covers application class metadata
+and specific generic cases. It does not establish handle parity for all
+compound types, external assemblies or runtime-created generic instances.
+
+For both original Reflection projects, the converter used the unchanged
+Release assemblies from the control runner with the same pack and
+`--reflection-discovery retained`. The ordinary assembly SHA-256 was
+`88bed4f7569d0e24116afd52b10068ac0652249b13eb1ead47f0876672d03f3d`,
+and the usage build's was
+`07eb5538d081621a9d1e4adeced3becac7c2e54fbbb7b677f9464a66b2e943ef`.
+The exports were compiled with the CMake Release app target, reusing
+unchanged Ninja objects. Each native executable ran with both GC settings.
+Both progressed through TestFieldMetadata, TestContainment and
+TestInterfaceMethod. In the usage profile, before retaining abstract slots,
+the first interface lookup reported a missing method. Both then stopped
+with ArgumentException in TestByRefLikeTypeMethod.
+
+## Open delegates on byref-like value types
+
+[RuntimeMethodInfo](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/MethodInfos/RuntimeMethodInfo.cs)
+models the open receiver of a value type instance method as a reference to
+the declaring type. WindAOT's synthetic receiver now preserves the byref-like
+flag of that type when matching delegate signatures. The existing receiver
+comparison and restrictions on boxing still apply.
+
+[OpenRefStructDelegates](../../OpenRefStructDelegates/Program.cs) passed
+four checks on SDK NativeAOT and both WindAOT GC modes using the roots options
+above. It checks mutation of the original receiver, rejection of a by-value
+receiver and a distinct generic instantiation, and a value type argument.
+Both original projects now pass TestByRefLikeTypeMethod. They next failed
+the mscorlib-qualified lookup in TestILScanner.

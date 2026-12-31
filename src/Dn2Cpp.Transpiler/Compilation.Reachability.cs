@@ -2277,6 +2277,14 @@ internal sealed partial class Compilation
     {
         if (!_usedVirtualDecls.Add(decl))
             return;
+        // An abstract slot has no compiled body. A virtual call supplies
+        // its usage edge, just as NativeAOT's logical method body does.
+        if (ReflectionMembers == ReflectionMemberPolicy.Usage && decl.IsAbstract
+            && !decl.Module.IsTargetFramework && !decl.Handle.IsNil)
+        {
+            NoteReflectionMetadataOwner(decl.DeclaringClass);
+            ListReflectionRow(decl);
+        }
         NoteDateTimeFormatSlot(decl);
         NoteBoxedNumericFormatting(decl);
         // Casts and type tests need only the array relation, not the structural bodies.
