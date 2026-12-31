@@ -475,6 +475,42 @@ internal sealed partial class Compilation
                 WatchServiceInput(method, source.Position, demand);
     }
 
+    // A private Dictionary<Type, Type> can forward the same constructor
+    // contract without using ServiceDescriptor. Pair each registration
+    // with the reader of its own field before following either caller.
+    private sealed class TypeMap
+    {
+        internal readonly HashSet<(MethodInfo Method, Registration Pair)> Stores = new();
+        internal readonly HashSet<(MethodInfo Method, int Parameter)> Reads = new();
+    }
+
+    private readonly Dictionary<(ClassInfo, FieldDefinitionHandle), TypeMap> _typeMaps = new();
+
+    private TypeMap TypeMapFor(ClassInfo owner, FieldDefinitionHandle field)
+    {
+        if (!_typeMaps.TryGetValue((owner, field), out var map))
+            _typeMaps.Add((owner, field), map = new());
+        return map;
+    }
+
+    private void NoteTypeMapResolver(ReflectionApplication app, RSite site)
+    {
+        var method = app.Method;
+        if (method.Handle.IsNil || site.Receiver.TypeParameters is not [int position]
+            || !app.Summary.Sites.Any(s => s.Api.Op == ReflectionOp.ActivatorCreate))
+            return;
+        var reader = GetReflectionSummarizer(method.Module);
+        if (!reader.IsCoreCall(site.Token, "Type")) return;
+        foreach (var field in reader.TypeMapReads(method.Handle))
+        {
+            var map = TypeMapFor(method.DeclaringClass, field);
+            if (!map.Reads.Add((method, position)) || map.Stores.Count == 0) continue;
+            WatchServiceInput(method, position, default);
+            if (map.Reads.Count == 1)
+                foreach (var store in map.Stores) BindRegistration(store.Method, store.Pair);
+        }
+    }
+
     private void NoteServiceTypeArgument(ReflectionApplication app, MethodInfo method, RTypeArgumentSite site)
     {
         if (site.Parameter == 0 && ResolvesService(method))
@@ -490,16 +526,28 @@ internal sealed partial class Compilation
             && method.IsAbstract && method.Context.MethodArgs.Length == 0
             && _resolvedReceivers.GetValueOrDefault((app.Method, site.ReceiverOffset)) == method.DeclaringClass)
             _serviceCalls.Add((method, app.Method, app.Summary, site));
-        // DAM identifies the implementation, but only the descriptor contract
-        // pairs it with a service. The object key (even a Type), factory and
-        // instance never occupy either of the two formal Type slots.
-        if (method.Name != ".ctor" || method.Module.AssemblyName != DiAssembly
-            || method.DeclaringClass.FullName != DiNamespace + "ServiceDescriptor")
-            return;
         var members = AttributeParameterMembers(method, site.Parameter);
         if (!ReflectionLookupRules.MatchesAccessedMember(members, LookupMemberKind.Constructor,
                 LookupVisibility.Public, inherited: false))
             return;
+        // An annotation alone does not pair a service and implementation.
+        if (method.Name != ".ctor" || method.Module.AssemblyName != DiAssembly
+            || method.DeclaringClass.FullName != DiNamespace + "ServiceDescriptor")
+        {
+            if (GetReflectionSummarizer(method.Module).TypeMapStore(method.Handle) is { } store
+                && site.Parameter == store.Value)
+            {
+                var map = TypeMapFor(method.DeclaringClass, store.Field);
+                var pair = new Registration(new(store.Key), new(store.Value), members);
+                if (!map.Stores.Add((method, pair)) || map.Reads.Count == 0) return;
+                BindRegistration(method, pair);
+                if (map.Stores.Count == 1)
+                    foreach (var read in map.Reads) WatchServiceInput(read.Method, read.Parameter, default);
+            }
+            return;
+        }
+        // The object key (even a Type), factory and instance never occupy
+        // either of the two formal Type slots.
         var parameters = method.Signature.ParameterTypes;
         int service = -1;
         for (int i = 0; i < parameters.Length; i++)
