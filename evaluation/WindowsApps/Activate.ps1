@@ -29,7 +29,26 @@ if ($View -and !('WindView' -as [type])) {
 function Copy-ActivationLogs([string] $LocalState, [string] $Destination) {
     foreach ($file in 'windaot-result.txt','windaot-stdout.txt','windaot-stderr.txt') {
         $log = Join-Path $LocalState $file
-        if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log -Destination $Destination -Force }
+        if (!(Test-Path -LiteralPath $log)) { continue }
+        # A diagnostic file can still be open after the process signals
+        # exit. Read with sharing, retry only lock violations, and
+        # keep failures visible before the package's LocalState is removed.
+        $deadline = [DateTime]::UtcNow.AddSeconds(5)
+        while ($true) {
+            try {
+                $stream = [IO.File]::Open($log, 'Open', 'Read', 'ReadWrite, Delete')
+                break
+            } catch {
+                $code = $_.Exception.GetBaseException().HResult -band 0xffff
+                if ($code -notin 32,33 -or [DateTime]::UtcNow -ge $deadline) { throw }
+                Start-Sleep -Milliseconds 100
+            }
+        }
+        try {
+            $copy = [IO.File]::Create((Join-Path $Destination $file))
+            try { $stream.CopyTo($copy) }
+            finally { $copy.Dispose() }
+        } finally { $stream.Dispose() }
     }
 }
 

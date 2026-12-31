@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseAppHost>false</UseAppHost>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <Target Name="RequireLocalRunner" BeforeTargets="PrepareForBuild"
+          Condition="!Exists('$(WPR)\WPR.Engine.Wp8Native.dll')">
+    <Error Text="Set WPR to the local directory of Windows Phone Runtime 0.2.25." />
+  </Target>
+  <ItemGroup>
+    <Reference Include="$(WPR)\WPR.Engine.Wp8Native.dll;
+                        $(WPR)\WPR.Engine.XboxLive.dll;
+                        $(WPR)\WPR.Framework.Xna.dll;
+                        $(WPR)\WPR.Backend.FNA.dll;
+                        $(WPR)\WPR.Engine.GameLoop.dll;
+                        $(WPR)\WPR.Common.dll;
+                        $(WPR)\WPR.Engine.Graphics.dll"/>
+    <None Include="$(WPR)\wprcpu.dll;
+                        $(WPR)\SDL3.dll;
+                        $(WPR)\FNA3D.dll;
+                        $(WPR)\vkd3d-shader.dll;
+                        $(WPR)\FAudio.dll"
+          CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)"/>
+  </ItemGroup>
+</Project>

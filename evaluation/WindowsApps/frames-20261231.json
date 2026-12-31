@@ -1,0 +1,665 @@
+{
+  "stock": [],
+  "windaot": [
+    {
+      "model": "phone80",
+      "arch": "arm32",
+      "sdk": "8.0",
+      "toolset": "v110_wp80",
+      "compiler": "12ff5ad6b25ef83832ddf33397c75785daacffe61431e76f099b640a5acf3493",
+      "minimum": "6.2",
+      "device": "device",
+      "family": null,
+      "frontend": "cl 19.44.35230",
+      "runtime": {
+        "rid": "win-arm",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
+      },
+      "inputSha256": "15B53FD855B44BB692A4AB59281645540CAC5D096B637C58D998E0D18E0A63A9",
+      "winmd": "f8ef0176a0f5c468771988aedfb527877a59623b61c7d3fbc810dd54d11d0524",
+      "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "importLibrariesSha256": "69c6de1b0ecda1e843e0d440c74420bc9894da0456bcae67e894cce1902640d3",
+      "linker": "c4975b69d0732eda62fd4fd8a4971de5a9b195d05dacd19129dc93fa42eb22d3",
+      "crt": "726b7bf08228a39455f411db704601710f8942dbff0da44c25dff097eb481cf9",
+      "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389",
+      "apiList": "AllowList.xml",
+      "apiListSha256": "487e4702fba3ce296932b35825be54544235a23704c07c1242fc84992e127f90",
+      "manifestSha256": "276bb4c6b3868072a41e60f424bfdf9b0ca1f7e6b2e58d23856677c77ef058cc",
+      "machine": "0x1c4",
+      "subsystem": "6.2",
+      "dllCharacteristics": "0x8140",
+      "importsSha256": "9956adfab18ee4273166efebf1a21e686976d0a37611f2fdc3b5489e2b65ed47",
+      "imports": 188,
+      "exeSha256": "166fa5b68ca2ebc0f74e012d0dcc7c8004acf85812a2459124bc8a62ce6c8e80",
+      "packageSha256": "629ebc63abd77b1c7a7e21cd87c965e63447dae40c54e344cc99bcc3c6dff5f6",
+      "activation": null
+    },
+    {
+      "model": "phone80",
+      "arch": "arm32",
+      "sdk": "8.0",
+      "toolset": "v110_wp80",
+      "compiler": "12ff5ad6b25ef83832ddf33397c75785daacffe61431e76f099b640a5acf3493",
+      "minimum": "6.2",
+      "device": "device",
+      "family": null,
+      "frontend": "cl 19.44.35230",
+      "runtime": {
+        "rid": "win-arm",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
+      },
+      "inputSha256": "BE129B9B4AF04B8D07D231ED4EE710E13760386AD6307F77029A60BABD3F416B",
+      "winmd": "f8ef0176a0f5c468771988aedfb527877a59623b61c7d3fbc810dd54d11d0524",
+      "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "importLibrariesSha256": "a586571717682b2334035d3f246fe40b23e46ec1cac3aa750aea082bdb483c29",
+      "linker": "c4975b69d0732eda62fd4fd8a4971de5a9b195d05dacd19129dc93fa42eb22d3",
+      "crt": "726b7bf08228a39455f411db704601710f8942dbff0da44c25dff097eb481cf9",
+      "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389",
+      "apiList": "AllowList.xml",
+      "apiListSha256": "487e4702fba3ce296932b35825be54544235a23704c07c1242fc84992e127f90",
+      "manifestSha256": "276bb4c6b3868072a41e60f424bfdf9b0ca1f7e6b2e58d23856677c77ef058cc",
+      "machine": "0x1c4",
+      "subsystem": "6.2",
+      "dllCharacteristics": "0x8140",
+      "importsSha256": "cb6f1dbec0a40af8a4d124240772368059b838368b8342b2ca15f8c727a4c74e",
+      "imports": 186,
+      "exeSha256": "bc29211177a5bba7777d9e88b20147522848b582058418fd670224237d0ce1d5",
+      "packageSha256": "fa7917cb11decce317ff08a5086dbf8c70594fa87d7d00c8a0ee1f269f1a0055",
+      "activation": null
+    },
+    {
+      "model": "store",
+      "arch": "x64",
+      "sdk": "8.0",
+      "toolset": "v110",
+      "compiler": "a68261a46fd5e52b886502148a78773fb3d9b8b16c850e3a1d8b8b152d04f40e",
+      "minimum": "6.2",
+      "device": null,
+      "family": null,
+      "frontend": "clang-cl 18.0.4",
+      "runtime": {
+        "rid": "win-x64",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x64",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+      },
+      "inputSha256": "15B53FD855B44BB692A4AB59281645540CAC5D096B637C58D998E0D18E0A63A9",
+      "winmd": "90dac350b8c4eb2308a56de8ada4bdffe1a951d0d3cdae0d967b953b0144b786",
+      "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "importLibrariesSha256": "6b1e8d1f75aa8304198064a8c65bee09c053407905d8d41002526decc12b4872",
+      "linker": "c4975b69d0732eda62fd4fd8a4971de5a9b195d05dacd19129dc93fa42eb22d3",
+      "crt": "828df1bf160912d201d9195e44d83e6f9b308c69289229238396a3753fa2afc2",
+      "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389",
+      "vclibsSha256": "0f518ac2749e5c0f807743fea690fae5e5bcab97c007accabcc94ce366721675",
+      "apiList": "SupportedAPIsXML-6.2.0.xml",
+      "apiListSha256": "0a0a2430db72c4a5a7f64ed16c72ae891fa1feee5765a4fd848aa6ba55c20e69",
+      "manifestSha256": "a990534085d03ee2e70b23795a933e9e5eee41f60074061faf297a5ed0718c3e",
+      "machine": "0x8664",
+      "subsystem": "6.2",
+      "dllCharacteristics": "0x9160",
+      "importsSha256": "8ada36cb387e20981dc15cebb556dcbef0af89915e7e4e29f489fe8b52071791",
+      "imports": 194,
+      "exeSha256": "e12aaf564ba72d8638d2ecae8d73187d5e18ede01a588fe042dff9f9a2bb6d54",
+      "packageSha256": "aca3129846623275e9594f3a25fd5e8ebef7f7b1425a810b2d137b2af08dbf50",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.s80.x64.universal_1.0.0.0_x64__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.110.00_11.0.51106.1_x64__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 1,
+        "window": {
+          "class": "Windows.UI.Core.CoreWindow",
+          "frameHosted": true,
+          "width": 2048,
+          "height": 1536
+        },
+        "stdout": [
+          "PASS 24 Direct3D frames"
+        ],
+        "visibleForMs": 4000,
+        "closeTarget": "ApplicationFrameWindow",
+        "beforeRemoval": "exited",
+        "cleanExit": false,
+        "receipt": {
+          "frames": [
+            {
+              "file": "gradient.png",
+              "width": 2048,
+              "height": 1536,
+              "colors": 257,
+              "bgrxSha256": "35A7F92C7AD10AA7CE6ACA1A6976EFC741A4FEDEFC95391BED064110C45DBB9B",
+              "pngSha256": "fbf031495021f4039e88dcf38322cbfe85aa94b0e53a05c9777809c3f893d83b"
+            }
+          ],
+          "samples": [
+            {
+              "x": 512,
+              "y": 768,
+              "rgb": [
+                192,
+                230,
+                63
+              ]
+            },
+            {
+              "x": 1024,
+              "y": 768,
+              "rgb": [
+                128,
+                230,
+                127
+              ]
+            },
+            {
+              "x": 1536,
+              "y": 768,
+              "rgb": [
+                64,
+                230,
+                191
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "model": "store",
+      "arch": "x86",
+      "sdk": "8.0",
+      "toolset": "v110",
+      "compiler": "a68261a46fd5e52b886502148a78773fb3d9b8b16c850e3a1d8b8b152d04f40e",
+      "minimum": "6.2",
+      "device": null,
+      "family": null,
+      "frontend": "clang-cl 18.0.4",
+      "runtime": {
+        "rid": "win-x86",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
+      },
+      "inputSha256": "15B53FD855B44BB692A4AB59281645540CAC5D096B637C58D998E0D18E0A63A9",
+      "winmd": "90dac350b8c4eb2308a56de8ada4bdffe1a951d0d3cdae0d967b953b0144b786",
+      "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "importLibrariesSha256": "29d7ed352e2cd51ecb305e8720936ea65b84aa443e03bfd9fef63bb885fe7065",
+      "linker": "c4975b69d0732eda62fd4fd8a4971de5a9b195d05dacd19129dc93fa42eb22d3",
+      "crt": "3ca8b179243f7a4e7f9242e428811822387879a4a9c49c19cfec99296299d2a8",
+      "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389",
+      "vclibsSha256": "c4c39183868eb5494b1a86c8498fde57715b858d6a7daf30e3918bfdc073c0cd",
+      "apiList": "SupportedAPIsXML-6.2.0.xml",
+      "apiListSha256": "0a0a2430db72c4a5a7f64ed16c72ae891fa1feee5765a4fd848aa6ba55c20e69",
+      "manifestSha256": "52604aa61b282469c0858d6cad30db402c514b67e9e5a41dd375292d23d918f4",
+      "machine": "0x14c",
+      "subsystem": "6.2",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "6e3f74226e37f2745d59d66dfdff45c4c7a23dd60416241e9bef091116ff00d2",
+      "imports": 195,
+      "exeSha256": "81cb09282256ebbad78a17a7ad83497fed4928acf4f0e48de3463f71e19d1779",
+      "packageSha256": "e503d4ea135c6a9ca4a5366a920195500111f424a409f26f7af7581d66b775fb",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.s80.x86.universal_1.0.0.0_x86__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.110.00_11.0.51106.1_x86__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 1,
+        "window": {
+          "class": "Windows.UI.Core.CoreWindow",
+          "frameHosted": true,
+          "width": 2048,
+          "height": 1536
+        },
+        "stdout": [
+          "PASS 24 Direct3D frames"
+        ],
+        "visibleForMs": 4000,
+        "closeTarget": "ApplicationFrameWindow",
+        "beforeRemoval": "exited",
+        "cleanExit": false,
+        "receipt": {
+          "frames": [
+            {
+              "file": "gradient.png",
+              "width": 2048,
+              "height": 1536,
+              "colors": 257,
+              "bgrxSha256": "35A7F92C7AD10AA7CE6ACA1A6976EFC741A4FEDEFC95391BED064110C45DBB9B",
+              "pngSha256": "fbf031495021f4039e88dcf38322cbfe85aa94b0e53a05c9777809c3f893d83b"
+            }
+          ],
+          "samples": [
+            {
+              "x": 512,
+              "y": 768,
+              "rgb": [
+                192,
+                230,
+                63
+              ]
+            },
+            {
+              "x": 1024,
+              "y": 768,
+              "rgb": [
+                128,
+                230,
+                127
+              ]
+            },
+            {
+              "x": 1536,
+              "y": 768,
+              "rgb": [
+                64,
+                230,
+                191
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "model": "store",
+      "arch": "x64",
+      "sdk": "8.1",
+      "toolset": "v120",
+      "compiler": "a68261a46fd5e52b886502148a78773fb3d9b8b16c850e3a1d8b8b152d04f40e",
+      "minimum": "6.3",
+      "device": null,
+      "family": null,
+      "frontend": "clang-cl 18.0.4",
+      "runtime": {
+        "rid": "win-x64",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x64",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+      },
+      "inputSha256": "15B53FD855B44BB692A4AB59281645540CAC5D096B637C58D998E0D18E0A63A9",
+      "winmd": "08ada3d17634c968d6fef75f6a4dcfddba2b2f15ca57df24ab84b719b96c1ea4",
+      "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "importLibrariesSha256": "b5b6afb1fb599373e5d1ad2421e0974d55b51802d93f8c237df7e5bc3accc2ef",
+      "linker": "aafed37100cae3e25388acb0244219427c4b7dd9a155a7df011f5a5ddde3be64",
+      "crt": "40711b38e777061c44d80429c110c56dd4bbb55dc24af13d5a32c17fd47a7234",
+      "fxcSha256": "519975ad930b9fc4f544a9b63454ea17e0cf399586e5d022aa0cf2c5303c44b0",
+      "vclibsSha256": "81cc26b6c01790dcca88c33a03b4171f5616c4585690d868539f7d8b9343efbb",
+      "apiList": "SupportedAPIsXML-6.3.0.xml",
+      "apiListSha256": "0e26a1435384a641fb23697c818d29cc910cf75a6147ed3704eafe8266dac86d",
+      "manifestSha256": "ab9191b03331f6ef33d3e5b2a84bd02101936c66a07567c4258c07e13bdf5f85",
+      "machine": "0x8664",
+      "subsystem": "6.3",
+      "dllCharacteristics": "0x9160",
+      "importsSha256": "2428131295c512649b885c51582c3c4677bc99f4249ca3fc622161e4fe3808d3",
+      "imports": 185,
+      "exeSha256": "43f252ab46df5a74b4280040844e7df8c4f5b8d0fee1622b27ae8b9d6fd74372",
+      "packageSha256": "fc9b6c77c3926ce50bbac563a5b5b500ad12eae953ef5a5c3af6703d91a39771",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.s81.x64.universal_1.0.0.0_x64__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.120.00_12.0.21005.1_x64__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 1,
+        "window": {
+          "class": "Windows.UI.Core.CoreWindow",
+          "frameHosted": true,
+          "width": 2048,
+          "height": 1536
+        },
+        "stdout": [
+          "PASS 24 Direct3D frames"
+        ],
+        "visibleForMs": 4000,
+        "closeTarget": "ApplicationFrameWindow",
+        "beforeRemoval": "exited",
+        "cleanExit": false,
+        "receipt": {
+          "frames": [
+            {
+              "file": "gradient.png",
+              "width": 2048,
+              "height": 1536,
+              "colors": 257,
+              "bgrxSha256": "35A7F92C7AD10AA7CE6ACA1A6976EFC741A4FEDEFC95391BED064110C45DBB9B",
+              "pngSha256": "fbf031495021f4039e88dcf38322cbfe85aa94b0e53a05c9777809c3f893d83b"
+            }
+          ],
+          "samples": [
+            {
+              "x": 512,
+              "y": 768,
+              "rgb": [
+                192,
+                230,
+                63
+              ]
+            },
+            {
+              "x": 1024,
+              "y": 768,
+              "rgb": [
+                128,
+                230,
+                127
+              ]
+            },
+            {
+              "x": 1536,
+              "y": 768,
+              "rgb": [
+                64,
+                230,
+                191
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "model": "store",
+      "arch": "x86",
+      "sdk": "8.1",
+      "toolset": "v120",
+      "compiler": "a68261a46fd5e52b886502148a78773fb3d9b8b16c850e3a1d8b8b152d04f40e",
+      "minimum": "6.3",
+      "device": null,
+      "family": null,
+      "frontend": "clang-cl 18.0.4",
+      "runtime": {
+        "rid": "win-x86",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
+      },
+      "inputSha256": "15B53FD855B44BB692A4AB59281645540CAC5D096B637C58D998E0D18E0A63A9",
+      "winmd": "08ada3d17634c968d6fef75f6a4dcfddba2b2f15ca57df24ab84b719b96c1ea4",
+      "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "importLibrariesSha256": "714b473ae252ea375b9d4f43b76dbca89258673a3f23aaa116df21d18feeb65c",
+      "linker": "aafed37100cae3e25388acb0244219427c4b7dd9a155a7df011f5a5ddde3be64",
+      "crt": "e53a695a37d2f91e833686cf93dcc7ada84a2b1c8b50b815d58fe47cd71b223d",
+      "fxcSha256": "519975ad930b9fc4f544a9b63454ea17e0cf399586e5d022aa0cf2c5303c44b0",
+      "vclibsSha256": "b84b2012d539c5eaaf9eae510057a86cbba9b7503b73523a65ab640974c2accb",
+      "apiList": "SupportedAPIsXML-6.3.0.xml",
+      "apiListSha256": "0e26a1435384a641fb23697c818d29cc910cf75a6147ed3704eafe8266dac86d",
+      "manifestSha256": "2e88927d04e2bba59419b478e7be451e39e8c19b8ef2de415cc663a015fe4644",
+      "machine": "0x14c",
+      "subsystem": "6.3",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "bcf62e4d753b87a2b7c9d59834925a34871c47f08e07b4a8b9d9f4b4a8fa60a3",
+      "imports": 185,
+      "exeSha256": "7f1b747cbc50e1f88dd136a7681e23959619f031e0838a30791b32d341567d92",
+      "packageSha256": "a157ee529b8a0e5b65463cc58b48f33f6ff4fec4291b8fa27a46dd7971c12f70",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.s81.x86.universal_1.0.0.0_x86__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.120.00_12.0.21005.1_x86__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 1,
+        "window": {
+          "class": "Windows.UI.Core.CoreWindow",
+          "frameHosted": true,
+          "width": 2048,
+          "height": 1536
+        },
+        "stdout": [
+          "PASS 24 Direct3D frames"
+        ],
+        "visibleForMs": 4000,
+        "closeTarget": "ApplicationFrameWindow",
+        "beforeRemoval": "exited",
+        "cleanExit": false,
+        "receipt": {
+          "frames": [
+            {
+              "file": "gradient.png",
+              "width": 2048,
+              "height": 1536,
+              "colors": 257,
+              "bgrxSha256": "35A7F92C7AD10AA7CE6ACA1A6976EFC741A4FEDEFC95391BED064110C45DBB9B",
+              "pngSha256": "fbf031495021f4039e88dcf38322cbfe85aa94b0e53a05c9777809c3f893d83b"
+            }
+          ],
+          "samples": [
+            {
+              "x": 512,
+              "y": 768,
+              "rgb": [
+                192,
+                230,
+                63
+              ]
+            },
+            {
+              "x": 1024,
+              "y": 768,
+              "rgb": [
+                128,
+                230,
+                127
+              ]
+            },
+            {
+              "x": 1536,
+              "y": 768,
+              "rgb": [
+                64,
+                230,
+                191
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "model": "uwp",
+      "arch": "x64",
+      "sdk": "10.0.26100.0",
+      "toolset": "v145",
+      "compiler": "d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee",
+      "minimum": "10.0.19041.0",
+      "device": null,
+      "family": "Windows.Universal",
+      "frontend": "cl 19.52.37032",
+      "runtime": {
+        "rid": "win-x64",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x64",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+      },
+      "inputSha256": "15B53FD855B44BB692A4AB59281645540CAC5D096B637C58D998E0D18E0A63A9",
+      "winmd": "e4e3552b1032d22276d1b3b029b61c9f10a7d03217e68d8e391d842d391145d5",
+      "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "importLibrariesSha256": "7eb39827e5f2e23bf8ad2bcccfcf5bf4628a88b7610243db06b12033dbfa597c",
+      "linker": "5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276",
+      "crt": "8c1dc103f983c51efb5b74015413f15a62d1878242f148ab9ccee8672635f5e5",
+      "fxcSha256": "3c1d8f3aa0d1c970732f14d61d3a4b5dfa8ca4b7c81d567643f39f6cef412010",
+      "vclibsSha256": "9c17b521f9d690a1f504da5108ed6eec5669eb3a8fd1331eef43e40d84e74283",
+      "apiList": "SupportedAPIs-x64.xml",
+      "apiListSha256": "5da1ef2248af5b0adfbf44d30e6f3629a60b665fb6c4e0a3ea0aedc779c1c376",
+      "manifestSha256": "4ace3759e42592b80020e91150b744670b4352537b939bf05c8856c560ee5c7d",
+      "machine": "0x8664",
+      "subsystem": "10.0",
+      "dllCharacteristics": "0x9160",
+      "importsSha256": "9e13112acfe104407f27dbb9d3d744d548dee89b93fa7f8adcfdb85a7d7311cf",
+      "imports": 176,
+      "exeSha256": "e60f84500819b33841a57269c16406b2b8de9db1f1c246e7f161eccc3866efa8",
+      "packageSha256": "3c7156005b787ff246b9300847f1e0ed3fcbf5fb1ef0db077601d4eb3858c819",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.uwp.x64.universal_1.0.0.0_x64__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.140.00_14.0.33519.0_x64__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 1,
+        "window": {
+          "class": "Windows.UI.Core.CoreWindow",
+          "frameHosted": true,
+          "width": 2048,
+          "height": 1536
+        },
+        "stdout": [
+          "PASS 24 Direct3D frames"
+        ],
+        "visibleForMs": 4000,
+        "closeTarget": "ApplicationFrameWindow",
+        "beforeRemoval": "exited",
+        "cleanExit": false,
+        "receipt": {
+          "frames": [
+            {
+              "file": "gradient.png",
+              "width": 2048,
+              "height": 1536,
+              "colors": 255,
+              "bgrxSha256": "55576B6D37321F23F89C849B1CE95185CD0CF7E9CD2FC51A93215C3463BC1707",
+              "pngSha256": "7cd82153ca85063030c38bfaeea1d381f2a510d979871be535141307906f0329"
+            }
+          ],
+          "samples": [
+            {
+              "x": 512,
+              "y": 768,
+              "rgb": [
+                192,
+                230,
+                63
+              ]
+            },
+            {
+              "x": 1024,
+              "y": 768,
+              "rgb": [
+                128,
+                230,
+                127
+              ]
+            },
+            {
+              "x": 1536,
+              "y": 768,
+              "rgb": [
+                64,
+                230,
+                191
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "model": "uwp",
+      "arch": "x86",
+      "sdk": "10.0.26100.0",
+      "toolset": "v145",
+      "compiler": "8747851e3afb79a932371cd1ef967997428c76af22bc76391ef5c05ef8322846",
+      "minimum": "10.0.19041.0",
+      "device": null,
+      "family": "Windows.Universal",
+      "frontend": "cl 19.52.37032",
+      "runtime": {
+        "rid": "win-x86",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
+      },
+      "inputSha256": "15B53FD855B44BB692A4AB59281645540CAC5D096B637C58D998E0D18E0A63A9",
+      "winmd": "e4e3552b1032d22276d1b3b029b61c9f10a7d03217e68d8e391d842d391145d5",
+      "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "importLibrariesSha256": "1b3f97e7a05b57eaf0db2c3a614da86cd5dd5ecdbb1f217152c65f59e1a73b51",
+      "linker": "f01fe450c14b0319bba24a42e85a7f5edb51448edb0ee3d221f1b6b61051b07b",
+      "crt": "c345c7dd3e8d94ca43d4ed754805a031cd9651689d7952a27ec140542afa1c75",
+      "fxcSha256": "3c1d8f3aa0d1c970732f14d61d3a4b5dfa8ca4b7c81d567643f39f6cef412010",
+      "vclibsSha256": "7ba6ea7bc32cd58b7e0683da588796086accfb74efb7a3e525e9f8014d2ad663",
+      "apiList": "SupportedAPIs-x86.xml",
+      "apiListSha256": "eab7a21b890dbf89eba7fc390da92a8a9bd3e6dee6fda5671af198c6e5a1fd0c",
+      "manifestSha256": "a5fb76e851a54c0fe6b929e23c9bba12eee89189d0962922741437413cb23803",
+      "machine": "0x14c",
+      "subsystem": "10.0",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "53af03fce7e4317fc67c48013421ab98b8a1ae27aa19acfe17b81035c7052edb",
+      "imports": 174,
+      "exeSha256": "96350edfd10cc16a76a799e0db3564c6cfd432f0d8059f448efe79969047d14f",
+      "packageSha256": "38ebd32126759a533ce62bdb7120c4d795d946c132447f8ba25ff6cde063e54e",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.uwp.x86.universal_1.0.0.0_x86__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.140.00_14.0.33519.0_x86__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 1,
+        "window": {
+          "class": "Windows.UI.Core.CoreWindow",
+          "frameHosted": true,
+          "width": 2048,
+          "height": 1536
+        },
+        "stdout": [
+          "PASS 24 Direct3D frames"
+        ],
+        "visibleForMs": 4000,
+        "closeTarget": "ApplicationFrameWindow",
+        "beforeRemoval": "exited",
+        "cleanExit": false,
+        "receipt": {
+          "frames": [
+            {
+              "file": "gradient.png",
+              "width": 2048,
+              "height": 1536,
+              "colors": 255,
+              "bgrxSha256": "55576B6D37321F23F89C849B1CE95185CD0CF7E9CD2FC51A93215C3463BC1707",
+              "pngSha256": "7cd82153ca85063030c38bfaeea1d381f2a510d979871be535141307906f0329"
+            }
+          ],
+          "samples": [
+            {
+              "x": 512,
+              "y": 768,
+              "rgb": [
+                192,
+                230,
+                63
+              ]
+            },
+            {
+              "x": 1024,
+              "y": 768,
+              "rgb": [
+                128,
+                230,
+                127
+              ]
+            },
+            {
+              "x": 1536,
+              "y": 768,
+              "rgb": [
+                64,
+                230,
+                191
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

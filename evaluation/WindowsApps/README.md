@@ -4,7 +4,9 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 
 ## 已验证范围
 
-[2026-12-31 构建与激活记录](verified-20261231.json) 的 `stock` 包含 14 个微软 Direct3D 模板包，`windaot` 包含从同一份 net11.0 DLL 导出的 16 个原生包。每组在 Windows 11 上各激活了 6 个包。`activation: null` 表示没有运行结果。没有使用 Windows 8、8.1、RT 或 Phone 设备。未完成商店认证。
+[2026-12-31 构建与激活记录](verified-20261231.json) 的 `stock` 包含 14 个微软 Direct3D 模板包，`windaot` 包含从同一份 net11.0 DLL 导出的 16 个原生包。每组在 Windows 11 上各激活了 6 个包。6 个 WindAOT 探针的 Main 均返回 0，进程退出码为 0 的有 1 个，为 1 的有 5 个。`activation: null` 表示没有 Windows 系统激活记录。没有使用 Windows 8、8.1、RT 或 Phone 设备。未完成商店认证。
+
+[新增帧测试](frames-20261231.json) 包含 6 个 Windows 11 AppX 和 2 个 WP8 ARM XAP。前者逐个检查了最终窗口的三处像素。[Phone 兼容层测试](PhoneRunner.md) 另记录三个 WindAOT 包和一个微软模板包的实际 ARM 执行范围、返回与画面。
 
 [现代 .NET UWP 项目与 AppContainer 测试](Projects.md) 记录了另 25 个包的检查。12 个原项目包和 8 个专项 DLL 包在 Windows 11 激活，另 5 个 ARM 项目包通过交叉链接与打包。验证覆盖 CoreWindow、XAML、WindEngine 示例和现有游戏项目。
 
@@ -19,7 +21,7 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 | `uwp --windows-family mobile` | 10.0.26100.0 / v145 | 同 UWP | x86 模拟器目标交叉构建。ARM32 对应移动设备 |
 | `store` | 8.0 / v110、8.1 / v120 | 两代 x86、x64 都在 Windows 11 激活，ARM32 交叉构建 | 两代 x86、x64 在 Windows 11 激活和测试通过，ARM32 交叉构建 |
 | `phone81` | 8.1 / v120_wp81 | x86 和 ARM32 WinRT AppX | x86 模拟器与 ARM32 实机目标交叉构建 |
-| `phone80` | 8.0 / v110_wp80 | x86 和 ARM32 Modern Native XAP | x86 模拟器与 ARM32 实机目标交叉构建 |
+| `phone80` | 8.0 / v110_wp80 | x86 和 ARM32 Modern Native XAP。WPR 只看到模板清屏 | x86 模拟器目标交叉构建，ARM32 设备目标另经 WPR 执行 |
 
 Windows RT 8/8.1 对应 Store ARM32。Phone 8.1 使用独立的 PhoneIdentity、6.3.1 先决条件和 Phone VCLibs。Phone 8.0 使用原生 Direct3D、WMAppManifest.xml 和系统 CRT，范围不含 Silverlight、XNA 或手机 CLR。AppX 用 SDK 的 MakeAppx 打包，XAP 用微软原生 VC 项目使用的清单验证与 XapPackager 任务。包内不需要托管运行库。
 
@@ -105,6 +107,8 @@ Phone 8.1 记录采用 VS 2013 Update 5 的 `packages/Win81_SDK/Windows App Cert
 `Activate.ps1 -View -Capture` 可检查持续运行的窗口。脚本核对进程包身份和可见的 CoreWindow，只采集目标窗口。可用 `-ViewAction` 传入脚本块，对参数中的窗口执行额外检查。关闭请求、进程退出码、是否由注销触发退出和包移除结果单独记录。窗口可见或帧哈希变化本身不能证明输入生效或应用正常返回。测试使用独立的包身份，遇到已安装的同名应用会中止。
 
 [CoreApplication](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.core.coreapplication.run) 激活窗口并向 Main 传递单个完整参数。默认入口使用 MTA 工作线程，标有 STAThread 的入口使用窗口线程。首次激活后不重复初始化运行时。应用包目前使用 invariant globalization 和 UTF-8 精简控制台，独立托管 TLS 处于禁用状态。运行期间可用 `--diagnostics` 将输出记录在 LocalState。启用 `--direct3d` 后，`WindowsSurface` 提供固定尺寸的 BGRA8 帧提交。
+
+Direct3D 构建使用目标 SDK 的 `fxc.exe` 预编译着色器。用上面的 DLL 步骤将输入换成 [FrameProbe](Frames/FrameProbe.csproj) 默认 MTA 版本，构建时选择 `--direct3d --diagnostics`。执行 `pwsh -File evaluation/WindowsApps/Check-Gradient.ps1 -Appx $package -Out $newDirectory`，旧 Store 包按需附加 `-Framework $matchingSignedVCLibs`。脚本用 `hold` 激活，等待 24 帧完成，取样最后一帧再发出关闭请求。六个窗口宽度的 1/4、1/2、3/4 处 RGB 均为 (192,230,63)、(128,230,127)、(64,230,191)。该模式验证显示与关闭，普通启动另行验证 Main。首次 Store 8.0 x86 取样成功后遇到日志文件共享冲突，改为共享读取并对锁冲突限时重试后全部复测通过。
 
 UWP 的 HTTP 和 HTTPS 使用 Windows 原生传输。构建 SDK 和最低系统都达到 10.0.20348.0 时选用 WinHTTP，其他 UWP 目标使用 Windows.Web.Http。[本机回环测试](Http/check.py) 分别验证两种传输的流式读写、中止、重定向、策略和不受信任的证书。用 Store CRT 对同一对象做链接检查，实际请求由桌面进程执行。测试没有添加回环豁免，也没有验证 AppContainer 内的网络能力。
 

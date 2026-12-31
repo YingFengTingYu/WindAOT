@@ -1,0 +1,176 @@
+{
+  "compatibilityLayer": "WPR 0.2.25",
+  "engineSha256": "77244d9d0d4900d7a0dc51cc55e23da5d112c146249e5f70b9aaa51e9ee3ac76",
+  "cpuSha256": "4118ef66818860b0e98f613468362591d55821d3233160871defa08575aec268",
+  "host": "26300",
+  "guest": "WP8 ARM Modern Native",
+  "deviceTest": false,
+  "stock": {
+    "packageSha256": "c69f5d4373e883f330746ba94fb8c8c562efe8bf7c96952cc6d7551a04d08c90",
+    "exeSha256": "913cb9165c49b4eb19af05a885da6ab43823104433221390861d3276e180abfd",
+    "outcome": "test hook WPR_TEST_WP8_STOP_AFTER_FRAMES=60",
+    "guestFrames": 60,
+    "hostSamples": 110,
+    "backBuffer": [
+      1280,
+      768
+    ],
+    "maxDistinctColors": 1,
+    "centerAtMaxColors": [
+      0,
+      0,
+      0,
+      255
+    ],
+    "defaulted": [],
+    "raised": [
+      "InvalidArgumentException",
+      "NullReferenceException"
+    ],
+    "centerColors": [
+      [
+        0,
+        0,
+        0,
+        255
+      ],
+      [
+        25,
+        25,
+        112,
+        255
+      ]
+    ],
+    "observedClearSamples": 60
+  },
+  "probe": {
+    "packageSha256": "0f93021455c199daa0183ad8d4ce40d53732967c1e9f0200b5634a79b8ce0691",
+    "exeSha256": "d17534c35db5a3a2a71753f2c308d1ea0c28a30f8bb503822055ddf202841729",
+    "outcome": "the image called CoreApplication.Exit()",
+    "guestFrames": 1,
+    "hostSamples": 65,
+    "backBuffer": [
+      1280,
+      768
+    ],
+    "maxDistinctColors": 15360,
+    "centerAtMaxColors": [
+      48,
+      127,
+      126,
+      255
+    ],
+    "defaulted": [
+      "__wgetmainargs x1",
+      "_wfreopen_s x2"
+    ],
+    "raised": [],
+    "mainResult": 0,
+    "inputSha256": "46DA8244B1DAA226CDA689C21D45C7BD8041CC902B74B02C4F5C1E79553C9251",
+    "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389"
+  },
+  "mta": {
+    "packageSha256": "629ebc63abd77b1c7a7e21cd87c965e63447dae40c54e344cc99bcc3c6dff5f6",
+    "exeSha256": "166fa5b68ca2ebc0f74e012d0dcc7c8004acf85812a2459124bc8a62ce6c8e80",
+    "outcome": "the image called CoreApplication.Exit()",
+    "guestFrames": 24,
+    "hostSamples": 73,
+    "backBuffer": [
+      1280,
+      768
+    ],
+    "maxDistinctColors": 96,
+    "centerAtMaxColors": [
+      129,
+      0,
+      126,
+      255
+    ],
+    "defaulted": [
+      "__wgetmainargs x1",
+      "_wfreopen_s x2"
+    ],
+    "raised": [],
+    "mainResult": 0,
+    "inputSha256": "15B53FD855B44BB692A4AB59281645540CAC5D096B637C58D998E0D18E0A63A9",
+    "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389",
+    "observedGreens": [
+      0,
+      10,
+      20,
+      30,
+      40,
+      50,
+      60,
+      70,
+      80,
+      90,
+      100,
+      110,
+      120,
+      130,
+      140,
+      150,
+      160,
+      170,
+      180,
+      190,
+      200,
+      210,
+      220,
+      230
+    ]
+  },
+  "sta": {
+    "packageSha256": "fa7917cb11decce317ff08a5086dbf8c70594fa87d7d00c8a0ee1f269f1a0055",
+    "exeSha256": "bc29211177a5bba7777d9e88b20147522848b582058418fd670224237d0ce1d5",
+    "outcome": "the image called CoreApplication.Exit()",
+    "guestFrames": 24,
+    "hostSamples": 50,
+    "backBuffer": [
+      1280,
+      768
+    ],
+    "maxDistinctColors": 96,
+    "centerAtMaxColors": [
+      129,
+      0,
+      126,
+      255
+    ],
+    "defaulted": [
+      "__wgetmainargs x1",
+      "_wfreopen_s x2"
+    ],
+    "raised": [],
+    "mainResult": 0,
+    "inputSha256": "BE129B9B4AF04B8D07D231ED4EE710E13760386AD6307F77029A60BABD3F416B",
+    "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389",
+    "observedGreens": [
+      0,
+      10,
+      20,
+      30,
+      40,
+      50,
+      60,
+      70,
+      80,
+      90,
+      100,
+      110,
+      120,
+      130,
+      140,
+      150,
+      160,
+      170,
+      180,
+      190,
+      200,
+      210,
+      220,
+      230
+    ]
+  }
+}
