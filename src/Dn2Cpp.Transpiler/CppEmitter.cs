@@ -10663,7 +10663,9 @@ internal sealed partial class CppEmitter
         sb.AppendLine("    {");
         sb.AppendLine($"        auto* dg = ({type}*)dn2cpp_alloc(sizeof({type}));");
         sb.AppendLine($"        ((Dn2CppObject*)dg)->type = &{binding.Type.CppTypeInfoName};");
-        if (binding.Target is not { } receiver)
+        if (binding.Target.Text is { } literal)
+            sb.AppendLine($"        dg->f_target = (Dn2CppObject*){_literals.GetOrAdd(literal)};");
+        else if (binding.Target.Object is not InitialInstance receiver)
             sb.AppendLine("        dg->f_target = nullptr;");
         else if (_initialObjectOwners!.TryGetValue(receiver, out var existing))
             sb.AppendLine($"        dg->f_target = (Dn2CppObject*){existing};");

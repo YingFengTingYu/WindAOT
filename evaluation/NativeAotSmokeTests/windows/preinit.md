@@ -166,3 +166,17 @@ All four configurations and both masked runs returned 100. The upstream program 
 delegate tests, including reflection on a private method, and all three intervening readonly
 dependency tests. The first failure was `TestDelegateToOtherClass` at line 794 (0xC0000409) with
 both CPU configurations.
+
+## Readonly delegates on literal receivers
+
+Binding a public nonvirtual CoreLib object method to a string literal reuses the interned string
+and the ordinary callable-body registration path. This matters even if the method has no normal
+emitted IL body. A first MSVC build exposed a missing `Object.GetType` declaration. Restoring the
+same address registration as `ldftn` fixed it with the same managed DLL. Constructing a numeric
+`beforefieldinit` class can also proceed if its instance constructor cannot observe any statics.
+An explicit initializer on another class still blocks that construction.
+
+The probe checks the string receiver and return type, shared delegates across classes, and the
+timing of a required static constructor. It returned 100 in all four configurations and both masked
+runs. The original project passed `TestDelegateToOtherClass`, both loop budget cases and switch
+boundaries. The next failure was `TestDrawCircle` at line 924 (0xC0000409) in both CPU modes.

@@ -105,6 +105,40 @@ static class VirtualCallback
     public static readonly Func<int> Call = Instance.Read;
 }
 
+static class LinkedCallbacks
+{
+    public static readonly Func<int> Read = Meter.Shared;
+    public static readonly Func<Type> Inspect = ReadonlyValues.Inspect;
+    public static readonly Func<Type> Direct = ReadonlyValues.Label.GetType;
+}
+
+sealed class Meter
+{
+    public static readonly Func<int> Shared = ReadonlyValues.Instance.Read;
+    readonly int _count;
+    public Meter(int count) => _count = count;
+    public int Read() => _count;
+}
+
+static class ReadonlyValues
+{
+    public static readonly Meter Instance = new Meter(23);
+    public static readonly string Label = "value";
+    public static readonly Func<Type> Inspect = Label.GetType;
+}
+
+static class TriggerOwner
+{
+    public sealed class Trigger
+    {
+        static Trigger() => External.Effects++;
+        public int Count = 4;
+    }
+
+    public static readonly Trigger Item;
+    static TriggerOwner() => Item = new Trigger();
+}
+
 static class DerivedValues
 {
     public static readonly int Count = Middle.Count + 1;
@@ -411,6 +445,16 @@ static class Program
         if (Callbacks.Bound() != 1 || bound() != 2 || Callbacks.Again() != 3 || Callbacks.Lambda() != 73)
             return 34;
         if (!HasConstructor(typeof(VirtualCallback)) || VirtualCallback.Call() != 7) return 35;
+        if (HasConstructor(typeof(LinkedCallbacks)) != lazy || LinkedCallbacks.Read() != 23
+            || !ReferenceEquals(LinkedCallbacks.Read.Target, ReadonlyValues.Instance)
+            || !ReferenceEquals(LinkedCallbacks.Read, Meter.Shared)) return 36;
+        if (!ReferenceEquals(LinkedCallbacks.Inspect, ReadonlyValues.Inspect)
+            || !ReferenceEquals(LinkedCallbacks.Direct.Target, ReadonlyValues.Label)
+            || !LinkedCallbacks.Direct.Equals(LinkedCallbacks.Inspect)
+            || LinkedCallbacks.Inspect() != typeof(string) || LinkedCallbacks.Direct() != typeof(string))
+            return 37;
+        if (!HasConstructor(typeof(TriggerOwner)) || External.Effects != 7
+            || TriggerOwner.Item.Count != 4 || External.Effects != 8) return 38;
         return 100;
     }
 }
