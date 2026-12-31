@@ -2376,8 +2376,22 @@ static void dn2cpp_aggregate_exception_adopt(Dn2CppObject* ex, Dn2CppArrayRef* s
     e->hresult = static_cast<int32_t>(0x80131500); // base default; get_HResult reads the shared prefix slot
     // Runtime producers may supply an untyped array; the getter binds the snapshot's
     // precise managed Exception[] handle before exposing it to collection dispatch.
-    dn2cpp_gc_store_ref(&e->innerExceptions, snapshot);
+    // The managed Handle loop reads _innerExceptions.Length directly.
+    dn2cpp_gc_store_ref(&e->innerExceptions, snapshot != nullptr ? snapshot : dn2cpp_newarr_ref(0));
     dn2cpp_gc_store_ref(&e->innerWrapper, static_cast<Dn2CppObject*>(nullptr));
+}
+
+Dn2CppObject* dn2cpp_aggregate_exception_from_array(Dn2CppArrayRef* inner, Dn2CppString* message, bool clone)
+{
+    dn2cpp_null_check(inner);
+    if (clone)
+        return dn2cpp_aggregate_exception_new(inner, message);
+    for (int32_t i = 0; i < inner->length; ++i)
+        if (inner->data[i] == nullptr)
+            dn2cpp_throw_argument_msg("An element of innerExceptions was null.");
+    auto* ex = dn2cpp_exception_new(&dn2cpp_aggregate_exception_type, nullptr, nullptr);
+    dn2cpp_aggregate_exception_adopt(ex, inner, message);
+    return ex;
 }
 
 void dn2cpp_aggregate_exception_init(Dn2CppObject* ex, Dn2CppArrayRef* inner, Dn2CppString* message)
@@ -2458,10 +2472,7 @@ Dn2CppArrayRef* dn2cpp_aggregate_inner_exceptions(Dn2CppObject* ex, const Dn2Cpp
     auto* a = aggregate->innerExceptions;
     if (a == nullptr)
     {
-        // A parameterless `new AggregateException()` stores no array, but real .NET's
-        // InnerExceptions is an EMPTY collection there, never null — and the
-        // ReadOnlyCollection ctor wrapping it rejects a null list. Hand back a real
-        // zero-length Exception[] so the empty case reads .Count == 0 like .NET.
+        // Defensive fallback for a runtime producer that bypassed initialization.
         a = dn2cpp_newarr_ref_t(0, arrTi);
         dn2cpp_gc_store_ref(
             &aggregate->innerExceptions, a);

@@ -766,6 +766,7 @@ internal static class CoreIntrinsicTypeMaps
     // exception behavior. ILDiet and the body compiler must agree on this list.
     internal static bool UsesManagedPlatformBody(string owner, string name) => owner switch
     {
+        "System.AggregateException" => name == "Handle",
         "System.Runtime.DependentHandle" => name is "get_Target" or "set_Target" or "get_Dependent"
             or "set_Dependent" or "get_TargetAndDependent",
         "System.Runtime.InteropServices.GCHandle" => name is "Equals" or "op_Equality" or "op_Inequality",

@@ -1897,6 +1897,29 @@ internal sealed partial class MethodCompiler
             && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition)
         {
             var aggSig = DecodeCtorSignature(handle);
+            // CoreLib's Handle builds a filtered array and passes its ownership
+            // flag to a private constructor. Only this exact MethodDef can
+            // transfer the array. Public array constructors always take a copy.
+            if (handle.Kind == HandleKind.MethodDefinition
+                && _module.AssemblyName == "System.Private.CoreLib"
+                && _method.DeclaringClass.FullName == "System.AggregateException"
+                && aggSig.Header.RawValue == 0x20 && aggSig.GenericParameterCount == 0
+                && aggSig.ReturnType.IsVoid
+                && aggSig.ParameterTypes is [{ IsString: true }, { Kind: TypeKind.SZArray, Element: { } element },
+                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }]
+                && IsExceptionParam(element)
+                && ResolveMethodDef((MethodDefinitionHandle)handle) is { Name: ".ctor", Rva: not 0 } privateCtor
+                && privateCtor.DeclaringClass == _method.DeclaringClass
+                && (privateCtor.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Private)
+            {
+                var clone = Pop();
+                string items = Cast(Pop(), "Dn2CppArrayRef*");
+                string text = Cast(Pop(), "Dn2CppString*");
+                Push(StackKind.Ref, "Dn2CppObject*",
+                    $"dn2cpp_aggregate_exception_from_array({items}, {text}, ({clone.Expr}) != 0)",
+                    TypeDesc.MakeExternal("System.AggregateException"));
+                return;
+            }
             var (innerArr, message, preserveNullMessage) = EmitAggregateConstructorArguments(aggSig, handle);
             string agg = NewTemp("Dn2CppObject*");
             Emit($"{agg} = dn2cpp_aggregate_exception_new({innerArr}, {message}{(preserveNullMessage ? ", false" : "")});");

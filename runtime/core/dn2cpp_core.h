@@ -5312,6 +5312,7 @@ void dn2cpp_report_boundary_exception(Dn2CppObject* exc, const char* where_fmt, 
 Dn2CppObject* dn2cpp_aggregate_exception_new(Dn2CppArrayRef* inner);
 Dn2CppObject* dn2cpp_aggregate_exception_new(Dn2CppArrayRef* inner, Dn2CppString* message);
 Dn2CppObject* dn2cpp_aggregate_exception_new(Dn2CppArrayRef* inner, Dn2CppString* message, bool use_default_message);
+Dn2CppObject* dn2cpp_aggregate_exception_from_array(Dn2CppArrayRef* inner, Dn2CppString* message, bool clone);
 bool dn2cpp_is_aggregate_exception_type(const Dn2CppTypeInfo* ti);
 // Initialize the aggregate prefix without replacing a derived receiver's type.
 void dn2cpp_aggregate_exception_init(Dn2CppObject* ex, Dn2CppArrayRef* inner, Dn2CppString* message);
