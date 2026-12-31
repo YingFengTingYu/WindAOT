@@ -289,6 +289,27 @@
       "dataModel": "LP64",
       "verifiedSourceAudit": true,
       "lockedHashMatch": true
+    },
+    "linux-ppc64": {
+      "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+      "sdk": "11.0.101",
+      "sourceArchiveSha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+      "toolchainSha256": "dacce007295a855b65579dac87d1fe14037f58494a5c0f1e20a1de983488ea5b",
+      "sourcesSha256": "0f977b570d6e811d7a76ffa50948a13d9a33be9db3080d43a1cb6f61760fea22",
+      "rawSha256": "c213ac21daebc9521b1ebfffb79f180b253d81019cc31c85404a80d5b73a08af",
+      "auditSha256": "6ab8771ce0dfb01b814e0b975f23853dba61bfc81ea03e5b846268ec11dec41c",
+      "coreLibSha256": "7cf380e5515745fe71a4dcc22b1041e0045cde748abb0de42f96329de883c069",
+      "pointerBytes": 8,
+      "architecture": -1,
+      "littleEndian": false,
+      "dataModel": "LP64",
+      "verifiedSourceAudit": true,
+      "lockedHashMatch": true
     }
+  },
+  "summary": {
+    "newSourceTargetsVerified": 19,
+    "recoveredX64Verified": true,
+    "totalLockedLinuxCoreLibs": 20
   }
 }
