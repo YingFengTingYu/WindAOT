@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Dn2Cpp;
 
-internal enum TargetSystem { Windows, Linux, Android }
+internal enum TargetSystem { Windows, Linux, Android, MacOS, IOS }
 internal enum TargetCpu
 {
     Auto, X86, X64, Arm32, Arm64, Ppc64, Ppc64le, Armv5, Mips, Mips64,
@@ -87,6 +87,23 @@ internal sealed record WindowsTarget(string Model, string? Sdk, string? Toolset,
     }
 }
 
+// One Apple export has one Mach-O platform, CPU and minimum OS. The SDK
+// version selects the build tools and is independent of the runtime pack.
+// Keep app lifecycle choices out of the ABI (an iOS library has no UIKit host).
+internal sealed record AppleTarget(string SdkName, string? SdkVersion, string NativeArchitecture,
+    string RidOS, string CMakeSystem, int MachPlatform, bool Simulator)
+{
+    internal string Sdk => SdkName + SdkVersion;
+
+    internal static Version VersionNumber(string text, string option)
+    {
+        if (!Version.TryParse(text, out var value) || value.ToString() != text ||
+            value is not { Major: > 0 and <= 65535, Minor: <= 99, Build: <= 99, Revision: -1 })
+            throw new ArgumentException($"Use {option} major.minor[.patch], e.g. 15.0.");
+        return new Version(value.Major, value.Minor, Math.Max(value.Build, 0));
+    }
+}
+
 /// <summary>
 /// Describes the emitted code. The conversion host and available runtime
 /// packs are deliberately outside the target's identity. Auto leaves
@@ -100,10 +117,12 @@ internal sealed class TargetProfile
     internal string InstructionSet { get; }
     internal string? MinOS { get; }
     internal WindowsTarget? Windows { get; }
+    internal AppleTarget? Apple { get; }
+    internal bool IsApple => Apple != null;
     internal int AndroidApi { get; }
     internal bool UsesPrivateAndroidPack => System == TargetSystem.Android &&
         Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.RiscV64;
-    internal bool Experimental => Windows is { Packaged: true } || UsesPrivateAndroidPack || (System == TargetSystem.Windows && Cpu == TargetCpu.Arm32) || Cpu is
+    internal bool Experimental => IsApple && PointerBits == 32 || Windows is { Packaged: true } || UsesPrivateAndroidPack || (System == TargetSystem.Windows && Cpu == TargetCpu.Arm32) || Cpu is
         TargetCpu.Armv5 or TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
         or TargetCpu.Mips32le or TargetCpu.Mips64 or TargetCpu.Mips64le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64 or TargetCpu.Sh4 or TargetCpu.LoongArch32;
     internal string Platform => System switch
@@ -111,6 +130,8 @@ internal sealed class TargetProfile
         TargetSystem.Windows => "windows",
         TargetSystem.Linux => "linux",
         TargetSystem.Android => "android",
+        TargetSystem.MacOS => "macos",
+        TargetSystem.IOS => "ios",
         _ => throw new InvalidOperationException()
     };
     internal string Architecture => Cpu switch
@@ -149,7 +170,8 @@ internal sealed class TargetProfile
     internal int? NFloatBits => PointerBits;
     internal string Libc => System switch
     {
-        TargetSystem.Windows => "windows-crt", TargetSystem.Android => "bionic", _ => "glibc"
+        TargetSystem.Windows => "windows-crt", TargetSystem.Android => "bionic",
+        TargetSystem.MacOS or TargetSystem.IOS => "libSystem", _ => "glibc"
     };
     // Keep in step with runtime/core/dn2cpp_process_architecture.h. Several
     // Linux ports have a process RID but no .NET 11 Architecture enum value.
@@ -169,9 +191,10 @@ internal sealed class TargetProfile
         TargetSystem.Windows => "windows",
         TargetSystem.Linux => "glibc",
         TargetSystem.Android => "android-api",
+        TargetSystem.MacOS or TargetSystem.IOS => "apple-deployment-target",
         _ => throw new InvalidOperationException()
     };
-    internal string RidOS => System == TargetSystem.Windows ? "win" : Platform;
+    internal string RidOS => System == TargetSystem.Windows ? "win" : Apple?.RidOS ?? Platform;
     internal string RidArch => Cpu == TargetCpu.Arm32 ? "arm" : Architecture;
     // Linux process identifiers describe the target even when Microsoft ships no runtime pack.
     internal string? RuntimeIdentifier => Cpu == TargetCpu.Auto || UsesPrivateAndroidPack ? null : RidOS + "-" + RidArch;
@@ -180,7 +203,7 @@ internal sealed class TargetProfile
     internal string? ImplementationIdentifier => UsesPrivateAndroidPack ? "windaot-experimental-android-" + Abi : RuntimeIdentifier;
 
     private TargetProfile(TargetSystem system, TargetCpu cpu, string abi, string isa,
-                          string? minOS, int api = 0, WindowsTarget? windows = null)
+                          string? minOS, int api = 0, WindowsTarget? windows = null, AppleTarget? apple = null)
     {
         System = system;
         Cpu = cpu;
@@ -189,15 +212,20 @@ internal sealed class TargetProfile
         MinOS = minOS;
         AndroidApi = api;
         Windows = windows;
+        Apple = apple;
     }
 
     internal static TargetProfile Resolve(string platform, string? architecture, string? abi, string? minOS,
-        string? windowsModel = null, string? windowsSdk = null, string? windowsToolset = null, string? windowsFamily = null)
+        string? windowsModel = null, string? windowsSdk = null, string? windowsToolset = null, string? windowsFamily = null,
+        string? appleSdk = null)
     {
         if (platform != "windows" && (windowsModel ?? windowsSdk ?? windowsToolset ?? windowsFamily) != null)
             throw new ArgumentException("Windows deployment options require --platform windows.");
+        if (platform is "macos" or "osx" or "ios" or "iossimulator")
+            return ResolveApple(platform, architecture, abi, minOS, appleSdk);
+        if (appleSdk != null) throw new ArgumentException("--apple-sdk requires an Apple platform.");
         if (platform == "android") return Android(architecture, abi, minOS);
-        if (abi != null) throw new ArgumentException("--abi selects an Android ABI. Use --target for desktop architectures.");
+        if (abi != null) throw new ArgumentException("--abi selects an Android or Apple ABI. Use --target for desktop architectures.");
         TargetSystem os = platform switch
         {
             "windows" => TargetSystem.Windows,
@@ -257,6 +285,74 @@ internal sealed class TargetProfile
                 throw new ArgumentException("For Linux --min-os specifies a glibc ABI ceiling such as 2.17.");
         }
         return new TargetProfile(os, cpu, nativeAbi, isa, minOS, windows: deployment);
+    }
+
+    private static TargetProfile ResolveApple(string platform, string? architecture, string? abi,
+        string? minimum, string? sdk)
+    {
+        bool mac = platform is "macos" or "osx";
+        bool simulator = platform == "iossimulator";
+        // Accept standard .NET RIDs as well as the exported ABI in --abi.
+        if (abi != null && abi.Contains('-'))
+        {
+            string[] parts = abi.Split('-', 2);
+            abi = parts[0] switch
+            {
+                "osx" or "macos" when mac => "macos",
+                "ios" when !mac => "device",
+                "iossimulator" when !mac => "simulator",
+                _ => throw new ArgumentException($"Invalid ABI '{abi}' for {platform}.")
+            };
+            string cpuName = parts[1] switch
+            {
+                "x86_64" => "x64", "i386" => "x86", "arm" or "armv7" => "arm32", var a => a
+            };
+            if (cpuName is "" or "auto" || (architecture is not (null or "auto") && architecture != cpuName))
+                throw new ArgumentException("The Apple ABI and --target must select the same CPU.");
+            architecture = cpuName;
+        }
+        if (architecture is null or "auto") architecture = "arm64";
+        if (mac)
+        {
+            if (abi is not (null or "macos" or "osx"))
+                throw new ArgumentException("macOS has no device/simulator ABI. Use --target x64 or arm64.");
+        }
+        else
+        {
+            if (abi is not (null or "device" or "simulator") || simulator && abi == "device")
+                throw new ArgumentException("Use --platform ios with --abi device or simulator.");
+            simulator |= abi == "simulator" || abi == null && architecture == "x64";
+        }
+
+        (TargetCpu cpu, string native, string isa, string defaultMinimum, string earliest) =
+            (mac, simulator, architecture) switch
+            {
+                (true, _, "x64") => (TargetCpu.X64, "x86_64", "x86-64", "14.0", "10.5"),
+                (true, _, "arm64") => (TargetCpu.Arm64, "arm64", "armv8-a", "14.0", "11.0"),
+                (false, true, "x64") => (TargetCpu.X64, "x86_64", "x86-64", "15.0", "7.0"),
+                (false, true, "arm64") => (TargetCpu.Arm64, "arm64", "armv8-a", "15.0", "14.0"),
+                (false, false, "arm64") => (TargetCpu.Arm64, "arm64", "armv8-a", "15.0", "7.0"),
+                // These historical profiles require an external ILP32 BCL,
+                // matching PAL archives and an SDK still targeting this CPU.
+                (true, _, "x86") => (TargetCpu.X86, "i386", "i386", "10.9", "10.4"),
+                (false, false, "arm32" or "armv7") => (TargetCpu.Arm32, "armv7", "armv7-a", "8.0", "3.0"),
+                (false, false, "armv6") => (TargetCpu.Armv6, "armv6", "armv6", "4.2", "1.0"),
+                _ => throw new ArgumentException($"Unsupported {platform} {(simulator ? "simulator " : "")}target '{architecture}'.")
+            };
+        minimum ??= defaultMinimum;
+        var version = AppleTarget.VersionNumber(minimum, "--min-os");
+        if (version < Version.Parse(earliest) || cpu == TargetCpu.X86 && version >= new Version(10, 15)
+            || cpu == TargetCpu.Arm32 && version.Major >= 11 || cpu == TargetCpu.Armv6 && version.Major >= 5)
+            throw new ArgumentException($"Unsupported --min-os {minimum} for {platform} {native}.");
+        if (sdk != null && version > AppleTarget.VersionNumber(sdk, "--apple-sdk"))
+            throw new ArgumentException($"The Apple SDK {sdk} is older than the deployment target {minimum}.");
+
+        AppleTarget apple = mac
+            ? new("macosx", sdk, native, "osx", "Darwin", 1, false)
+            : simulator ? new("iphonesimulator", sdk, native, "iossimulator", "iOS", 7, true)
+            : new("iphoneos", sdk, native, "ios", "iOS", 2, false);
+        return new TargetProfile(mac ? TargetSystem.MacOS : TargetSystem.IOS, cpu,
+            (mac ? "macos" : apple.RidOS) + "-" + native, isa, minimum, apple: apple);
     }
 
     private static TargetProfile Android(string? architecture, string? abi, string? minOS)
