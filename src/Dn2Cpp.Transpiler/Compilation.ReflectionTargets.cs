@@ -859,6 +859,13 @@ internal sealed partial class Compilation
             }
             if (namedProperty && e.Kind == REntityKind.Property)
                 NoteNamedIntrinsicProperty(e);
+            // Keep both sides of a selected property or event. Its table
+            // refers to their MethodDefs, independently of invocation.
+            if (ReflectionMembers == ReflectionMemberPolicy.Roots
+                && e.Kind is REntityKind.Property or REntityKind.Event
+                && e.Owner is { } declaring && IsUserModule(declaring.Module))
+                foreach (var accessor in AccessorsOf(e, ReflectionAccessor.All, includeOtherAccessors: true))
+                    ListReflectionRow(accessor);
             if (e.Kind is REntityKind.Method or REntityKind.Field or REntityKind.Property or REntityKind.Event
                 && e.Owner is { } owner)
                 EmitRowOwnerInFull(owner);
@@ -2225,6 +2232,8 @@ internal sealed partial class Compilation
             || ctor.Signature.Header.CallingConvention == SignatureCallingConvention.VarArgs)
             return;
         _reflectionConstructedOwners.Add(cls);
+        if (ReflectionMembers == ReflectionMemberPolicy.Roots && IsUserModule(cls.Module))
+            ListReflectionRow(ctor);
         _reflectionSelectionCount++;
         if (CoreIntrinsics.IsTaskLifecycle(ctor) || ctor.Rva != 0 && cls.IntrinsicCppName is null)
             Reach(ctor);
