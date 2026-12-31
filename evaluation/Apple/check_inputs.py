@@ -19,6 +19,28 @@ def archive(root, sdk, arch, version="15.0"):
     return lib
 
 
+def check_pruning(project, root):
+    bundle = root / "test.app"
+    bundle.mkdir()
+    (bundle / "keep").write_bytes(b"not a resource")
+    (bundle / "obsolete").write_bytes(b"old asset")
+    manifest, previous = root / "list", root / "previous"
+    command = ["cmake", f"-Dbundle={bundle}", "-Dfolder=", f"-Dsource={project / 'runfiles'}",
+               f"-Dmanifest={manifest}", f"-Dprevious={previous}", "-P", project / "apple/PruneResources.cmake"]
+    manifest.write_text("obsolete")
+    run(*command)
+    manifest.write_text("")
+    run(*command)
+    require((bundle / "keep").read_bytes() == b"not a resource" and not (bundle / "obsolete").exists(),
+            "Bundle cleanup must only remove previously copied resources")
+    # Replacing a resource directory with a symlink must not let cleanup
+    # follow the link and remove an unrelated file outside the bundle.
+    (bundle / "redirect").symlink_to(root, target_is_directory=True)
+    previous.write_text("redirect/previous")
+    run(*command, expect_error="Unexpected bundle resource path")
+    require(previous.is_file(), "Bundle cleanup followed a symlink")
+
+
 def check(tool, pack, root):
     managed = root / "managed"
     run("dotnet", "build", HERE.parent / "BclAbi", "-c", "Release", "-o", managed,
@@ -60,6 +82,7 @@ def check(tool, pack, root):
     source = root / "standalone"
     version = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version").stdout.strip()
     run(*sim, "--apple-sdk", version, "-o", source)
+    check_pruning(source, root)
     for sdk in ("iphonesimulator", "iphoneos"):
         sdk_path = run("xcrun", "--sdk", sdk, "--show-sdk-path").stdout.strip()
         run("cmake", "-S", source, "-B", root / sdk, "-G", "Ninja",

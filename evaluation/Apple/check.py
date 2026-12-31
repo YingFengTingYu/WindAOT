@@ -177,6 +177,18 @@ class Slice:
         self.image(image)
         require((resources / asset).read_bytes() == (HERE / "Bundle" / asset).read_bytes(), "Missing resource")
         result = self.report["products"]["app"] = {"linked": True, "ran": False}
+        # Resource deletion alone must invalidate the signed bundle. A stale
+        # file would otherwise also ship in an unsigned device IPA.
+        extra = "Assets/文 件.txt"
+        source = project / "runfiles" / extra
+        source.write_bytes(b"temporary")
+        self.build(project, configure=False)
+        require((resources / extra).read_bytes() == b"temporary", "Resource was not added")
+        source.unlink()
+        self.build(project, configure=False)
+        require(not (resources / extra).exists() and image.is_file() and
+                (resources / asset).is_file(), "Resource removal changed the wrong files")
+        result["resourceRemoval"] = True
         if not device:
             run("codesign", "--verify", "--strict", bundle)
             # Resource-only changes must invalidate the old signature.
@@ -195,6 +207,7 @@ class Slice:
             require(sentinel.read_text() == "unrelated", "IPA staging mutated an unrelated Payload")
             with zipfile.ZipFile(build / "ipa/Release/Bundle.ipa") as ipa:
                 require(not ipa.testzip(), "Corrupt IPA")
+                require("Payload/Bundle.app/" + extra not in ipa.namelist(), "Deleted resource in IPA")
                 for path in (asset, "Info.plist", "Bundle"):
                     require(ipa.read("Payload/Bundle.app/" + path) == (bundle / path).read_bytes(),
                             f"Incorrect IPA payload: {path}")

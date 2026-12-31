@@ -43,8 +43,11 @@ internal sealed partial class AppleExport
             }
             else Copy("ManagedMain.m");
         }
-        if (Bundle && Model.DeviceIpa)
-            Copy("PackageIPA.cmake");
+        if (Bundle)
+        {
+            Copy("PruneResources.cmake");
+            if (Model.DeviceIpa) Copy("PackageIPA.cmake");
+        }
         if (Product == "static")
             Copy("StaticLibrary.cmake");
 

@@ -51,7 +51,8 @@ APPLE_FILES = (
     "templates/AppleSdkEmbed.cmake",
     "templates/apple/Apple.cmake", "templates/apple/AppleTarget.cmake", "templates/apple/CheckMachO.cmake",
     "templates/apple/ManagedMain.m", "templates/apple/UIKitConsole.m",
-    "templates/apple/PackageIPA.cmake", "templates/apple/StaticLibrary.cmake",
+    "templates/apple/PackageIPA.cmake", "templates/apple/PruneResources.cmake",
+    "templates/apple/StaticLibrary.cmake",
 )
 APPLE_RUNTIME_FILES = (
     "runtime/cmake/dn2cpp_apple_pal.cmake",

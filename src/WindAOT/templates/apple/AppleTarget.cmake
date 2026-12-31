@@ -75,6 +75,22 @@ function(_wind_apple_bundle target)
         set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_source}")
         target_sources(${target} PRIVATE "${_source}")
     endforeach()
+
+    # Removing a resource also removes its LINK_DEPENDS entry. Keep the
+    # list as a link input so a deletion alone re-runs cleanup and signing.
+    set(_manifest "${CMAKE_CURRENT_BINARY_DIR}/WindResources.list")
+    file(GENERATE OUTPUT "${_manifest}" CONTENT "${_resources}")
+    set(_prune "${_wind_root}/apple/PruneResources.cmake")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_manifest}" "${_prune}")
+    set(_folder "")
+    if(_wind_cmakeSystem STREQUAL "Darwin")
+        set(_folder "/Contents/Resources")
+    endif()
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" "-Dbundle=$<TARGET_BUNDLE_DIR:${target}>" "-Dfolder=${_folder}"
+            "-Dsource=${_wind_root}/runfiles" "-Dmanifest=${_manifest}"
+            "-Dprevious=${CMAKE_CURRENT_BINARY_DIR}/WindResources-$<CONFIG>.installed"
+            -P "${_prune}" VERBATIM)
 endfunction()
 
 function(_wind_apple_sign target)
