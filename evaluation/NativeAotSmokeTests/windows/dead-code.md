@@ -81,3 +81,32 @@ an unreachable nested type. CoreCLR returned 6 at the metadata check.
 SDK NativeAOT and WindAOT returned 100, including both WindAOT GC modes.
 The original driver passed `TestTypeIs` and reached the `Never` metadata
 check in `TestTypeEquals` at line 554 in all three native runs.
+
+## Type equality and metadata
+
+The Microsoft scanner separates
+[a necessary comparison handle](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/IL/ILImporter.Scanner.cs#L1308-L1349)
+from [the dependencies of the equality branch](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/IL/ILImporter.Scanner.cs#L1172-L1200).
+WindAOT uses its imported TypeEqualityPatternAnalyzer for ordinary local
+class definitions. A comparison still uses the class's unique Type object.
+The immediate GetTypeFromHandle adds no public name by itself. A later
+allocation, type token, reflected member or decoded attribute can restore
+the conditional body. A local type named in another declaration's base,
+enclosing type, constraint or metadata signature conservatively retains
+the original path. This avoids making late member emission responsible
+for discovering new executable code.
+
+[TypeComparisonRoots](../../TypeComparisonRoots/Program.cs) found two
+distinct problems during development. The initial implementation still
+listed the comparison operand (exit 18). Suppressing this alone lost a
+reflected FieldType (exit 13). With the signature guard the positive
+attribute, field, base, named lookup, construction and late typeof checks
+all passed, as did the null receiver, side-effect count and two negative
+metadata checks. SDK NativeAOT and WindAOT returned 100, including GC0
+and GC1. CoreCLR retained the comparison operand and returned 18.
+
+The entire TrimmingBehaviors project reached **5/6** with both Dataflow
+and the four other non-DCE entries passing. After the two equality groups
+the next assertion was `TestTypeIsEnum` at line 709, exit 1 in all three
+runs. This run mapped `--preinitstatics` explicitly to match
+[optimized single-file ILC](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler/Program.cs#L482-L488).

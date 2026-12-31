@@ -4365,7 +4365,8 @@ internal sealed partial class MethodCompiler : IEvalStack
                 // [GeneratedRegex]'s cached-fallback check comparing against
                 // typeof(Regex) from a user assembly). Runtime-raised exception
                 // types stay External and keep their shared runtime handle.
-                var target = ResolveCastTarget(insn.Token);
+                var target = _c.ComparisonHandle(_method, insn.NextOffset) is { } compared
+                    ? TypeDesc.MakeClass(compared) : ResolveCastTarget(insn.Token);
                 RequireResolvedArrayIdentity(target, insn.Token);
                 if (CppEmitter.HasSignatureShape(target))
                 {

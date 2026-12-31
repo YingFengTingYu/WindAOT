@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
 
 namespace Dn2Cpp;
 
@@ -79,7 +81,43 @@ internal static class ClassTypeParameters
             && blob.ReadByte() == (byte)SignatureTypeKind.ValueType;
     }
 
-    private sealed class Mask(bool method = false) : ISignatureTypeProvider<ulong, object?>
+    // Reuse the metadata-only decoder. A declaration can expose a Type
+    // through a reflected signature, an enclosing type, BaseType, or a
+    // generic instantiation even without an explicit typeof in reachable IL.
+    internal static HashSet<TypeDefinitionHandle> SignatureDefinitions(MetadataReader reader)
+    {
+        var found = new HashSet<TypeDefinitionHandle>();
+        var probe = new Mask(definitions: found);
+        void Include(EntityHandle type)
+        {
+            if (!type.IsNil && type.Kind == HandleKind.TypeDefinition)
+                found.Add((TypeDefinitionHandle)type);
+        }
+        foreach (var h in reader.TypeDefinitions)
+        {
+            var type = reader.GetTypeDefinition(h);
+            Include(type.GetDeclaringType());
+            Include(type.BaseType);
+        }
+        foreach (var h in reader.FieldDefinitions)
+            reader.GetFieldDefinition(h).DecodeSignature(probe, null);
+        foreach (var h in reader.MethodDefinitions)
+            reader.GetMethodDefinition(h).DecodeSignature(probe, null);
+        foreach (var h in reader.PropertyDefinitions)
+            reader.GetPropertyDefinition(h).DecodeSignature(probe, null);
+        foreach (var h in reader.EventDefinitions)
+            Include(reader.GetEventDefinition(h).Type);
+        for (int i = reader.GetTableRowCount(TableIndex.GenericParamConstraint); i > 0; --i)
+            Include(reader.GetGenericParameterConstraint(SRME.GenericParameterConstraintHandle(i)).Type);
+        for (int i = reader.GetTableRowCount(TableIndex.TypeSpec); i > 0; --i)
+            reader.GetTypeSpecification(SRME.TypeSpecificationHandle(i)).DecodeSignature(probe, null);
+        for (int i = reader.GetTableRowCount(TableIndex.MethodSpec); i > 0; --i)
+            reader.GetMethodSpecification(SRME.MethodSpecificationHandle(i)).DecodeSignature(probe, null);
+        return found;
+    }
+
+    private sealed class Mask(bool method = false, HashSet<TypeDefinitionHandle>? definitions = null)
+        : ISignatureTypeProvider<ulong, object?>
     {
         internal static readonly Mask Instance = new();
         internal static readonly Mask Method = new(true);
@@ -107,7 +145,11 @@ internal static class ClassTypeParameters
         public ulong GetPointerType(ulong elementType) => elementType;
         public ulong GetPrimitiveType(PrimitiveTypeCode typeCode) => 0;
         public ulong GetSZArrayType(ulong elementType) => elementType;
-        public ulong GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => 0;
+        public ulong GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind)
+        {
+            definitions?.Add(handle);
+            return 0;
+        }
         public ulong GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => 0;
         public ulong GetTypeFromSpecification(MetadataReader reader, object? genericContext,
             TypeSpecificationHandle handle, byte rawTypeKind) =>

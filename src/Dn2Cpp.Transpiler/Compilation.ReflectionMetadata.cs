@@ -148,7 +148,7 @@ internal sealed partial class Compilation
         for (int i = 0; i < instructions.Count; i++)
         {
             var token = instructions[i];
-            if (token.OpCode != ILOpCode.Ldtoken
+            if (token.OpCode != ILOpCode.Ldtoken || ComparisonHandle(method, token.NextOffset) is not null
                 || liveness is not null && (!liveness.LiveAt(token.Offset) || liveness.ElidedAt(token.Offset)))
                 continue;
             var handle = SRME.EntityHandle(token.Token);

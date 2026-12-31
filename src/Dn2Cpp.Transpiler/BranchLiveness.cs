@@ -128,6 +128,8 @@ internal sealed partial class BranchLiveness
                 elided.Add(insns[k].Offset);
         }
 
+        method.Module.Owner.ScanTypeComparisons(method, insns, body, typeIdentityCall,
+            (start, branch) => Fold(start, branch, new FoldedBranch(Taken: true, PopCondition: true)));
         var binder = CoreLibBinderTrace.ClassifyGuardCaller(method, body);
         byte[]? bytes = null;
         for (int branch = 1; branch < insns.Count; branch++)

@@ -1358,6 +1358,11 @@ internal sealed partial class Compilation
         var api = site.Api;
         var m = app.Method;
         app.Site = index;
+        // A GetTypeFromHandle consumed only by an equality check has no
+        // reflection result escaping the window. The token still has a
+        // runtime identity and other sites still mark their own owners.
+        if (api.Op == ReflectionOp.GetTypeFromHandle && ComparisonHandle(m, site.Offset) is not null)
+            return;
         if (api.Op == ReflectionOp.ExpressionCall)
         {
             // A factory can retain an exact method even though no invocation
