@@ -187,6 +187,8 @@ internal static class ReportJson
     {
         options.WindowsApp?.Describe(json);
         if (options.RequestedFramework is { } requested) json.WriteString("requestedFramework", requested.Version);
+        if (options.Platform == "windows" && options.WindowsApp == null)
+            json.WriteBoolean("startupHookSupport", options.StartupHookSupport);
         json.WriteBoolean("invariantGlobalization", options.InvariantGlobalization);
         json.WriteBoolean("stackTraceSupport", options.StackTraceSupport);
         json.WriteBoolean("useSystemResourceKeys", options.UseSystemResourceKeys);

@@ -336,6 +336,8 @@ internal sealed partial class Compilation
     public bool ShadowStackEnabled { get; private set; }
     internal bool NeedsDiagnosticMethods { get; private set; }
     internal bool StackTraceSupported { get; }
+    private bool StartupHookSupport { get; }
+    internal MethodInfo? ProcessStartupHooks { get; private set; }
     internal bool EmitWebGcLiveness { get; }
     internal bool EmitCooperativeGcPolls { get; }
     internal string? WindowsAppModel { get; }
@@ -675,6 +677,8 @@ internal sealed partial class Compilation
         StackTraceSupported = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.StackTraceSwitch,
             true, options.FeatureSwitches, options.RuntimeProperties);
         UseSystemResourceKeys = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.ResourceKeysSwitch,
+            false, options.FeatureSwitches, options.RuntimeProperties);
+        StartupHookSupport = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.StartupHookSwitch,
             false, options.FeatureSwitches, options.RuntimeProperties);
         ShadowStackEnabled = StackTraceSupported && options.ShadowStack;
         EmitWebGcLiveness = options.EmitWebGcLiveness;
@@ -5864,6 +5868,15 @@ internal sealed partial class Compilation
         {
             Reach(EntryPoint);
             ReachRootInitializer(EntryPoint);
+            if (StartupHookSupport && _targetOS == "windows" && WindowsAppModel == null
+                && _backend is null or ConsoleBackend)
+            {
+                var core = Modules.FirstOrDefault(m => m.AssemblyName == "System.Private.CoreLib")
+                    ?? throw new NotSupportedException("Startup hooks require System.Private.CoreLib.");
+                ProcessStartupHooks = ReachIntrinsicStaticMethod(core, "System", "StartupHookProvider",
+                    "ProcessStartupHooks", m => m.Signature.ReturnType.IsVoid
+                        && m.Signature.ParameterTypes is [{ IsString: true }]);
+            }
         }
         SeedExportContract();
         if (_hotUpdateBase && FindClassByFullName("System.Object") is { } obj)
