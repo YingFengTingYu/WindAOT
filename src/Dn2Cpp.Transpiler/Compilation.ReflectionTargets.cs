@@ -5152,11 +5152,12 @@ internal sealed partial class Compilation
         {
             var unknown = app.Summary.Unknowns[value.Unknown];
             if (unknown is { Reason: UnknownReason.CallResult, MultipleOrigins: false, Token: not 0 }
-                && ReturnedTypeToken(app.Method, unknown.Token) is { } returned)
+                && ReturnedTypeToken(app.Method, unknown.Token, out bool projected) is { } returned)
             {
                 result.IndirectValueType = value.Count == 0 && !IsReferenceArg(returned);
                 AddType(result, returned, app);
-                return result;
+                // Keep any unresolved alternative alongside a projected input.
+                if (!projected) return result;
             }
             bool annotated = IsAnnotatedFieldRead(app.Method.Module, unknown);
             if (result.Unknown is null)
@@ -5173,8 +5174,10 @@ internal sealed partial class Compilation
     // A static helper returning typeof(T) is a type source even when it cannot
     // be inlined. Decode the token in the producer's module and closed context.
     // Never execute the helper or assume a value from one of several paths.
-    private TypeDesc? ReturnedTypeToken(MethodInfo caller, int token)
+    private TypeDesc? ReturnedTypeToken(MethodInfo caller, int token, out bool projected, int depth = 0)
     {
+        projected = false;
+        if (depth >= 4) return null;
         var reader = caller.Module.Reader;
         var operand = SRME.EntityHandle(token);
         var method = operand.Kind == HandleKind.MethodSpecification
@@ -5193,16 +5196,36 @@ internal sealed partial class Compilation
                 { IsStatic: true, IsVirtual: false, IsAbstract: false, Rva: not 0 } producer)
             return null;
         var body = producer.Module.PE.GetMethodBody(producer.Rva);
-        if (!body.ExceptionRegions.IsEmpty || body.GetILReader().Length > 16
+        if (!body.ExceptionRegions.IsEmpty || body.GetILReader().Length > 32
             || ILDecoder.TryDecode(body.GetILContent()) is not { } code)
             return null;
         code.RemoveAll(static insn => insn.OpCode == ILOpCode.Nop);
-        if (code is not [{ OpCode: ILOpCode.Ldtoken } load, { OpCode: ILOpCode.Call } call, { OpCode: ILOpCode.Ret }]
+        if (code is [{ OpCode: ILOpCode.Call } forward, { OpCode: ILOpCode.Ret }])
+        {
+            var target = ReturnedTypeToken(producer, forward.Token, out _, depth + 1);
+            projected = true;
+            return target;
+        }
+        if (code is not [{ OpCode: ILOpCode.Ldtoken } load, { OpCode: ILOpCode.Call } call, .., { OpCode: ILOpCode.Ret }]
             || ClassifyTypeIdentityCall(producer.Module, call.Token, verifyScope: true) != TypeIdentityCall.GetTypeFromHandle)
             return null;
         var handle = SRME.EntityHandle(load.Token);
-        return handle.Kind is HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification
-            ? ResolveTypeTokenForScan(producer.Module, handle, producer.Context) : null;
+        if (handle.Kind is not (HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification))
+            return null;
+        if (code.Count == 3)
+            return ResolveTypeTokenForScan(producer.Module, handle, producer.Context);
+        // typeof(T).GetGenericArguments()[constant] in the helper's closed
+        // context. Do not manufacture a Type from an open or invalid slot.
+        if (code is not [_, _, { OpCode: ILOpCode.Callvirt or ILOpCode.Call } getArgs, var slot,
+                { OpCode: ILOpCode.Ldelem_ref }, _] || ILDecoder.Int32Constant(slot) is not int index)
+            return null;
+        var module = GetReflectionSummarizer(producer.Module);
+        if (!module.IsCoreCall(getArgs.Token, "Type") || module.Call(getArgs.Token)?.Api?.Op != ReflectionOp.GetGenericArguments
+            || ResolveTypeTokenForScan(producer.Module, handle, producer.Context) is not { Class: { } type }
+            || (uint)index >= (uint)type.Context.TypeArgs.Length || ContainsCanonPlaceholder(type) || ContainsGenericVar(type))
+            return null;
+        projected = true;
+        return type.Context.TypeArgs[index];
     }
 
     // GetMemberWithSameMetadataDefinitionAs searches declared rows on the receiver

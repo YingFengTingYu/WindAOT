@@ -307,7 +307,7 @@ internal sealed partial class AssemblyDiet
             return Demand.None;
         var reader = GetReflectionSummarizer(module).Reader;
         var handle = MetadataTokens.GenericParameterHandle((int)parameter.MetadataToken.RID);
-        var members = ReflectionCoreContracts.ReadAccessedMembers(reader, reader.GetGenericParameter(handle).GetCustomAttributes());
+        var members = ReflectionCoreContracts.GenericParameterMembers(reader, reader.GetGenericParameter(handle));
         return _genericAccessedMemberDemands[parameter] = (Demand)((ulong)(uint)members << AccessedMembersShift);
     }
 }

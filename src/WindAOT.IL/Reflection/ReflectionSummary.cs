@@ -3817,6 +3817,11 @@ internal sealed class SummaryInterpreter
             if (_s.TypeNameInput(call, k) && args[k].Count > 0
                 || ReflectionSummarizer.TypeCarrier(call.Parameters[k])
                     && (args[k].Count > 0 || args[k].TypeParameters is not null || args[k].MemberParameters is not null)
+                // A helper's closed generic context is only available to the
+                // consumer. Preserve the producer token for a bounded replay.
+                || call.Parameters[k] == "System.Type" && args[k].Unknown >= 0
+                    && _unknowns[args[k].Unknown] is { Reason: UnknownReason.CallResult, MultipleOrigins: false, Token: not 0 } producer
+                    && _s.Call(producer.Token) is { HasThis: false, DefinitionType: not 0, Parameters.Length: 0 }
                 || ReflectionSummarizer.MemberParameter(call.Parameters[k])
                     && (args[k].Count > 0 || args[k].MemberParameters is not null))
                 (types ??= new RValue[args.Length])[k] = call.Parameters[k] == "System.Reflection.ParameterInfo[]"
@@ -5574,6 +5579,16 @@ internal sealed class ReflectionCoreContracts
             && type.GetDeclaringType().IsNil && IsCoreLib(reader))
             return DynamicallyAccessedMemberTypes.None;
         return ReadAccessedMembers(reader, type.GetCustomAttributes());
+    }
+
+    // NativeAOT FlowAnnotations treats new() as an implicit public
+    // parameterless constructor requirement in addition to the declared mask.
+    internal static DynamicallyAccessedMemberTypes GenericParameterMembers(MetadataReader reader, GenericParameter parameter)
+    {
+        var members = ReadAccessedMembers(reader, parameter.GetCustomAttributes());
+        if ((parameter.Attributes & System.Reflection.GenericParameterAttributes.DefaultConstructorConstraint) != 0)
+            members |= DynamicallyAccessedMemberTypes.PublicParameterlessConstructor;
+        return members;
     }
 
     internal static DynamicallyAccessedMemberTypes ReadAccessedMembers(MetadataReader reader, CustomAttributeHandleCollection attributes)

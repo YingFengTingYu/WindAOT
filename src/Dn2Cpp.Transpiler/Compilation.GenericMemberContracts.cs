@@ -79,7 +79,7 @@ internal sealed partial class Compilation
             foreach (var handle in parameters)
             {
                 var row = reader.GetGenericParameter(handle);
-                var members = ReflectionCoreContracts.ReadAccessedMembers(reader, row.GetCustomAttributes());
+                var members = ReflectionCoreContracts.GenericParameterMembers(reader, row);
                 if (members != AccessedMembers.None)
                     (annotated ??= new()).Add((row.Index, members));
             }
