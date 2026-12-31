@@ -110,3 +110,22 @@ and remains absent in mscorlib. The original projects both passed
 TestILScanner and TestUnreferencedEnum. The next assertion failure occurred
 in TestTypesInMethodSignatures. This step covers Type.GetType lookups.
 Assembly.Load uses a separate registry.
+
+## Interfaces of a type reached through a signature
+
+NativeAOT records [interface uses by definition](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceUseNode.cs).
+[UsageBasedMetadataManager.GeneratesInterfaceImpl](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs)
+consults this set for metadata rows. WindAOT was counting both preliminary
+application layouts and interface ancestry discovered through a signature
+as independent uses. Trimmed profiles now use the existing deferred interface
+closure for application layouts and keep the ancestry of independently
+referenced and allocated owners. Explicit roots and dispatch uses still
+participate.
+
+The expanded TypeHandleVisibility returned 100 on the SDK and both WindAOT
+GC modes in roots (9 checks) and usage (10 checks). The additions check
+base types, one absent interface, one referenced directly and one whose
+definition is used with a different type argument. Both original Reflection
+executables passed TestTypesInMethodSignatures, TestAttributeInheritance
+and Test113750Regression. The first failure moved to a NullReferenceException
+in TestStringConstructor.

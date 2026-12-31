@@ -652,7 +652,15 @@ internal sealed partial class CppEmitter
         foreach (var c in _c.Classes)
             if (c.Module == _c.AppModule && !Compilation.ContainsGenericVar(c)
                 && (!_recursiveFieldLeaves.Contains(c) || _c.IsAllocated(c) || !_c.IsIdentityOnlyReference(c)))
-                Add(c);
+            {
+                // Seeding an application layout is not an interface use. Let
+                // the same TypeDef use set as for referenced assemblies decide
+                // which instantiations can be observed in trimmed profiles.
+                if (c.IsInterface && _c.ReflectionMembers != ReflectionMemberPolicy.Default)
+                    AddImplemented(c);
+                else
+                    Add(c);
+            }
         foreach (var m in _c.Reachable)
         {
             Add(m.DeclaringClass);
