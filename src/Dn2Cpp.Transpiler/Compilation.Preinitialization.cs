@@ -383,7 +383,7 @@ internal sealed partial class Compilation
                     throw new NotSupportedException("expected an array of the declared element type");
                 return value;
             }
-            return Store(ScalarType(type), value);
+            return Store(ScalarType(type), value, temporary: true);
         }
 
         private FieldInfo StaticField(Instruction op, bool read = false)
