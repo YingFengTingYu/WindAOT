@@ -4177,7 +4177,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 var iot = ResolveStorageTypeToken(insn.Token);
                 TaintIfCanonAnyValue(iot, "initobj");
                 string mt = CppTypes.StorageOf(iot);
-                var p = Pop();
+                var p = PopIndirectAddress();
                 string zero = CppTypes.ZeroInitExpr(mt);
                 if (_c.ContainsVectorStorage(iot) || p.DirectStorage != mt)
                     CopyToAddress(mt, p.Expr, zero, release: false, p.WholeSlotStorage);
@@ -4190,7 +4190,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 TaintIfCanonAnyValue(t, "ldobj");
                 string ct = CppTypes.Of(t);
                 string mt = CppTypes.StorageOf(t);
-                var p = Pop();
+                var p = PopIndirectAddress();
                 bool copy = _c.ContainsVectorStorage(t) || p.DirectStorage != mt;
                 StackKind kind = CppTypes.KindOf(t);
                 if (kind == StackKind.Ref)
@@ -4210,7 +4210,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 string ct = CppTypes.Of(t);
                 string mt = CppTypes.StorageOf(t);
                 var val = Pop();
-                var p = Pop();
+                var p = PopIndirectAddress();
                 bool refs = t.ContainsGcReferences() && StoresReference(val);
                 // Concrete stores also write a Vector2/3 into float storage that
                 // need not be aligned for, or contain, an object of the vector type.

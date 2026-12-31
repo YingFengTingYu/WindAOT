@@ -20,6 +20,20 @@ python3 evaluation/AppleSdk/check.py device --pack artifacts/apple-bcl
 
 默认只构建。使用 `--run` 时，AppKit 窗口会在收到按钮回调后关闭。`--simulator` 只接受已启动实例的 UDID，不会启动或关闭模拟器。如果同一标识的应用已经存在，脚本会在安装前停止。脚本最后移除自己安装的测试应用和临时构建目录。设备路径仅检查未签名 IPA 及其资源，真机运行需要有效的签名和描述文件。
 
+## 未修改的上游程序
+
+`check_upstream.py` 通过 `git cat-file` 从本地可信仓库的固定提交提取项目和所需文件，在临时目录内构建。脚本不会切换上游分支或修改源文件。省略 `--simulator` 只检查编译、链接、签名和资源。
+
+```sh
+python3 evaluation/AppleSdk/check_upstream.py MobileSmokeTest \
+  --source ../NativeAOT_Apple --pack artifacts/apple-bcl --simulator "$UDID"
+python3 evaluation/AppleSdk/check_upstream.py AppWithOnDemandResources \
+  --source ../macios --pack artifacts/apple-bcl --simulator "$UDID"
+```
+
+- `MobileSmokeTest` 取自 dotnet/runtime 提交 `deae2e32bf0e018e09d64597b7c59b62b73bb3ce`。独立构建时提供上层测试项目属性。模拟器内通过 `simctl spawn` 启动，读取空指针时应捕获托管异常并返回 100。
+- `AppWithOnDemandResources` 取自 dotnet/macios 提交 `34b3b25d471c22f2a62c36ec0971b021d0a0e000`。脚本检查标有 `MusicTag` 的资源包和清单。启动 UIKit 场景后，应用异步请求资源并用 `NSData` 读取 `SoundBank.bin`，脚本等待其成功回调。
+
 ## 导出到 Xcode
 
 ```sh

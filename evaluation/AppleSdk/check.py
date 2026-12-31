@@ -19,14 +19,14 @@ def call(*args):
     subprocess.run(args, check=True)
 
 
-def launch(command, logfile, stop=None):
+def launch(command, logfile, stop=None, marker=MARKER):
     with logfile.open("wb") as log:
         child = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 30
             while child.poll() is None and time.monotonic() < deadline:
-                if MARKER in logfile.read_text(errors="replace"):
-                    print(MARKER, flush=True)
+                if marker in logfile.read_text(errors="replace"):
+                    print(marker, flush=True)
                     return
                 time.sleep(0.2)
             raise RuntimeError("Native UI callback failed.\n" + logfile.read_text(errors="replace"))
@@ -42,11 +42,16 @@ def launch(command, logfile, stop=None):
                 child.wait()
 
 
-def simulator(udid, bundle, identifier, log):
+def require_booted(udid):
     command = ["xcrun", "simctl"]
     devices = json.loads(subprocess.check_output([*command, "list", "devices", "--json"]))["devices"]
     if not any(d["udid"] == udid and d["state"] == "Booted" for group in devices.values() for d in group):
         raise RuntimeError("Select the UDID of an already booted simulator.")
+
+
+def simulator(udid, bundle, identifier, log, marker=MARKER):
+    command = ["xcrun", "simctl"]
+    require_booted(udid)
     present = subprocess.run([*command, "get_app_container", udid, identifier],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if present.returncode == 0:
@@ -54,7 +59,7 @@ def simulator(udid, bundle, identifier, log):
     call(*command, "install", udid, bundle)
     try:
         launch([*command, "launch", "--console-pty", udid, identifier], log,
-               [*command, "terminate", udid, identifier])
+               [*command, "terminate", udid, identifier], marker)
     finally:
         call(*command, "uninstall", udid, identifier)
 

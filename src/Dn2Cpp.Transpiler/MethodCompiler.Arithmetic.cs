@@ -2063,10 +2063,21 @@ internal sealed partial class MethodCompiler
             CopyToAddress(storage, p.Expr, value, release: false, p.WholeSlotStorage);
     }
 
+    // An IL indirection through null must throw even when its result is discarded.
+    // Leaving that check to a native load or memcpy lets C++ delete the operation
+    // as dead or undefined. Slot addresses come directly from ldloca/ldarga.
+    private StackEntry PopIndirectAddress()
+    {
+        var address = Pop();
+        if (!address.SlotAddr && !NeverNull(address))
+            Emit($"(void)dn2cpp_null_check((const void*)({address.Expr}));");
+        return address;
+    }
+
     /// <summary>ldind.*: dereference a managed pointer, widening to the stack type.</summary>
     private void LoadIndirect(string memType, StackKind kind, string stackType)
     {
-        string value = ReadAddress(Pop(), memType);
+        string value = ReadAddress(PopIndirectAddress(), memType);
         if (!TryPushCopiedTemp(kind, stackType, value))
             Push(kind, stackType, $"({stackType})({value})");
     }
@@ -2075,7 +2086,7 @@ internal sealed partial class MethodCompiler
     private void StoreIndirect(string memType)
     {
         var val = Pop();
-        WriteAddress(Pop(), memType, $"({memType})({val.Expr})");
+        WriteAddress(PopIndirectAddress(), memType, $"({memType})({val.Expr})");
     }
 
     /// <summary>The stack spelling of a typed ldind.ref, independent of the cell's
@@ -2108,7 +2119,7 @@ internal sealed partial class MethodCompiler
 
     private void LoadIndirectRef()
     {
-        var p = Pop();
+        var p = PopIndirectAddress();
         string slot = RefSlotCppType(p);
         Push(StackKind.Ref, slot, IndirectRefValue(p, slot));
         if (p.StaticType is { Kind: TypeKind.ByRef, Element: { } el })
@@ -2125,7 +2136,7 @@ internal sealed partial class MethodCompiler
     private void StoreIndirectRef()
     {
         var val = Pop();
-        var p = Pop();
+        var p = PopIndirectAddress();
         Emit(StoreThrough(p, "Dn2CppObject*", IndirectRefStoreValue(p, val), StoresReference(val)));
         if (StoresReference(val))
             Emit($"dn2cpp_gc_write_barrier_if_heap((void*)({p.Expr}));");
