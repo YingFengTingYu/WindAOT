@@ -51,6 +51,7 @@ internal sealed class InitialArray(TypeDesc element, MethodInfo method, int toke
 internal sealed partial class Compilation
 {
     private readonly bool _preinitializeStatics;
+    private readonly TargetCpu _targetCpu;
     private HashSet<MethodInfo>? _preinitAttempts;
     private bool _preinitializedIsa;
     private HashSet<MethodInfo>? _directStaticCalls;
@@ -817,8 +818,8 @@ internal sealed partial class Compilation
             array.Bits[(int)index.Bits] = Store(type, value).Unsigned;
         }
 
-        // A CPU capability relocation has no known value on the compiler host.
-        // Consume only a direct store and refuse to fold branches using their value.
+        // A runtime capability relocation can only be used for a direct store.
+        // Never use feature flags from the machine running the compiler.
         private bool TryStoreCapability(MethodInfo method, Instruction op, Instruction store)
         {
             if (op.OpCode != ILOpCode.Call)
@@ -826,11 +827,28 @@ internal sealed partial class Compilation
             var handle = SRME.EntityHandle(op.Token);
             if (handle.Kind != HandleKind.MemberReference
                 || CallTargetQualifiedTypeName(method.Module, handle) is not { } name
-                || CoreIntrinsics.PlatformIsaFamily(name) is not { Arch: IsaArch.X86 } family
+                || CoreIntrinsics.PlatformIsaFamily(name) is not { } family
                 || compilation.ResolveMethodHandle(method.Module, handle, method.Context) is not
                     { Name: "get_IsSupported", IsStatic: true, Module.AssemblyName: "System.Private.CoreLib",
                         Signature.ParameterTypes.Length: 0, Signature.ReturnType.Primitive: PrimitiveTypeCode.Boolean } getter
-                || getter.DeclaringClass.PlatformIsa != family || !CoreIntrinsics.IsaLowered(family))
+                || getter.DeclaringClass.PlatformIsa != family)
+                return false;
+
+            // As in NativeAOT's HardwareIntrinsicHelpers, an intrinsic from
+            // another architecture is never available. The generated ISA
+            // tokens are constant zero on those targets, even under a mask.
+            var cpu = compilation._targetCpu;
+            if (cpu != TargetCpu.Auto && family.Arch switch
+                {
+                    IsaArch.X86 => cpu is not (TargetCpu.X86 or TargetCpu.X64),
+                    IsaArch.Arm => cpu is not (TargetCpu.Arm32 or TargetCpu.Arm64 or TargetCpu.Armv5 or TargetCpu.Armv6),
+                    _ => false,
+                })
+            {
+                StoreStatic(store, ConstValue.I4(0));
+                return true;
+            }
+            if (family.Arch != IsaArch.X86 || !CoreIntrinsics.IsaLowered(family))
                 return false;
 
             // NativeAOT InstructionSetHelpers.ConfigureInstructionSetSupport:

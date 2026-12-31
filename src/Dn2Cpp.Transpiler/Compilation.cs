@@ -663,6 +663,7 @@ internal sealed partial class Compilation
         _bclResourcePaths = options.TargetFrameworkPaths;
         _verifiedFramework = options.VerifiedFramework is not null;
         TargetPointerBits = options.VerifiedFramework?.PointerBits;
+        _targetCpu = options.VerifiedFramework?.Cpu ?? TargetCpu.Auto;
         _manifestResourceRoots = new HashSet<string>(
             options.ManifestResourceRoots ?? Array.Empty<string>(), StringComparer.Ordinal);
         _directPInvokes = new HashSet<string>(

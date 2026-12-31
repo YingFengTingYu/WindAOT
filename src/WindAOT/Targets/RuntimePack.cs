@@ -99,7 +99,7 @@ internal sealed partial class RuntimePack
         return Origin == "legacy" ? null :
             new(profile.Platform, $"{RuntimeBaseline.Contract}/{Origin}/{Rid}/{Version}/{ManagedSha256}/{crypto.NativeBackend()}/{tls.NativeTls()}",
                 _assemblies, _hashes, crypto, tlsProvider)
-                { PointerBits = profile.PointerBits, AppleSimulator = profile.Apple?.Simulator == true };
+                { PointerBits = profile.PointerBits, Cpu = profile.Cpu, AppleSimulator = profile.Apple?.Simulator == true };
     }
     internal static string? Installed => FindInstalledPack(AppContext.BaseDirectory);
 

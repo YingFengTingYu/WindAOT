@@ -251,6 +251,7 @@ foreach (string root in args.Select(Path.GetFullPath))
         var reader = pe.GetMetadataReader();
         Require(TargetFrameworkAssets.RuntimePackVersion(reader) == pack.Version, "Wrong CoreLib version " + rid);
         var selection = pack.Selection(p)!;
+        Require(selection.Cpu == p.Cpu && selection.PointerBits == p.PointerBits, "CPU selection " + rid);
         Require(selection.AppleSimulator == rid.StartsWith("iossimulator-", StringComparison.Ordinal), "Simulator ABI " + rid);
         Require(identities.Add(selection.Identity), "Shared target identity " + rid);
         var inputs = new[] { typeof(Program).Assembly.Location, pack.CoreLibPath, pack.Assemblies["System.Console"] };
