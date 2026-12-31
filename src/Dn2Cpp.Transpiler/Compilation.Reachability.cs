@@ -26,6 +26,8 @@ internal sealed partial class Compilation
             NoteAppContextReader(m);
         if (m.Name == "add_ProcessExit")
             NoteProcessExit(m);
+        if (m.Name == "add_UnhandledException")
+            NoteUnhandledException(m);
         if (m.Name == "NewHandle")
             NoteUnixWaitFactory(m);
         if (CoreIntrinsics.IsManagedTaskEvent(m))
@@ -599,6 +601,22 @@ internal sealed partial class Compilation
         ReachRootInitializer(m);
         if (Reachable.Count != before)
             DrainReachability();
+    }
+
+    internal MethodInfo? AppContextUnhandledException { get; private set; }
+
+    private void NoteUnhandledException(MethodInfo add)
+    {
+        if (AppContextUnhandledException != null || !add.IsStatic
+            || add.Module.AssemblyName != "System.Private.CoreLib" || add.DeclaringClass.Module != add.Module
+            || add.DeclaringClass.FullName != "System.AppContext" || !add.Signature.ReturnType.IsVoid
+            || add.Signature.ParameterTypes is not [{ Class.FullName: "System.UnhandledExceptionEventHandler" }])
+            return;
+        AppContextUnhandledException = add.DeclaringClass.EnsureMembers().Methods.SingleOrDefault(m =>
+            m.Name == "OnUnhandledException" && m.IsStatic && m.Rva != 0 && m.Signature.Header.RawValue == 0
+            && m.Signature.ParameterTypes is [{ IsObject: true }] && m.Signature.ReturnType.IsVoid)
+            ?? throw new NotSupportedException("UnhandledException requires AppContext.OnUnhandledException(object)");
+        ReachEntered(AppContextUnhandledException);
     }
 
     internal MethodInfo? AppContextDataSetter { get; private set; }

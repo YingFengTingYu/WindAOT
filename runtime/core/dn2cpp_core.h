@@ -5288,10 +5288,12 @@ Dn2CppObject* dn2cpp_exception_get_base(Dn2CppObject* ex);
 Dn2CppString* dn2cpp_exception_base_tostring(Dn2CppObject* ex);
 // Built-in exception formatting, including the other branches of an AggregateException.
 Dn2CppString* dn2cpp_exception_tostring(Dn2CppObject* ex);
-// The console main wrapper's last-resort diagnostic: "Unhandled managed
-// exception: <type>: <Message>" on stderr (Message via dn2cpp_exception_message,
-// so a never-stored message prints the .NET-style base fallback), followed by
-// the trace captured at throw when one resolves.
+using Dn2CppExceptionObserver = void (*)(Dn2CppObject*);
+void dn2cpp_set_first_chance_exception_handler(Dn2CppExceptionObserver observer);
+void dn2cpp_set_unhandled_exception_handler(Dn2CppExceptionObserver observer);
+void dn2cpp_notify_first_chance_exception(Dn2CppObject* ex);
+// Notify subscribers before the console main wrapper's last-resort
+// diagnostic on stderr and the trace captured at throw when one resolves.
 void dn2cpp_report_unhandled_exception(Dn2CppObject* ex);
 
 // ---- the host boundary: ONE definition of what a managed fault costs ----

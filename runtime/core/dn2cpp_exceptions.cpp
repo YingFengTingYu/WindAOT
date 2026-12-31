@@ -165,8 +165,39 @@ static DN2CPP_GC_STATIC_ROOT Dn2CppInflightExcNode* g_inflight_excs = nullptr; /
 static int g_inflight_exc_count = 0;
 static constexpr int kInflightExcCap = 512;
 
+// CoreLib owns the multicast events. The runtime supplies the two dispatch
+// points, before searching for handlers and at the unhandled boundary.
+static std::atomic<Dn2CppExceptionObserver> g_first_chance{nullptr};
+static std::atomic<Dn2CppExceptionObserver> g_unhandled{nullptr};
+
+void dn2cpp_set_first_chance_exception_handler(Dn2CppExceptionObserver observer)
+{
+    g_first_chance.store(observer, std::memory_order_release);
+}
+
+void dn2cpp_set_unhandled_exception_handler(Dn2CppExceptionObserver observer)
+{
+    g_unhandled.store(observer, std::memory_order_release);
+}
+
+static void dn2cpp_dispatch_exception(Dn2CppExceptionObserver observer, Dn2CppObject* obj)
+{
+    if (!observer) return;
+    // A managed callback failure must not replace the exception being handled.
+    try { observer(obj); }
+    catch (const Dn2CppException& nested) { dn2cpp_exc_inflight_pop(nested.obj); }
+}
+
+void dn2cpp_notify_first_chance_exception(Dn2CppObject* obj)
+{
+    dn2cpp_dispatch_exception(g_first_chance.load(std::memory_order_acquire), obj);
+}
+
 void dn2cpp_exc_inflight_push(Dn2CppObject* obj)
 {
+    // The handler can itself throw or collect, so never invoke it under the
+    // in-flight list lock. The caller still needs obj for its native throw.
+    dn2cpp_notify_first_chance_exception(obj);
     auto* node = static_cast<Dn2CppInflightExcNode*>(dn2cpp_alloc(sizeof(Dn2CppInflightExcNode)));
     node->obj = obj;
     std::lock_guard<std::mutex> lk(g_inflight_exc_mtx);
@@ -1807,6 +1838,7 @@ static void dn2cpp_report_unhandled_exception_chain(Dn2CppObject* ex, const char
 
 void dn2cpp_report_unhandled_exception(Dn2CppObject* ex)
 {
+    dn2cpp_dispatch_exception(g_unhandled.load(std::memory_order_acquire), ex);
     dn2cpp_report_unhandled_exception_chain(ex, "Unhandled exception. ");
 }
 
