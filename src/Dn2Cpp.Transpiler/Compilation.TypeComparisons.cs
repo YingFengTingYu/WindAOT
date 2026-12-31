@@ -19,7 +19,7 @@ internal sealed partial class Compilation
         _comparisonHandles.GetValueOrDefault((method, conversionOffset));
 
     internal void ScanTypeComparisons(MethodInfo caller, List<Instruction> code, MethodBodyBlock body,
-        Func<int, TypeIdentityCall> classify, Action<int, int> deferEqual)
+        Func<int, TypeIdentityCall> classify, Action<int, int> deferEqual, Action<int, int, int> failTest)
     {
         if (Phase != EmitPhase.Discovery || _dependencyGraph.ActiveImporter != caller
             || _hotUpdatePosture || ReflectionMembers == ReflectionMemberPolicy.Default
@@ -32,6 +32,30 @@ internal sealed partial class Compilation
         for (int i = 0; i + 2 < code.Count; i++)
         {
             var load = code[i];
+            if ((uint)load.Token >> 24 == 0x1b)
+            {
+                // Only Object.GetType supplies a runtime receiver here. An
+                // arbitrary Type (including a metadata-only Type) can compare
+                // equal even if there is no instance of the class.
+                if (load.OpCode == ILOpCode.Ldtoken && i > 0
+                    && code[i - 1].OpCode is ILOpCode.Call or ILOpCode.Callvirt
+                    && classify(code[i - 1].Token) == TypeIdentityCall.ObjectGetType
+                    && code[i + 1].OpCode == ILOpCode.Call
+                    && classify(code[i + 1].Token) == TypeIdentityCall.GetTypeFromHandle
+                    && code[i + 2].OpCode == ILOpCode.Call
+                    && classify(code[i + 2].Token) == TypeIdentityCall.OpEquality
+                    && DeferGenericReceiver(caller, load.Token))
+                    failTest(i - 1, i + 2, i + 2);
+                else if (load.OpCode == ILOpCode.Isinst)
+                {
+                    bool compareNull = code[i + 1].OpCode == ILOpCode.Ldnull
+                        && code[i + 2].OpCode == ILOpCode.Cgt_un;
+                    if ((compareNull || code[i + 1].OpCode is ILOpCode.Brtrue or ILOpCode.Brtrue_s
+                        or ILOpCode.Brfalse or ILOpCode.Brfalse_s) && DeferGenericReceiver(caller, load.Token))
+                        failTest(i, i, compareNull ? i + 2 : i);
+                }
+                continue;
+            }
             if (load.OpCode != ILOpCode.Ldtoken || (uint)load.Token >> 24 != 0x02
                 || code[i + 1].OpCode != ILOpCode.Call
                 || code[i + 2].OpCode == ILOpCode.Ldtoken
@@ -70,9 +94,7 @@ internal sealed partial class Compilation
                     && code[j + 1].OpCode is ILOpCode.Brfalse or ILOpCode.Brfalse_s
                     && !HasTypeComparisonSource(target))
                 {
-                    if (!_conditionalTypeComparisons.TryGetValue(target, out var uses))
-                        _conditionalTypeComparisons.Add(target, uses = new());
-                    uses.Add(caller);
+                    WatchTypeComparison(target, caller);
                     deferEqual(i, j + 1);
                 }
                 break;
@@ -80,10 +102,50 @@ internal sealed partial class Compilation
         }
     }
 
+    // NativeAOT's CorInfoImpl also checks the canonical template. Use
+    // the whole definition family as a conservative bound. Construction
+    // publishes the base chain, and a later reflection demand for the
+    // definition can enable a template without a static allocation.
+    private bool DeferGenericReceiver(MethodInfo caller, int token)
+    {
+        TypeDesc? type;
+        try { type = ResolveTypeTokenForScan(caller.Module, SRME.EntityHandle(token), caller.Context); }
+        catch (Exception ex) when (!IsMustEscape(ex) && ex is NotSupportedException or InvalidOperationException)
+        {
+            return false;
+        }
+        if (type is not { Kind: TypeKind.Class, Class: { } target }
+            || target.Module != AppModule || target.Handle.IsNil || target.Context.TypeArgs.Length == 0
+            // A freshly interned generic shell need not have completed its base yet.
+            || (ResolveOpenGenericDefKind(target.Module, target.Handle)
+                & (GenericDefKind.Interface | GenericDefKind.ValueType | GenericDefKind.Delegate)) != 0
+            || target.IsIntrinsicType
+            || target.IntrinsicCppName is not null || ContainsGenericVar(target) || ContainsCanonPlaceholder(target)
+            || HasTypeComparisonSource(target) || !_dependencyGraph.WatchReceiver(DispatchDefinition(target), caller))
+            return false;
+        WatchTypeComparison(target, caller);
+        return true;
+    }
+
+    private void WatchTypeComparison(ClassInfo target, MethodInfo caller)
+    {
+        if (!_conditionalTypeComparisons.TryGetValue(target, out var uses))
+            _conditionalTypeComparisons.Add(target, uses = new());
+        uses.Add(caller);
+    }
+
+    // Decoding a TypeSpec for the proof interns a ClassInfo. Do not seed
+    // an application layout for that fact alone. Independent signature,
+    // field, body and explicit roots still add the layout normally.
+    internal bool IsDeferredGenericTest(ClassInfo type) =>
+        type.Context.TypeArgs.Length != 0 && _conditionalTypeComparisons.ContainsKey(type)
+        && !HasTypeComparisonSource(type);
+
     // The comparison token itself is deliberately absent from these facts.
     // A metadata-only Type (e.g. from an attribute) can still compare equal.
     private bool HasTypeComparisonSource(ClassInfo cls) =>
         _listsApplicationTypes || IsAllocated(cls) || ReferencedTypes.Contains(cls)
+        || cls.Context.TypeArgs.Length != 0 && _typeofOpenGenericDefSeen.Contains(GenericDefinitionKey(cls.Module, cls.Handle))
         || _reflectionMetadataOwnersSeen.Contains(cls) || _reflectionCtorKeep?.Contains(cls) == true
         || _nativeReflectionMetadata.Contains(MetadataStorageIdentity(TypeDesc.MakeClass(cls)));
 

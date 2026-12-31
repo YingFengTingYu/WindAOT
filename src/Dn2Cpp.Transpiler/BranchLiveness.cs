@@ -28,13 +28,15 @@ internal sealed partial class BranchLiveness
     private readonly HashSet<int> _liveOffsets;
     private readonly Dictionary<int, FoldedBranch> _verdicts;
     private readonly HashSet<int>? _elided;
+    private readonly HashSet<int>? _failedTypeTests;
 
     private BranchLiveness(HashSet<int> liveOffsets, Dictionary<int, FoldedBranch> verdicts,
-        HashSet<int>? elided)
+        HashSet<int>? elided, HashSet<int>? failedTypeTests = null)
     {
         _liveOffsets = liveOffsets;
         _verdicts = verdicts;
         _elided = elided;
+        _failedTypeTests = failedTypeTests;
     }
 
     internal static HashSet<int> NonFallthroughEntries(List<Instruction> insns, MethodBodyBlock body)
@@ -68,6 +70,10 @@ internal sealed partial class BranchLiveness
     /// no type-info is referenced.</summary>
     public bool ElidedAt(int offset) => _elided is not null && _elided.Contains(offset);
 
+    // The receiver is still evaluated. Drop only the unavailable target
+    // handle and replace the comparison or isinst with its failure result.
+    internal bool FailedTypeTestAt(int offset) => _failedTypeTests?.Contains(offset) == true;
+
     // Match the local spills and null comparison recognized by ILC's
     // IsInstCheckPatternAnalyzer. Fold checks every entry in the window.
     private static int? IsInstProducer(List<Instruction> code, int index)
@@ -99,9 +105,10 @@ internal sealed partial class BranchLiveness
         // brfalse when false.
         Dictionary<int, FoldedBranch>? verdicts = null;
         HashSet<int>? elided = null;
+        HashSet<int>? failedTypeTests = null;
         HashSet<int>? targets = null;
 
-        void Fold(int start, int branch, FoldedBranch decision)
+        bool SingleEntry(int start, int end)
         {
             // Entry at the first producer is safe. Any later entry, including
             // the branch itself, can supply a different condition.
@@ -116,10 +123,15 @@ internal sealed partial class BranchLiveness
                     targets.Add(r.HandlerOffset + r.HandlerLength);
                 }
             }
-            for (int k = start + 1; k <= branch; k++)
+            for (int k = start + 1; k <= end; k++)
                 if (targets.Contains(insns[k].Offset))
-                    return;
+                    return false;
+            return true;
+        }
 
+        void Fold(int start, int branch, FoldedBranch decision)
+        {
+            if (!SingleEntry(start, branch)) return;
             (verdicts ??= new())[insns[branch].Offset] = decision;
             if (decision.PopCondition)
                 return;
@@ -128,8 +140,23 @@ internal sealed partial class BranchLiveness
                 elided.Add(insns[k].Offset);
         }
 
+        void FailTypeTest(int start, int test, int end)
+        {
+            if (!SingleEntry(start, end)) return;
+            (failedTypeTests ??= new()).Add(insns[test].Offset);
+            // GetType can throw. Keep it and remove just typeof(T).
+            for (int k = start + 1; k < test; k++)
+                (elided ??= new()).Add(insns[k].Offset);
+            int branch = end + 1;
+            if (branch < insns.Count && insns[branch].OpCode is ILOpCode.Brtrue
+                or ILOpCode.Brtrue_s or ILOpCode.Brfalse or ILOpCode.Brfalse_s)
+                Fold(start, branch, new FoldedBranch(
+                    insns[branch].OpCode is ILOpCode.Brfalse or ILOpCode.Brfalse_s, PopCondition: true));
+        }
+
         method.Module.Owner.ScanTypeComparisons(method, insns, body, typeIdentityCall,
-            (start, branch) => Fold(start, branch, new FoldedBranch(Taken: true, PopCondition: true)));
+            (start, branch) => Fold(start, branch, new FoldedBranch(Taken: true, PopCondition: true)),
+            FailTypeTest);
         var binder = CoreLibBinderTrace.ClassifyGuardCaller(method, body);
         byte[]? bytes = null;
         for (int branch = 1; branch < insns.Count; branch++)
@@ -178,8 +205,9 @@ internal sealed partial class BranchLiveness
                 && typeVerdict(test) is bool value)
                 Fold(test.Start, branch, new FoldedBranch(isTrue == value, PopCondition: test.HasSpill));
         }
-        if (verdicts is null)
+        if (verdicts is null && failedTypeTests is null)
             return null;
+        verdicts ??= new();
 
         // 2. As in ILImporter.Scanner.StartImportingBasicBlock, entering a
         // protected block activates all its handlers and filters. Exception
@@ -228,7 +256,7 @@ internal sealed partial class BranchLiveness
                 continue;
             Visit(insn.NextOffset);
         }
-        if (live.Count == insns.Count)
+        if (live.Count == insns.Count && failedTypeTests is null)
             return null; // every arm reachable — nothing to prune
 
         // 3. Inspect whole intervals. A live branch, switch or leave targeting
@@ -257,7 +285,7 @@ internal sealed partial class BranchLiveness
                     || region.Kind == ExceptionRegionKind.Filter
                         && !Dead(region.FilterOffset, region.HandlerOffset - region.FilterOffset))
                     return null;
-            return new BranchLiveness(live, verdicts, elided) { OmitExceptionRegions = true };
+            return new BranchLiveness(live, verdicts, elided, failedTypeTests) { OmitExceptionRegions = true };
         }
 
         // MethodCompiler opens a try after the live-instruction check,
@@ -282,6 +310,6 @@ internal sealed partial class BranchLiveness
                     return null;
             }
         }
-        return new BranchLiveness(live, verdicts, elided);
+        return new BranchLiveness(live, verdicts, elided, failedTypeTests);
     }
 }

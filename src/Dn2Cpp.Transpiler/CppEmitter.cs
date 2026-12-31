@@ -651,6 +651,7 @@ internal sealed partial class CppEmitter
         // real instantiation: nothing runs as it, and its layout names no type.
         foreach (var c in _c.Classes)
             if (c.Module == _c.AppModule && !Compilation.ContainsGenericVar(c)
+                && !_c.IsDeferredGenericTest(c)
                 && (!_recursiveFieldLeaves.Contains(c) || _c.IsAllocated(c) || !_c.IsIdentityOnlyReference(c)))
             {
                 // Seeding an application layout is not an interface use. Let

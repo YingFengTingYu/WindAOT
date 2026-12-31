@@ -220,3 +220,33 @@ remained and the rows for 2 and 4 disappeared. All five delegate
 checks executed successfully. The next failure was the closed generic
 comparison in `TestTypeOfCodegenBranchElimination` line 1068,
 exit 1 and 5/6 in each WindAOT process.
+
+## Closed generic receiver tests
+
+[CorInfoImpl.CanNeverHaveInstanceOfSubclassOf](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.RyuJit/JitInterface/CorInfoImpl.RyuJit.cs#L2282-L2301)
+checks both the constructed type and its canonical template.
+[SubstitutedILProvider](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/SubstitutedILProvider.cs#L1043-L1115)
+also accounts for metadata-only equality and special casting rules.
+
+WindAOT limits this proof to closed application classes in ordinary
+non-generic callers, under aggressive console trimming. The recognized
+expressions are a direct `Object.GetType() == typeof(G<T>)` and a
+boolean `isinst`. The operand executes, including any null check.
+An allocation in the definition family, a derived receiver or a
+runtime template can reactivate the test. A layout interned to check
+the operand alone no longer publishes an open generic definition.
+
+[GenericTypeTests](../../GenericTypeTests/Program.cs) initially returned
+6 on WindAOT. Pruning the true branches alone left the unused definition
+visible (8). After separating the layout seed it returned 100. The
+extended probe also exercises a reflected derived class, uninitialized
+allocation, metadata equality and producer side effects. SDK NativeAOT
+and WindAOT x64 returned 100, CoreCLR returned 6 with untrimmed metadata.
+The SDK reported IL3050, IL2070 and IL2067 for the intentional dynamic
+lookups. WindAOT reported two unrecognized reflection sites.
+
+The original project passed the closed comparison, cast, dynamic template,
+dynamic interface and invisible generic checks. It next failed on
+`InvisibleType1` at line 1179 in `TestTypeHandlesInGenericDictionaries`,
+exit 1 and 5/6. All reported WindAOT results include default, stop-the-world
+and incremental GC runs.

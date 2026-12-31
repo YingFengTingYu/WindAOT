@@ -1213,7 +1213,15 @@ internal sealed partial class MethodCompiler : IEvalStack
             }
             _resultCast = index + 1 < insns.Count && insns[index + 1].OpCode == ILOpCode.Castclass
                 ? insns[index + 1].Token : 0;
-            if (insn.OpCode == ILOpCode.Ldarg_0 && insns.Count - index >= MinimumAssignments * AssignmentWidth
+            if (_liveness?.FailedTypeTestAt(insn.Offset) == true)
+            {
+                Pop();
+                if (insn.OpCode == ILOpCode.Isinst)
+                    Push(StackKind.Ref, "Dn2CppObject*", "nullptr");
+                else
+                    Push(StackKind.I4, "int32_t", "0");
+            }
+            else if (insn.OpCode == ILOpCode.Ldarg_0 && insns.Count - index >= MinimumAssignments * AssignmentWidth
                 && TryEmitAssignmentRun(insns, index, bodyBlock, out int assignmentConsumed))
                 index += assignmentConsumed;
             else if (insn.OpCode is ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Stfld
