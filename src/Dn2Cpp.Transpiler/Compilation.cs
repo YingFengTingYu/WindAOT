@@ -5263,9 +5263,9 @@ internal sealed partial class Compilation
     }
 
     /// <summary>Once <see cref="NoteRuntimeArrayInitialize"/> armed it, keeps the constructor
-    /// table of every value type that declares a parameterless constructor with a body, whose
-    /// row <c>dn2cpp_array_initialize</c> invokes. User value layouts retain their bodies
-    /// eagerly. Framework-named libraries can supply elements too; consult the runtime
+    /// table of value array elements that declare a parameterless constructor with a body,
+    /// whose row <c>dn2cpp_array_initialize</c> invokes. Lowering can supply additional
+    /// array layouts. Framework-named libraries can supply elements too; consult the runtime
     /// array candidates rather than rooting every internal struct loaded from CoreLib.</summary>
     public bool ReachRuntimeArrayInitializeCtors()
     {
@@ -5288,11 +5288,15 @@ internal sealed partial class Compilation
             var ctor = ParameterlessCtorHandle(cls);
             if (ctor.IsNil || cls.Module.Reader.GetMethodDefinition(ctor).RelativeVirtualAddress == 0)
                 continue;
-            _reflectionConstructedOwners.Add(cls);
-            if (IsUserModule(cls.Module))
+            bool user = IsUserModule(cls.Module);
+            if (user && HasArrayLayout(cls))
                 reached |= ReachArrayInitializeCtor(cls, ctor);
             else
+            {
+                if (!user)
+                    _reflectionConstructedOwners.Add(cls);
                 _pendingArrayInitializeCtors.Add((cls, ctor));
+            }
         }
         if (_pendingArrayInitializeCtors.Count != 0)
         {
@@ -5300,7 +5304,7 @@ internal sealed partial class Compilation
             for (int i = _pendingArrayInitializeCtors.Count - 1; i >= 0; i--)
             {
                 var (cls, ctor) = _pendingArrayInitializeCtors[i];
-                if (!_arraySearchCandidateClasses.Contains(cls))
+                if (IsUserModule(cls.Module) ? !HasArrayLayout(cls) : !_arraySearchCandidateClasses.Contains(cls))
                     continue;
                 _pendingArrayInitializeCtors.RemoveAt(i);
                 reached |= ReachArrayInitializeCtor(cls, ctor);
@@ -5309,14 +5313,27 @@ internal sealed partial class Compilation
         if (reached)
             DrainReachability();
         return reached;
+
+        // A Type for a struct alone does not construct an array of that
+        // struct. Only keep its constructor when an array layout is possible.
+        bool HasArrayLayout(ClassInfo cls) => !ValueVectorRestrictions(cls).Unallocated
+            || MdArrayTypes.Values.Any(array => array.Element?.Class == cls);
     }
 
     private bool ReachArrayInitializeCtor(ClassInfo cls, MethodDefinitionHandle ctor)
     {
+        _reflectionConstructedOwners.Add(cls);
         EnsureCompleted(cls);
         foreach (var m in cls.Methods)
-            if (m.Handle == ctor && !Reachable.Contains(m) && _backend?.ShouldSkipMethodBody(cls, m) != true)
+            if (m.Handle == ctor && _backend?.ShouldSkipMethodBody(cls, m) != true)
             {
+                // An erased System.Array receiver invokes the element's
+                // default constructor through its reflection row, even
+                // when another site already reached the constructor body.
+                if (ReflectionMembers == ReflectionMemberPolicy.Roots && IsUserModule(cls.Module))
+                    ListReflectionRow(m);
+                if (Reachable.Contains(m))
+                    return false;
                 // The row runs the initializer the constructor triggers.
                 ReachEntered(m);
                 return true;

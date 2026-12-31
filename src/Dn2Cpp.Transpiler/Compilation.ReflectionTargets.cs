@@ -861,6 +861,24 @@ internal sealed partial class Compilation
             }
             if (namedProperty && e.Kind == REntityKind.Property)
                 NoteNamedIntrinsicProperty(e);
+            // EventHandlerType can be the only reference to this closed
+            // delegate. Materialize its Invoke signature before the member
+            // keep-set is frozen, rather than first decoding it at emission.
+            if (ReflectionMembers != ReflectionMemberPolicy.Default && e.Kind == REntityKind.Event
+                && e.Owner is { } source && IsUserModule(source.Module)
+                && !_reflectionMetadataViews.Contains(source))
+            {
+                var handler = source.Module.Reader.GetEventDefinition((EventDefinitionHandle)e.Member).Type;
+                if (ResolveTypeTokenForScan(source.Module, handler, source.Context) is { Class: { } type }
+                    && !ContainsCanonPlaceholder(type) && !ContainsGenericVar(type) && EnsureShape(type).IsDelegate)
+                {
+                    NoteReflectionMetadataOwner(type);
+                    EmitRowOwnerInFull(type);
+                    foreach (var invoke in type.EnsureMembers().MethodsNamed("Invoke") ?? [])
+                        if (!invoke.IsStatic)
+                            ListReflectionRow(invoke);
+                }
+            }
             // Keep both sides of a selected property or event. Its table
             // refers to their MethodDefs, independently of invocation.
             if (ReflectionMembers == ReflectionMemberPolicy.Roots

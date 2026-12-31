@@ -393,3 +393,26 @@ Array.CreateInstanceFromArrayType from the parameters of a method
 selected by name. It returned 100 for both SDK profiles and all four
 WindAOT profile and GC combinations. The original roots build printed
 the delegate, struct and array identities and reached TestArrayInitialize.
+
+## Array initializers and event delegates
+
+Microsoft's [UsageBasedMetadataManager](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs#L296-L328)
+roots the default constructor of a reflectable array's value-type element
+and the Invoke method of a reflectable delegate.
+
+An erased System.Array receiver needs the element constructor's invocation
+row even if the constructor already has a body. WindAOT now retains that
+row when an array layout is available. The usage profile also applies
+member selection to application constructors, keeping reached bodies and
+explicitly selected members. An unrelated struct's Type alone cannot make
+its constructor visible. For a selected event, the compiler resolves the
+handler type before freezing the member tables so that Invoke remains
+visible through EventInfo.EventHandlerType.
+
+[RuntimeMemberDependencies](../../RuntimeMemberDependencies/Program.cs)
+checks empty and nonempty arrays, the Invoke signature of an event's
+closed generic delegate and the absence of an unrelated constructor.
+Both SDK profiles and all four WindAOT profile and GC combinations
+returned 100. The diagnostics still report the indirect Type lookups as
+unrecognized. These dependencies come from the array and event, without
+inferring a precise value for the helper's Type parameter.
