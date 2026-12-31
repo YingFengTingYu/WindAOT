@@ -80,7 +80,9 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 线程池工作线程同步等待未完成的 `Task` 时，运行库参考 [Task 的阻塞通知](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task.cs#L2962-L2998) 和 [PortableThreadPool 的补偿机制](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/PortableThreadPool.Blocking.cs#L17-L75) 登记等待。全局队列有工作且没有可用线程时，运行库按等待数临时增加工作线程。等待结束后，多出的线程保留到线程池关闭，仍可处理本地回调。工作项出队并执行完毕后，运行库会清空队列节点持有的引用，避免保守式 GC 从空闲线程的旧栈内容继续追踪已经完成的任务。
 
-设初始工作线程数为 N。WindAOT 最多立即增加 N 个线程，随后逐步增加，32 位目标最多再增加 16 个，64 位目标最多再增加 64 个。仅阻塞在原生调用或 `WaitOne` 上不会触发补偿。超过上限且解锁任务也排在同一线程池时，仍可能无法推进。[BlockingPool](../evaluation/BlockingPool/Program.cs) 覆盖混合等待、限时等待和嵌套任务。
+工作线程也可能在原生调用或 `WaitOne` 中阻塞。运行库参考 [PortableThreadPool 的饥饿检测](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Private.CoreLib/src/System/Threading/PortableThreadPool.GateThread.cs#L133-L185)，在工作线程繁忙且全局队列仍有任务时按需启动监测线程。若一个 500 毫秒的观察周期内没有工作项出队，就允许备用线程取走一个工作项。优先复用已停放的线程。队列清空后监测线程休眠。这个策略不模拟微软线程池按 CPU 负载调整间隔的算法。
+
+两种补偿共用上限。设初始工作线程数为 N。针对 `Task` 等待，WindAOT 最多立即增加 N 个线程，随后逐步增加，32 位目标最多再增加 16 个，64 位目标最多再增加 64 个。超过上限且解锁任务也排在同一线程池时，仍可能无法推进。[BlockingPool](../evaluation/BlockingPool/Program.cs) 覆盖混合等待、限时等待、嵌套任务和连续两轮仅等待事件的工作线程。
 
 ### Windows 文件句柄
 
