@@ -9,13 +9,35 @@
 
 #ifndef DN2CPP_LEGACY_WINDOWS
 #include <windows.system.profile.h>
+#else
+// The 8.x SDK has no AnalyticsInfo declaration. A Store app can also
+// run on Windows 10+, where the same optional WinRT contract is available.
+// Use only RoGetActivationFactory. If absent, report failure to CoreLib
+// rather than substituting the build SDK or the minimum OS for the host.
+namespace {
+MIDL_INTERFACE("926130b8-9955-4c74-bdc1-7cd0decf9b03")
+IAnalyticsVersionInfo : public IInspectable
+{
+    virtual HRESULT STDMETHODCALLTYPE get_DeviceFamily(HSTRING*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE get_DeviceFamilyVersion(HSTRING*) = 0;
+};
+MIDL_INTERFACE("1d5ee066-188d-5ba9-4387-acaeb0e7e305")
+IAnalyticsInfoStatics : public IInspectable
+{
+    virtual HRESULT STDMETHODCALLTYPE get_VersionInfo(IAnalyticsVersionInfo**) = 0;
+    virtual HRESULT STDMETHODCALLTYPE get_DeviceForm(HSTRING*) = 0;
+};
+}
+#endif
 #include <wrl/client.h>
 
 // CoreLib requests the 276-byte OSVERSIONINFOW layout. DeviceFamilyVersion
 // is decimal text containing four unsigned 16-bit fields, major first.
 extern "C" int32_t WINAPI windaot_windows_version(void* output)
 {
+#ifndef DN2CPP_LEGACY_WINDOWS
     using namespace ABI::Windows::System::Profile;
+#endif
     using namespace Microsoft::WRL;
     using namespace Microsoft::WRL::Wrappers;
     DWORD* fields = static_cast<DWORD*>(output);
@@ -25,7 +47,7 @@ extern "C" int32_t WINAPI windaot_windows_version(void* output)
     HString text;
     if (FAILED(RoGetActivationFactory(HStringReference(L"Windows.System.Profile.AnalyticsInfo").Get(),
                                       IID_PPV_ARGS(&factory))) ||
-        FAILED(factory->get_VersionInfo(&info)) ||
+        !factory || FAILED(factory->get_VersionInfo(&info)) || !info ||
         FAILED(info->get_DeviceFamilyVersion(text.GetAddressOf())))
         return static_cast<int32_t>(0xC0000001);
     UINT32 length;
@@ -45,7 +67,6 @@ extern "C" int32_t WINAPI windaot_windows_version(void* output)
     fields[5] = 0;
     return 0;
 }
-#endif
 
 extern "C" int32_t __cdecl windaot_winrt_object(const wchar_t* text, int32_t length,
                                                 int32_t activate, intptr_t* result)

@@ -32,6 +32,9 @@
 #include <windows.h>  // GetFullPathNameW/GetLongPathNameW — Windows Path.GetFullPath (drive/UNC-aware, 8.3 expansion); winreg.h — Environment's User/Machine registry read
 #include <io.h>       // _wunlink — preserve UTF-16 file names
 #include <algorithm>  // std::find — scan the normalized path for an 8.3 '~' component
+#ifdef DN2CPP_LEGACY_WINDOWS
+#include "platform/windows/dn2cpp_legacy_path.h"
+#endif
 // No #pragma comment(lib, "advapi32.lib") here: advapi32 (RegOpenKeyExW /
 // RegQueryValueExW / RegCloseKey, below) IS in CMake's default Windows link set
 // on both arms (Windows-MSVC.cmake and Windows-GNU.cmake alike), so the pragma
@@ -317,51 +320,9 @@ Dn2CppString* dn2cpp_path_get_full_path(Dn2CppString* p)
         in[static_cast<size_t>(i)] = static_cast<wchar_t>(p->chars[i]);
     in[static_cast<size_t>(p->length)] = L'\0';
 #ifdef DN2CPP_LEGACY_WINDOWS
-    // The 8.x app API partition has neither GetFullPathNameW nor a
-    // process-wide current directory. Resolve relative paths against
-    // Package.InstalledLocation. Access remains subject to the sandbox.
-    std::wstring path(in.data());
-    std::replace(path.begin(), path.end(), L'/', L'\\');
-    bool unc = path.compare(0, 2, L"\\\\") == 0;
-    bool drive = path.size() >= 2 && path[1] == L':';
-    if (!unc && !(drive && path.size() >= 3 && path[2] == L'\\'))
-    {
-        Dn2CppString* cwd = dn2cpp_env_get_current_directory();
-        std::wstring base(reinterpret_cast<const wchar_t*>(cwd->chars), cwd->length);
-        if (drive)
-        {
-            if (base.size() < 2 || base[1] != L':' || (path[0] | 32) != (base[0] | 32))
-                dn2cpp_throw_full_path_failure(ERROR_INVALID_DRIVE, p);
-            path.erase(0, 2);
-        }
-        if (!path.empty() && path[0] == L'\\')
-            path = base.substr(0, 2) + path;
-        else
-            path = base + L"\\" + path;
-        unc = path.compare(0, 2, L"\\\\") == 0;
-    }
-    std::wstring result = path.substr(0, unc ? 2 : 3);
-    std::vector<std::wstring> parts;
-    for (size_t i = result.size(); i < path.size(); )
-    {
-        size_t end = path.find(L'\\', i);
-        if (end == std::wstring::npos) end = path.size();
-        std::wstring part = path.substr(i, end - i);
-        if (part == L"..")
-        {
-            if (parts.size() > (unc ? 2u : 0u)) parts.pop_back();
-        }
-        else if (!part.empty() && part != L".")
-            parts.push_back(part);
-        i = end + 1;
-    }
-    for (const auto& part : parts)
-    {
-        if (result.back() != L'\\') result += L'\\';
-        result += part;
-    }
-    if (path.back() == L'\\' && result.back() != L'\\') result += L'\\';
-    if (result.size() >= 32768) dn2cpp_throw_full_path_failure(ERROR_FILENAME_EXCED_RANGE, p);
+    std::wstring result;
+    DWORD error = dn2cpp_package_full_path(in.data(), result);
+    if (error) dn2cpp_throw_full_path_failure(error, p);
     return dn2cpp_string_from_chars(reinterpret_cast<const char16_t*>(result.c_str()),
                                     static_cast<int32_t>(result.size()));
 #else

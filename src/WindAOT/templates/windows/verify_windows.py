@@ -235,6 +235,14 @@ def verify(tools, exe, allowlist=None):
                        for fn in lib.findall('Export')}
             whole = {lib.get('Name').lower() for lib in libraries if lib.get('AcceptAll') == 'true'}
             disallowed = {(dll, name) for dll, name in imports if dll not in whole} - allowed
+            # Both Phone 8.x PublicAPI tables and WindowsPhoneCore.lib
+            # contain these exports. The same kits' minwin/memoryapi.h
+            # explicitly limits them to PC apps. Direct P/Invokes do not
+            # see the header's family guard, so check the final PE as well.
+            pc_mapping = {'CreateFileMappingFromApp', 'MapViewOfFileFromApp',
+                          'FlushViewOfFile', 'UnmapViewOfFile'}
+            outside = {(dll, name) for dll, name in named if name in pc_mapping}
+            require(not outside, f'PC-only memory mapping imports on {tools.model}: {sorted(outside)}')
         else:
             allowed = set()
             for api in rules.iter('API'):

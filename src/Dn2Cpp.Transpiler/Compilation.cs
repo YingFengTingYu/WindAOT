@@ -338,7 +338,7 @@ internal sealed partial class Compilation
     internal bool StackTraceSupported { get; }
     internal bool EmitWebGcLiveness { get; }
     internal bool EmitCooperativeGcPolls { get; }
-    internal bool TargetsUwp { get; }
+    internal string? WindowsAppModel { get; }
 
     // Generic support (shared across modules).
     private readonly Dictionary<MetadataReader, Module> _byReader = new();
@@ -679,7 +679,7 @@ internal sealed partial class Compilation
         ShadowStackEnabled = StackTraceSupported && options.ShadowStack;
         EmitWebGcLiveness = options.EmitWebGcLiveness;
         EmitCooperativeGcPolls = options.EmitCooperativeGcPolls;
-        TargetsUwp = options.WindowsAppModel == "uwp";
+        WindowsAppModel = options.WindowsAppModel;
         // Otherwise select the console path lazily from the loaded reference pack.
         _compactConsole = options.CompactConsole;
         // Set before the first LoadModule, which already asks ConstFoldedGetter.

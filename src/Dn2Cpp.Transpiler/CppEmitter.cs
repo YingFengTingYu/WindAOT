@@ -9344,9 +9344,8 @@ internal sealed partial class CppEmitter
     /// <summary>Declare each native entry point a P/Invoke call lowered to.
     /// One <c>extern "C"</c> declaration per distinct entry-point symbol, named with a
     /// generated alias bound to the real symbol either through a platform-aware <c>asm</c>
-    /// label (<c>DN2CPP_PINVOKE_ASM</c>, GNU/Clang — including clang-cl, which still defines
-    /// <c>__clang__</c>) or, under real <c>cl.exe</c> (which cannot compile an <c>asm</c>-label
-    /// declaration at all), by declaring only the alias and binding it to the real symbol at
+    /// label (<c>DN2CPP_PINVOKE_ASM</c>, GNU/Clang) or, with <c>cl.exe</c> and Win32
+    /// x86 clang-cl, by declaring only the alias and binding it to the real symbol at
     /// link time via an <c>/alternatename</c> linker directive — see
     /// <see cref="EmitPInvokeDecl"/>. Deterministic order (sorted by alias).</summary>
     private void EmitPInvokeDeclarations(StringBuilder sb)
@@ -9409,7 +9408,8 @@ internal sealed partial class CppEmitter
             var pinv = m.PInvoke!;
             var (ret, ps) = pinv.NativeSignature(m.Signature);
             string alias = pinv.CppAlias(m.Signature);
-            if (_c.TargetsUwp && m.Module.IsTargetFramework && UwpFrameworkImport(pinv, ret, ps) is { } pal)
+            if (_c.WindowsAppModel is { } model && m.Module.IsTargetFramework &&
+                WindowsFrameworkImport(model, pinv, ret, ps) is { } pal)
                 pinv = pinv with { EntryPoint = pal };
             decls[alias] = _c.IsOptionalCalendarImport(m)
                 ? Compilation.IsAndroidIcuLoader(m)
@@ -9489,14 +9489,38 @@ internal sealed partial class CppEmitter
     // The Windows implementation pack includes desktop-only calls. Match the
     // exact framework ABI before routing to the public, app-family equivalent.
     // Explicit user imports and unmatched signatures still need a real SDK export.
-    private static string? UwpFrameworkImport(PInvokeInfo pinv, string ret, string[] ps)
+    private static string? WindowsFrameworkImport(string model, PInvokeInfo pinv, string ret, string[] ps)
     {
         if ((pinv.ImportAttributes & ImportFlags.CallingConventionMask) is not
             (ImportFlags.CallingConventionWinApi or ImportFlags.CallingConventionStdCall))
             return null;
-        if (pinv.ModuleName.Equals("kernel32.dll", StringComparison.OrdinalIgnoreCase) &&
-            pinv.EntryPoint == "CancelSynchronousIo" && ret == "int32_t" && ps is ["intptr_t"])
-            return "windaot_CancelSynchronousIo";
+        if (pinv.ModuleName.Equals("kernel32.dll", StringComparison.OrdinalIgnoreCase))
+        {
+            if (pinv.EntryPoint == "CancelSynchronousIo" && ret == "int32_t" && ps is ["intptr_t"])
+                return "windaot_CancelSynchronousIo";
+            if (model == "uwp") return null;
+            // 8.x app partitions predate the UWP file surface. The adapters
+            // use CreateFile2 and preserve the handle used for enumeration.
+            bool redirect = pinv.EntryPoint switch
+            {
+                "CreateFileW" => ret == "intptr_t" && ps is ["void*", "int32_t", "int32_t", "void*", "int32_t", "int32_t", "intptr_t"],
+                "CloseHandle" or "GetFileType" => ret == "int32_t" && ps is ["intptr_t"],
+                "GetFullPathNameW" => ret == "uint32_t" && ps is ["void*", "uint32_t", "void*", "intptr_t"],
+                "GetLongPathNameW" => ret == "uint32_t" && ps is ["void*", "void*", "uint32_t"],
+                "SetThreadErrorMode" => ret == "int32_t" && ps is ["uint32_t", "void*"],
+                "FormatMessageW" => ret == "int32_t" && ps is ["int32_t", "intptr_t", "uint32_t", "int32_t", "void*", "int32_t", "intptr_t"],
+                "LocalAlloc" => ret == "intptr_t" && ps is ["uint32_t", "uintptr_t"],
+                "LocalFree" => ret == "intptr_t" && ps is ["intptr_t"],
+                "CreateThreadpoolIo" => ret == "intptr_t" && ps is ["intptr_t", "void*", "intptr_t", "intptr_t"],
+                "CancelThreadpoolIo" or "CloseThreadpoolIo" => ret == "void" && ps is ["intptr_t"],
+                "CancelIoEx" => ret == "int32_t" && ps is ["intptr_t", "void*"],
+                "GetOverlappedResult" => ret == "int32_t" && ps is ["intptr_t", "void*", "void*", "int32_t"],
+                "DeviceIoControl" => ret == "int32_t" &&
+                    ps is ["intptr_t", "uint32_t", "void*", "uint32_t", "void*", "uint32_t", "void*", "intptr_t"],
+                _ => false
+            };
+            return redirect ? "windaot_" + pinv.EntryPoint : null;
+        }
         if (!pinv.ModuleName.Equals("ntdll.dll", StringComparison.OrdinalIgnoreCase)) return null;
         return pinv.EntryPoint switch
         {
@@ -9552,8 +9576,7 @@ internal sealed partial class CppEmitter
     }
 
     /// <summary>Emit one P/Invoke <c>extern "C"</c> declaration, dual-arm on target compiler.
-    /// The GNU/Clang arm (also clang-cl, which defines <c>__clang__</c>) is an <c>asm</c>-label
-    /// alias. Real <c>cl.exe</c> has no asm-label extension, so its arm declares <em>only</em>
+    /// The GNU/Clang arm uses an <c>asm</c>-label alias. The MSVC arm declares <em>only</em>
     /// the generated alias (with the lowered/marshalled signature) and binds it to the real
     /// <paramref name="pinv"/>.EntryPoint symbol at link time via an
     /// <c>/alternatename:alias=EntryPoint</c> directive. x64 <c>extern "C"</c> carries no name
@@ -9571,7 +9594,7 @@ internal sealed partial class CppEmitter
             // Out-of-scope shape (see IsBareCIdentifier) — fail loud at MSVC compile time
             // instead of emitting an invalid declaration token; the GNU/Clang arm is left
             // exactly as it always was (may or may not actually link, unchanged either way).
-            return "#if defined(_MSC_VER) && !defined(__clang__)\n"
+            return "#if defined(_MSC_VER) && (!defined(__clang__) || defined(_M_IX86))\n"
                 + $"#error \"P/Invoke entry point '{pinv.EntryPoint}' is not a plain C "
                 + "identifier (e.g. an ordinal import); unsupported under MSVC direct-"
                 + "declaration binding — see the Windows P/Invoke notes in docs/STATUS.md.\"\n"
@@ -9584,7 +9607,9 @@ internal sealed partial class CppEmitter
         // /alternatename directive resolves the otherwise-undefined alias to whatever
         // exports EntryPoint; `#pragma comment(linker, ...)` appends it to this TU's
         // .drectve section, so no CMake change is needed.
-        return "#if defined(_MSC_VER) && defined(_M_IX86) && !defined(__clang__)\n"
+        // clang-cl also uses MSVC x86 stack cleanup and COFF decoration.
+        // An asm label without the stdcall suffix loses both.
+        return "#if defined(_MSC_VER) && defined(_M_IX86)\n"
             + EmitX86Import(pinv, alias, ret, parameters, paramList)
             + "#elif defined(_MSC_VER) && !defined(__clang__)\n"
             + $"extern \"C\" {ret} {alias}({paramList});\n"

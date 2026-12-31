@@ -103,6 +103,34 @@ class WindowsImports(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid member header'):
             list(audit.library_symbols(self.lib, 'x64'))
 
+    def test_phone_header_partition_narrows_public_api(self):
+        tools = self.tools
+        tools.arch = tools.cpu = 'x86'
+        tools.phone, tools.modern = True, False
+        dll = 'api-ms-win-core-memory-l1-1-1.dll'
+        functions = ['CreateFileMappingFromApp', 'MapViewOfFileFromApp',
+                     'FlushViewOfFile', 'UnmapViewOfFile', 'VirtualQuery']
+        self.write(*(member(name, dll, machine=0x14c) for name in functions))
+        for lib in ('dxgi.lib', 'd3d11.lib'):
+            (tools.um / lib).write_bytes(b'!<arch>\n')
+        for sdk, crt in [('8.0', 'msvcp110.dll'), ('8.1', 'msvcp120_app.dll')]:
+            tools.sdk = sdk
+            tools.model = 'phone' + sdk.replace('.', '')
+            (tools.crt / 'msvcprt.lib').write_bytes(b'!<arch>\n' + member('Example', crt, machine=0x14c))
+            rules = self.lib.parent / 'phone.xml'
+            exports = ''.join(f'<Export Name="{name}"/>' for name in functions)
+            rules.write_text(f'<Root><PublicAPI><Library Name="{dll}">{exports}</Library>'
+                             f'<Library Name="{crt}" AcceptAll="true"/></PublicAPI></Root>')
+            for name in functions:
+                image = dict(imports={dll: [name], crt: ['Example']})
+                with self.subTest(sdk=sdk, name=name), patch.object(audit, 'read_pe', return_value=image), \
+                        patch.dict(os.environ, {'ProgramFiles(x86)': '.'}):
+                    if name == 'VirtualQuery':
+                        self.assertEqual(audit.verify(tools, None, rules)['apiList'], 'phone.xml')
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'PC-only'):
+                            audit.verify(tools, None, rules)
+
 
 if __name__ == '__main__':
     unittest.main()

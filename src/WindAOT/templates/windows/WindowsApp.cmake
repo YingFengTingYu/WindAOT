@@ -64,10 +64,13 @@ function(wind_windows_host target)
              "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsRuntime.cpp"
              "${CMAKE_BINARY_DIR}/WindowsImports.cpp"
              "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../WindowsBindings.cpp")
+    # Keep file imports and the 8.x directory registry out of binaries
+    # whose CoreLib closure does not need them.
+    target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsFiles.cpp")
     if(NOT WIND_WINDOWS_MODEL STREQUAL "uwp")
         list(APPEND host "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyCrt.cpp")
+        target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyFiles.cpp")
     else()
-        list(APPEND host "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsFiles.cpp")
         # The app partition only acquired the full WinHTTP import surface
         # in SDK 20348. A newer build SDK cannot raise the minimum OS.
         if(WIND_WINDOWS_SDK VERSION_LESS "10.0.20348.0" OR _requested_minimum VERSION_LESS "10.0.20348.0")
