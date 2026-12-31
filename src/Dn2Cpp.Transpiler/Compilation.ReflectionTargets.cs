@@ -2800,9 +2800,11 @@ internal sealed partial class Compilation
                     // from this caller's IL. Keep the identity for MakeGenericType.
                     // An independent token or usage may still root the handle.
                     if (ReflectionMembers != ReflectionMemberPolicy.Default
-                        && args.Items.All(a => a.Elements?.Any(element => element.IndirectValueType) == true))
+                        && args.Items.All(a => a.Elements?.Any(element => element.IndirectValueType) == true)
+                        && !HasRuntimeInstantiation(cls))
                     {
                         NoteTypeIdentityClosure(type, keepSeed: false);
+                        NoteGrowingSelection(app, module.Index, SRME.GetToken(e.Definition));
                         result.Unknown ??= "MakeGenericType with a value type returned by a helper";
                     }
                     else
@@ -2839,6 +2841,33 @@ internal sealed partial class Compilation
                     : unclosable + " is modeled by the runtime and has no runtime-instantiation template")
                 + "; only instantiations the program names resolve", null, null, null);
         return result;
+    }
+
+    // A retained C<S<string>> supplies the specific canonical template for
+    // C<S<object>>. NativeAOT recursively canonicalizes reference arguments
+    // inside value types, preserving the exact identity of scalar arguments.
+    private bool HasRuntimeInstantiation(ClassInfo requested)
+    {
+        foreach (var candidate in InstancesFor(requested.Module, requested.Handle).Values)
+            if ((IsAllocated(candidate) || ReferencedTypes.Contains(candidate) && !IsIdentityOnlyReference(candidate))
+                && SameArguments(candidate.Context.TypeArgs, requested.Context.TypeArgs))
+                return true;
+        return false;
+
+        static bool SameArguments(TypeDesc[] a, TypeDesc[] b)
+        {
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (ReferenceEquals(a[i], b[i]) || IsReferenceArg(a[i]) && IsReferenceArg(b[i]))
+                    continue;
+                if (a[i].Class is not { IsValueType: true } left || b[i].Class is not { IsValueType: true } right
+                    || left.Module != right.Module || left.Handle != right.Handle
+                    || !SameArguments(left.Context.TypeArgs, right.Context.TypeArgs))
+                    return false;
+            }
+            return true;
+        }
     }
 
     /// <summary>Re-applies the site being applied when the definition (module index and
@@ -5134,7 +5163,12 @@ internal sealed partial class Compilation
                 var mapped = GenericParameterCount(method) == 0 ? MethodOf(cls, method.Handle)
                     : GenericMethodDefinition(cls, method.Handle);
                 if (mapped is not null)
+                {
+                    // Closed owners can arrive after the original lookup
+                    // via a later call-site or template specialization.
+                    NoteReflectionMetadataOwner(cls);
                     result.Add(new REntity { Kind = REntityKind.Method, Method = mapped, Owner = cls });
+                }
             }
         }
         return result;

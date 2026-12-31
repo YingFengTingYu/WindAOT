@@ -110,3 +110,26 @@ original test completed `TestStackTraceHidden` and reached the line-number
 test. All nine groups ran and the program returned 1. Generics and
 Interfaces regressed at `Test99198Regression` and `TestRuntime109496Regression`
 respectively. Ordering also failed. Both threading groups passed.
+
+## Runtime handles and closed generic owners
+
+[StandardCanonicalizationAlgorithm](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/TypeSystem/Canon/StandardCanonicalizationAlgorithm.cs)
+recursively canonicalizes the reference arguments of constructed value
+types. A value returned by a helper can therefore reuse an independently
+retained instantiation with the same canonical shape. Scalar value types
+must still match exactly. When a mapped member selects an owner discovered
+later, that owner also needs its reflection table.
+
+[TypeMetadataNode](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/TypeMetadataNode.cs)
+retains runtime handles for dynamic interface implementations that are
+only exposed by metadata. WindAOT now recognizes the CoreLib marker on
+an interface in a retained custom attribute and discovers its dispatch
+targets before emitting the attribute factory.
+
+[SharedShapeHandles](../../SharedShapeHandles/Program.cs) returned 100 under
+CoreCLR, SDK NativeAOT and WindAOT. [TypeHandleVisibility](../../TypeHandleVisibility/Program.cs)
+still returned 100 with WindAOT roots. CoreCLR exposes the declaring type
+handle and fails that AOT-specific check. The original Interfaces group
+passed. Generics passed `Test99198Regression`, `TestInterfaceGenericCornerCase`
+and `Test115442Regression`, then failed to bind a parameter array in
+`TestInvokeMemberCornerCaseInGenerics`.
