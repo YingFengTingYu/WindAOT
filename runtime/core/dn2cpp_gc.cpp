@@ -1116,14 +1116,14 @@ void dn2cpp_cctor_run_once(std::atomic<int8_t>* flag, void (*body)(), const char
     }
     catch (const Dn2CppException& e)
     {
-        Dn2CppObject* wrapper = dn2cpp_type_initialization_exception(typeName, e.obj);
-        // Publish only a fully stamped wrapper: a waiting thread may replay it
-        // as soon as unlink releases the mutex.
-        dn2cpp_exc_stamp_trace(wrapper);
+        // NativeAOT invokes module initializers directly. Keep their thrown
+        // exception and trace while publishing the same once-only outcome.
+        Dn2CppObject* published = typeName ? dn2cpp_type_initialization_exception(typeName, e.obj) : e.obj;
+        if (typeName) dn2cpp_exc_stamp_trace(published);
         auto* f = static_cast<Dn2CppCctorFailure*>(dn2cpp_alloc(sizeof(Dn2CppCctorFailure)));
-        DN2CPP_WEB_GC_LIVENESS(wrapper);
+        DN2CPP_WEB_GC_LIVENESS(published);
         f->flag = flag;
-        dn2cpp_gc_store_ref(&f->exc, wrapper);
+        dn2cpp_gc_store_ref(&f->exc, published);
         dn2cpp_cctor_unlink(&node, f);
         dn2cpp_exc_inflight_pop(e.obj);
         dn2cpp_rethrow(f->exc);

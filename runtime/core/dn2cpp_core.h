@@ -4426,9 +4426,9 @@ void dn2cpp_reflective_slot_check(const void* slotFn, const Dn2CppTypeInfo* rece
 // close a cycle (a re-entrant call from the initializing thread itself, or
 // threads each blocked on another's init): it then returns at once and
 // observes the partially-initialized statics, like real .NET.
-// A throwing body does NOT mark the flag: the failure is recorded against the flag's
-// address as a TypeInitializationException; the initial caller and every later call
-// receive that same wrapper, with the original failure as InnerException.
+// A throwing body does NOT mark the flag. Named types cache a
+// TypeInitializationException. A native startup module passes a null type
+// name and caches the original exception thrown from its initializer.
 // A half-initialized type is never read as ready and the cctor is never retried.
 // `body` is null for a tree-shaken cctor (the guard then only latches the flag).
 void dn2cpp_cctor_run_once(std::atomic<int8_t>* flag, void (*body)(), const char* typeName);
@@ -7048,6 +7048,8 @@ int32_t dn2cpp_thread_pool_flag(Dn2CppThread* t);                // Thread._isTh
 void dn2cpp_thread_set_pool_flag(Dn2CppThread* t, bool value);
 int32_t dn2cpp_thread_get_background(Dn2CppThread* t);           // IsBackground (get)
 void dn2cpp_thread_set_background(Dn2CppThread* t, int32_t v);   // IsBackground (set)
+void dn2cpp_thread_enable_foreground_wait();
+void dn2cpp_thread_wait_for_foreground();
 int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority);
 int32_t dn2cpp_thread_apartment(Dn2CppThread* t, bool set, int32_t state);
 #if defined(_WIN32) && !defined(_WIN32_WCE)

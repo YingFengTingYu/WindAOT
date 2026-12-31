@@ -83,8 +83,10 @@ internal sealed class ConsoleBackend : IEmitBackend
         {
             // StartupCodeMain returns the latched exit code to native code.
             // The native host owns process termination and its CRT shutdown.
-            sb.AppendLine("        dn2cpp_environment_exit_code().store(__rc, std::memory_order_relaxed);");
-            sb.AppendLine("        dn2cpp_thread_set_background(dn2cpp_thread_current(), 1);");
+            if (returnsInt)
+                sb.AppendLine("        dn2cpp_environment_exit_code().store(__rc, std::memory_order_relaxed);");
+            sb.AppendLine("        dn2cpp_thread_wait_for_foreground();");
+            sb.AppendLine("        __rc = dn2cpp_environment_exit_code().load(std::memory_order_relaxed);");
             if (emitter.HasProcessExit)
                 sb.AppendLine("        __rc = dn2cpp_notify_process_exit(__rc);");
             sb.AppendLine("        dn2cpp_thread_finish_waits();");
@@ -112,14 +114,14 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine("}");
     }
 
-    internal static void EmitHostFailure(StringBuilder sb)
+    internal static void EmitHostFailure(StringBuilder sb, string indent = "    ")
     {
-        sb.AppendLine("    } catch (Dn2CppException& ex) {");
-        sb.AppendLine("        dn2cpp_report_unhandled_exception(ex.obj);");
-        sb.AppendLine("        dn2cpp_fail(\"Unhandled managed exception at a native entry point\");");
-        sb.AppendLine("    } catch (...) {");
-        sb.AppendLine("        dn2cpp_fail(\"Unhandled native exception at a managed entry point\");");
-        sb.AppendLine("    }");
+        sb.Append(indent).AppendLine("} catch (Dn2CppException& ex) {");
+        sb.Append(indent).AppendLine("    dn2cpp_report_unhandled_exception(ex.obj);");
+        sb.Append(indent).AppendLine("    dn2cpp_fail(\"Unhandled managed exception at a native entry point\");");
+        sb.Append(indent).AppendLine("} catch (...) {");
+        sb.Append(indent).AppendLine("    dn2cpp_fail(\"Unhandled native exception at a managed entry point\");");
+        sb.Append(indent).AppendLine("}");
     }
 
     private void EmitStartup(CppEmitter emitter, StringBuilder sb, IReadOnlyList<MethodInfo> cctors)
@@ -144,6 +146,7 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine("{");
         sb.AppendLine("    Dn2CppTaskEntryScope scope;");
         sb.AppendLine("    dn2cpp_set_native_callback_gc_registration(1);");
+        sb.AppendLine("    dn2cpp_thread_enable_foreground_wait();");
         emitter.EmitInitCalls(sb, Array.Empty<MethodInfo>());
         EmitStartup(emitter, sb, cctors);
         sb.AppendLine("}");
@@ -153,16 +156,18 @@ internal sealed class ConsoleBackend : IEmitBackend
                 // A module initializer can call back into the same image.
                 static thread_local bool starting = false;
                 if (starting) return;
-                try {
-                    static const bool ready = []() {
-                        starting = true;
+                static const bool ready = []() {
+                    starting = true;
+                    try {
                         dn2cpp_initialize_image();
-                        starting = false;
-                        return true;
-                    }();
-                    (void)ready;
             """);
-        EmitHostFailure(sb);
+        // Handle failure before releasing the initialization guard, so a
+        // second native caller cannot retry a partially initialized image.
+        EmitHostFailure(sb, "        ");
+        sb.AppendLine("        starting = false;");
+        sb.AppendLine("        return true;");
+        sb.AppendLine("    }();");
+        sb.AppendLine("    (void)ready;");
         sb.AppendLine("}");
         sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int __cdecl __managed__Main(int argc, wchar_t** argv)");
     }
