@@ -342,18 +342,6 @@ internal sealed partial class PreservationReader
         return NamedGenericParameters(reader, declaring, method, signature) == selector;
     }
 
-    // --link-feature names belong to link.xml. ILLink selectors instead use
-    // the target's boolean feature switches and their per-selector defaults.
-    private bool DescriptorFeatureEnabled(LinkNode node, string origin)
-    {
-        if (node.Attr("feature") is not { Length: > 0 } feature)
-            return true;
-        if (!bool.TryParse(node.Attr("featurevalue"), out bool required))
-            throw LinkError(origin, $"feature '{feature}' requires a boolean featurevalue");
-        bool enabled = false;
-        if (node.Attr("featuredefault") is { Length: > 0 } fallback
-            && (!bool.TryParse(fallback, out enabled) || !enabled))
-            throw LinkError(origin, $"feature '{feature}' has an invalid featuredefault (expected true)");
-        return DescriptorFeatures?.TryGetValue(feature, out bool value) == true ? value == required : enabled;
-    }
+    private bool DescriptorFeatureEnabled(LinkNode node, string origin) =>
+        LinkXml.FeatureEnabled(node, origin, DescriptorFeatures);
 }

@@ -1016,6 +1016,21 @@ internal sealed class RawSignatureProvider : ISignatureTypeProvider<string, obje
 
 internal static class LinkXml
 {
+    // --link-feature names belong to link.xml. ILLink selectors instead use
+    // the target's boolean feature switches and their per-selector defaults.
+    internal static bool FeatureEnabled(LinkNode node, string origin, IReadOnlyDictionary<string, bool>? features)
+    {
+        if (node.Attr("feature") is not { Length: > 0 } feature)
+            return true;
+        if (!bool.TryParse(node.Attr("featurevalue"), out bool required))
+            throw new NotSupportedException($"{origin}: feature '{feature}' requires a boolean featurevalue");
+        bool enabled = false;
+        if (node.Attr("featuredefault") is { Length: > 0 } fallback
+            && (!bool.TryParse(fallback, out enabled) || !enabled))
+            throw new NotSupportedException($"{origin}: feature '{feature}' has an invalid featuredefault (expected true)");
+        return features?.TryGetValue(feature, out bool value) == true ? value == required : enabled;
+    }
+
     public static LinkNode Parse(string path)
     {
         using var reader = File.OpenText(path);
