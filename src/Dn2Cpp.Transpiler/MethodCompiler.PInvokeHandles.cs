@@ -5,7 +5,37 @@ namespace Dn2Cpp;
 
 internal sealed partial class MethodCompiler
 {
-    private sealed record HandleBorrow(string Raw, string Acquire, string Get, string Release);
+    private sealed record HandleOutput(TypeDesc Type, string Slot, string? Original);
+    private record HandleArgument(string Raw, string Get)
+    {
+        internal HandleOutput? Output { get; init; }
+    }
+    private sealed record HandleBorrow(string Raw, string Acquire, string Get, string Release)
+        : HandleArgument(Raw, Get);
+
+    private HandleArgument PrepareByRefHandle(StackEntry address, TypeDesc type, bool input, bool output)
+    {
+        if (output && !CppTypes.IsOwnedHandle(type))
+            throw new NotSupportedException($"P/Invoke requires a concrete output SafeHandle type for {type}.");
+        // Keep the byref location separate from the wrapper being borrowed.
+        // A callback can dispose that wrapper or even replace the managed slot.
+        string slot = NewTemp("Dn2CppObject**");
+        Emit($"{slot} = dn2cpp_null_check((Dn2CppObject**)({SlotAddressForAccess(address, "Dn2CppObject*")}));");
+        if (!input)
+        {
+            string raw = NewTemp("intptr_t");
+            return new(raw, $"{raw} = 0;") { Output = new(type, slot, null) };
+        }
+        var value = new StackEntry($"dn2cpp_byref_load_ref({slot})", StackKind.Ref, "Dn2CppObject*");
+        var borrow = PrepareBorrow(value, type);
+        if (!output) return borrow;
+        string original = NewTemp("intptr_t");
+        return borrow with
+        {
+            Get = $"{borrow.Get} {original} = {borrow.Raw};",
+            Output = new(type, slot, original)
+        };
+    }
 
     // A managed handle owns a CoreLib refcount. SafeWaitHandle has a
     // different representation owned by the native wait subsystem.
@@ -88,7 +118,7 @@ internal sealed partial class MethodCompiler
         return (instance, DirectCall(setter, new List<string> { cast, raw }) + ";");
     }
 
-    private string EmitProtectedNativeCall(TypeDesc ret, string call, List<HandleBorrow>? handles, bool lastError,
+    private string EmitProtectedNativeCall(TypeDesc ret, string call, List<HandleArgument>? handles, bool lastError,
         bool unicode, UnmanagedType? marshalAs, string? swappedResult)
     {
         // Allocate the finalizable wrapper before the call can transfer a
@@ -96,12 +126,24 @@ internal sealed partial class MethodCompiler
         string raw = swappedResult ?? (ret.IsVoid ? "" : NewTemp(CppTypes.PInvokeNativeType(ret, true, unicode, marshalAs)!));
         bool owns = CppTypes.IsOwnedHandle(ret);
         var result = owns ? PrepareHandleResult(ret, raw) : (Instance: raw, Store: "");
+        List<string>? publish = null;
         if (handles is not null)
-            for (int i = handles.Count - 1; i >= 0; i--)
+            foreach (var handle in handles)
             {
-                Emit(handles[i].Acquire);
-                Emit("try {");
-                Emit(handles[i].Get);
+                if (handle is HandleBorrow borrow)
+                {
+                    Emit(borrow.Acquire);
+                    Emit("try {");
+                }
+                Emit(handle.Get);
+                if (handle.Output is not { } output) continue;
+                // SafeHandleMarshaller allocates even if the native value may
+                // stay unchanged. A failed constructor must unwind prior borrows.
+                var wrapper = PrepareHandleResult(output.Type, handle.Raw);
+                string store = $"{wrapper.Store} dn2cpp_store_release({output.Slot}, (Dn2CppObject*){wrapper.Instance}); "
+                    + $"dn2cpp_gc_write_barrier_if_heap({output.Slot});";
+                (publish ??= new()).Add(output.Original is { } before
+                    ? $"if ({handle.Raw} != {before}) {{ {store} }}" : store);
             }
         if (swappedResult is not null)
         {
@@ -117,14 +159,18 @@ internal sealed partial class MethodCompiler
             Emit("dn2cpp_pinvoke_capture_last_error();");
         if (owns)
             Emit(result.Store);
+        if (publish is not null)
+            foreach (string store in publish)
+                Emit(store);
         if (handles is not null)
-            foreach (var handle in handles)
+            for (int i = handles.Count - 1; i >= 0; i--)
             {
+                if (handles[i] is not HandleBorrow borrow) continue;
                 Emit("} catch (...) {");
-                Emit(handle.Release);
+                Emit(borrow.Release);
                 Emit("throw;");
                 Emit("}");
-                Emit(handle.Release);
+                Emit(borrow.Release);
             }
         return result.Instance;
     }

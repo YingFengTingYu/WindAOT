@@ -555,7 +555,12 @@ internal sealed partial class AssemblyDiet
                 }
             }
             if (method.IsPInvokeImpl)
+            {
                 MarkReturnedSafeHandle(method.ReturnType);
+                foreach (var parameter in method.Parameters)
+                    if ((parameter.IsOut || !parameter.IsIn) && parameter.ParameterType is ByReferenceType byRef)
+                        MarkReturnedSafeHandle(byRef.ElementType);
+            }
             if (!method.HasBody) return;
             if (_foldedGetters.Contains(method))
             {

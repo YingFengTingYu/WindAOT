@@ -249,7 +249,7 @@ internal sealed partial class MethodCompiler
         // even with different marshallers (an array and a ref to its element).
         List<string>? writebacks = null;
         void WriteBack(string line) => (writebacks ??= new()).Add(line);
-        List<HandleBorrow>? handles = null;
+        List<HandleArgument>? handles = null;
         var args = new string[pts.Length + (!pinv.PreserveSig && !ret.IsVoid ? 1 : 0)];
         var values = new StackEntry[pts.Length];
         for (int i = pts.Length - 1; i >= 0; i--)
@@ -258,7 +258,14 @@ internal sealed partial class MethodCompiler
         {
             var e = values[i];
             var ma = Ma(i);
-            if (CppTypes.IsBorrowedHandle(pts[i]))
+            if (CppTypes.ByRefSafeHandle(pts[i]) is { } handleType)
+            {
+                var (input, output) = PInvokeParamInOut(callee, i);
+                var handle = PrepareByRefHandle(e, handleType, input || !output, output || !input);
+                (handles ??= new()).Add(handle);
+                args[i] = "&" + handle.Raw;
+            }
+            else if (CppTypes.IsBorrowedHandle(pts[i]))
             {
                 var borrow = PrepareBorrow(e, pts[i]);
                 (handles ??= new()).Add(borrow);

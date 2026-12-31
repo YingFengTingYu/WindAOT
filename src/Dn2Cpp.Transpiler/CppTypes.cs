@@ -31,6 +31,8 @@ internal static class CppTypes
 
     internal static bool IsBorrowedHandle(TypeDesc t) => IsWaitHandle(t) || IsManagedHandle(t) || IsHandleRef(t);
     internal static bool IsOwnedHandle(TypeDesc t) => IsManagedHandle(t) && !t.Class!.IsAbstract;
+    internal static TypeDesc? ByRefSafeHandle(TypeDesc t) =>
+        t is { Kind: TypeKind.ByRef, Element: { } element } && IsManagedHandle(element) ? element : null;
 
     private static bool IsManagedHandle(TypeDesc type)
     {
@@ -285,6 +287,8 @@ internal static class CppTypes
     {
         if (IsHandleRef(t))
             return !isReturn && marshalAs is null ? "intptr_t" : null;
+        if (ByRefSafeHandle(t) is not null)
+            return !isReturn && marshalAs is null ? "intptr_t*" : null;
         // NativeAOT's BlittableValueClassByRefReturn exposes native storage
         // directly. A copy or a conversion buffer would not outlive the call.
         if (isReturn && t is { Kind: TypeKind.ByRef, Element: { } value })
