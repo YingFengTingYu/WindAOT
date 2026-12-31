@@ -1,0 +1,8 @@
+process=-1
+os=-1
+process64=False
+system64=False
+ridData=linux-musl-riscv32
+rid=linux-musl-riscv32
+width=4
+target=linux

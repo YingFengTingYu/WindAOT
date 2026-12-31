@@ -122,7 +122,7 @@ def init_script(cases, repeat, stack_probe):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--target", choices=("arm32", "armv5", "armv6", "x86", "mips32le", "mips32"), required=True)
+    ap.add_argument("--target", choices=("arm32", "armv5", "armv6", "x86", "mips32le", "mips32", "riscv32"), required=True)
     ap.add_argument("--sysroot", type=Path, required=True, help="Verified guest root; Alpine or a minimal static-shell root with exact target musl DSOs")
     ap.add_argument("--kernel", type=Path, required=True)
     ap.add_argument("--qemu", type=Path, required=True)
@@ -141,8 +141,8 @@ def main():
             setattr(args, key, value.resolve(strict=key != "out"))
     args.case_dir = [p.resolve(strict=True) for p in args.case_dir]
     require(len({p.name for p in args.case_dir}) == len(args.case_dir), "Duplicate case")
-    if args.target.startswith("mips32"):
-        # Minimal guest uses a pinned, static Debian BusyBox strictly for
+    if args.target.startswith("mips32") or args.target == "riscv32":
+        # Minimal guest uses a verified static BusyBox strictly for
         # orchestration. Managed processes use only the verified target
         # musl loader/closure; no dynamic host shell libc is installed.
         shell = subprocess.check_output([args.readelf, "-W", "-l", "-d", args.sysroot / "bin/busybox"], text=True)
@@ -185,6 +185,9 @@ def main():
         command += ["-M", "virt", "-cpu", "cortex-a15", "-append", "console=ttyAMA0 rdinit=/init panic=1 loglevel=4"]
     elif args.target.startswith("mips32"):
         command += ["-M", "malta", "-cpu", "24Kf", "-vga", "none", "-append", "console=ttyS0 rdinit=/init panic=1 loglevel=4"]
+    elif args.target == "riscv32":
+        require(args.bios is not None, "Provide the verified RV32 OpenSBI firmware")
+        command += ["-M", "virt", "-cpu", "rv32", "-append", "console=ttyS0 rdinit=/init panic=1 loglevel=4"]
     else:
         command += ["-M", "pc", "-cpu", "max", "-vga", "none", "-append", "console=ttyS0 rdinit=/init panic=1 loglevel=4"]
     if args.bios:
@@ -199,6 +202,8 @@ def main():
         require(b"WINDAOT-GUEST-START\narmv7l\n" in serial, "Unexpected ARM guest kernel architecture")
     if args.target.startswith("mips32"):
         require(b"WINDAOT-GUEST-START\nmips\n" in serial, "Unexpected MIPS guest kernel architecture")
+    if args.target == "riscv32":
+        require(b"WINDAOT-GUEST-START\nriscv32\n" in serial, "Unexpected RV32 guest kernel architecture")
     captures = {}
     for tag, rc, out, err in re.findall(rb"(?m)^WIND ([A-Za-z0-9-]+) (\d+)\nOUT=([A-Za-z0-9+/=]*)\nERR=([A-Za-z0-9+/=]*)$", serial):
         name = tag.decode()
