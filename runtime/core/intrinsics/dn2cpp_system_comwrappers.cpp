@@ -222,6 +222,11 @@ uint32_t DN2CPP_CCW_CALL untracked(intptr_t) noexcept { return 1; }
 void dn2cpp_ccw_iunknown(void* query, void* addRef, void* release)
 {
     dn2cpp_enable_native_delegate_callback_gc_registration();
+    dn2cpp_ccw_iunknown_addresses(query, addRef, release);
+}
+
+void dn2cpp_ccw_iunknown_addresses(void* query, void* addRef, void* release)
+{
     const intptr_t q = reinterpret_cast<intptr_t>(&query_interface);
     const intptr_t a = reinterpret_cast<intptr_t>(&add_ref<Ref::com>);
     const intptr_t r = reinterpret_cast<intptr_t>(&release_ref<Ref::com>);

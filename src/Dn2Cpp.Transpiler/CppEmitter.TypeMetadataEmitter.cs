@@ -4513,7 +4513,8 @@ internal sealed partial class CppEmitter
                     // compiled use site, this thunk has no emitted first-use guard.
                     // An initializer whose body was not retained refuses the access
                     // instead of exposing default storage as initialized.
-                    string ensure = "";
+                    string ensure = f.IsStatic && cls.StaticPublicationGuard is { } publication
+                        ? $"{publication}(); " : "";
                     string? uninitialized = null;
                     if (f.IsStatic && cls.DeclaredStaticCctor is { } fldCc)
                     {

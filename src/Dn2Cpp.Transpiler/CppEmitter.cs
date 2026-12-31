@@ -3913,6 +3913,11 @@ internal sealed partial class CppEmitter
             sb.AppendLine("    dn2cpp_install_aot_generic_ranges(aotGenericRanges);");
         }
         sb.AppendLine("    dn2cpp_init_strings();");
+        if (_c.HasInitialIUnknownSlots)
+        {
+            sb.AppendLine("    void* unknownSlots[3] = {};");
+            sb.AppendLine("    dn2cpp_ccw_iunknown_addresses(&unknownSlots[0], &unknownSlots[1], &unknownSlots[2]);");
+        }
         if (_staticArrayStorage is not null)
             sb.Append(_staticArrayStorage);
         if (_staticFixups is not null)
@@ -4030,6 +4035,8 @@ internal sealed partial class CppEmitter
     /// statics of its own: each instantiation's initializer is its own.</summary>
     internal string? InitializerEnsure(ClassInfo cls)
     {
+        if (cls.StaticPublicationGuard is { } publication)
+            return publication;
         if (cls.IntrinsicCppName is not null || Compilation.ContainsCanonPlaceholder(cls)
             || Compilation.ContainsGenericVar(cls))
             return null;
@@ -10718,6 +10725,11 @@ internal sealed partial class CppEmitter
     {
         foreach (var (member, data) in fields)
         {
+            if (data.IUnknownSlot is { } entry)
+            {
+                sb.AppendLine($"{prefix}{member.CppAccess} = unknownSlots[{(int)entry}];");
+                continue;
+            }
             if (data.MethodAddress is { } method)
             {
                 sb.AppendLine($"{prefix}{member.CppAccess} = (void*)&{method.CppName};");

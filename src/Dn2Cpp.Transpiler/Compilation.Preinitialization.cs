@@ -128,6 +128,11 @@ internal sealed partial class Compilation
     {
         var owner = cctor.DeclaringClass;
         _preinitializedIsa |= owner.PreinitializedFields!.Values.Any(value => value.Capability is not null);
+        if (evaluator.RequiresCallbackPublication)
+        {
+            owner.StaticPublicationGuard = "dn2cpp_enable_native_delegate_callback_gc_registration";
+            HasInitialIUnknownSlots = true;
+        }
         NoteForceEmit(owner);
         foreach (var field in owner.PreinitializedFields.Values)
         {
@@ -243,12 +248,18 @@ internal sealed partial class Compilation
 
         private Dictionary<FieldInfo, InitialFieldValue> ReadOnlyFields(ClassInfo owner, int depth)
         {
+            if (owner.StaticPublicationGuard is not null)
+                RequireCallbackPublication();
             if (owner.PreinitializedFields is { } ready)
                 return ready;
             if (owner.StaticCctor is not { } cctor)
                 throw new NotSupportedException("dependency requires a runtime initializer");
             if (dependencies!.TryGetValue(cctor, out var prior))
+            {
+                if (prior is { RequiresCallbackPublication: true })
+                    RequireCallbackPublication();
                 return prior?.Fields ?? throw new NotSupportedException("cyclic type initialization");
+            }
             if (!compilation.CanPreinitialize(cctor))
                 throw new NotSupportedException("dependency is not eligible for preinitialization");
             dependencies[cctor] = null;
@@ -256,6 +267,8 @@ internal sealed partial class Compilation
             nested.Execute(cctor, Array.Empty<ConstValue>(), depth + 1);
             _remaining = nested._remaining;
             dependencies[cctor] = nested;
+            if (nested.RequiresCallbackPublication)
+                RequireCallbackPublication();
             return nested.Fields!;
         }
 

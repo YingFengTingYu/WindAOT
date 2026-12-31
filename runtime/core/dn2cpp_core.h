@@ -10652,6 +10652,8 @@ struct Dn2CppCcwContract
 };
 
 void dn2cpp_ccw_iunknown(void* query, void* addRef, void* release);
+// Relocate preinitialized slots without publishing a callback to native code.
+void dn2cpp_ccw_iunknown_addresses(void* query, void* addRef, void* release);
 intptr_t dn2cpp_ccw_tracker_vtable(); // null on targets without IReferenceTrackerTarget
 int32_t dn2cpp_tracker_has_manager();
 int32_t dn2cpp_tracker_try_register_manager(intptr_t manager);
