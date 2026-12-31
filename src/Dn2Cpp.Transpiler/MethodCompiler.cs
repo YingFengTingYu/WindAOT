@@ -1425,6 +1425,8 @@ internal sealed partial class MethodCompiler : IEvalStack
         {
             sb.AppendLine($"    {NativeCallbackEntry(_c)}");
             sb.AppendLine($"    Dn2CppNativeCallbackScope __nativeCallback((void*)&{_method.CppName});");
+            // Raw function pointers bypass the named export wrapper.
+            if (_c.TargetsApple) sb.AppendLine("    try {");
         }
         if (_nativeTask)
             sb.AppendLine("    Dn2CppNativeTaskScope __nativeTask;");
@@ -1470,6 +1472,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             sb.AppendLine("#endif");
         if (synchronized)
             sb.AppendLine("    });");
+        if (_method.IsUnmanagedCallersOnly && _c.TargetsApple)
+            sb.AppendLine("    } catch (Dn2CppException& error) { dn2cpp_objc_propagate(error.obj); throw; }");
         sb.AppendLine("}");
         return sb.ToString();
     }

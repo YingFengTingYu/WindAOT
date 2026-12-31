@@ -129,13 +129,18 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine("}");
     }
 
-    internal static void EmitHostFailure(StringBuilder sb, string indent = "    ")
+    internal static void EmitHostFailure(StringBuilder sb, string indent = "    ", bool allowNativePropagation = false)
     {
         sb.Append(indent).AppendLine("} catch (Dn2CppException& ex) {");
         sb.Append(indent).AppendLine("    dn2cpp_report_unhandled_exception(ex.obj);");
         sb.Append(indent).AppendLine("    dn2cpp_fail(\"Unhandled managed exception at a native entry point\");");
-        sb.Append(indent).AppendLine("} catch (...) {");
-        sb.Append(indent).AppendLine("    dn2cpp_fail(\"Unhandled native exception at a managed entry point\");");
+        // ObjectiveCMarshal can intentionally translate a managed failure
+        // into a native exception for the caller of an exported method.
+        if (!allowNativePropagation)
+        {
+            sb.Append(indent).AppendLine("} catch (...) {");
+            sb.Append(indent).AppendLine("    dn2cpp_fail(\"Unhandled native exception at a managed entry point\");");
+        }
         sb.Append(indent).AppendLine("}");
     }
 

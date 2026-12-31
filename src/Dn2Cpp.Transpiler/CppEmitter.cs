@@ -1488,6 +1488,7 @@ internal sealed partial class CppEmitter
 
         EmitDelegateAdapters(o);
         EmitDelegateInvokers(o);
+        if (_c.TargetsApple) EmitObjectiveCExceptionHandler(o);
         EmitDelegateReflBinds(o);
         // After the delegate invokers (which the pool thunks call) and before the
         // method bodies (whose Marshal fn-ptr intrinsics AND delegate-typed P/Invoke
@@ -3591,7 +3592,7 @@ internal sealed partial class CppEmitter
                 sb.AppendLine("    dn2cpp_initialize_host();");
                 sb.AppendLine("    try {");
                 sb.AppendLine($"        {guard}{(m.Signature.ReturnType.IsVoid ? "" : "return ")}{call};");
-                ConsoleBackend.EmitHostFailure(sb);
+                ConsoleBackend.EmitHostFailure(sb, allowNativePropagation: _objectiveCExceptionHandler);
                 sb.AppendLine("}");
                 continue;
             }
@@ -8522,6 +8523,8 @@ internal sealed partial class CppEmitter
                     sb.AppendLine("    }");
                     sb.AppendLine("    catch (Dn2CppException& __ex)");
                     sb.AppendLine("    {");
+                    if (_objectiveCExceptionHandler)
+                        sb.AppendLine("        dn2cpp_objc_propagate(__ex.obj);");
                     sb.AppendLine("        dn2cpp_report_boundary_exception(__ex.obj, \"a native delegate callback\");");
                     sb.AppendLine("        dn2cpp_fail(\"native delegate callback: unhandled managed exception\");");
                     sb.AppendLine("    }");
