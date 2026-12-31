@@ -136,6 +136,11 @@ def summarize(folders, exports, activations):
                 require(event['stock'] == (group == 'stock') and event['architecture'] == row['arch'] and
                         event['exeSha256'].lower() == row['exeSha256'], 'Mismatched activation evidence')
                 run = row['activation'] = {k: event[k] for k in ('system', 'deployment', 'package', 'framework')}
+                if 'packageRemoved' in event:
+                    require(event['packageRemoved'], 'Test registration remained installed')
+                    run['packageRemoved'] = True
+                if 'exitCode' in event:
+                    run['exitCode'] = event['exitCode']
                 if event.get('view'):
                     require(event['window']['class'] == 'Windows.UI.Core.CoreWindow' and event['visibleForMs'] >= 4000
                             and event.get('closePosted') and event.get('packageRemoved'), 'Incomplete window lifecycle')
@@ -145,8 +150,8 @@ def summarize(folders, exports, activations):
                         require([line for line in lines if line in event['stdout']] == event['stdout'],
                                 'Mismatched view test output')
                         run['stdout'] = event['stdout']
-                    for key in ('visibleForMs', 'closeTarget', 'beforeRemoval', 'exitCode', 'cleanExit',
-                                'exitedOnRemoval', 'packageRemoved', 'capture', 'captureAfter', 'receipt'):
+                    for key in ('visibleForMs', 'closeTarget', 'beforeRemoval', 'cleanExit',
+                                'exitedOnRemoval', 'capture', 'captureAfter', 'receipt'):
                         if key in event:
                             run[key] = event[key]
                     frames = [run[k] for k in ('capture', 'captureAfter') if k in run]

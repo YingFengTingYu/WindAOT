@@ -29,6 +29,7 @@ internal sealed class WindowsBindings(string? path)
         ["windaot_winrt_buffer"] = ["intptr_t", "intptr_t", "int32_t*"],
         ["windaot_winrt_delete"] = ["void", "intptr_t"],
         ["windaot_winrt_release"] = ["void", "intptr_t"],
+        ["windaot_winrt_free_array"] = ["void", "intptr_t"],
         ["windaot_windows_size"] = ["int32_t", "int32_t*", "int32_t*"],
         ["windaot_windows_present"] = ["int32_t", "uint8_t*", "int32_t", "int32_t"]
     };
@@ -60,12 +61,16 @@ internal sealed class WindowsBindings(string? path)
             !sdk.MetadataVersion.StartsWith("WindowsRuntime ", StringComparison.Ordinal))
             throw new BadImageFormatException($"Expected SDK Windows.winmd in '{path}'.");
         var interfaces = new Dictionary<string, TypeDefinition>(StringComparer.Ordinal);
+        var enums = new Dictionary<string, TypeDefinition>(StringComparer.Ordinal);
         foreach (var handle in sdk.TypeDefinitions)
         {
             var type = sdk.GetTypeDefinition(handle);
             const TypeAttributes flags = TypeAttributes.WindowsRuntime | TypeAttributes.Interface;
             if ((type.Attributes & flags) == flags && type.GetGenericParameters().Count == 0)
                 interfaces.Add(sdk.GetString(type.Namespace) + "." + sdk.GetString(type.Name), type);
+            else if ((type.Attributes & TypeAttributes.WindowsRuntime) != 0 && !type.BaseType.IsNil &&
+                TypeName(sdk, type.BaseType) == "System.Enum")
+                enums.Add(sdk.GetString(type.Namespace) + "." + sdk.GetString(type.Name), type);
         }
         foreach (var (symbol, import) in pending)
         {
@@ -81,9 +86,7 @@ internal sealed class WindowsBindings(string? path)
                 {
                     if (bindings.ContainsKey(symbol))
                         throw new ArgumentException($"Ambiguous WinRT method '{name}'.");
-                    var signature = Signature(sdk.GetBlobReader(method.Signature), winrt: true);
-                    string[] expected = ["int32_t", "intptr_t", .. signature.Skip(1)];
-                    if (signature[0] != "void") expected = [.. expected, signature[0] + "*"];
+                    string[] expected = WinRTSignature(sdk, method, enums);
                     if (!expected.SequenceEqual(import.Types))
                         throw new ArgumentException($"WinRT ABI mismatch for {name}. Expected {Declaration(symbol, expected)}.");
                     bindings.Add(symbol, new(import, iid, slot));
@@ -119,14 +122,20 @@ internal sealed class WindowsBindings(string? path)
             HandleKind.MethodDefinition => md.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).GetDeclaringType(),
             _ => default
         };
+        return TypeName(md, owner) == expected;
+    }
+
+    private static string? TypeName(MetadataReader md, EntityHandle owner)
+    {
+        if (owner.IsNil) return null;
         if (owner.Kind == HandleKind.TypeReference)
         {
             var type = md.GetTypeReference((TypeReferenceHandle)owner);
-            return md.GetString(type.Namespace) + "." + md.GetString(type.Name) == expected;
+            return md.GetString(type.Namespace) + "." + md.GetString(type.Name);
         }
-        if (owner.Kind != HandleKind.TypeDefinition) return false;
+        if (owner.Kind != HandleKind.TypeDefinition) return null;
         var def = md.GetTypeDefinition((TypeDefinitionHandle)owner);
-        return md.GetString(def.Namespace) + "." + md.GetString(def.Name) == expected;
+        return md.GetString(def.Namespace) + "." + md.GetString(def.Name);
     }
 
     private static Guid GetIid(MetadataReader md, TypeDefinition type)
@@ -165,7 +174,7 @@ internal sealed class WindowsBindings(string? path)
                 md.GetTypeDefinition(method.GetDeclaringType()).GetGenericParameters().Count != 0 ||
                 method.GetParameters().Any(p => !md.GetParameter(p).GetMarshallingDescriptor().IsNil))
                 throw invalid;
-            string[] types = Signature(md.GetBlobReader(method.Signature), winrt: false);
+            string[] types = ImportSignature(md.GetBlobReader(method.Signature));
             var attrs = method.GetCustomAttributes().Select(md.GetCustomAttribute)
                 .Where(a => IsAttribute(md, a, Attribute)).ToArray();
             if (Builtins.TryGetValue(symbol, out var expected))
@@ -187,44 +196,113 @@ internal sealed class WindowsBindings(string? path)
         }
     }
 
-    private static string[] Signature(BlobReader blob, bool winrt)
+    private static string[] ImportSignature(BlobReader blob)
     {
-        if (blob.ReadSignatureHeader().RawValue != (winrt ? 0x20 : 0))
-            throw new NotSupportedException("A WinRT method must be a non-generic instance method with a static managed import.");
+        if (blob.ReadSignatureHeader().RawValue != 0)
+            throw new NotSupportedException("A WinRT import must be static and non-generic.");
         int count = blob.ReadCompressedInteger();
         if (count < 0 || count >= blob.RemainingBytes) throw new BadImageFormatException("Invalid WinRT parameter count.");
         var types = new string[count + 1];
         for (int i = 0; i <= count; ++i)
         {
             byte raw = blob.ReadByte();
-            bool pointer = !winrt && i != 0 && raw == (byte)Sig.Pointer;
-            if (pointer) raw = blob.ReadByte();
-            if (winrt && raw == (byte)SignatureTypeKind.Class)
+            int depth = 0;
+            while (i != 0 && raw == (byte)Sig.Pointer && depth < 2)
             {
-                blob.ReadTypeHandle();
-                types[i] = "intptr_t";
-                continue;
+                depth++;
+                raw = blob.ReadByte();
             }
             types[i] = (Sig)raw switch
             {
                 Sig.Void when i == 0 => "void",
-                Sig.SByte => "int8_t", Sig.Byte => "uint8_t",
-                Sig.Int16 => "int16_t", Sig.UInt16 => "uint16_t",
-                Sig.Int32 => "int32_t", Sig.UInt32 => "uint32_t",
-                Sig.Int64 => "int64_t", Sig.UInt64 => "uint64_t",
-                Sig.Single => "float", Sig.Double => "double",
-                Sig.Boolean when winrt => "uint8_t",
-                Sig.Char when winrt => "uint16_t",
-                Sig.Char when pointer => "wchar_t",
-                Sig.String or Sig.Object when winrt => "intptr_t",
-                Sig.IntPtr when !winrt => "intptr_t",
-                _ => throw new NotSupportedException($"Unsupported Windows ABI type 0x{raw:X2} at parameter {i}. " +
-                    "Use scalar values, HSTRING and interface handles.")
+                Sig.Char when depth == 1 => "wchar_t",
+                Sig.IntPtr => "intptr_t",
+                _ => Scalar(raw, i)
             };
-            if (pointer) types[i] += "*";
+            types[i] += new string('*', depth);
         }
         if (blob.RemainingBytes != 0) throw new BadImageFormatException("Trailing data in Windows ABI signature.");
         return types;
+    }
+
+    private static string Scalar(byte raw, int position) => (Sig)raw switch
+    {
+        Sig.SByte => "int8_t", Sig.Byte => "uint8_t",
+        Sig.Int16 => "int16_t", Sig.UInt16 => "uint16_t",
+        Sig.Int32 => "int32_t", Sig.UInt32 => "uint32_t",
+        Sig.Int64 => "int64_t", Sig.UInt64 => "uint64_t",
+        Sig.Single => "float", Sig.Double => "double",
+        _ => throw new NotSupportedException($"Unsupported Windows ABI type 0x{raw:X2} at parameter {position}.")
+    };
+
+    private static string EnumType(MetadataReader md, EntityHandle token, Dictionary<string, TypeDefinition> enums)
+    {
+        string? name = TypeName(md, token);
+        if (name != null && enums.TryGetValue(name, out var type))
+            foreach (var h in type.GetFields())
+            {
+                var field = md.GetFieldDefinition(h);
+                if ((field.Attributes & FieldAttributes.Static) != 0 || !md.StringComparer.Equals(field.Name, "value__"))
+                    continue;
+                var signature = md.GetBlobReader(field.Signature);
+                if (signature.ReadSignatureHeader().Kind != SignatureKind.Field || signature.RemainingBytes != 1)
+                    break;
+                byte raw = signature.ReadByte();
+                if (raw is (byte)Sig.Int32 or (byte)Sig.UInt32) return Scalar(raw, 0);
+            }
+        throw new NotSupportedException($"Expected a WinRT Int32 or UInt32 enum, found '{name}'.");
+    }
+
+    // WinMD encodes the last [out, retval] as a return type and omits
+    // every array count. Restore both before comparing the raw Cdecl import.
+    private static string[] WinRTSignature(MetadataReader md, MethodDefinition method,
+        Dictionary<string, TypeDefinition> enums)
+    {
+        var blob = md.GetBlobReader(method.Signature);
+        if (blob.ReadSignatureHeader().RawValue != 0x20)
+            throw new NotSupportedException("A WinRT method must be a non-generic instance method.");
+        int count = blob.ReadCompressedInteger();
+        if (count < 0 || count >= blob.RemainingBytes) throw new BadImageFormatException("Invalid WinRT parameter count.");
+        var args = new List<string> { "int32_t", "intptr_t" };
+        var result = new List<string>();
+        for (int i = 0; i <= count; i++)
+        {
+            byte raw = blob.ReadByte();
+            if (i == 0 && raw == (byte)Sig.Void) continue;
+            bool byref = i != 0 && raw == (byte)Sig.ByReference;
+            if (byref) raw = blob.ReadByte();
+            bool array = raw == (byte)Sig.SZArray;
+            if (array) raw = blob.ReadByte();
+            string element;
+            if (raw == (byte)SignatureTypeKind.Class)
+            {
+                blob.ReadTypeHandle();
+                element = "intptr_t";
+            }
+            else if (raw == (byte)SignatureTypeKind.ValueType)
+                element = EnumType(md, blob.ReadTypeHandle(), enums);
+            else
+                element = (Sig)raw switch
+                {
+                    Sig.Boolean => "uint8_t",
+                    Sig.Char => "uint16_t",
+                    Sig.String or Sig.Object => "intptr_t",
+                    _ => Scalar(raw, i)
+                };
+            var target = i == 0 ? result : args;
+            bool output = i == 0 || byref;
+            if (array)
+            {
+                // PassArray and FillArray both borrow the caller's buffer.
+                // ReceiveArray transfers an allocated buffer and its count.
+                target.Add(output ? "uint32_t*" : "uint32_t");
+                element += "*";
+            }
+            target.Add(output ? element + "*" : element);
+        }
+        if (blob.RemainingBytes != 0) throw new BadImageFormatException("Trailing data in WinRT method signature.");
+        args.AddRange(result);
+        return args.ToArray();
     }
 
     internal void Describe(Utf8JsonWriter json)

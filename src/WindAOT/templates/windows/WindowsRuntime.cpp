@@ -1,6 +1,7 @@
 // The public managed interface transports unprojected pointers. Only owned
 // handles cross the boundary from these constructors to the managed caller.
 #include <windows.h>
+#include <objbase.h>
 #include <roapi.h>
 #include <winstring.h>
 #include <wrl/wrappers/corewrappers.h>
@@ -87,4 +88,9 @@ extern "C" void __cdecl windaot_winrt_delete(intptr_t value)
 extern "C" void __cdecl windaot_winrt_release(intptr_t instance)
 {
     if (instance) reinterpret_cast<IUnknown*>(instance)->Release();
+}
+
+extern "C" void __cdecl windaot_winrt_free_array(intptr_t buffer)
+{
+    CoTaskMemFree(reinterpret_cast<void*>(buffer));
 }

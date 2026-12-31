@@ -4,8 +4,8 @@ param(
     [Parameter(Mandatory)][string]$Tool,
     [Parameter(Mandatory)][string]$Out,
     [ValidateSet('x86','x64','arm64')][string]$Arch = 'x64',
-    [ValidateSet('UwpFiles','ComTrackerCalls','ComTrackerRcw','ComWeakRcw')]
-    [string[]]$Cases = @('UwpFiles','ComTrackerCalls','ComTrackerRcw','ComWeakRcw'),
+    [ValidateSet('UwpFiles','WinrtArrays','ComTrackerCalls','ComTrackerRcw','ComWeakRcw')]
+    [string[]]$Cases = @('UwpFiles','WinrtArrays','ComTrackerCalls','ComTrackerRcw','ComWeakRcw'),
     [string]$Sdk = '10.0.26100.0',
     [string]$Minimum = '10.0.19041.0',
     [string]$Toolset = 'v145',
@@ -20,7 +20,11 @@ if (!(Test-Path -LiteralPath $metadata)) { throw "No Windows.winmd at $metadata"
 foreach ($case in $Cases) {
     $root = Join-Path $Out "$case-$Arch"
     if (Test-Path -LiteralPath $root) { throw "Choose a new test directory. Already exists: $root" }
-    $dir = if ($case -eq 'UwpFiles') { Join-Path $PSScriptRoot 'Files' } else { Join-Path $PSScriptRoot "..\$case" }
+    $dir = switch ($case) {
+        UwpFiles { Join-Path $PSScriptRoot 'Files' }
+        WinrtArrays { Join-Path $PSScriptRoot 'Arrays' }
+        default { Join-Path $PSScriptRoot "..\$case" }
+    }
     $source = Join-Path $dir "$case.csproj"
     $project = Join-Path $root 'project'
     $managed = Join-Path $root 'managed'
@@ -52,6 +56,7 @@ set_source_files_properties(ComProbe.cpp TARGET_DIRECTORY program PROPERTIES SKI
     & "$PSScriptRoot\Activate.ps1" -Appx "$project\build-$Arch\$case-$Arch.appx" -Out $result
     $expected = switch ($case) {
         UwpFiles { 'PASS UwpFiles' }
+        WinrtArrays { 'PASS WinRT byte array and guard bytes' }
         ComTrackerCalls { 'COM tracker ABI, identity and lifetime passed' }
         ComTrackerRcw { 'COM tracker manager, RCW identity, finalizer and thread teardown passed' }
         ComWeakRcw { 'COM weak reference rehydration, identity and expiration passed' }

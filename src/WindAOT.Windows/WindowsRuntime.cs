@@ -62,6 +62,11 @@ public static unsafe class WindowsRuntime
 
     [DllImport("__Internal", EntryPoint = "windaot_winrt_release", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     public static extern void Release(nint instance);
+
+    /// <summary>Free a WinRT ReceiveArray buffer after releasing any owned
+    /// HSTRING or interface elements. Never pass a caller-owned buffer.</summary>
+    [DllImport("__Internal", EntryPoint = "windaot_winrt_free_array", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void FreeArray(nint buffer);
 }
 
 /// <summary>Fixed-size Direct3D back buffer, stretched to the CoreWindow.

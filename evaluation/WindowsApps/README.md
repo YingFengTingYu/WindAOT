@@ -8,6 +8,8 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 
 另见 [窗口退出对照](WindowClose.md)。本机原版 Visual C++、微软 NativeAOT 和 WindAOT UWP 窗口在相同的系统关闭请求下都出现了进程退出码 1。报告独立记录宿主观察到的 Main 返回值、进程退出码和包移除结果。
 
+[数组与枚举回归](arrays-20261231.json) 另覆盖 14 个目标。UWP、Store 8.0、Store 8.1 各自的 x86 和 x64 包在 Windows 11 运行，均通过 HSTRING 数组、嵌入空字符、枚举和字节缓冲区边界检查，Main 返回 0。其余为交叉链接和打包验证。
+
 | 模型 | SDK 和工具集 | 模板编译与打包 | WindAOT 验证 |
 | --- | --- | --- | --- |
 | `uwp` 或同义的 `uap` | 10.0.26100.0 / v145 | x86、x64、ARM64 | Windows 11 x86、x64 激活和测试通过，ARM64 交叉构建 |
@@ -44,6 +46,7 @@ pwsh -NoProfile -File evaluation/WindowsApps/Activate.ps1 -View -Capture `
 
 ```powershell
 python -B evaluation/WindowsApps/test_imports.py
+./evaluation/WindowsApps/Test-Bindings.ps1 -Tool $tool -Out "$dest\bindings"
 ./evaluation/WindowsApps/Test-Project.ps1 -Tool $tool -Out "$dest\contracts" -Arch x64
 ./evaluation/WindowsApps/Test-Uwp.ps1 -Tool $tool -Out "$dest\probes" -Arch x86
 ```
@@ -101,7 +104,17 @@ Phone 8.1 记录采用 VS 2013 Update 5 的 `packages/Win81_SDK/Windows App Cert
 
 [CoreApplication](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.core.coreapplication.run) 激活窗口并向 Main 传递单个完整参数。默认入口使用 MTA 工作线程，标有 STAThread 的入口使用窗口线程。首次激活后不重复初始化运行时。应用包目前使用 invariant globalization、UTF-8 精简控制台和禁用的 TLS。运行期间可用 `--diagnostics` 将输出记录在 LocalState。启用 `--direct3d` 后，`WindowsSurface` 提供固定尺寸的 BGRA8 帧提交。
 
-[WindAOT.Windows](../../src/WindAOT.Windows) 提供 HSTRING 和接口所有权操作。[探针](Managed/Program.cs) 演示 WinRTMethod、Cdecl 原始导入、HRESULT 和尾置返回指针。指定 `--winmd` 后，转换器读取原始接口、IID、重载名和槽位，校验静态导入并生成 QueryInterface 和调用代码。当前支持标量、HSTRING、非泛型接口及对象句柄。泛型、数组和结构参数等不受支持的签名会拒绝导出。构建会核对 SDK 元数据哈希。项目记录保留在 `windaot.json`，工具链和 PE 导入核查记录在 `toolchain.json` 与 `package.json`。
+[WindAOT.Windows](../../src/WindAOT.Windows) 提供 HSTRING 和接口所有权操作。[探针](Managed/Program.cs) 演示 WinRTMethod、Cdecl 原始导入、HRESULT 和尾置返回指针。指定 `--winmd` 后，转换器读取原始接口、IID、重载名和槽位，校验静态导入并生成 QueryInterface 和调用代码。构建会核对 SDK 元数据哈希。项目记录保留在 `windaot.json`，工具链和 PE 导入核查记录在 `toolchain.json` 与 `package.json`。
+
+[数组探针](Arrays/Program.cs) 使用未投影的 [WinMD 方法签名](https://learn.microsoft.com/en-us/uwp/winrt-cref/winmd-files) 和 [WinRT 类型系统](https://learn.microsoft.com/en-us/uwp/winrt-cref/winrt-type-system)。支持标量、32 位枚举、HSTRING、非泛型接口、对象句柄和这些元素的一维数组。签名还原省略的数组长度，独立判断显式 out 参数和方法返回值。
+
+| WinRT 传参 | 原始 C# 参数 | 所有权 |
+| --- | --- | --- |
+| PassArray / FillArray | `uint count, T* data` | 调用方提供输入或输出缓冲区，调用期间保持地址有效 |
+| ReceiveArray / 数组返回值 | `uint* count, T** data` | 先逐项释放返回的 HSTRING 或接口，再用 `WindowsRuntime.FreeArray` 释放系统分配的数组 |
+| 枚举 | `int` 或 `uint` | 读取枚举底层类型，标志枚举使用无符号值 |
+
+这里的 `T` 表示实际 ABI 元素类型，例如 `byte` 或 `nint`。原始绑定不推测结构布局或参数化接口 IID。现代 .NET 项目使用已有的 CsWinRT 投影。签名测试会拒绝错误符号位、长度、指针层级和用整数代替结构体的声明。
 
 ## 复现原始模板
 
