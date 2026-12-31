@@ -75,4 +75,16 @@
     <WriteLinesToFile File="$(PublishDir)/framework/windaot-rid.txt" Lines="$(RuntimeIdentifier)" Overwrite="true" />
     <Error Condition="!Exists('$(PublishDir)/framework/System.Private.CoreLib.dll')" Text="The target framework is missing System.Private.CoreLib.dll." />
   </Target>
+  <!-- The native compiler's managed input is the CoreCLR pack above. Only
+       take the five static PAL archives from its corresponding NativeAOT SDK. -->
+  <Target Name="PackageApplePal" AfterTargets="PackageTargetFramework"
+          Condition="'$(PublishAot)' == 'true' and '$(WindAOTBclBundle)' == '' and
+                     ('$(RuntimeIdentifier)' == 'osx-arm64' or '$(RuntimeIdentifier)' == 'osx-x64')"
+          DependsOnTargets="SetupProperties">
+    <ItemGroup>
+      <_WindApplePal Include="libSystem.Native.a;libaotminipal.a;libSystem.Globalization.Native.a;libSystem.Net.Security.Native.a;libSystem.Security.Cryptography.Native.Apple.a" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WindApplePal->'$(IlcFrameworkNativePath)%(Identity)')"
+          DestinationFolder="$(PublishDir)/framework/native" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

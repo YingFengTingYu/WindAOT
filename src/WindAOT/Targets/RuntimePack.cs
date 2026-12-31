@@ -215,10 +215,16 @@ internal sealed partial class RuntimePack
             RequireDigest(CoreLibSha256, package.GetProperty("coreLib"), Rid);
             if (profile.IsApple)
             {
-                _applePackageRoot = FindAppleNativePackage();
                 CaptureGroup(root, package.GetProperty("notices"), exact: false);
-                _native = CaptureGroup(Path.Combine(_applePackageRoot, Version, "runtimes", Rid, "native"),
-                    RuntimeBaseline.Package("nativeaot." + Rid).GetProperty("native"), profile, exact: false);
+                var pal = RuntimeBaseline.Package("nativeaot." + Rid).GetProperty("native");
+                if (FrameworkDirectory == root)
+                    _native = CaptureGroup(Path.Combine(root, "native"), pal, profile);
+                else
+                {
+                    _applePackageRoot = FindAppleNativePackage();
+                    _native = CaptureGroup(Path.Combine(_applePackageRoot, Version, "runtimes", Rid, "native"),
+                        pal, profile, exact: false);
+                }
             }
             return;
         }
