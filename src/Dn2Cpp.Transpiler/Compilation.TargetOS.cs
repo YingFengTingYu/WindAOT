@@ -27,8 +27,9 @@ internal sealed partial class Compilation
     internal bool PredefinedCulturesOnly { get; }
     internal bool UseWindowsDateData => !InvariantGlobalization && _targetOS == "windows";
     internal bool UseIcuDateData { get; private set; }
+    internal bool UseAppleHybridDateData { get; private set; }
     internal bool UseAndroidIcu => TargetsAndroid && UseIcuDateData;
-    internal bool UseNamedDateData => UseWindowsDateData || UseIcuDateData;
+    internal bool UseNamedDateData => UseWindowsDateData || UseIcuDateData || UseAppleHybridDateData;
     internal bool NeedsCalendarIcuProbe { get; set; }
     internal bool NeedsCalendarNlsProbe { get; set; }
     internal bool TargetsLinux => _targetOS == "linux";
@@ -60,12 +61,13 @@ internal sealed partial class Compilation
         // calendar imports, even when the requested target is Unix.
         // iOS uses the hybrid Foundation backend. Its ICU compatibility
         // exports are placeholders, not a dynamically loadable ICU backend.
-        if (UsesUnixPal && _targetOS != "ios" && !InvariantGlobalization)
+        if (UsesUnixPal && !InvariantGlobalization)
             for (int i = 1; i <= reader.GetTableRowCount(TableIndex.ModuleRef); ++i)
                 if (reader.StringComparer.Equals(reader.GetModuleReference(SRME.ModuleReferenceHandle(i)).Name,
                         "libSystem.Globalization.Native"))
                 {
-                    UseIcuDateData = true;
+                    if (_targetOS == "ios") UseAppleHybridDateData = true;
+                    else UseIcuDateData = true;
                     break;
                 }
         foreach (var owner in reader.TypeDefinitions)

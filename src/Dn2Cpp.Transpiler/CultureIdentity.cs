@@ -249,16 +249,18 @@ internal sealed partial class MethodCompiler
                 && m.Signature.ParameterTypes is [{ IsString: true }, { Primitive: PrimitiveTypeCode.Boolean }]
                 && m.Signature.ReturnType.Class == data);
         string named = DirectCall(factory, ["name", "use"]);
-        if (Comp.UseIcuDateData)
+        if (Comp.UseIcuDateData || Comp.UseAppleHybridDateData)
         {
             // GlobalizationMode.Settings can FailFast when ICU is absent on Unix.
-            // Probe the optional target PAL before entering any locale provider.
+            // iOS CoreLib gets calendar data from Foundation. Its hybrid PAL
+            // has no ICU loader and its imports are checked at export time.
             // Calendar and format getters share CultureData. Let CoreLib's
             // DefaultCalendar select and construct its own Calendar subclass.
-            Comp.NeedsCalendarIcuProbe = true;
+            Comp.NeedsCalendarIcuProbe |= Comp.UseIcuDateData;
+            string probe = Comp.UseIcuDateData ? " || !dn2cpp_calendar_icu_available()" : "";
             return $"([&]() -> {CppTypes.Of(factory.Signature.ReturnType)} {{ "
                 + $"auto* culture = {payload}; auto* name = dn2cpp_culture_name(culture); "
-                + $"if (!name->length || !dn2cpp_calendar_icu_available()) return {invariant}; "
+                + $"if (!name->length{probe}) return {invariant}; "
                 + "bool use = dn2cpp_culture_use_user_override(culture); "
                 + $"if (auto* value = {named}) return value; "
                 + $"return {invariant}; }}())";
