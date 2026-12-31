@@ -1,0 +1,177 @@
+{
+  "runner": "evaluation/NativeAotExpanded/check_smoke_current.py",
+  "host": "macOS 27.2 arm64",
+  "xcode": "27.3 (27C47)",
+  "sdk": "27.3",
+  "dotnet_sdk": "11.0.101",
+  "bcl": "source",
+  "expected_exit": 100,
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "runs": [
+    {
+      "rid": "osx-arm64",
+      "compiler": "0.3.0-preview.2+7521918e8606b3d2a74b1547923e64eb72cfbc7f",
+      "processor_count": 2,
+      "execution": "macOS host",
+      "minimum": "14.0",
+      "native_compiled": 12,
+      "native_linked": 12,
+      "executed": 12,
+      "matching_modes": [
+        "native",
+        "native-gc-stw",
+        "native-gc-incremental"
+      ],
+      "exit_by_project": {
+        "AttributeTrimming/AttributeTrimming": 100,
+        "FrameworkStrings/Baseline": 100,
+        "DynamicGenerics/DynamicGenerics": 100,
+        "Exceptions/Exceptions": 42,
+        "PInvoke/PInvoke": 100,
+        "Preinitialization/Preinitialization": -6,
+        "Reflection/Reflection": 100,
+        "Reflection/Reflection_FromUsage": 100,
+        "StackTraceMetadata/StackTraceMetadata": 100,
+        "StackTraceMetadata/StackTraceMetadata_Stripped": 100,
+        "UnitTests/UnitTests": 100,
+        "FrameworkStrings/UseSystemResourceKeys": 100
+      },
+      "nativeaot_control": {
+        "executed": 12,
+        "all_exit": 100
+      }
+    },
+    {
+      "rid": "osx-arm64",
+      "compiler": "0.3.0-preview.2+7521918e8606b3d2a74b1547923e64eb72cfbc7f",
+      "processor_count": 1,
+      "execution": "macOS host",
+      "minimum": "14.0",
+      "native_compiled": 1,
+      "native_linked": 1,
+      "executed": 1,
+      "matching_modes": [
+        "native",
+        "native-gc-stw",
+        "native-gc-incremental"
+      ],
+      "exit_by_project": {
+        "Exceptions/Exceptions": 100
+      },
+      "nativeaot_control": {
+        "executed": 1,
+        "all_exit": 100
+      }
+    },
+    {
+      "rid": "osx-x64",
+      "compiler": "0.3.0-preview.2+7521918e8606b3d2a74b1547923e64eb72cfbc7f",
+      "processor_count": 2,
+      "execution": "build-only",
+      "minimum": "14.0",
+      "native_compiled": 13,
+      "native_linked": 13,
+      "executed": 0,
+      "linked_projects": [
+        "AttributeTrimming/AttributeTrimming",
+        "FrameworkStrings/Baseline",
+        "DynamicGenerics/DynamicGenerics",
+        "Exceptions/Exceptions",
+        "PInvoke/PInvoke",
+        "Preinitialization/Preinitialization",
+        "Reflection/Reflection",
+        "Reflection/Reflection_FromUsage",
+        "StackTraceMetadata/StackTraceMetadata",
+        "StackTraceMetadata/StackTraceMetadata_Stripped",
+        "UnitTests/UnitTests",
+        "FrameworkStrings/UseSystemResourceKeys",
+        "HardwareIntrinsics/X64Baseline"
+      ]
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "compiler": "0.3.0-preview.2+528f42616307d6b5da4068a0c9d9dddac0003179",
+      "processor_count": 2,
+      "execution": "simctl spawn",
+      "minimum": "15.0",
+      "simulator": "iOS 27.2",
+      "native_compiled": 6,
+      "native_linked": 6,
+      "executed": 6,
+      "excluded_by_upstream": [
+        "FrameworkStrings/Baseline",
+        "Exceptions/Exceptions",
+        "PInvoke/PInvoke",
+        "Reflection/Reflection_FromUsage",
+        "StackTraceMetadata/StackTraceMetadata_Stripped",
+        "FrameworkStrings/UseSystemResourceKeys"
+      ],
+      "matching_modes": [
+        "native",
+        "native-gc-stw",
+        "native-gc-incremental"
+      ],
+      "exit_by_project": {
+        "AttributeTrimming/AttributeTrimming": 100,
+        "DynamicGenerics/DynamicGenerics": 100,
+        "Preinitialization/Preinitialization": 134,
+        "Reflection/Reflection": 100,
+        "StackTraceMetadata/StackTraceMetadata": 100,
+        "UnitTests/UnitTests": 100
+      }
+    },
+    {
+      "rid": "iossimulator-x64",
+      "compiler": "0.3.0-preview.2+7521918e8606b3d2a74b1547923e64eb72cfbc7f",
+      "processor_count": 2,
+      "execution": "build-only",
+      "minimum": "15.0",
+      "native_compiled": 6,
+      "native_linked": 6,
+      "executed": 0,
+      "excluded_by_upstream": [
+        "FrameworkStrings/Baseline",
+        "Exceptions/Exceptions",
+        "PInvoke/PInvoke",
+        "Reflection/Reflection_FromUsage",
+        "StackTraceMetadata/StackTraceMetadata_Stripped",
+        "FrameworkStrings/UseSystemResourceKeys"
+      ],
+      "linked_projects": [
+        "AttributeTrimming/AttributeTrimming",
+        "DynamicGenerics/DynamicGenerics",
+        "Preinitialization/Preinitialization",
+        "Reflection/Reflection",
+        "StackTraceMetadata/StackTraceMetadata",
+        "UnitTests/UnitTests"
+      ]
+    },
+    {
+      "rid": "ios-arm64",
+      "compiler": "0.3.0-preview.2+7521918e8606b3d2a74b1547923e64eb72cfbc7f",
+      "processor_count": 2,
+      "execution": "build-only",
+      "minimum": "15.0",
+      "native_compiled": 6,
+      "native_linked": 6,
+      "executed": 0,
+      "excluded_by_upstream": [
+        "FrameworkStrings/Baseline",
+        "Exceptions/Exceptions",
+        "PInvoke/PInvoke",
+        "Reflection/Reflection_FromUsage",
+        "StackTraceMetadata/StackTraceMetadata_Stripped",
+        "FrameworkStrings/UseSystemResourceKeys"
+      ],
+      "linked_projects": [
+        "AttributeTrimming/AttributeTrimming",
+        "DynamicGenerics/DynamicGenerics",
+        "Preinitialization/Preinitialization",
+        "Reflection/Reflection",
+        "StackTraceMetadata/StackTraceMetadata",
+        "UnitTests/UnitTests"
+      ]
+    }
+  ]
+}

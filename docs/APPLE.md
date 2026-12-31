@@ -1,0 +1,181 @@
+# 在 Apple 平台构建 WindAOT 程序
+
+本分支提供 macOS 和 iOS 后端。选择入口时，先看应用是否依赖 Apple 托管绑定。
+
+| 输入 | 适用情形 | 构建时需要 |
+| --- | --- | --- |
+| 普通 `net11.0` DLL | 命令行、跨平台代码、自定义原生宿主、旧系统、原生库 | .NET 11 SDK 编译 IL，WindAOT 按目标选 BCL，无需安装 iOS 或 macOS 工作负载 |
+| `net11.0-ios` 或 `net11.0-macos` 可执行项目 | AppKit、UIKit、Foundation、原生注册器和 SDK 资源 | Mac、Xcode、匹配的 .NET 11 工作负载和原始项目 |
+
+两种路径最终都生成 C++11 和 CMake，使用同一套目标 BCL、WindAOT 运行时与 GC。编译后的应用无需安装 .NET。选择普通 TFM 可避开平台工作负载的最低版本要求，应用使用的原生 API、PAL 和 Apple SDK 仍各有部署下限。
+
+## 选择一个目标
+
+| 目标 | 参数 | 运行时包 RID | SDK | 默认最低版本 |
+| --- | --- | --- | --- | --- |
+| Apple Silicon Mac | `--platform macos --target arm64` | `osx-arm64` | `macosx` | 14.0 |
+| Intel Mac | `--platform macos --target x64` | `osx-x64` | `macosx` | 14.0 |
+| iPhone 或 iPad | `--platform ios --abi device --target arm64` | `ios-arm64` | `iphoneos` | 15.0 |
+| Apple Silicon 模拟器 | `--platform ios --abi simulator --target arm64` | `iossimulator-arm64` | `iphonesimulator` | 15.0 |
+| Intel 模拟器 | `--platform ios --abi simulator --target x64` | `iossimulator-x64` | `iphonesimulator` | 15.0 |
+
+`osx` 是 `macos` 的别名。可把完整 RID 传给 `--abi`，例如 `--platform ios --abi iossimulator-arm64`。`--platform iossimulator` 也可以显式选择模拟器。Apple 默认 ARM64，在 Intel Mac 上导出 macOS 程序或显式选择模拟器时默认 x64。iOS 未给出 ABI 时，ARM64 选择设备，x64 选择模拟器。建议在构建脚本中同时指定平台、架构和 ABI。
+
+每次导出只对应一个目标。ARM64 设备与 ARM64 模拟器使用各自的 CoreLib、平台 IL、原生静态库和 Mach-O 平台号。切换目标要重新导出。只改 Xcode 的目的地、`ARCHS` 或 CMake 的 SDK，无法改变已经生成的 IL 闭包和原生 ABI。
+
+- `--apple-sdk 27.3` 选择当前 Xcode 安装的具体 SDK 版本。省略时，普通项目在 CMake 配置时解析默认 SDK，平台项目沿用工作负载实际选中的 SDK。可用 `xcodebuild -showsdks` 查询，可通过 `DEVELOPER_DIR` 选择另一套 Xcode。
+- `--min-os 16.1` 设置部署目标。WindAOT 核对架构、原生归档和项目最低版本，CMake 读取 SDK 公布的范围。链接以后复查镜像的 CPU、平台、最低版本和 SDK。指定版本不会自动下载工具链，也不会使高版本 API 在旧系统可用。
+- 运行时包决定实际采用哪些实现。`--check --report <新目录>` 可以先核对可达 IL、目标和 PAL 导入。它不编译或执行原生程序。
+
+## 从普通 DLL 开始
+
+以下命令从仓库根目录运行，使用 Bash 或 zsh、.NET 11 SDK、Python 3、CMake 3.20+、Ninja 和安装了所选 SDK 的 Xcode。输出目录使用新路径。
+
+已有 [WindAOT portable BCL](../tools/Bcl/README.md#apple-平台与-portable-bcl) 时，将 `pack` 指向其根目录即可。开发时也可以先用同一把锁生成微软 CoreCLR 对照包。
+
+```sh
+dotnet build src/WindAOT -c Release -o artifacts/tool
+dotnet build evaluation/BclAbi -c Release -o artifacts/input
+tool="$PWD/artifacts/tool/windaot"
+app="$PWD/artifacts/input/BclAbi.dll"
+pack="$PWD/artifacts/apple-bcl"
+python3 -B tools/Bcl/pack.py create --download artifacts/bcl/packages \
+  --target osx-arm64 --target osx-x64 --target ios-arm64 \
+  --target iossimulator-arm64 --target iossimulator-x64 --out "$pack"
+python3 -B tools/Bcl/pack.py verify "$pack"
+```
+
+`--download` 只补齐本地缺少的锁定包。已准备好依赖时可省略。自建 portable BCL 使用 `pack.py create --cores`，清单记录 `origin=source`。上面的对照包记录 `origin=official`。两者均可由 `--runtime-pack` 指定，也可放入工具旁的 `packs/`。独立封装的外部实现使用 `--external-runtime-pack`，两个参数互斥。`--portable-http` 只改变 HTTP 传输实现。
+
+### macOS 可执行文件和应用包
+
+```sh
+"$tool" "$app" --platform macos --target arm64 --runtime-pack "$pack" \
+  --check --report artifacts/mac-check
+"$tool" "$app" --platform macos --target arm64 --runtime-pack "$pack" \
+  -o artifacts/mac-cli
+cmake -S artifacts/mac-cli -B artifacts/mac-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build artifacts/mac-build --target app --parallel 2
+artifacts/mac-build/bin/BclAbi
+
+"$tool" "$app" --platform macos --target arm64 --runtime-pack "$pack" \
+  --apple-output app --application-id org.example.bclabi --xcode-project artifacts/mac-bundle
+open artifacts/mac-bundle/xcode/WindApplication.xcodeproj
+```
+
+普通 macOS 项目默认输出命令行可执行文件。`--apple-output app` 创建标准 `Contents/MacOS` 和 `Contents/Resources` 布局。应用窗口、菜单和 AppKit 事件循环由程序提供。控制台样例可在终端运行 `.app/Contents/MacOS/BclAbi` 查看输出。
+
+### iOS 应用和 IPA
+
+```sh
+"$tool" "$app" --platform ios --abi simulator --target arm64 --min-os 15.0 \
+  --runtime-pack "$pack" --xcode-project artifacts/ios-sim
+open artifacts/ios-sim/xcode/WindApplication.xcodeproj
+
+"$tool" "$app" --platform ios --abi device --target arm64 --min-os 16.1 \
+  --runtime-pack "$pack" --apple-sign off --xcode-project artifacts/ios-device
+cmake --build artifacts/ios-device/xcode --config Release --target ipa --parallel 2
+unzip -l artifacts/ios-device/xcode/ipa/Release/BclAbi.ipa
+```
+
+普通 iOS DLL 默认使用 `--apple-entry console`。UIKit 在主线程维护窗口，托管 `Main` 在后台启动一次，界面显示输出和返回值。stdout 和 stderr 仍是独立的流。若程序自行启动事件循环，或需用 `simctl spawn` 读取进程返回值，可选 `--apple-entry managed`。该模式直接在主线程调用托管入口，普通 `Main` 返回时进程结束。
+
+只有 iOS 设备应用生成 `ipa` 目标。脚本在私有临时目录中封装已构建的 `Payload/<应用>.app`，保留资源以及已有的签名和描述文件。**未配置设备签名的 IPA 只能检查结构**。它不提供设备安装、分发验证、公证或商店上传功能。
+
+### CMake 与 Xcode
+
+`-o` 生成可搬移的源工程。`--xcode-project` 在 Mac 上额外运行 Xcode 生成器。两者选择其一。使用 `-o` 后也可在 Mac 上运行以下命令。
+
+```sh
+cmake -S artifacts/mac-cli -B artifacts/mac-xcode -G Xcode
+cmake --build artifacts/mac-xcode --config Release --target app --parallel 2
+open artifacts/mac-xcode/WindApplication.xcodeproj
+```
+
+选择 `program` scheme 和匹配的运行目的地。可用 `xcodebuild -project <路径> -scheme program -configuration Release -destination 'generic/platform=iOS Simulator' -jobs 2 build` 只编译模拟器目标。Ninja 输出在构建目录的 `bin/`，Xcode 输出在 `bin/<配置>/`。Xcode 工程含绝对路径，移动源工程后应在新的构建目录重新生成。`windaot.json` 中的 `targetProfile`、`runtimePack` 和 `apple` 记录本次选择。另见导出根目录的 `BUILD.md` 和 `SHA256SUMS`。
+
+## 接入现有平台项目
+
+只将可信的项目交给 `--apple-sdk-project`。该入口会执行项目的 MSBuild 目标、代码生成器、资源编译器和 ILLink。使用与本机 Xcode 匹配的 `ios` 或 `macos` 工作负载。平台项目本身应能通过原生 .NET SDK 的托管编译、裁剪与注册器生成阶段。
+
+```sh
+"$tool" --apple-sdk-project evaluation/AppleSdk/Desk/Desk.csproj \
+  --platform macos --target arm64 --apple-tfm net11.0-macos \
+  --runtime-pack "$pack" --xcode-project artifacts/desk
+
+"$tool" --apple-sdk-project evaluation/AppleSdk/Mobile/Mobile.csproj \
+  --platform ios --abi iossimulator-arm64 --apple-tfm net11.0-ios \
+  --apple-configuration Release --runtime-pack "$pack" --xcode-project artifacts/mobile
+```
+
+只声明了一个匹配框架时可省略 `--apple-tfm`。多目标项目可显式选择带平台版本的已声明 TFM。`--apple-configuration` 默认 `Release`，控制工作负载的输入配置，Xcode 的构建配置另选。平台项目提供入口、Info.plist、已编译资源和注册器，无需另传 `--apple-entry`、`--apple-plist` 或 DLL。未指定最低部署版本时，按默认值与项目要求中的较高值导出。显式降低至项目要求以下会收到错误。
+
+[SDK 交接目标](../src/WindAOT/templates/AppleSdk.targets) 保留工作负载生成的 Objective-C 入口和注册器、托管绑定、静态和动态 Framework、XCFramework 所选切片、强弱 Framework 依赖及原生库。独立绑定项目可用 `ProjectReference` 引入。[动态 Framework](../evaluation/AppleSdk/EMBEDDED.md) 在打包时重建 macOS 版本目录，按 `@rpath` 解析依赖，并在应用签名前分别签名。最终 CoreLib 和平台 BCL 由选定的 WindAOT 包提供。动态反射仍应检查 `generated/reflection-unrecognized.tsv` 和项目裁剪警告。应用扩展有各自的入口与签名，当前不支持。
+
+### MSBuild
+
+可从项目导入工具目录中的 `WindAOT.targets`，也可通过 `CustomAfterMicrosoftCommonTargets` 只对当前命令导入。`WindAOT` 是显式目标，常规 `Build` 保持原流程。普通 TFM 先生成 DLL。Apple TFM 从原始项目进入独立的工作负载构建，不会先部署到设备。
+
+```sh
+dotnet msbuild evaluation/Apple/Bundle/Bundle.csproj -restore -t:WindAOT \
+  -p:CustomAfterMicrosoftCommonTargets="$PWD/artifacts/tool/WindAOT.targets" \
+  -p:Configuration=Release -p:WindAOTRuntimePack="$pack" \
+  -p:WindAOTPlatform=ios -p:WindAOTAbi=iossimulator-arm64 \
+  -p:WindAOTXcodeProject="$PWD/artifacts/bundle-sim"
+
+dotnet msbuild evaluation/AppleSdk/Desk/Desk.csproj -t:WindAOT \
+  -p:CustomAfterMicrosoftCommonTargets="$PWD/artifacts/tool/WindAOT.targets" \
+  -p:Configuration=Release -p:WindAOTRuntimePack="$pack" \
+  -p:RuntimeIdentifier=osx-arm64 -p:WindAOTOutput="$PWD/artifacts/desk-src"
+```
+
+| CLI | MSBuild 属性或项 |
+| --- | --- |
+| `-o`、`--xcode-project` | `WindAOTOutput`、`WindAOTXcodeProject`，只设一个 |
+| `--platform`、`--target`、`--abi` | `WindAOTPlatform`、`WindAOTTarget`、`WindAOTAbi`。平台 TFM 可从 `RuntimeIdentifier` 推导 ABI |
+| `--apple-sdk`、`--min-os` | `WindAOTAppleSdk`、`WindAOTMinOS` |
+| `--apple-output`、`--apple-entry` | `WindAOTAppleOutput`、`WindAOTAppleEntry` |
+| `--application-id`、`--apple-plist` | `WindAOTApplicationId`、`WindAOTApplePlist` |
+| `--apple-sign`、`--apple-team`、`--apple-provision` | `WindAOTAppleSign`、`WindAOTAppleTeam`、`WindAOTAppleProvision` |
+| `--apple-entitlements` | `WindAOTAppleEntitlements` |
+| `--apple-framework`、`--apple-native`、`--content` | 项 `WindAOTAppleFramework`、`WindAOTAppleNative`、`WindAOTAppleContent`，可重复 |
+| `--runtime-pack`、`--external-runtime-pack` | `WindAOTRuntimePack`、`WindAOTExternalRuntimePack`，只设一个 |
+
+## 原生依赖、资源与签名
+
+- `--apple-framework CoreText` 链接系统 Framework。传名称即可。可重复使用 `--apple-native` 加入 C、C++、Objective-C、Objective-C++ 源码、头文件及静态库。使用不同的文件名。静态库的 Mach-O 成员须匹配 CPU、平台和部署版本。应用中的 `DllImport("__Internal")` 可直接调用这些符号。见[包含原生资源读取器的普通项目](../evaluation/Apple/Bundle/Bundle.csproj)。
+- `--apple-plist` 接受 XML Info.plist。包名、可执行文件、平台、部署版本由导出目标决定。应用自定义键、隐私声明和嵌套字典保留。`--application-id` 可覆盖 bundle identifier。UIKit 控制台提供自己的场景声明。需要自己管理场景时，使用托管入口或平台项目。
+- `--content path/to/Assets` 保留最后一级目录名及内部路径。macOS 应用包使用 `Contents/Resources/Assets`，iOS 使用 `Assets`。iOS 顶层的 `Resources`、`Contents` 会改变系统对包结构的识别，`Frameworks` 和签名目录也有专用用途。可用 NSBundle 定位打包资源。许可证与资源一起分发。
+- macOS 和模拟器可执行产物默认本地 ad hoc 签名 `--apple-sign -`。设备默认 `--apple-sign off`。静态库随最终应用签名。`--apple-entitlements` 选择权限文件。工作负载项目会保留非空的合并权限文件，显式参数可覆盖它。未签名的工作负载导出保留文件供日后使用。
+- 配置设备签名时使用 Xcode 生成器。`--apple-team <TeamID> --apple-sign automatic` 选择自动签名。手动配置使用 `--apple-sign "Apple Development" --apple-provision "<描述文件名称>"` 并按需指定团队。项目中的证书和描述文件不会自动移植到导出工程。需要核对 bundle identifier、权限、证书和本机已配置的描述文件。打包时，选择了正式身份的设备应用须通过签名检查并含嵌入的描述文件。
+
+## 从托管类库导出原生库
+
+使用没有 `Main` 且提供具名 `[UnmanagedCallersOnly(EntryPoint = "...")]` 导出的程序集。宿主管理进程和 UI 生命周期。声明应与原生 ABI 完全匹配，异常不得跨出原生入口。
+
+```sh
+dotnet build evaluation/WindowsNativeLibrary -c Release -o artifacts/library
+"$tool" artifacts/library/WindowsNativeLibrary.dll --platform macos --target arm64 \
+  --runtime-pack "$pack" --apple-output static -o artifacts/mac-lib
+cmake -S artifacts/mac-lib -B artifacts/mac-lib-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build artifacts/mac-lib-build --target app --parallel 2
+bin=artifacts/mac-lib-build/bin
+xcrun --sdk macosx clang++ -arch arm64 -mmacosx-version-min=14.0 -std=c++11 \
+  evaluation/Apple/NativeHost.cpp "$bin/libWindowsNativeLibrary.a" \
+  "@$bin/libWindowsNativeLibrary.rsp" -o artifacts/native-host
+artifacts/native-host
+```
+
+`static` 在产物目录中合并生成对象、运行时、GC、所需编解码库、PAL 与应用指定的归档。请使用 `bin` 下的完整 `.a`，同名 `.rsp` 含系统链接依赖。`dylib` 生成使用 `@rpath` 的动态库，仅公开声明的导出。iOS 也可选择这两种库输出，须将 SDK 和架构切换到同一 ABI。由原生宿主负责嵌入、运行路径及最终签名。
+
+## 部署到旧系统
+
+11.0.1 锁定包中 macOS 原生 PAL 要求 14.0，iOS 设备和 x64 模拟器要求 13.0，ARM64 模拟器要求 14.0。实际部署还要满足所选 SDK 和项目的要求。本次 Xcode 27.3 的 SDK 声明下限为 macOS 12.0、iOS 15.0。需要较早 macOS 时，可按[重建 PAL](../tools/Bcl/Apple/README.md)用固定的 .NET 源码重建五个原生库，再和 portable BCL 封成外部包。示例中的 `--external-runtime-pack artifacts/pal-mac12 --min-os 12.0` 已完成两种 CPU 的编译和链接，ARM64 在当前系统执行通过。旧版系统实跑仍待验证。
+
+历史目标只用于移植实验。macOS `--target x86` 对应 `osx-x86` 和 i386，iOS 设备 `--target armv7` 或 `arm32` 对应 `ios-arm`，`--target armv6` 对应 `ios-armv6`。已构建各自的 32 位 CoreLib IL 并检查 Mach-O 对象。完整应用需要相应年代的编译器、SDK、系统库和外部 PAL。目前不随锁定包提供这些历史目标的原生 PAL。
+
+## 代码与验证入口
+
+[目标配置](../src/WindAOT.IL/Targets/TargetProfile.cs) 处理 CPU、RID、SDK 和 Mach-O 平台。[应用模型](../src/WindAOT/AppleExport.cs) 决定可执行形式、入口、控制台和 IPA 能力。[Apple CMake](../src/WindAOT/templates/apple/Apple.cmake) 在启用编译器之前确定 SDK，复用公共 C++11 构建和运行时。[原生 PAL 导入](../runtime/cmake/dn2cpp_apple_pal.cmake) 依据实际调用选择静态库和系统依赖。tvOS、visionOS、watchOS 未启用，接入时需要分别声明 ABI、应用模型、包依赖与验证范围。
+
+[构建与运行矩阵](../evaluation/Apple/README.md) 分列原生编译、链接、运行和限制。另见 [PAL 与 TLS](../evaluation/ApplePal/README.md)、[AppKit、UIKit 和官方样例](../evaluation/AppleSdk/README.md)。

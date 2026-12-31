@@ -6,7 +6,7 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发。**本
 
 ## 从源码选择目标 BCL
 
-主线使用[统一目标包](tools/Bcl/README.md)。默认基线为 .NET 11.0.1。把完整的 `packs/` 随工具安装，或传 `--runtime-pack` 选择受控目录。独立维护的微软原包或自建实现可使用 `--external-runtime-pack` 和自己的清单。每个目标独立导出，桌面默认 x64。以下已发布工具包的说明仍适用于各自的版本。
+源码版使用[统一目标包](tools/Bcl/README.md)。默认基线为 .NET 11.0.1。把完整的 `packs/` 随工具安装，或传 `--runtime-pack` 选择受控目录。独立维护的微软原包或自建实现可使用 `--external-runtime-pack` 和自己的清单。每个目标独立导出。Windows 和 Linux 默认 x64，Apple 默认 ARM64，Intel Mac 上的 macOS 和模拟器默认 x64。以下已发布工具包的说明仍适用于各自的版本。
 
 证书链和流式 TLS 默认使用目标系统实现。需要选择其他后端时，请先核对[支持的策略和平台实测范围](docs/MANAGED-TLS.md)。
 
@@ -53,6 +53,8 @@ cmake --build artifacts/build --target app --parallel 2
 
 首次试用请选用新的输出目录。转换工具在宿主机运行，生成的原生程序不依赖目标机安装 .NET。部署时请保留整个输出目录，包括资源和许可证。
 
+在 Mac 上可从[Apple 构建指南](docs/APPLE.md)开始。普通 `net11.0` 应用直接使用 DLL，需要 AppKit 或 UIKit 绑定时可交给相应的 .NET 11 工作负载构建。两种入口均支持 WindAOT portable BCL、CMake 和 Xcode。该功能尚未发布。
+
 ## 适配范围
 
 | 方向 | 关注点 |
@@ -60,6 +62,8 @@ cmake --build artifacts/build --target app --parallel 2
 | 较早的 C++ 工具链 | C++11 语法、无原生 128 位整数时的算术、可移植的浮点格式化 |
 | 32 位目标 | 指针宽度、结构体布局、原生调用约定和系统接口 |
 | 大端目标 | 静态初始化数据、窄整数取址、序列化和字节顺序 |
+| macOS | ARM64、x64 的可执行文件、应用包、静态库与动态库 |
+| iOS | ARM64 设备和 ARM64、x64 模拟器，支持应用包、设备 IPA 与原生库 |
 | Android | 默认四种 ABI，r16b 可选七种。主线另有[实验性 riscv64](evaluation/AndroidRiscv64/README.md)，要求单独的 .NET 11 实现包与 API 35 工具链 |
 
 程序按入口分析可达方法，尽量沿用微软框架的原始 IL。动态反射、运行时构造的泛型、系统接口和平台相关 ABI 仍有覆盖限制。`--check` 通过后还需要实际构建和运行。MSVC 使用其可用的最低标准模式，严格 C++11 兼容性另用 GCC 验证。
@@ -70,6 +74,7 @@ cmake --build artifacts/build --target app --parallel 2
 - [Windows 应用包、UWP、Store 和 Phone 验证](evaluation/WindowsApps/README.md)
 - [Linux 同一份 IL 的三方对照](evaluation/check_linux.py) 与 [Linux 工具包验收](evaluation/check_linux_package.py)
 - [Linux 交叉编译和 QEMU 运行验证](docs/WIND.md#linux-交叉编译与运行) 与 [20 个 Linux 目标的验证记录及限制](docs/LINUX-ARCHITECTURE-MATRIX.md)
+- [Apple 原生构建与运行记录](evaluation/Apple/README.md)、[PAL 与 TLS 验证](evaluation/ApplePal/README.md) 和 [AppKit、UIKit 与原生绑定](evaluation/AppleSdk/README.md)
 - [Android Studio 工程和 APK 验收](evaluation/AndroidProject/README.md) 与 [导入单个 SDK Activity](evaluation/AndroidActivity/README.md)
 - [从现有 .NET Android 项目导出 Gradle 工程](evaluation/AndroidSdk/PROJECT.md) 与 [Java 回调和对象身份测试](evaluation/AndroidSdkPeer/README.md)（主线实验功能，晚于 0.3.0-preview.1）
 - [Android 目标配置与窗口宿主](docs/ANDROID.md) 和 [绘制、触摸、输入法与后台恢复样例](evaluation/AndroidWindow/README.md)

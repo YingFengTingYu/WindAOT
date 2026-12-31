@@ -1,0 +1,84 @@
+# Apple 后端验证
+
+环境为 Apple Silicon、macOS 27.2、Xcode 27.3（27C47）、macOS 和 iOS SDK 27.3、.NET SDK 11.0.101 和 CMake 3.31.10。应用使用 C++11 和 WindAOT 自带 GC。下列记录区分 IL 分析、原生编译、最终链接及实际执行。所有设备构建均为本地未签名检查。
+
+## 产品与 ABI
+
+| RID | 原生编译 | 链接和镜像检查 | 实际运行 |
+| --- | --- | --- | --- |
+| `osx-arm64` | CLI、.app、静态库、动态库 | Ninja、Xcode、ad hoc 签名 | macOS 27.2，进程、AppKit 窗口和原生宿主通过 |
+| `osx-x64` | 同上 | x86_64 Mach-O，常规链接通过 | 未运行，本机不支持执行 Intel 切片 |
+| `iossimulator-arm64` | .app、静态库、动态库 | Ninja、Xcode、ad hoc 签名 | iOS 27.2，UIKit 安装启动和独立进程通过 |
+| `iossimulator-x64` | .app、静态库、动态库 | x86_64 IOSSIMULATOR，常规链接通过 | 未运行 |
+| `ios-arm64` | .app、静态库、动态库 | IOS，Ninja 和 Xcode 均生成 IPA，CRC 与 Payload 内容通过 | 未签名、未安装、未连接真机 |
+
+静态库检查另用独立的 clang++ 程序，从最终 `.a` 和 `.rsp` 完成链接。动态库检查导出表、安装名、直接链接和 `dlopen` 两条路径。宿主从两个原生线程回调托管代码，核对 Unicode、窄整数和共享状态。打包探针通过 NSBundle 读取资源，同时检查含空格和中文的参数、标准输出与错误流、部署版本、设备族、应用标识、嵌套 plist 和资源更新后的签名。iOS 设备检查还对照 IPA 与构建目录内的程序、资源和清单。
+
+### 复现
+
+从根目录执行。按[构建指南](../../docs/APPLE.md)准备工具和含五个现代 RID 的 BCL。`--pack` 使用锁定包，`--external` 使用单独封装的外部包，按需二选一。`--run` 执行本机 Mac 产物，`--simulator` 使用唯一已启动的 iOS 模拟器，脚本不会启动其他实例。省略这两个参数只构建和检查产物。
+
+```sh
+export CMAKE_BUILD_PARALLEL_LEVEL=1 DOTNET_PROCESSOR_COUNT=2
+tool="$PWD/artifacts/tool/windaot"
+pack="$PWD/artifacts/apple-source-bcl"
+probe=evaluation/Apple/check.py
+
+python3 -B evaluation/Apple/check_inputs.py --tool "$tool" --pack "$pack"
+python3 -B "$probe" --tool "$tool" --pack "$pack" --rid osx-arm64 --libraries --run
+python3 -B "$probe" --tool "$tool" --pack "$pack" --rid osx-x64 --libraries
+python3 -B "$probe" --tool "$tool" --pack "$pack" --rid iossimulator-arm64 \
+  --xcode --libraries --simulator "$UDID" --report artifacts/simulator.json
+python3 -B "$probe" --tool "$tool" --pack "$pack" --rid iossimulator-x64 --libraries
+python3 -B "$probe" --tool "$tool" --pack "$pack" --rid ios-arm64 \
+  --xcode --min-os 16.1 --libraries --report artifacts/device.json
+```
+
+`--sdk` 指定已安装的 SDK 版本。本次以 27.3 明确选择 SDK，另验证了 macOS 15.2 和 iOS 16.1 部署设置。错误的 CMake 架构、SDK 与部署版本会在配置阶段失败。`check_inputs.py` 还会拒绝选错的归档、过高的原生库部署要求及不合规的签名选项。自动与手动签名只核对生成的工程配置，没有访问开发者账户。
+
+## .NET NativeAOT 原始回归
+
+输入是 [dotnet/runtime 的固定提交](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests)。脚本先校验整个源码包，再记录每个参与文件的散列。未改动项目源文件、断言和预期退出码。各项目的具体结果、工具版本及源码包 SHA-256 见 [NativeAotResults.json](NativeAotResults.json)。
+
+| 目标 | 编译并链接 | 实际运行 | 退出码 100 |
+| --- | --- | --- | --- |
+| macOS ARM64，WindAOT portable BCL | 12/12 | 12 | 10/12 |
+| macOS ARM64，官方 .NET 11.0.1 NativeAOT 对照 | 12/12 | 12 | 12/12 |
+| macOS x64 | 13/13，另含 `HardwareIntrinsics/X64Baseline` | 0 | 待测 |
+| iOS ARM64 模拟器 | 6/6 | 6 | 5/6 |
+| iOS x64 模拟器 | 6/6 | 0 | 待测 |
+| iOS ARM64 设备 | 6/6 | 0 | 待测 |
+
+主轮设置 `DOTNET_PROCESSOR_COUNT=2`。WindAOT 默认 GC、显式 STW 和增量 GC 的退出码逐项一致。macOS 通过 Baseline、UseSystemResourceKeys、PInvoke、Reflection、Reflection_FromUsage、AttributeTrimming、StackTraceMetadata、StackTraceMetadata_Stripped、DynamicGenerics 和 UnitTests。PInvoke 使用上游配套原生库。iOS 通过 AttributeTrimming、DynamicGenerics、Reflection、StackTraceMetadata 和 UnitTests。另六项在上游项目求值时声明不支持 Apple 移动目标，脚本仅记录排除原因。
+
+- `Exceptions` 在多核环境要求 `GCSettings.IsServerGC`，WindAOT 当前 GC 不提供 Server GC，该项返回 42。另设 `DOTNET_PROCESSOR_COUNT=1` 单独重跑，未改动的程序在三种模式下均返回 100。
+- `Preinitialization` 在两个 ARM64 目标都未通过。程序最后一组 BCL 检查通过反射寻找 NativeAOT CoreLib 私有类型 `ComWrappers+VtableImplementations`。本次使用的 CoreCLR 系 BCL 不包含它。macOS 记录为信号 6，模拟器进程记录为 134。未增加伪造类型或绕过断言。
+
+以下示例复现一项。`archive` 是上述提交的 GitHub 源码 tar.gz。运行官方对照前，需要在本机 NuGet 缓存准备匹配的 NativeAOT 包。详细命令和返回值由每次输出的 `report.json` 保存。使用新的输出目录。
+
+```sh
+runner=evaluation/NativeAotExpanded/check_smoke_current.py
+python3 -B "$runner" --archive "$archive" --tool "$tool" --runtime-pack "$pack" \
+  --project UnitTests/UnitTests --rid osx-arm64 --nativeaot-control --gc-both \
+  --jobs 1 --out artifacts/unit-mac
+python3 -B "$runner" --archive "$archive" --tool "$tool" --runtime-pack "$pack" \
+  --project UnitTests/UnitTests --rid iossimulator-arm64 --simulator "$UDID" \
+  --gc-both --jobs 1 --out artifacts/unit-simulator
+python3 -B "$runner" --archive "$archive" --tool "$tool" --runtime-pack "$pack" \
+  --project UnitTests/UnitTests --rid ios-arm64 --build-only \
+  --jobs 1 --out artifacts/unit-device
+```
+
+## BCL 与运行时
+
+- [BCL 构建与锁定](../../tools/Bcl/README.md)覆盖 40 个源码配置和 14 个官方配置。`BclAbi --check` 对其中 37 个源码配置和全部官方配置通过。现代 Apple 目标验证了自建 portable CoreLib、官方实现和外部封包三条路径。
+- [重建 Apple PAL](../../tools/Bcl/Apple/) 用同一份 .NET 源码生成五个目标的原生归档，逐成员核对 CPU、平台和最低版本。macOS 12.0 部署目标的两种 CPU 和 iOS 15.0 的三种 ABI 均通过原生编译与链接。
+- `osx-x86`、`ios-arm`（v7）、`ios-armv6` 已生成 32 位 CoreLib，并用 Clang 构造并校验旧版目标文件和归档。它们缺少完整的历史原生 PAL 和匹配的系统库，无法通过完整可达性检查，不计入现代目标。
+- [PAL 测试](../ApplePal/README.md)记录文件、线程、GC、P/Invoke、异常、反射、证书和 TLS 的实际结果。x64 的 GSS 归档有非对齐指针警告，启用 `-Wl,-fatal_warnings` 后该路径链接失败。文件监听的事件时序、TLS 1.3 默认提供程序及服务端 SNI 的限制也单独记录。
+- macOS ARM64 与 iOS 模拟器 ARM64 均运行 HttpCallback 和 HttpLoopback，额外使用 `--portable-http` 通过回环测试。UnixHttpCallback 在 macOS 通过，iOS 的 .NET 套接字实现未启用 AF_UNIX，不能据此声明 iOS 支持 Unix 域套接字。
+
+## 平台应用和其他后端
+
+[平台项目](../AppleSdk/README.md)覆盖原生 AppKit 和 UIKit 应用、Objective-C 回调、GC 后对象存活、静态原生库、[动态 Framework](../AppleSdk/EMBEDDED.md)及原始 dotnet/macios 资源项目。macOS 已运行 AppWithResources，iOS 模拟器已运行 AppWithOnDemandResources 并读出按需资源。原始 dotnet/runtime MobileSmokeTest 在模拟器返回 100。绑定中仍有动态反射调用点，需检查每次导出附带的 `generated/reflection-unrecognized.tsv` 和项目的裁剪警告。
+
+对非 Apple 目标复跑了 TargetProfiles、RuntimePacks、AndroidRuntime 和普通 MSBuild 导出。Windows x64 使用 LLVM-MinGW 交叉链接 PE 并检查原始资源。Linux x64 使用 Zig 交叉链接 ELF。两者未在目标系统运行。Android 完成四种 ABI 的 IL 闭包检查和 Android Studio 工程导出。本机未安装 Android SDK、NDK 和 Gradle，未进行 Android 原生编译或设备运行。

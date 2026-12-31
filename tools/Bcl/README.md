@@ -13,7 +13,7 @@
 
 为了支持现有薄工具，未安装 `packs/` 且未传参数时，允许用标记了本 RID 的 `framework/`，或在 `NUGET_PACKAGES`、默认用户 NuGet 缓存里读取**同一锁的官方包**。路径和目录名不足以通过校验，实际实现程序集必须逐字节符合该 RID 的登记摘要。这个兼容入口仅覆盖 14 个官方 RID。macOS 的 NativeAOT 薄工具在 `framework/native/` 中携带目标 PAL。从 NuGet 读取时，Apple 目标需要同一缓存中同一 RID、同一版本的 CoreCLR 和 NativeAOT 两个包。Linux 的独立静态 PAL 还须通过 CMake 的版本、RID 和文件摘要校验。不会加载 `dotnet/shared` 中的宿主 CoreLib、遍历 SDK 找最新补丁、自动选 Mono、从别的 RID 取缺失文件或联网还原。多个平台共同交付时建议直接安装完整 `packs/`。
 
-桌面默认 OS 为工具所运行的平台，省略 `--target` 或选择 `auto` 时，Windows 和 Linux 默认 x64，Apple 默认 arm64。跨平台任务请显式指定 OS 和 CPU。Android 使用 `--abi`。`runtimeconfig.json` 中的框架依赖视作最低版本，精确请求、禁用补丁升级和自包含应用要求精确匹配。较早版本应用如被重新定向会显示请求值和选择值。高于基线或不满足精确条件的请求会失败。即使只有 DLL，也会检查应用及本地依赖对框架的程序集引用，拒绝过高的程序集版本、不匹配的公钥标记或非中性区域性。
+桌面默认 OS 为工具所运行的平台，省略 `--target` 或选择 `auto` 时，Windows 和 Linux 默认 x64，Apple 默认 arm64，Intel Mac 上的 macOS 和模拟器默认 x64。跨平台任务请显式指定 OS 和 CPU。Android 使用 `--abi`。`runtimeconfig.json` 中的框架依赖视作最低版本，精确请求、禁用补丁升级和自包含应用要求精确匹配。较早版本应用如被重新定向会显示请求值和选择值。高于基线或不满足精确条件的请求会失败。即使只有 DLL，也会检查应用及本地依赖对框架的程序集引用，拒绝过高的程序集版本、不匹配的公钥标记或非中性区域性。
 
 ```powershell
 $tool = "artifacts/tool/windaot.dll"

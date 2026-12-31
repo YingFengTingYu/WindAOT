@@ -4,6 +4,8 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，目�
 本版本从 [上游提交 564fa476](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d) 开始移植。
 转换工具在进程内调用 ILDiet。原生编译阶段使用 CMake、C/C++ 编译器与链接器。应用本身不需要安装 .NET。
 
+在 Mac 上构建 macOS 或 iOS 程序时，请参阅 [Apple 构建指南](APPLE.md)。其中包括普通 `net11.0` DLL、`net11.0-ios` 和 `net11.0-macos` 工作负载工程、MSBuild、签名以及最低部署版本的选择。
+
 ## Windows x64 快速试用
 
 托管版转换工具需要 .NET 11 运行时。独立原生版使用随工具提供的框架 IL。从源码构建工具时需安装相应 SDK。编译原生程序需要 Visual Studio 的 C++ 桌面开发组件、Windows SDK、CMake 3.20 以上和 Ninja。以下命令使用 PowerShell 7，在源码根目录运行。
@@ -333,10 +335,12 @@ $check = @{ Tool = 'artifacts/tool/windaot.dll'; Cases = $cases; Jobs = 2 }
 | Windows x64、x86、ARM64 | Windows | `--target x64`、`x86` 或 `arm64`，可由 `Build.ps1` 直接读取目标 |
 | Linux x64、x86、ARM32、ARM64、PPC64、PPC64LE | Linux 或 WSL | 运行 `./windaot` 或 `dotnet windaot.dll`，选择目标并指定 CMake 工具链 |
 | Linux 实验目标 | Linux 或 WSL | `armv5`、`armv6`、`ppc32`、`mips32`、`mips32le`、`mips64`、`mips64le`、`riscv32`、`riscv64`、`s390x`、`loongarch64`、`sparc64`，见[测试矩阵](LINUX-ARCHITECTURE-MATRIX.md) |
+| macOS ARM64、x64 | Mac 可直接生成 Xcode 工程 | `--platform macos --target arm64` 或 `x64`，用 macOS SDK 和 Apple Clang 构建 |
+| iOS ARM64、模拟器 ARM64 和 x64 | Mac 可直接生成 Xcode 工程 | `--platform ios --abi device` 或 `--abi simulator`，分别使用 iPhoneOS 和 iPhoneSimulator SDK |
 | Android armeabi-v7a、arm64-v8a、x86、x86_64 | Windows 或 Linux | [使用目标实现包导出 Gradle 工程](ANDROID.md)，由 NDK 分 ABI 构建 |
 | Android 历史 ABI 实验 | Windows 或 Linux | r16b 可另选 `armeabi`、`mips`、`mips64`，需要私有实现包，见 [APK 验收范围](../evaluation/AndroidHistorical/Gradle/APK.md) |
 
-在 Windows x64 主机编译 ARM64 时，请安装 Visual Studio 的 MSVC ARM64/ARM64EC 组件和对应的 Windows SDK 库。每种架构使用独立构建目录。显式目标与 `-Arch` 冲突时脚本会在配置之前报错。`auto` 对桌面项目选择 x64。跨架构时针对同一托管程序集重新导出目标工程。
+在 Windows x64 主机编译 ARM64 时，请安装 Visual Studio 的 MSVC ARM64/ARM64EC 组件和对应的 Windows SDK 库。每种架构使用独立构建目录。显式目标与 `-Arch` 冲突时脚本会在配置之前报错。`auto` 对 Windows 和 Linux 选择 x64，对 Apple 通常选择 ARM64。Intel Mac 上的 macOS 和模拟器默认 x64。跨架构时针对同一托管程序集重新导出目标工程。
 
 ```powershell
 & $tool $il --target arm64 -o artifacts/arm-project
