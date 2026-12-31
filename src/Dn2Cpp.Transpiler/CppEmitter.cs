@@ -3498,8 +3498,12 @@ internal sealed partial class CppEmitter
                 (m.Signature.GenericParameterCount != 0 || m.DeclaringClass.GenericArity != 0 ||
                  !NativeType(m.Signature.ReturnType, true) || m.Signature.ParameterTypes.Any(t => !NativeType(t, false))))
                 throw new NotSupportedException($"Apple export '{m.UnmanagedEntryPoint}' requires a non-generic blittable signature.");
-            static bool NativeType(TypeDesc type, bool result) =>
-                CppTypes.NativeAbiType(type, isReturn: result) != null || CppTypes.IsBlittableStruct(type);
+            // NativeAOT's disabled marshaller uses the CLR storage width
+            // for every primitive, including one-byte bool and UTF-16 char.
+            bool NativeType(TypeDesc type, bool result) =>
+                CppTypes.NativeAbiType(type, isReturn: result) != null || CppTypes.IsBlittableStruct(type) ||
+                (type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean or PrimitiveTypeCode.Char }
+                    && Compilation.RuntimeMarshallingDisabled(m.Module.Reader));
             if (_backend is ConsoleBackend { Hosted: true } &&
                 (!IsBareCIdentifier(m.UnmanagedEntryPoint!) || m.UnmanagedEntryPoint is "__managed__Main" or "main" or "wmain"))
                 throw new NotSupportedException($"Invalid or reserved native host export '{m.UnmanagedEntryPoint}'.");

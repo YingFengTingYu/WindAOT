@@ -551,7 +551,7 @@ internal sealed partial class MethodCompiler
                 args[i] = $"({slot} ? &{tmp} : nullptr)";
                 if (output || !input) WriteBack($"if ({slot}) *{slot} = {tmp} != 0 ? 1 : 0;");
             }
-            else if (CppTypes.IsWindowsDecimal(pts[i]))
+            else if (CppTypes.IsNativeDecimal(pts[i]))
                 args[i] = Cast(e, "Dn2CppDecimal");
             else if (CppTypes.IsBlittableStruct(pts[i]))
                 // A blittable value struct is passed by value: its C++ value already has

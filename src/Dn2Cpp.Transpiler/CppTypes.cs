@@ -289,7 +289,7 @@ internal static class CppTypes
     public static string? PInvokeNativeType(TypeDesc t, bool isReturn = false, bool charUnicode = false,
         System.Runtime.InteropServices.UnmanagedType? marshalAs = null)
     {
-        if (marshalAs is null or UnmanagedType.Struct && IsWindowsDecimal(t))
+        if (marshalAs is null or UnmanagedType.Struct && IsNativeDecimal(t))
             return "Dn2CppDecimal";
         if (IsHandleRef(t))
             return !isReturn && marshalAs is null ? "intptr_t" : null;
@@ -551,9 +551,9 @@ internal static class CppTypes
         {
             if (f.IsStatic || f.IsLiteral)
                 continue;
-            // Win32 DECIMAL has the flags, high word and low 64 bits at the
+            // DECIMAL has the flags, high word and low 64 bits at the
             // same offsets as Dn2CppDecimal, including when overlaid in a union.
-            if (f.MarshalAs == default && IsWindowsDecimal(f.Type))
+            if (f.MarshalAs == default && IsNativeDecimal(f.Type))
                 continue;
             // A Unicode struct's char storage is its native WCHAR storage.
             // This includes the compiler's nested fixed char buffer type.
@@ -568,11 +568,13 @@ internal static class CppTypes
         return true;
     }
 
-    // The runtime asserts the byte offsets, size and alignment of the Win32
-    // DECIMAL aggregate. Currency is a distinct conversion and is excluded.
-    internal static bool IsWindowsDecimal(TypeDesc type) =>
+    // NativeAOT MarshalHelpers selects Decimal on Darwin too. The runtime
+    // asserts the 16-byte layout of this little-endian aggregate. Currency
+    // uses a different conversion and must never cross as DECIMAL.
+    internal static bool IsNativeDecimal(TypeDesc type) =>
         type is { Kind: TypeKind.Class, Class: { FullName: "System.Decimal",
-            Module.AssemblyName: "System.Private.CoreLib", Module.Owner.UseWindowsMarshalling: true } }
+            Module.AssemblyName: "System.Private.CoreLib", Module.Owner: var owner } }
+        && (owner.UseWindowsMarshalling || owner is { TargetsApple: true, TargetPointerBits: 64 })
         && Of(type) == "Dn2CppDecimal";
 
     /// <summary>The native marshalling-struct name (<c>tn_&lt;Name&gt;</c>) for a
