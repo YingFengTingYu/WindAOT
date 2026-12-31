@@ -1,0 +1,36 @@
+# Windows x64 UnitTests dispatch checks
+
+The original `UnitTests/UnitTests` source is from dotnet/runtime
+`ee358105ac01d75539f3b08a5afd8230664af4ff`. The [Windows runner](README.md)
+verified the input files and published the SDK 11.0.101 NativeAOT control
+with runtime 11.0.1. All nine groups succeeded and the control returned 100.
+The ordinary CoreCLR apphost returned 1. Its Generics failure was in
+`TestSimpleGenericRecursion`, where the test expects an AOT import failure.
+
+WindAOT used the same runner's ordinary Release IL, the locked win-x64
+source pack, `--reflection-discovery retained --reflection-members roots`,
+MSVC and CMake Release. Incremental builds reused the native runtime.
+Each original run used the unmodified Main and original group order.
+
+* Managed UnitTests.dll SHA-256 was `fb57cdcc67a5e27a3d1349e1569c3808e775504f2735e6f1c4c217fe6d263544`.
+* SDK UnitTests.exe SHA-256 was `5905deb454cee93c76ca3114ce72ea388e14886542a559173956a5c21d01e72d`.
+
+## Mapping methods to a constructed type
+
+[RuntimeTypeInfo.GetMember](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/TypeInfos/RuntimeTypeInfo.GetMember.cs)
+searches for the same definition on the receiver and its bases.
+[UsageBasedMetadataManager](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs)
+connects the reflectability of constructed methods to their definitions.
+WindAOT now tracks mapped methods by MethodDef and owner. A subsequent
+`MakeGenericMethod` can supply fresh method arguments. Unknown writes to
+mutable caches still produce trimming diagnostics.
+
+[MappedMethods](../../MappedMethods/Program.cs) returned 100 under CoreCLR,
+SDK NativeAOT and WindAOT. It covers a cached open type, synchronized
+static invocation, a generic method definition, colliding inherited
+overloads after substitution and an unrelated member. The original
+`Generics.Run` passed both `TestSynchronizedMethods` invocations and
+progressed through the dynamic invoke stubs to `TestImportFailure`.
+Interfaces still failed at the default variant test. The worker assertion
+in `RunMoreThanMaxJobsMakesOneJobWaitForStarvationDetection` terminated
+the process with `0xC0000409`.
