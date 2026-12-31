@@ -79,6 +79,25 @@ static class WritesThread
     [ThreadStatic] public static int Count = 42;
 }
 
+static class Tokens
+{
+    public static readonly object Left = new();
+    public static readonly object Alias = Left;
+    public static readonly object Right = new();
+    public static readonly bool Same = ReferenceEquals(Left, Alias);
+    public static readonly bool Different = !ReferenceEquals(Left, Right);
+}
+
+static class NeedsFinalizer
+{
+    public sealed class Tracked
+    {
+        ~Tracked() => External.Effects++;
+    }
+
+    public static object Token = new Tracked();
+}
+
 static class External
 {
     public static int Effects;
@@ -144,6 +163,11 @@ static class Program
         if (Tables.Pairs.GetType() != typeof(Tables.Record[]) || Tables.Pairs[0].Tag != 129
             || Tables.Pairs[0].Value != long.MinValue || Tables.Pairs[1].Tag != 0
             || Tables.Pairs[1].Value != 99) return 15;
+        if (HasConstructor(typeof(Tokens)) != lazy || Tokens.Left.GetType() != typeof(object)
+            || !Tokens.Same || !Tokens.Different || !ReferenceEquals(Tokens.Left, Tokens.Alias)
+            || ReferenceEquals(Tokens.Left, Tokens.Right)) return 16;
+        if (!HasConstructor(typeof(NeedsFinalizer)) || NeedsFinalizer.Token.GetType() != typeof(NeedsFinalizer.Tracked))
+            return 17;
         return 100;
     }
 }

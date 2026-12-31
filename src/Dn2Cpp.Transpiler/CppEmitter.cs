@@ -10572,18 +10572,27 @@ internal sealed partial class CppEmitter
     };
 
     private StringBuilder? _staticFixups;
-    private Dictionary<InitialArray, string>? _initialArrayOwners;
+    private Dictionary<InitialObject, string>? _initialObjectOwners;
 
-    private void EmitInitialArray(FieldInfo field, InitialArray array)
+    private void EmitInitialObject(FieldInfo field, InitialObject instance)
     {
         var sb = _staticFixups ??= new();
         string target = field.CppStaticName;
-        if ((_initialArrayOwners ??= new()).TryGetValue(array, out var first))
+        if ((_initialObjectOwners ??= new()).TryGetValue(instance, out var first))
         {
             sb.AppendLine($"    dn2cpp_gc_store_ref(&{target}, {first});");
             return;
         }
-        _initialArrayOwners.Add(array, target);
+        _initialObjectOwners.Add(instance, target);
+        if (instance is not InitialArray array)
+        {
+            sb.AppendLine("    {");
+            sb.AppendLine("        auto* obj = (Dn2CppObject*)dn2cpp_alloc(sizeof(Dn2CppObject));");
+            sb.AppendLine("        obj->type = &dn2cpp_object_type;");
+            sb.AppendLine($"        dn2cpp_gc_store_ref(&{target}, obj);");
+            sb.AppendLine("    }");
+            return;
+        }
         // The compiler knows the data, the target compiler knows integer and
         // pointer widths and byte order. Copy into normal mutable GC storage.
         string storage = array.Element.Kind == TypeKind.Pointer ? "uintptr_t" : CppTypes.StorageOf(array.Element);
@@ -10624,8 +10633,8 @@ internal sealed partial class CppEmitter
                 (_staticFixups ??= new()).AppendLine($"    {field.CppStaticName} = ({storageType}){CoreIntrinsics.IsaSupportedToken(isa)};");
             else if (value.Floating is { } number)
                 return $"({storageType}){CppTypes.FloatLiteral(number)}";
-            else if (value.Scalar.Array is { } array)
-                EmitInitialArray(field, array);
+            else if (value.Scalar.Object is { } instance)
+                EmitInitialObject(field, instance);
             else if (value.Scalar.Kind == StackKind.Ptr)
                 return $"({storageType})(uintptr_t)UINT64_C(0x{value.Scalar.Unsigned:X})";
             else if (value.Scalar.Kind != StackKind.Ref)

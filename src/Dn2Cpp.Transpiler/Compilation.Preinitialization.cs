@@ -14,7 +14,11 @@ internal sealed class InitialStruct(ClassInfo type)
     internal Dictionary<FieldInfo, ulong> Fields = new();
 }
 
-internal sealed class InitialArray(TypeDesc element, MethodInfo method, int token, int length)
+// An allocation site in the evaluated path. Identity is by reference even if the
+// contents match. A plain System.Object has no instance data to serialize.
+internal class InitialObject { }
+
+internal sealed class InitialArray(TypeDesc element, MethodInfo method, int token, int length) : InitialObject
 {
     internal readonly TypeDesc Element = element;
     internal readonly MethodInfo Method = method;
@@ -100,6 +104,11 @@ internal sealed partial class Compilation
                 if (value.Array is not { } array || IdentityMangle(field.Type.Element!) != IdentityMangle(array.Element))
                     throw new NotSupportedException("expected an array of the declared element type");
             }
+            else if (field.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Object })
+            {
+                if (value.Object is null or InitialArray)
+                    throw new NotSupportedException("expected a System.Object instance");
+            }
             else
                 value = Store(ScalarType(field.Type), value);
             Fields![field] = new InitialFieldValue(value);
@@ -132,6 +141,21 @@ internal sealed partial class Compilation
                 || owner.Module.Reader.GetFieldDefinition(field.Handle).GetCustomAttributes().Count != 0)
                 throw new NotSupportedException("preinitialization requires an ordinary static field on the same type");
             return field;
+        }
+
+        private static bool IsObjectConstructor(Module module, Instruction op)
+        {
+            var token = SRME.EntityHandle(op.Token);
+            if (token.Kind != HandleKind.MemberReference)
+                return false;
+            var reader = module.Reader;
+            var member = reader.GetMemberReference((MemberReferenceHandle)token);
+            if (member.Parent.Kind != HandleKind.TypeReference || !reader.StringComparer.Equals(member.Name, ".ctor")
+                || !IsRuntimeSystemTypeReference(module, (TypeReferenceHandle)member.Parent, "Object"))
+                return false;
+            var signature = reader.GetBlobReader(member.Signature);
+            return signature.Length == 3 && signature.ReadByte() == 0x20 && signature.ReadByte() == 0
+                && signature.ReadSignatureTypeCode() == SignatureTypeCode.Void;
         }
 
         // Limit speculative value types to non-generic local definitions with
@@ -210,7 +234,7 @@ internal sealed partial class Compilation
                 && ScalarType(element) is not (>= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.UInt64
                 or PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr))
                 throw new NotSupportedException("unsupported constant array element type");
-            return ConstValue.Vector(new InitialArray(element, method, op.Token, (int)count.Bits));
+            return ConstValue.Reference(new InitialArray(element, method, op.Token, (int)count.Bits));
         }
 
         private static PrimitiveTypeCode IntegerElement(InitialArray array) => array.Element switch
