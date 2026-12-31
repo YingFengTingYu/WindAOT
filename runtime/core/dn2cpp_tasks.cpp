@@ -6564,8 +6564,34 @@ static void dn2cpp_thread_materialize_current(int32_t managedId, bool background
     g_current_thread = t;
 }
 
+// NativeAOT snapshots the process affinity during startup. Use it for both
+// Environment.ProcessorCount and the initial worker count. On a system with
+// multiple processor groups the current mask may be empty.
+static unsigned dn2cpp_process_concurrency()
+{
+#if defined(_WIN32) && !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS)
+    static const unsigned available = []() -> unsigned {
+        DWORD_PTR mask, system;
+        if (!GetProcessAffinityMask(GetCurrentProcess(), &mask, &system))
+            return 1u;
+        if (!mask)
+            return std::thread::hardware_concurrency();
+        unsigned count = 0;
+        for (; mask; mask &= mask - 1)
+            ++count;
+        return count;
+    }();
+    return available;
+#else
+    return std::thread::hardware_concurrency();
+#endif
+}
+
 void dn2cpp_thread_materialize_main()
 {
+#if defined(_WIN32) && !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS)
+    (void)dn2cpp_process_concurrency();
+#endif
     // Called once from dn2cpp_runtime_init, on the main thread by construction
     // (every backend's entry runs init before anything else), claiming id 1.
     if (g_current_thread == nullptr)
@@ -7275,7 +7301,7 @@ static void dn2cpp_pool_ensure_started_locked()
 {
     if (g_pool_running || g_pool_stop)
         return; // do not respawn between stopping the pool and joining other runtime threads
-    unsigned n = std::thread::hardware_concurrency();
+    unsigned n = dn2cpp_process_concurrency();
     if (n == 0)
         n = 4;
     g_pool_running = true;
@@ -7367,12 +7393,10 @@ void dn2cpp_pool_resume()
     g_pool_stop = false;
 }
 
-// Environment.ProcessorCount (its GetProcessorCount InternalCall): the available
-// hardware concurrency, clamped to >= 1. Used as ConcurrentDictionary's default
-// concurrency level (a sizing hint — any positive value is correct).
+// Environment.ProcessorCount (its GetProcessorCount InternalCall) is always positive.
 int32_t dn2cpp_environment_processor_count()
 {
-    unsigned n = std::thread::hardware_concurrency();
+    unsigned n = dn2cpp_process_concurrency();
     return n == 0 ? 1 : static_cast<int32_t>(n);
 }
 
