@@ -8037,6 +8037,8 @@ Dn2CppObject* dn2cpp_delegate_create(Dn2CppType* dt, Dn2CppObject* target,
             // have the same layout. Use the normal closed binding signature.
             Dn2CppParamInfo receiver{};
             receiver.passKind = DN2CPP_PASS_BYREF;
+            if ((declTi->flags & DN2CPP_TF_BYREFLIKE) != 0)
+                receiver.passKind |= DN2CPP_PASS_BYREFLIKE;
             receiver.paramType = receiver.passType = declTi;
             if (!dn2cpp_dgbind_parameter(*inv->parameters[0], receiver, false, unknown, dti, declTi))
                 return fail();
