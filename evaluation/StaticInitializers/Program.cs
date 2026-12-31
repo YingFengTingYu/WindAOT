@@ -817,6 +817,50 @@ static class AddressDependency
     static AddressDependency() => Same = LiveAddress.Get() == LiveAddress.Get();
 }
 
+unsafe struct NativeOperations
+{
+    public delegate* unmanaged<int, int> Platform;
+    public delegate* unmanaged[Cdecl]<int, int> C;
+    public delegate* unmanaged[Stdcall]<int, int> Standard;
+    public delegate* unmanaged[MemberFunction]<void*, uint*, Guid**, int> Member;
+}
+
+static unsafe class NativeCallbacks
+{
+    [FixedAddressValueType] public static readonly NativeOperations Values;
+
+    static NativeCallbacks()
+    {
+        Values.Platform = &Platform;
+        Values.C = &C;
+        Values.Standard = &Standard;
+        Values.Member = &Member;
+    }
+
+    [UnmanagedCallersOnly]
+    public static int Platform(int n) => n + 1;
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    public static int C(int n) => n + 2;
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    public static int Standard(int n) => n + 3;
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    public static int Member(void* context, uint* count, Guid** data)
+    {
+        *count += 4;
+        return context != null && data != null && *data == null ? (int)*count : -1;
+    }
+}
+
+static unsafe class ReinterpretedCallback
+{
+    public static readonly NativeOperations Values;
+    static ReinterpretedCallback()
+    {
+        // Preserve the address but never invoke through a different ABI.
+        Values.Standard = (delegate* unmanaged[Stdcall]<int, int>)(delegate* unmanaged[Cdecl]<int, int>)&NativeCallbacks.C;
+    }
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1090,6 +1134,21 @@ static class Program
             || FixedData.A() != FixedData.A() || FixedData.A() == FixedData.B()) return 79;
         if (!HasConstructor(typeof(AddressDependency)) || External.Effects != 15
             || !AddressDependency.Same || External.Effects != 16) return 80;
+        if (HasConstructor(typeof(NativeCallbacks)) != lazy
+            || (nuint)NativeCallbacks.Values.Platform != (nuint)(delegate* unmanaged<int, int>)&NativeCallbacks.Platform
+            || (nuint)NativeCallbacks.Values.C != (nuint)(delegate* unmanaged[Cdecl]<int, int>)&NativeCallbacks.C
+            || (nuint)NativeCallbacks.Values.Standard != (nuint)(delegate* unmanaged[Stdcall]<int, int>)&NativeCallbacks.Standard
+            || (nuint)NativeCallbacks.Values.Member != (nuint)(delegate* unmanaged[MemberFunction]<void*, uint*, Guid**, int>)&NativeCallbacks.Member)
+            return 81;
+        Guid* guidAddress = null;
+        for (int i = 0; i < 2048; i++)
+        {
+            uint count = (uint)i;
+            if (NativeCallbacks.Values.Platform(i) != i + 1 || NativeCallbacks.Values.C(i) != i + 2
+                || NativeCallbacks.Values.Standard(i) != i + 3
+                || NativeCallbacks.Values.Member(&count, &count, &guidAddress) != i + 4 || count != i + 4) return 82;
+        }
+        if ((nuint)ReinterpretedCallback.Values.Standard != (nuint)NativeCallbacks.Values.C) return 83;
         return 100;
     }
 }
