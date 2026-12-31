@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Recheck unchanged official Linux smoke projects on a fixed current WindAOT version."""
+import argparse, hashlib, json, os, resource, subprocess, sys, tarfile, time, shutil
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'NativeAotSmokeTests'))
+from check import COMMIT, ARCHIVE_SHA256, PREFIX, PROJECTS, EXPECTED_EXIT, sha
+
+PROJECTS={**PROJECTS,'Win32Resources/Win32Resources':['Win32Resources/'+n for n in ('Win32Resources.csproj','Win32Resources.cs','test.res')]}
+PROJECTS.update({f'HardwareIntrinsics/{n}':[f'HardwareIntrinsics/{n}.csproj','HardwareIntrinsics/Program.cs'] for n in ('X64Avx','X64Avx_NoAvx2','X64Avx2','X64Avx512','X64Avx512_VectorT512','X64Avx10v2')})
+PROPS=('AssemblyName','TargetFramework','TargetArchitecture','TargetsWindows','CLRTestTargetUnsupported','DefineConstants','AllowUnsafeBlocks','Features','ServerGarbageCollection','UseSystemResourceKeys','InvariantGlobalization','IlcTrimMetadata','StackTraceSupport','StackTraceLineNumberSupport','IlcOrderFile','Win32Resource','EnableAggressiveTrimming','Optimize','EmbedUntrackedSources','DebugType')
+ITEMS=('Compile','CMakeProjectReference','RdXmlFile','IlcArg')
+
+def main():
+    a=argparse.ArgumentParser(description=__doc__)
+    for n in ('archive','tool','runtime-pack','out'):a.add_argument('--'+n,type=Path,required=True)
+    a.add_argument('--project',choices=PROJECTS,required=True);a.add_argument('--runtime-export',type=Path);a.add_argument('--jobs',type=int,default=2);a.add_argument('--gc-both',action='store_true');a.add_argument('--minimum-free-mib',type=int,default=100)
+    x=a.parse_args();archive,tool,pack,out=[getattr(x,n).resolve() for n in ('archive','tool','runtime_pack','out')]
+    if sha(archive)!=ARCHIVE_SHA256:a.error('Pinned archive mismatch')
+    out.mkdir(parents=True,exist_ok=False);source=out/'src';source.mkdir()
+    files={PREFIX+n:n for n in PROJECTS[x.project]};files.update({f'runtime-{COMMIT}/'+n:n for n in ('LICENSE.TXT','THIRD-PARTY-NOTICES.TXT')});provenance={}
+    with tarfile.open(archive,'r|gz') as t:
+        for m in t:
+            rel=files.pop(m.name,None)
+            if rel is None:continue
+            if not m.isfile():raise RuntimeError(m.name)
+            p=source/rel;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(t.extractfile(m).read());provenance[rel]=sha(p)
+            if not files:break
+    if files:raise RuntimeError(f'Missing archived inputs: {files}')
+    host=os.environ.copy();host.update(DOTNET_CLI_TELEMETRY_OPTOUT='1',DOTNET_NOLOGO='1',DOTNET_CLI_USE_MSBUILD_SERVER='0',MSBUILDDISABLENODEREUSE='1')
+    for n in ('nuget','empty-feed','empty-home','empty-packages'):(out/n).mkdir()
+    host['NUGET_PACKAGES']=str(out/'nuget');wind=dict(host,DOTNET_CLI_HOME=str(out/'empty-home'),NUGET_PACKAGES=str(out/'empty-packages'))
+    r={'upstream_commit':COMMIT,'archive_sha256':ARCHIVE_SHA256,'project':x.project,'source_sha256':provenance,'tool_sha256':sha(tool),'target':'linux-x64','expected_exit':EXPECTED_EXIT,'steps':{},'official_nativeaot_linux_control':'not attempted on this constrained host; use separate verified Windows NativeAOT control only as cross-platform context, not Linux oracle','build_only_policy':{'precompiled_headers':False,'reason':'conserve disk; code and assertion configuration unchanged'}}
+    if tool.with_suffix('.dll').is_file():r['compiler_assembly_sha256']=sha(tool.with_suffix('.dll'))
+    r['implementation_version']=subprocess.check_output([str(tool),'--version'],env=host,text=True).strip()
+    def step(n,cmd,timeout=1800,env=host):
+        start=time.monotonic();print(n,' '.join(map(str,cmd)),flush=True)
+        with(root_log:=out/(n+'.log')).open('wb') as stdout,(out/(n+'.err')).open('wb') as stderr:
+            try:status=subprocess.run(list(map(str,cmd)),cwd=out,env=env,stdout=stdout,stderr=stderr,timeout=timeout).returncode
+            except subprocess.TimeoutExpired:status=124
+        r['steps'][n]={'exit':status,'seconds':round(time.monotonic()-start,2),'stdout_sha256':sha(root_log),'stderr_sha256':sha(out/(n+'.err'))};return status
+    def finish(status):
+        r['original_sources_unchanged']=all((source/p).is_file() and sha(source/p)==h for p,h in provenance.items());r['classification']=status if r['original_sources_unchanged'] else 'upstream-input-changed'
+        for n in ('coreclr','native','native-gc-stw','native-gc-incremental','export'):
+            if n in r['steps']:
+                for e in ('log','err'):
+                    p=out/(n+'.'+e);text=p.read_text(errors='replace');r['steps'][n][e+'_tail']=text[-10000:].replace(str(Path.cwd().resolve()),'<workspace>').replace(str(out),'<output>').replace(str(tool.parent),'<compiler>').replace(str(pack),'<runtime-pack>')
+        (out/'report.json').write_text(json.dumps(r,indent=2)+'\n');print(r['classification'],flush=True);return 0 if r['classification']=='pass' else 1
+    project=source/(x.project+'.csproj');managed=out/'managed';generated=out/'generated';native=out/'native';evaluated=out/'evaluated.json'
+    common=['-p:TargetFramework=net11.0','-p:EnableDefaultCompileItems=false','-p:EmbedUntrackedSources=false',f'-p:PathMap={source}=/_/SmokeTests','-p:EnableAggressiveTrimming=true','-p:NuGetAudit=false','-p:Configuration=Release','-p:TargetArchitecture=x64','-p:TargetsWindows=false','-p:TargetsLinux=true','-p:TargetOS=linux','-p:ImportDirectoryBuildProps=false','-p:ImportDirectoryBuildTargets=false','-p:PublishAot=false']
+    get=['-getProperty:'+','.join(PROPS),'-getItem:'+','.join(ITEMS),'-getResultOutputFile:'+str(evaluated)]
+    if step('evaluate',['dotnet','msbuild',project,*common,*get,'-m:1','-nr:false'],300):return finish('project-evaluation-failed')
+    data=json.loads(evaluated.read_bytes());cfg=r['properties']=data['Properties'];items=r['items']={k:[j['Identity'] for j in data['Items'][k]] for k in ITEMS}
+    if cfg['CLRTestTargetUnsupported'].lower()=='true':return finish('unsupported-upstream-target')
+    if x.project.startswith('HardwareIntrinsics/') and x.project!='HardwareIntrinsics/X64Baseline':
+        # Original Bash precommands use the host compiler's -march=native preprocessor macros.
+        macros=subprocess.run(['cc','-dM','-E','-march=native','-'],input=b'',stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=False)
+        needed=b'__AVX512' if 'Avx512' in x.project else b'__AVX2__' if x.project.endswith('Avx2') and not x.project.endswith('NoAvx2') else b'__AVX__'
+        r['original_isa_host_precondition']={'macro':needed.decode(),'supported':macros.returncode==0 and needed in macros.stdout}
+        if not r['original_isa_host_precondition']['supported']:return finish('unsupported-upstream-host-isa')
+        r['configuration_warning']='Original ILC instruction-set/vector-width/size policy is not equivalent to WindAOT default portable x64; any actual execution is policy-contrast diagnostics only.'
+    if step('restore',['dotnet','restore',project,*common,'--disable-build-servers','--disable-parallel','--source',out/'empty-feed','-m:1'],300):return finish('managed-restore-failed')
+    if step('build',['dotnet','build',project,*common,'--no-restore','--disable-build-servers','-m:1','-o',managed],900):return finish('managed-build-failed')
+    name=cfg['AssemblyName'];dll=managed/(name+'.dll');r['managed_sha256']=sha(dll);r['runtime_config']=json.loads((managed/(name+'.runtimeconfig.json')).read_text())['runtimeOptions']
+    if items['CMakeProjectReference']:
+        if len(items['CMakeProjectReference'])!=1 or items['CMakeProjectReference'][0]!='CMakeLists.txt':return finish('unsupported-native-companion')
+        wrapper=out/'companion-wrapper';wrapper.mkdir();dep=out/'companion';(wrapper/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.16)\nproject(SmokeCompanion LANGUAGES CXX)\nset(CLR_CMAKE_TARGET_UNIX ON)\nadd_subdirectory("../src/'+project.parent.name+'" native)\n')
+        if step('companion-configure',['cmake','-S',wrapper,'-B',dep,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release'],300):return finish('native-companion-configure-failed')
+        if step('companion-build',['cmake','--build',dep,'--parallel',x.jobs],300):return finish('native-companion-build-failed')
+        libs=sorted((dep/'native').glob('*.so'))
+        if not libs:return finish('native-companion-missing')
+        r['companion']={p.name:sha(p) for p in libs}
+        for env in (host,wind):env['LD_LIBRARY_PATH']=str(dep/'native')+os.pathsep+env.get('LD_LIBRARY_PATH','')
+    r['coreclr_matches_expected']=step('coreclr',['dotnet',dll],180)==EXPECTED_EXIT
+    # Use the same policy mapping as Windows official controls; no project-specific exception to assertions.
+    members='usage' if cfg['IlcTrimMetadata'].lower()=='false' else 'roots'
+    options=['--reflection-discovery','retained','--reflection-members',members];directives=[]
+    for item in items['RdXmlFile']:
+        p=(project.parent/item.replace('\\','/')).resolve()
+        if not p.is_relative_to(source) or provenance.get(p.relative_to(source).as_posix())!=sha(p):return finish('rdxml-input-mismatch')
+        options+=['--rdxml',str(p)];directives.append(sha(p))
+    r['converter_options_policy']={'reflectionDiscovery':'retained','reflectionMembers':members,'rdXmlSha256':directives};r['unmapped_optimization_contracts']={'IlcOrderFile':cfg['IlcOrderFile'],'IlcArg':items['IlcArg']}
+    if step('export',[tool,dll,'--platform','linux','--target','x64','--runtime-pack',pack,'--jobs',x.jobs,*options,'-o',generated],7200,wind):return finish('windaot-export-failed')
+    m=json.loads((generated/'windaot.json').read_text());r['implementation_version']=m['version'];r['runtime_pack']=m['runtimePack'];r['target_profile']=m['targetProfile'];r['translation_units']=m['translationUnits'];r['runtime_directives']=m.get('runtimeDirectives',[])
+    if [f['sha256'].lower() for f in r['runtime_directives']]!=[v.lower() for v in directives]:return finish('rdxml-input-mismatch')
+    if m.get('reflectionDiscovery')!='retained' or m.get('reflectionMembers')!=members:return finish('reflection-policy-mismatch')
+    if m['assemblies'][0]['Sha256'].lower()!=r['managed_sha256'] or r['runtime_pack']['manifestSha256'].lower()!=sha(pack/'windaot-runtime.json') or r['runtime_pack']['rid']!='linux-x64':return finish('windaot-input-mismatch')
+    if cfg['UseSystemResourceKeys'].lower()=='true' and (r['runtime_config'].get('configProperties',{}).get('System.Resources.UseSystemResourceKeys') is not True or m.get('useSystemResourceKeys') is not True):return finish('nativeaot-resource-key-policy-mismatch')
+    if cfg['StackTraceSupport'].lower()=='false' and (r['runtime_config'].get('configProperties',{}).get('System.Diagnostics.StackTrace.IsSupported') is not False or m.get('stackTraceSupport') is not False):return finish('nativeaot-stacktrace-stripping-contract-not-mapped')
+    if shutil.disk_usage(out).free < x.minimum_free_mib*1024*1024:return finish('native-build-not-started-insufficient-disk')
+    flags=['-DCMAKE_BUILD_TYPE=Release','-DDN2CPP_PCH=OFF']
+    if x.runtime_export:
+        ref=x.runtime_export.resolve();a=ref.parent.parent/'generated/native';b=generated/'native'
+        def tree(d):
+            if not d.is_dir():raise RuntimeError(d)
+            return {str(p.relative_to(d)):sha(p) for p in d.rglob('*') if p.is_file()}
+        if tree(a)!=tree(b):return finish('runtime-export-source-mismatch')
+        flags.append('-DDN2CPP_RUNTIME_EXPORT='+str(ref));r['runtime_export_sha256']=sha(ref)
+    if step('configure',['cmake','-S',generated,'-B',native,'-G','Ninja',*flags],900,wind):return finish('native-configure-failed')
+    if step('compile',['cmake','--build',native,'--target','app','--parallel',x.jobs],14400,wind):return finish('native-compile-failed')
+    exe=native/'bin'/name;r['native_sha256']=sha(exe);r['native_bytes']=exe.stat().st_size
+    code=step('native',[exe],180,wind);r['native_matches_expected']=code==EXPECTED_EXIT
+    if x.gc_both:
+        for mode,v in [('stw','0'),('incremental','1')]:step('native-gc-'+mode,[exe],180,dict(wind,DN2CPP_GC_INCREMENTAL=v,DN2CPP_GC_STATS='1'))
+    if x.project=='Exceptions/Exceptions' and code==42:return finish('native-server-gc-prerequisite-unavailable')
+    if '--preinitstatics' in items['IlcArg'] and code!=EXPECTED_EXIT:return finish('native-preinitialization-contract-not-satisfied')
+    if x.project.startswith('HardwareIntrinsics/'):
+        text=(out/'native.log').read_text(errors='replace')
+        return finish('native-size-policy-contrast' if 'File size is not in the expected range' in text else 'native-isa-policy-contrast-not-equivalent')
+    return finish('pass' if code==EXPECTED_EXIT else 'native-execution-failed')
+if __name__=='__main__':
+    resource.setrlimit(resource.RLIMIT_CORE,(0,0));raise SystemExit(main())

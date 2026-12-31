@@ -1,0 +1,63 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "HardwareIntrinsics/X64Avx10v2",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "HardwareIntrinsics/Program.cs": "29520857c87b8f17c9d31c6a69e7ede22a759491314e0fddfca940cc974c4bbc",
+    "HardwareIntrinsics/X64Avx10v2.csproj": "79183e94bbf26abf3f63b6fcf4a56bb31a8c6e18aff52b7016afa7be58758305"
+  },
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "expected_exit": 100,
+  "steps": {
+    "evaluate": {
+      "exit": 0,
+      "seconds": 2.45,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "official_nativeaot_linux_control": "not attempted on this constrained host; use separate verified Windows NativeAOT control only as cross-platform context, not Linux oracle",
+  "build_only_policy": {
+    "precompiled_headers": false,
+    "reason": "conserve disk; code and assertion configuration unchanged"
+  },
+  "compiler_assembly_sha256": "135a1b4545682b299b31298f327560746698129053a3a5c87050d57fd5874196",
+  "implementation_version": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "properties": {
+    "AssemblyName": "X64Avx10v2",
+    "TargetFramework": "net11.0",
+    "TargetArchitecture": "x64",
+    "TargetsWindows": "false",
+    "CLRTestTargetUnsupported": "true",
+    "DefineConstants": "TRACE;AVX10v2_INTRINSICS;VECTORT512_INTRINSICS;RELEASE",
+    "AllowUnsafeBlocks": "true",
+    "Features": "",
+    "ServerGarbageCollection": "",
+    "UseSystemResourceKeys": "",
+    "InvariantGlobalization": "",
+    "IlcTrimMetadata": "",
+    "StackTraceSupport": "",
+    "StackTraceLineNumberSupport": "",
+    "IlcOrderFile": "",
+    "Win32Resource": "",
+    "EnableAggressiveTrimming": "true",
+    "Optimize": "true",
+    "EmbedUntrackedSources": "false",
+    "DebugType": "portable"
+  },
+  "items": {
+    "Compile": [
+      "Program.cs"
+    ],
+    "CMakeProjectReference": [],
+    "RdXmlFile": [],
+    "IlcArg": [
+      "--instruction-set:avx10v2,avx10v2_v512"
+    ]
+  },
+  "original_sources_unchanged": true,
+  "classification": "unsupported-upstream-target"
+}

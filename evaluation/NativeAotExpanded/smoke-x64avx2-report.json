@@ -1,0 +1,182 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "HardwareIntrinsics/X64Avx2",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "HardwareIntrinsics/Program.cs": "29520857c87b8f17c9d31c6a69e7ede22a759491314e0fddfca940cc974c4bbc",
+    "HardwareIntrinsics/X64Avx2.csproj": "bc2d64f701bebc3386bedc3674551a46985bd60243fd21138abb6a1fbf9da3ff"
+  },
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "expected_exit": 100,
+  "steps": {
+    "evaluate": {
+      "exit": 0,
+      "seconds": 1.49,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "restore": {
+      "exit": 0,
+      "seconds": 5.06,
+      "stdout_sha256": "1f0ef1faaa59744a61792048e6269cf26a73378a3cd93aa713e68759e2866997",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 9.18,
+      "stdout_sha256": "3d57d40ced038d343f66088a314ebacaad6305db93c5023d3aeeeb48e096a3db",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "coreclr": {
+      "exit": 1,
+      "seconds": 0.12,
+      "stdout_sha256": "3286a759cd4c8f72861a6ad701ecbdf9b30327e231340a4dce7c5ff654b83846",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "log_tail": "****************************************************\n* Size test                                        *\n* Size of the executable is      33 kB             *\n****************************************************\nBUG: File size is not in the expected range (1116160 to 1536000 bytes). Did a libraries change regress size of Hello World?\n",
+      "err_tail": ""
+    },
+    "export": {
+      "exit": 0,
+      "seconds": 33.96,
+      "stdout_sha256": "e6b9b673428577820ea3c3bd3b6958eec96a10d39981e6e19ceaa65c336f6747",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "log_tail": "WindAOT 0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b | X64Avx2 | 0 local references\nApplication requests Microsoft.NETCore.App 11.0.0, compiling against 11.0.1.\nTarget linux-x64 | sysv-amd64 LP64 | source CoreCLR 11.0.1-windaot.coreclr.linux-x64\nInvariantGlobalization=False (default), PredefinedCulturesOnly=False (default)\nILDiet: removed 0 types and 0 methods\nILDiet: counters types.metadata=830 types.runtime=822 types.members=13 types.explicit=1 methods.metadata=9501 methods.body=9497 methods.evidence-body=0 methods.stub=4 methods.removed=0 decode.signature=23879 decode.body=8782 decode.max-per-method=1 summary.methods=366 summary.unknown=104 summary.budget=0 rules.reflection=2418 rules.demand=3005 rules.opaque=0 scope.unknown-members.types=0 scope.unknown-types.types=12 work=2009758 work.budget=181017600 fallback=0 fallback.assemblies=0 registry.factories.kept=0 registry.factories.redirected=0 registry.factories.unknown=0 registry.scripts.kept=0 registry.scripts.filtered=0\ndn2cpp: 62 assemblies, 11258 types, 2916 reachable methods -> <workspace>/nativeaot-expanded/Smoke-X64Avx2/generated/generated/generated.cpp (+8 split TUs, generated.h)\ndn2cpp: shared-generics: 851 instantiations in 495 groups, 422/470 bodies shared, 125 rgctx slots in 52 tables, 39 forwarders\ndn2cpp: shared-generics fallbacks: type-identity=10 enum-tryformat=7 enum-tostring=4 fixed-vector-value-element=2 newobj=2 fixed-vector-element=1 typeinfo=1\nC++11 AOT project: <workspace>/nativeaot-expanded/Smoke-X64Avx2/generated\n",
+      "err_tail": ""
+    },
+    "configure": {
+      "exit": 0,
+      "seconds": 2.25,
+      "stdout_sha256": "b7f7fb1a635ee70b1abc19c1f5c2ee64a28d1d0095ce958f73b3540aaccb329e",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "compile": {
+      "exit": 0,
+      "seconds": 312.28,
+      "stdout_sha256": "f1a0b739acb447d1deeb710376aa81280ece3b984deb50bd9d1dd599f57c773e",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "native": {
+      "exit": 1,
+      "seconds": 0.03,
+      "stdout_sha256": "f8e0372dd5f1247b32525de0b323dc49c49288c69745c9233238b0dac94f1b09",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "log_tail": "****************************************************\n* Size test                                        *\n* Size of the executable is   3,450 kB             *\n****************************************************\nBUG: File size is not in the expected range (1116160 to 1536000 bytes). Did a libraries change regress size of Hello World?\n",
+      "err_tail": ""
+    }
+  },
+  "official_nativeaot_linux_control": "not attempted on this constrained host; use separate verified Windows NativeAOT control only as cross-platform context, not Linux oracle",
+  "build_only_policy": {
+    "precompiled_headers": false,
+    "reason": "conserve disk; code and assertion configuration unchanged"
+  },
+  "compiler_assembly_sha256": "135a1b4545682b299b31298f327560746698129053a3a5c87050d57fd5874196",
+  "implementation_version": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "properties": {
+    "AssemblyName": "X64Avx2",
+    "TargetFramework": "net11.0",
+    "TargetArchitecture": "x64",
+    "TargetsWindows": "false",
+    "CLRTestTargetUnsupported": "",
+    "DefineConstants": "TRACE;AVX2_INTRINSICS;VECTORT256_INTRINSICS;RELEASE",
+    "AllowUnsafeBlocks": "true",
+    "Features": "",
+    "ServerGarbageCollection": "",
+    "UseSystemResourceKeys": "",
+    "InvariantGlobalization": "",
+    "IlcTrimMetadata": "",
+    "StackTraceSupport": "",
+    "StackTraceLineNumberSupport": "",
+    "IlcOrderFile": "",
+    "Win32Resource": "",
+    "EnableAggressiveTrimming": "true",
+    "Optimize": "true",
+    "EmbedUntrackedSources": "false",
+    "DebugType": "portable"
+  },
+  "items": {
+    "Compile": [
+      "Program.cs"
+    ],
+    "CMakeProjectReference": [],
+    "RdXmlFile": [],
+    "IlcArg": [
+      "--instruction-set:avx2"
+    ]
+  },
+  "original_isa_host_precondition": {
+    "macro": "__AVX2__",
+    "supported": true
+  },
+  "configuration_warning": "Original ILC instruction-set/vector-width/size policy is not equivalent to WindAOT default portable x64; any actual execution is policy-contrast diagnostics only.",
+  "managed_sha256": "82286d33a777f051b3d71a55b20bf843ee2c52f92d3883e10f5de86e0ddde36c",
+  "runtime_config": {
+    "tfm": "net11.0",
+    "framework": {
+      "name": "Microsoft.NETCore.App",
+      "version": "11.0.0"
+    },
+    "configProperties": {
+      "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+      "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false
+    }
+  },
+  "coreclr_matches_expected": false,
+  "converter_options_policy": {
+    "reflectionDiscovery": "retained",
+    "reflectionMembers": "roots",
+    "rdXmlSha256": []
+  },
+  "unmapped_optimization_contracts": {
+    "IlcOrderFile": "",
+    "IlcArg": [
+      "--instruction-set:avx2"
+    ]
+  },
+  "runtime_pack": {
+    "rid": "linux-x64",
+    "version": "11.0.1-windaot.coreclr.linux-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+    "contract": "windaot-v1",
+    "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+    "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+      "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+    }
+  },
+  "target_profile": {
+    "abi": "sysv-amd64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "glibc",
+    "minOS": null,
+    "experimental": false
+  },
+  "translation_units": 10,
+  "runtime_directives": [],
+  "runtime_export_sha256": "9c05fbbf1bbb7887ea70a800cbfa2e3e4ac238ae378f07ae9bd8bb4d74c1301a",
+  "native_sha256": "942f5be9f56f9e3ac73b6cbbf222371317a6c7d4b818be51ec95048b540c48ed",
+  "native_bytes": 3533008,
+  "native_matches_expected": false,
+  "original_sources_unchanged": true,
+  "classification": "native-size-policy-contrast"
+}

@@ -1,0 +1,192 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "UnitTests/UnitTests",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "UnitTests/BasicThreading.cs": "40d470b4fcc6568f3288bdc7d193b348dded01013ae9cc9278c0d1d4e591b082",
+    "UnitTests/Delegates.cs": "d81bab3b9e629b3c8f05ed4d1ced870a3b18881a2a6a513a19163fa82728804e",
+    "UnitTests/Devirtualization.cs": "3f14edf661676e6b5cfbb6d469467dc159a17cd1dd4ab9f27489524a2d6341d4",
+    "UnitTests/Generics.cs": "ce3e5d98ec91214541402dc520720992384f5c47b5ffa1603702b7741b0550df",
+    "UnitTests/Interfaces.cs": "b650d9a37487658596ffa9b42103160ee22c7cdc5cec160e38e7c7ce27d10949",
+    "UnitTests/Main.cs": "c8895699777f16433a747665e093ff5bc2fcce0adc56ae5c5d833300ac7bdc0e",
+    "UnitTests/MiscTests.cs": "d3b30e2c09db8446e2ca12b5fbaab4b138d988d564045dc02ca63c94529112cf",
+    "UnitTests/Ordering.cs": "7d7f34630a382059a5ec58c039f83d9acf6cff92a9fb6b1280e4617de37621c4",
+    "UnitTests/StackTraces.cs": "dfaed0cd18b48b32d35e19f410d0d32b0188140436f2fd33a5c34355d9f333f8",
+    "UnitTests/Threading.cs": "d022a719857bace50f75bcde6de7e8a4802eb59a0b9339d85aa3cbf917205c79",
+    "UnitTests/UnitTests.csproj": "ffbb4a9592de7830f86c03fbb19409d9aa4a4a89841f0aea94ecf4d74642f368",
+    "UnitTests/order.txt": "4ef61b897f99b3edebad52394209efa3294c1e01d5e5a9d98c0ba06daecaf350"
+  },
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "expected_exit": 100,
+  "steps": {
+    "evaluate": {
+      "exit": 0,
+      "seconds": 1.59,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "restore": {
+      "exit": 0,
+      "seconds": 3.0,
+      "stdout_sha256": "a24718af93cd5494bb616d77b020d13031c33d2a05eef3001bd46dffc41cc558",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 11.01,
+      "stdout_sha256": "161261ab18a9189266b8044a2eedd0f7e45566ef9080c5303328a447eee10071",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "coreclr": {
+      "exit": 1,
+      "seconds": 3.86,
+      "stdout_sha256": "2ba8900313001a319476316343a5703667fe5f08105fdcb2f8611167eb39b1c6",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "log_tail": "===== Running test BasicThreading.Run =====\nSystem.Threading.ThreadStateException: The handle is invalid.\n   at System.Threading.Thread.GetNativeHandle()\n   at System.Threading.Thread.StartCore()\n   at ThreadTest.TestStartMethod() in /_/SmokeTests/UnitTests/BasicThreading.cs:line 367\n   at ThreadTest.Run() in /_/SmokeTests/UnitTests/BasicThreading.cs:line 597\n   at BasicThreading.Run() in /_/SmokeTests/UnitTests/BasicThreading.cs:line 29\n   at Program.<<Main>$>g__RunTest|0_0(Func`1 t, String name) in /_/SmokeTests/UnitTests/Main.cs:line 25\n===== Test BasicThreading.Run failed =====\n===== Running test Delegates.Run =====\nTesting delegates to value types...OK\nTesting delegates to virtual methods...OK\nTesting delegates to interface methods...OK\nTesting static open and closed delegates...OK\nTesting multicast delegates...OK\nTesting dynamic invoke...OK\nTesting default interface methods...\n===== Test Delegates.Run succeeded =====\n===== Running test Generics.Run =====\nBase.GMethod1<System.Int32>(1,2)\nBase.IMethod1<System.Int32>(3,4)\nBase.IMethod1<System.Int32>(5,6)\nBase.IMethod1<System.Int32>(7,8)\n====================\nDerived.GMethod1<System.Int32>(1,2)\nDerived.IFoo<string>.IMethod1<System.Int32>(3,4)\nDerived.IFoo<string>.IMethod1<System.Int32>(5,6)\nBase.IMethod1<System.Int32>(7,8)\n====================\nDerived.GMethod1<System.Int32>(1,2)\nDerived.IFoo<string>.IMethod1<System.Int32>(3,4)\nDerived.IFoo<string>.IMethod1<System.Int32>(5,6)\nSuperDerived.IFoo<int>.IMethod1<System.Int32>(7,8)\n====================\nGenBase<System.Byte>.GMethod1<System.Int32>(1,2)\nGenBase<System.Byte>.IMethod1<System.Int32>(3,4)\nGenBase<System.Byte>.IMethod1<System.Int32>(5,6)\nGenBase<System.Byte>.IMethod1<System.Int32>(7,8)\n====================\nGenDerived<System.Byte>.GMethod1<System.Int32>(1,2)\nGenDerived<System.Byte>.IFoo<string>.IMethod1<System.Int32>(3,4)\nGenDerived<System.Byte>.IFoo<string>.IMethod1<System.Int32>(5,6)\nGenBase<System.Byte>.IMethod1<System.Int32>(7,8)\n====================\nGenDerived<System.String>.GMethod1<System.Int32>(1,2)\nGenDerived<System.String>.IFoo<string>.IMethod1<System.Int32>(3,4)\nGenDerived<System.String>.IFoo<string>.IMethod1<System.Int32>(5,6)\nGenBase<System.String>.IMethod1<System.Int32>(7,8)\n====================\nGenDerived<System.Byte>.GMethod1<System.Int32>(1,2)\nGenDerived<System.Byte>.IFoo<string>.IMethod1<System.Int32>(3,4)\nGenDerived<System.Byte>.IFoo<string>.IMethod1<System.Int32>(5,6)\nGenSuperDerived<System.Byte>.IFoo<int>.IMethod1<System.Int32>(7,8)\n====================\nMyStruct1.IFoo<string>.IMethod1<System.Int32>(1,2)\nMyStruct1.IFoo<string>.IMethod1<System.Int32>(3,4)\nMyStruct1.IFoo<int>.IMethod1<System.Int32>(5,6)\n====================\nMyStruct2.IFoo<string>.IMethod1<System.Int32>(1,2)\nMyStruct2.IFoo<string>.IMethod1<System.Int32>(3,4)\nMyStruct2.IMethod1<System.Int32>(5,6)\n====================\nMyStruct3.IMethod1<System.Int32>(1,2)\nMyStruct3.IMethod1<System.Int32>(3,4)\nMyStruct3.IFoo<int>.IMethod1<System.Int32>(5,6)\n====================\nAnotherBaseClass.IFaceGVMethod1\nBarImplementor:123\nYahooDerived:456\nCovariant<String>.ICovariantGVM<Exception>\nAccepted\nFoo<ClassType> cctor\nFoo<StructType> cctor\nBar cctor\nTesting static fields on type Foo<ClassType> ...\nTesting static fields on type Foo<StructType> ...\nTesting static fields on type Bar ...\nTesting instance fields on type Foo<ClassType> ...\nTesting instance fields on type Foo<StructType> ...\nTesting instance fields on type Bar ...\nFoo<Object> cctor\nFoo<ClassType2> cctor\nTesting dynamic invoke stubs...\nGenericDerived<System.Object>.Get<System.String>\nSystem.Exception: Exception of type 'System.Exception' was thrown.\n   at Generics.TestSimpleGenericRecursion.Run() in /_/SmokeTests/UnitTests/Generics.cs:line 3416\n   at Generics.Run() in /_/SmokeTests/UnitTests/Generics.cs:line 53\n   at Program.<<Main>$>g__RunTest|0_0(Func`1 t, String name) in /_/SmokeTests/UnitTests/Main.cs:line 25\n===== Test Generics.Run failed =====\n===== Running test Interfaces.Run =====\nTesting IEnumerable<T> on array...\nTesting IEnumerable on array...\nTesting IList on MDArray...\nTesting default interface methods...\nTesting default interface methods that can be devirtualized but not inlined...\nTesting default interface methods that cannot be devirtualized...\nTesting default interface variant ordering...\nTesting variant optimizations...\nTesting default interface methods and shared code...\nTesting covariant returns...\nTesting IDynamicInterfaceCastable...\nInterfaces+TestStaticInterfaceMethodsAnalysis+Foo`1[System.String]\nInterfaces+TestStaticInterfaceMethodsAnalysis+Foo`1[Interfaces+TestStaticInterfaceMethodsAnalysis+Struct2]\nSimpleCall.Wrap<SimpleCallClass>(One)\nSimpleCallStruct<Object>.Wrap<SimpleCallStruct`1>(One)\n===== Test Interfaces.Run succeeded =====\n===== Running test Threading.Run =====\n    WaitSubsystemTests.DoubleSetOnEventWithTimedOutWaiterShouldNotStayInWaitersList\n    WaitSubsystemTests.ManualResetEventTest\n    WaitSubsystemTests.AutoResetEventTest\n    WaitSubsystemTests.SemaphoreTest\n    WaitSubsystemTests.MutexTest\n    WaitSubsystemTests.WaitDurationTest\n    TimersCreatedConcurrentlyOnDifferentThreadsAllFire\n    ThreadPoolTests.RunProcessorCountItemsInParallel\n    ThreadPoolTests.RunMoreThanMaxJobsMakesOneJobWaitForStarvationDetection\n    ThreadPoolTests.ThreadPoolCanPickUpOneJobWhenThreadIsAvailable\n    ThreadPoolTests.ThreadPoolCanPickUpMultipleJobsWhenThreadsAreAvailable\n    ThreadPoolTests.ThreadPoolCanProcessManyWorkItemsInParallelWithoutDeadlocking\n    ThreadPoolTests.WorkQueueDepletionTest\n    ThreadPoolTests.WorkerThreadStateReset\n    WaitThreadTests.SignalingRegisteredHandleCallsCalback\n    WaitThreadTests.TimingOutRegisteredHandleCallsCallback\n    WaitThreadTests.UnregisteringBeforeSignalingDoesNotCallCallback\n    WaitThreadTests.RepeatingWaitFiresUntilUnregistered\n    WaitThreadTests.UnregisterEventSignaledWhenUnregistered\n    WaitThreadTests.CanRegisterMoreThan64Waits\n    WaitThreadTests.StateIsPasssedThroughToCallback\n    WaitThreadTests.UnregisterCallbackIsNotCalledAfterCallbackFinishesIfAnotherCallbackOnSameWaitRunning\n    WaitThreadTests.CallingUnregisterOnAutomaticallyUnregisteredHandleReturnsTrue\n    WaitThreadTests.EventSetAfterUnregisterNotObservedOnWaitThread\n    WaitThreadTests.BlockingUnregister\n    WaitThreadTests.CanDisposeEventAfterUnblockingUnregister\n    WaitThreadTests.UnregisterEventSignaledWhenUnregisteredEvenIfAutoUnregistered\n    WaitThreadTests.BlockingUnregisterBlocksEvenIfCallbackExecuting\n===== Test Threading.Run succeeded =====\n===== Running test Devirtualization.Run =====\nOne\nTwo\nThree\n===== Test Devirtualization.Run succeeded =====\n===== Running test StackTraces.Run =====\nSystem.Exception: Exception of type 'System.Exception' was thrown.\n   at StackTraces.TestStackTraceHidden.Run() in /_/SmokeTests/UnitTests/StackTraces.cs:line 50\n   at StackTraces.Run() in /_/SmokeTests/UnitTests/StackTraces.cs:line 15\n   at Program.<<Main>$>g__RunTest|0_0(Func`1 t, String name) in /_/SmokeTests/UnitTests/Main.cs:line 25\n===== Test StackTraces.Run failed =====\n===== Running test Ordering.Run =====\nSystem.Exception: 0\n   at Ordering.Run() in /_/SmokeTests/UnitTests/Ordering.cs:line 32\n   at Program.<<Main>$>g__RunTest|0_0(Func`1 t, String name) in /_/SmokeTests/UnitTests/Main.cs:line 25\n===== Test Ordering.Run failed =====\n===== Running test MiscTests.Run =====\n===== Test MiscTests.Run succeeded =====\n",
+      "err_tail": ""
+    },
+    "export": {
+      "exit": 0,
+      "seconds": 35.75,
+      "stdout_sha256": "f4e1968f465ce6d85e7fd89449f7c2bad8e6f078fc0383acb9fd70dd0c5a90fb",
+      "stderr_sha256": "b749d50bc3e57f0d0effc7b706524e70244a217ee90915ca3e8635f64654248d",
+      "log_tail": "WindAOT 0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b | UnitTests | 0 local references\nApplication requests Microsoft.NETCore.App 11.0.0, compiling against 11.0.1.\nTarget linux-x64 | sysv-amd64 LP64 | source CoreCLR 11.0.1-windaot.coreclr.linux-x64\nInvariantGlobalization=False (default), PredefinedCulturesOnly=False (default)\nILDiet: removed 0 types and 0 methods\nILDiet: counters types.metadata=1553 types.runtime=1533 types.members=743 types.explicit=1 methods.metadata=11004 methods.body=10753 methods.evidence-body=0 methods.stub=247 methods.removed=0 decode.signature=25386 decode.body=9913 decode.max-per-method=1 summary.methods=557 summary.unknown=166 summary.budget=0 rules.reflection=3161 rules.demand=3570 rules.opaque=28 scope.unknown-members.types=806 scope.unknown-types.types=742 work=1849920 work.budget=183627776 fallback=0 fallback.assemblies=0 registry.factories.kept=0 registry.factories.redirected=0 registry.factories.unknown=0 registry.scripts.kept=0 registry.scripts.filtered=0\ndn2cpp: 62 assemblies, 13157 types, 5742 reachable methods -> <workspace>/nativeaot-expanded/Smoke-UnitTests/generated/generated/generated.cpp (+12 split TUs, generated.h)\ndn2cpp: shared-generics: 1712 instantiations in 866 groups, 1354/1600 bodies shared, 281 rgctx slots in 236 tables, 160 forwarders\ndn2cpp: shared-generics fallbacks: type-identity=52 static-virtual=35 newobj=15 ldftn=11 typeinfo=9 enum-tryformat=7 type initializer=7 gvm=6 rgctx-pass=6 enum-tostring=5 statics=5 recursive-import=4 constrained=2 fixed-vector-value-element=2 rgctx-fill=2 synchronized=2 array-enumerator=1 fixed-vector-element=1\nC++11 AOT project: <workspace>/nativeaot-expanded/Smoke-UnitTests/generated\n",
+      "err_tail": "om MakeGenericType over static field Interfaces+TestGenericDynamicStaticVirtualMethods::s_atomType\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestGenericDynamicStaticVirtualMethods::Run() IL_0088 System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from GetMethod(\"CallIndirect\") on a Type that comes from MakeGenericType over static field Interfaces+TestGenericDynamicStaticVirtualMethods::s_atomType \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\"><method name=\"CallIndirect\" /></type></assembly>\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestGenericDynamicStaticVirtualMethods::Run() IL_00d6 System.Type.GetMethod(String): the reflected value comes from MakeGenericType over static field Interfaces+TestGenericDynamicStaticVirtualMethods::s_atomType\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestGenericDynamicStaticVirtualMethods::Run() IL_00e1 System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from GetMethod(\"CallDefault\") on a Type that comes from MakeGenericType over static field Interfaces+TestGenericDynamicStaticVirtualMethods::s_atomType \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\"><method name=\"CallDefault\" /></type></assembly>\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestRuntime109496Regression+CastableThing::System.Runtime.InteropServices.IDynamicInterfaceCastable.GetInterfaceImplementation(System.RuntimeTypeHandle) IL_0006 System.Reflection.CustomAttributeExtensions.GetCustomAttribute(MemberInfo): attribute owner comes from parameter 1\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\" preserve=\"all\" /></assembly>\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestRuntime109496Regression+CastableThing::System.Runtime.InteropServices.IDynamicInterfaceCastable.IsInterfaceImplemented(System.RuntimeTypeHandle,System.Boolean) IL_0010 System.Reflection.CustomAttributeExtensions.IsDefined(MemberInfo, Type): attribute owner comes from parameter 1\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\" preserve=\"all\" /></assembly>\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestSimpleDynamicStaticVirtualMethods::Run() IL_0018 System.Type.MakeGenericType(Type[]): the type arguments come from static field Interfaces+TestSimpleDynamicStaticVirtualMethods::s_fooType, and Interfaces+TestSimpleDynamicStaticVirtualMethods+FrobCaller`1 has no runtime-instantiation template; only instantiations the program names resolve\n  fix: name the closed generic instantiation statically\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestSimpleDynamicStaticVirtualMethods::Run() IL_0023 System.Type.GetMethod(String): the reflected value comes from MakeGenericType over static field Interfaces+TestSimpleDynamicStaticVirtualMethods::s_fooType\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestSimpleDynamicStaticVirtualMethods::Run() IL_002e System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from GetMethod(\"CallDirect\") on a Type that comes from MakeGenericType over static field Interfaces+TestSimpleDynamicStaticVirtualMethods::s_fooType \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\"><method name=\"CallDirect\" /></type></assembly>\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestSimpleDynamicStaticVirtualMethods::Run() IL_004b System.Type.GetMethod(String): the reflected value comes from MakeGenericType over static field Interfaces+TestSimpleDynamicStaticVirtualMethods::s_fooType\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestSimpleDynamicStaticVirtualMethods::Run() IL_0056 System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from GetMethod(\"CallIndirect\") on a Type that comes from MakeGenericType over static field Interfaces+TestSimpleDynamicStaticVirtualMethods::s_fooType \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\"><method name=\"CallIndirect\" /></type></assembly>\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestSimpleDynamicStaticVirtualMethods::Run() IL_0072 System.Type.GetMethod(String): the reflected value comes from MakeGenericType over static field Interfaces+TestSimpleDynamicStaticVirtualMethods::s_fooType\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestSimpleDynamicStaticVirtualMethods::Run() IL_007d System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from GetMethod(\"CallDefault\") on a Type that comes from MakeGenericType over static field Interfaces+TestSimpleDynamicStaticVirtualMethods::s_fooType \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\"><method name=\"CallDefault\" /></type></assembly>\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestVariantGenericDynamicStaticVirtualMethods::Run() IL_0025 System.Type.MakeGenericType(Type[]): the type arguments come from static field Interfaces+TestVariantGenericDynamicStaticVirtualMethods::s_atomType, and Interfaces+TestVariantGenericDynamicStaticVirtualMethods+FrobCaller`2 has no runtime-instantiation template; only instantiations the program names resolve\n  fix: name the closed generic instantiation statically\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestVariantGenericDynamicStaticVirtualMethods::Run() IL_0030 System.Type.GetMethod(String): the reflected value comes from MakeGenericType over static field Interfaces+TestVariantGenericDynamicStaticVirtualMethods::s_atomType\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestVariantGenericDynamicStaticVirtualMethods::Run() IL_003b System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from GetMethod(\"CallDirect\") on a Type that comes from MakeGenericType over static field Interfaces+TestVariantGenericDynamicStaticVirtualMethods::s_atomType \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\"><method name=\"CallDirect\" /></type></assembly>\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestVariantGenericDynamicStaticVirtualMethods::Run() IL_008a System.Type.GetMethod(String): the reflected value comes from MakeGenericType over static field Interfaces+TestVariantGenericDynamicStaticVirtualMethods::s_atomType\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestVariantGenericDynamicStaticVirtualMethods::Run() IL_0095 System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from GetMethod(\"CallIndirect\") on a Type that comes from MakeGenericType over static field Interfaces+TestVariantGenericDynamicStaticVirtualMethods::s_atomType \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\"><method name=\"CallIndirect\" /></type></assembly>\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestVariantGenericDynamicStaticVirtualMethods::Run() IL_00e3 System.Type.GetMethod(String): the reflected value comes from MakeGenericType over static field Interfaces+TestVariantGenericDynamicStaticVirtualMethods::s_atomType\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: UnitTests Interfaces+TestVariantGenericDynamicStaticVirtualMethods::Run() IL_00ee System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from GetMethod(\"CallDefault\") on a Type that comes from MakeGenericType over static field Interfaces+TestVariantGenericDynamicStaticVirtualMethods::s_atomType \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\"><method name=\"CallDefault\" /></type></assembly>\ndn2cpp: warning: reflection target not recognized: UnitTests StackTraces+TestLineNumbers::<Run>g__GetMethodSecretly|2_0(System.Type,System.String) IL_0004 System.Type.GetMethod(String, BindingFlags): the reflected value comes from parameter 1\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: UnitTests StackTraces+TestLineNumbers::Run() IL_0058 System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from the result of StackTraces+TestLineNumbers::<Run>g__GetMethodSecretly|2_0 \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\" preserve=\"all\" /></assembly>\ndn2cpp: warning: reflection target not recognized: UnitTests StackTraces+TestStackTraceHidden::<Run>g__GetSecretMethod|0_0(System.Type,System.String) IL_0002 System.Type.GetMethod(String): the reflected value comes from parameter 1\n  fix: --reflection-root TYPE\ndn2cpp: reflection: 63 unrecognized sites (57 user, 6 framework, 0 backend-covered) -> <workspace>/nativeaot-expanded/Smoke-UnitTests/generated/generated/reflection-unrecognized.tsv\n"
+    },
+    "configure": {
+      "exit": 0,
+      "seconds": 2.35,
+      "stdout_sha256": "423571b51a0771a455924ee72c6cabd420e8d33408c1c760c1f08138e04b0eaf",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "compile": {
+      "exit": 0,
+      "seconds": 202.82,
+      "stdout_sha256": "836bc36d2a86024edb3c897268b8d4fd635995a02aeb7e2fbab735b01fe7e718",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "native": {
+      "exit": -6,
+      "seconds": 61.13,
+      "stdout_sha256": "c9f78334db3c240f51bb5c21f3c57cf0f7e6a3835d92dda8ace206e679f1bf22",
+      "stderr_sha256": "579884730ef9ff75586bedf88c59576515311b21bd60a732ea20a3c9dc7bbc51",
+      "log_tail": "===== Running test BasicThreading.Run =====\nERROR: Expected t.ThreadState is either ThreadState.Running or ThreadState.WaitSleepJoin\nERROR: TestThreadStateProperty: Expected s_passed == 5, got 4\n===== Test BasicThreading.Run failed =====\n===== Running test Delegates.Run =====\nTesting delegates to value types...OK\nTesting delegates to virtual methods...OK\nTesting delegates to interface methods...OK\nTesting static open and closed delegates...OK\nTesting multicast delegates...OK\nTesting dynamic invoke...OK\nTesting default interface methods...\n===== Test Delegates.Run succeeded =====\n===== Running test Generics.Run =====\nSystem.ArgumentException: A MemberInfo that matches 'Synchronize' could not be found. (Parameter 'member')\n   at Generics+TestSynchronizedMethods.Run()\n   at Generics.Run()\n   at Program.<<Main>$>g__RunTest|0_0()\n   at Program.<Main>$()\n===== Test Generics.Run failed =====\n===== Running test Interfaces.Run =====\nTesting IEnumerable<T> on array...\nTesting IEnumerable on array...\nTesting IList on MDArray...\nTesting default interface methods...\nTesting default interface methods that can be devirtualized but not inlined...\nTesting default interface methods that cannot be devirtualized...\nTesting default interface variant ordering...\nSystem.Exception: Exception of type 'System.Exception' was thrown.\n   at Interfaces+TestDefaultInterfaceVariance.Run()\n   at Interfaces.Run()\n   at Program.<<Main>$>g__RunTest|0_0()\n   at Program.<Main>$()\n===== Test Interfaces.Run failed =====\n===== Running test Threading.Run =====\n    WaitSubsystemTests.DoubleSetOnEventWithTimedOutWaiterShouldNotStayInWaitersList\n    WaitSubsystemTests.ManualResetEventTest\n    WaitSubsystemTests.AutoResetEventTest\n    WaitSubsystemTests.SemaphoreTest\n    WaitSubsystemTests.MutexTest\n    WaitSubsystemTests.WaitDurationTest\n    TimersCreatedConcurrentlyOnDifferentThreadsAllFire\n    ThreadPoolTests.RunProcessorCountItemsInParallel\n    ThreadPoolTests.RunMoreThanMaxJobsMakesOneJobWaitForStarvationDetection\nAssertion failure - Assert.True\nAssertion failure - Assert.True\nAssertion failure - Assert.True\nAssertion failure - Assert.True\nAssertion failure - Assert.True\nAssertion failure - Assert.True\n",
+      "err_tail": "Unhandled exception. AssertionFailureException: Exception of type 'AssertionFailureException' was thrown.\n   at Assert.True()\n   at ThreadTestHelpers.CheckedWait()\n   at ThreadPoolTests+<>c__DisplayClass1_0.<RunMoreThanMaxJobsMakesOneJobWaitForStarvationDetection>b__1()\nUnhandled exception. AssertionFailureException: Exception of type 'AssertionFailureException' was thrown.\n   at Assert.True()\n   at ThreadTestHelpers.CheckedWait()\n   at ThreadPoolTests+<>c__DisplayClass1_0.<RunMoreThanMaxJobsMakesOneJobWaitForStarvationDetection>b__1()\nUnhandled exception. AssertionFailureException: Exception of type 'AssertionFailureException' was thrown.\n   at Assert.True()\n   at ThreadTestHelpers.CheckedWait()\n   at ThreadPoolTests+<>c__DisplayClass1_0.<RunMoreThanMaxJobsMakesOneJobWaitForStarvationDetection>b__1()\nUnhandled exception. AssertionFailureException: Exception of type 'AssertionFailureException' was thrown.\n   at Assert.True()\n   at ThreadTestHelpers.CheckedWait()\n   at ThreadPoolTests+<>c__DisplayClass1_0.<RunMoreThanMaxJobsMakesOneJobWaitForStarvationDetection>b__1()\n"
+    }
+  },
+  "official_nativeaot_linux_control": "not attempted on this constrained host; use separate verified Windows NativeAOT control only as cross-platform context, not Linux oracle",
+  "build_only_policy": {
+    "precompiled_headers": false,
+    "reason": "conserve disk; code and assertion configuration unchanged"
+  },
+  "compiler_assembly_sha256": "135a1b4545682b299b31298f327560746698129053a3a5c87050d57fd5874196",
+  "implementation_version": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "properties": {
+    "AssemblyName": "UnitTests",
+    "TargetFramework": "net11.0",
+    "TargetArchitecture": "x64",
+    "TargetsWindows": "false",
+    "CLRTestTargetUnsupported": "",
+    "DefineConstants": "TRACE;RELEASE",
+    "AllowUnsafeBlocks": "true",
+    "Features": ";runtime-async=on",
+    "ServerGarbageCollection": "",
+    "UseSystemResourceKeys": "",
+    "InvariantGlobalization": "",
+    "IlcTrimMetadata": "",
+    "StackTraceSupport": "",
+    "StackTraceLineNumberSupport": "true",
+    "IlcOrderFile": "order.txt",
+    "Win32Resource": "",
+    "EnableAggressiveTrimming": "true",
+    "Optimize": "true",
+    "EmbedUntrackedSources": "false",
+    "DebugType": "portable"
+  },
+  "items": {
+    "Compile": [
+      "BasicThreading.cs",
+      "Delegates.cs",
+      "Devirtualization.cs",
+      "Generics.cs",
+      "Interfaces.cs",
+      "MiscTests.cs",
+      "Ordering.cs",
+      "Threading.cs",
+      "StackTraces.cs",
+      "Main.cs"
+    ],
+    "CMakeProjectReference": [],
+    "RdXmlFile": [],
+    "IlcArg": []
+  },
+  "managed_sha256": "6ef2dfcb238b785e7e029d918f6d9ba0165d3d4df8c6fcfc3486241a8b54c79a",
+  "runtime_config": {
+    "tfm": "net11.0",
+    "framework": {
+      "name": "Microsoft.NETCore.App",
+      "version": "11.0.0"
+    },
+    "configProperties": {
+      "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+      "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false
+    }
+  },
+  "coreclr_matches_expected": false,
+  "converter_options_policy": {
+    "reflectionDiscovery": "retained",
+    "reflectionMembers": "roots",
+    "rdXmlSha256": []
+  },
+  "unmapped_optimization_contracts": {
+    "IlcOrderFile": "order.txt",
+    "IlcArg": []
+  },
+  "runtime_pack": {
+    "rid": "linux-x64",
+    "version": "11.0.1-windaot.coreclr.linux-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+    "contract": "windaot-v1",
+    "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+    "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+      "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+    }
+  },
+  "target_profile": {
+    "abi": "sysv-amd64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "glibc",
+    "minOS": null,
+    "experimental": false
+  },
+  "translation_units": 14,
+  "runtime_directives": [],
+  "runtime_export_sha256": "9c05fbbf1bbb7887ea70a800cbfa2e3e4ac238ae378f07ae9bd8bb4d74c1301a",
+  "native_sha256": "3b0cba1b87b2727265bea03c279a5b56e987fdffdb1adece0a4cd35908cb510a",
+  "native_bytes": 7325424,
+  "native_matches_expected": false,
+  "original_sources_unchanged": true,
+  "classification": "native-execution-failed"
+}

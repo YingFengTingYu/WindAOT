@@ -1,0 +1,178 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "Preinitialization/Preinitialization",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "Preinitialization/Preinitialization.cs": "759c39f696043dbd248226d158d0942564724a3d2d25d6859e2ee59d51610f76",
+    "Preinitialization/Preinitialization.csproj": "918dcb873bda89820e81566003f5c7cdc6a6ec6abc37d698e85fa496f0ff1b74"
+  },
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "expected_exit": 100,
+  "steps": {
+    "evaluate": {
+      "exit": 0,
+      "seconds": 1.8,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "restore": {
+      "exit": 0,
+      "seconds": 3.09,
+      "stdout_sha256": "6fc8c5ffd42f6f76031e79e0627ef0cced40e1e2c823ec7866bae122c7a6199e",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 7.59,
+      "stdout_sha256": "3f491479db36dc98a1425c4b6e28c7d5994e546d05389292b474d14ac33c77c9",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "coreclr": {
+      "exit": -6,
+      "seconds": 0.12,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "d0a265c4c8fd7fdb90b7b35a9f5a3024b3e05fc9c54f09e8e775bbdbed08f0c2",
+      "log_tail": "",
+      "err_tail": "Unhandled exception. System.Exception: TestHardwareIntrinsics+Simple1 is not preinitialized. At line 108.\n   at Assert.IsPreinitialized(Type type, Int32 line) in /_/SmokeTests/Preinitialization/Preinitialization.cs:line 2356\n   at TestHardwareIntrinsics.Run() in /_/SmokeTests/Preinitialization/Preinitialization.cs:line 108\n   at Program.Main() in /_/SmokeTests/Preinitialization/Preinitialization.cs:line 18\n"
+    },
+    "export": {
+      "exit": 0,
+      "seconds": 25.56,
+      "stdout_sha256": "9043d6cd3df5b59a1878d5a0538a5ee0019c4e75cf3217d0e9eb805f34e69dbc",
+      "stderr_sha256": "3bebb49ef617ca4cca804ec3fdf41663f66f76b2ded78a04c40aa838d3cdfbcf",
+      "log_tail": "WindAOT 0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b | Preinitialization | 0 local references\nApplication requests Microsoft.NETCore.App 11.0.0, compiling against 11.0.1.\nTarget linux-x64 | sysv-amd64 LP64 | source CoreCLR 11.0.1-windaot.coreclr.linux-x64\nInvariantGlobalization=False (default), PredefinedCulturesOnly=False (default)\nILDiet: removed 0 types and 0 methods\nILDiet: counters types.metadata=933 types.runtime=930 types.members=169 types.explicit=1 methods.metadata=9492 methods.body=9365 methods.evidence-body=0 methods.stub=127 methods.removed=0 decode.signature=23880 decode.body=8668 decode.max-per-method=1 summary.methods=440 summary.unknown=117 summary.budget=0 rules.reflection=2553 rules.demand=2936 rules.opaque=9 scope.unknown-members.types=205 scope.unknown-types.types=168 work=1748516 work.budget=181686272 fallback=0 fallback.assemblies=0 registry.factories.kept=0 registry.factories.redirected=0 registry.factories.unknown=0 registry.scripts.kept=0 registry.scripts.filtered=0\ndn2cpp: 62 assemblies, 11509 types, 3097 reachable methods -> <workspace>/nativeaot-expanded/Smoke-Preinitialization/generated/generated/generated.cpp (+9 split TUs, generated.h)\ndn2cpp: shared-generics: 903 instantiations in 511 groups, 428/489 bodies shared, 127 rgctx slots in 56 tables, 43 forwarders\ndn2cpp: shared-generics fallbacks: type-identity=10 enum-tryformat=7 enum-tostring=4 fixed-vector-value-element=2 newobj=2 fixed-vector-element=1 rgctx-fill=1 typeinfo=1\nC++11 AOT project: <workspace>/nativeaot-expanded/Smoke-Preinitialization/generated\n",
+      "err_tail": "dn2cpp: warning: reflection target not recognized: Preinitialization Assert::HasCctor(System.Type) IL_000a System.Type.GetConstructor(BindingFlags, Binder, Type[], ParameterModifier[]): the reflected value comes from parameter 1\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: Preinitialization TestDataflow::Run() IL_000a System.Type.GetMethod(String): the reflected value comes from static field TestDataflow::TheType\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: Preinitialization TestDataflow::Run() IL_0015 System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from GetMethod(\"TheMethod\") on a Type that comes from static field TestDataflow::TheType \u2014 method body retention depends on the member mask applied to the stored type\n  fix: verify that every store to the annotated field applies the required member mask to its type\ndn2cpp: warning: reflection target not recognized: Preinitialization TestDelegateReflectionVisible::Run() IL_001e System.Delegate.get_Method(): the reflected value comes from static field TestDelegateReflectionVisible::s_a\n  fix: --reflection-root TYPE\ndn2cpp: reflection: 4 unrecognized sites (4 user, 0 framework, 0 backend-covered) -> <workspace>/nativeaot-expanded/Smoke-Preinitialization/generated/generated/reflection-unrecognized.tsv\n"
+    },
+    "configure": {
+      "exit": 0,
+      "seconds": 1.73,
+      "stdout_sha256": "bb606f4a4d9e5391350116c8fb9c360640e6142bfea56fb891a57af24b6badbd",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "compile": {
+      "exit": 0,
+      "seconds": 98.19,
+      "stdout_sha256": "dbb2046ac540566e75854aae2a6ccf3efbeacfeca72331e9b74b59b2bfb8a13b",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "native": {
+      "exit": -6,
+      "seconds": 0.02,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "1a315c9fd037cedb8ce8bb843874328c1c23785e6b64306d36735acb3c06014f",
+      "log_tail": "",
+      "err_tail": "Unhandled exception. System.Exception: TestHardwareIntrinsics+Simple1 is not preinitialized. At line 108.\n   at Assert.IsPreinitialized()\n   at TestHardwareIntrinsics.Run()\n   at Program.Main()\n"
+    }
+  },
+  "official_nativeaot_linux_control": "not attempted on this constrained host; use separate verified Windows NativeAOT control only as cross-platform context, not Linux oracle",
+  "build_only_policy": {
+    "precompiled_headers": false,
+    "reason": "conserve disk; code and assertion configuration unchanged"
+  },
+  "compiler_assembly_sha256": "135a1b4545682b299b31298f327560746698129053a3a5c87050d57fd5874196",
+  "properties": {
+    "AssemblyName": "Preinitialization",
+    "TargetFramework": "net11.0",
+    "TargetArchitecture": "x64",
+    "TargetsWindows": "false",
+    "CLRTestTargetUnsupported": "",
+    "DefineConstants": "TRACE;RELEASE",
+    "AllowUnsafeBlocks": "true",
+    "Features": "",
+    "ServerGarbageCollection": "",
+    "UseSystemResourceKeys": "",
+    "InvariantGlobalization": "",
+    "IlcTrimMetadata": "false",
+    "StackTraceSupport": "",
+    "StackTraceLineNumberSupport": "",
+    "IlcOrderFile": "",
+    "Win32Resource": "",
+    "EnableAggressiveTrimming": "true",
+    "Optimize": "true",
+    "EmbedUntrackedSources": "false",
+    "DebugType": "portable"
+  },
+  "items": {
+    "Compile": [
+      "Preinitialization.cs"
+    ],
+    "CMakeProjectReference": [],
+    "RdXmlFile": [],
+    "IlcArg": [
+      "--preinitstatics"
+    ]
+  },
+  "managed_sha256": "372c0336280d759762f74ad11574dc913a63085d13247ce3b8534ec7a44cf8b6",
+  "runtime_config": {
+    "tfm": "net11.0",
+    "framework": {
+      "name": "Microsoft.NETCore.App",
+      "version": "11.0.0"
+    },
+    "configProperties": {
+      "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+      "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false
+    }
+  },
+  "coreclr_matches_expected": false,
+  "converter_options_policy": {
+    "reflectionDiscovery": "retained",
+    "reflectionMembers": "usage",
+    "rdXmlSha256": []
+  },
+  "unmapped_optimization_contracts": {
+    "IlcOrderFile": "",
+    "IlcArg": [
+      "--preinitstatics"
+    ]
+  },
+  "implementation_version": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "runtime_pack": {
+    "rid": "linux-x64",
+    "version": "11.0.1-windaot.coreclr.linux-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+    "contract": "windaot-v1",
+    "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+    "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+      "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+    }
+  },
+  "target_profile": {
+    "abi": "sysv-amd64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "glibc",
+    "minOS": null,
+    "experimental": false
+  },
+  "translation_units": 11,
+  "runtime_directives": [],
+  "runtime_export_sha256": "9c05fbbf1bbb7887ea70a800cbfa2e3e4ac238ae378f07ae9bd8bb4d74c1301a",
+  "native_sha256": "731177b71f1495b7949f92160a4cf80771bbb56f937e92abaead3537e4221d50",
+  "native_bytes": 4278416,
+  "native_matches_expected": false,
+  "original_sources_unchanged": true,
+  "classification": "native-preinitialization-contract-not-satisfied",
+  "configuration_note": "Original project explicitly requests ILC --preinitstatics. The observed native abort is at the required preinitialization assertion; no later semantic checks were reached."
+}

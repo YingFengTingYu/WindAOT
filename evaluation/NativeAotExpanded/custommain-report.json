@@ -1,0 +1,100 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "test": "src/tests/nativeaot/CustomMain/CustomMain.csproj",
+  "original_source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "CMakeLists.txt": "1eb6a0a2d8e44b67e9253d3b02d1e58fc8c9fa57c30802c54507a57cdaa14e0e",
+    "CustomMain.cs": "1bf07fa1a65b66a36159f1e52b06a067584e305c6c79f785b1d7222fc0983afc",
+    "CustomMain.csproj": "3f67ce6cb9397e183e1a29345a07f2d156b139b68960c9880fad6e2bec29e4c7",
+    "CustomMainNative.cpp": "7393e17980dee41121265fac20ea936d44dd3ea1312c759db1ce0e769a2f4ec5"
+  },
+  "adapter_props_sha256": "9ab4807ab2605acc8506e35175dc51e339a78420b10ef7c3b0deadcc9d02a404",
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "expected_exit": 100,
+  "original_required_contract": {
+    "CustomNativeMain": true,
+    "NativeLib": "static companion",
+    "managedEntrypoint": "__managed__Main",
+    "nativeExport": "IncrementExitCode"
+  },
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 4.28
+    },
+    "managed-build": {
+      "exit": 0,
+      "seconds": 5.82
+    },
+    "companion-configure": {
+      "exit": 0,
+      "seconds": 1.27
+    },
+    "companion-build": {
+      "exit": 0,
+      "seconds": 0.27
+    },
+    "export-default-contract": {
+      "exit": 0,
+      "seconds": 33.58
+    }
+  },
+  "managed_sha256": "18e1e9465ebc7ee04832097682221395bae6eed415820da953acb1013c98eaa5",
+  "original_native_companion_sha256": "4cfac0978a4c4d9a7ce82329e85856bcbd5f981fa1c57b27f253e894785de834",
+  "implementation_version": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "runtime_pack": {
+    "rid": "linux-x64",
+    "version": "11.0.1-windaot.coreclr.linux-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+    "contract": "windaot-v1",
+    "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+    "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+      "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+    }
+  },
+  "target_profile": {
+    "abi": "sysv-amd64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "glibc",
+    "minOS": null,
+    "experimental": false
+  },
+  "default_generated_contract": {
+    "has_managed_entrypoint_symbol": false,
+    "has_increment_export": true,
+    "has_default_main": true,
+    "generated_main_source_sha256": "609c290fbfbab9c3264b89fd954055cdcd889ebbe3041db77ea4b10f7e0f3840"
+  },
+  "native_executed": false,
+  "classification": "custom-native-main-contract-not-mapped",
+  "original_sources_unchanged": true,
+  "original_native_companion_undefined_symbols": [
+    "",
+    "CustomMainNative.cpp.o:",
+    "                 U IncrementExitCode",
+    "                 U __managed__Main",
+    "                 U puts"
+  ]
+}

@@ -1,0 +1,180 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "StackTraceMetadata/StackTraceMetadata",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "StackTraceMetadata/BodyFoldingTest.cs": "ccffd4a06b349da575bfcdfc2936ad31cb4382787737ef20c4e5320b149ac615",
+    "StackTraceMetadata/StackTraceMetadata.cs": "4196315f1c786d868be6344570f67a800290ae6232b4465a7e21ae85256c4df5",
+    "StackTraceMetadata/StackTraceMetadata.csproj": "1cbe7a42251b5cc09b42541fb1aa4689e1b1a3dc65453ec98f4d6a46cce21868"
+  },
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "expected_exit": 100,
+  "steps": {
+    "evaluate": {
+      "exit": 0,
+      "seconds": 1.75,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "restore": {
+      "exit": 0,
+      "seconds": 3.5,
+      "stdout_sha256": "cad440c8ddb3884cdbd7c53d2bf10f084ecc902a1c314d774d441bc3cd8c119c",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 7.72,
+      "stdout_sha256": "da29d66c4c98170152285a59b7ec38873ba37cd32d43f54e7ef9df42e7fe4eb6",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "coreclr": {
+      "exit": -6,
+      "seconds": 0.12,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "ec87c53eab01dacb09ea707ff37a532ee76406861e053a083882b8108464e7fb",
+      "log_tail": "",
+      "err_tail": "Unhandled exception. System.Exception: Exception of type 'System.Exception' was thrown.\n   at Program.Test108688Regression.Run() in /_/SmokeTests/StackTraceMetadata/StackTraceMetadata.cs:line 106\n   at Program.Main() in /_/SmokeTests/StackTraceMetadata/StackTraceMetadata.cs:line 16\n"
+    },
+    "export": {
+      "exit": 0,
+      "seconds": 30.68,
+      "stdout_sha256": "5c721be8c218df9992d8945ba3d6fd08b2d74d30204877ecb8441e96fe929641",
+      "stderr_sha256": "4794e781a14cd50b2c73a82ed8e271f24b2b561e8a3577992f2a67c90f58ce95",
+      "log_tail": "WindAOT 0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b | StackTraceMetadata | 0 local references\nApplication requests Microsoft.NETCore.App 11.0.0, compiling against 11.0.1.\nTarget linux-x64 | sysv-amd64 LP64 | source CoreCLR 11.0.1-windaot.coreclr.linux-x64\nInvariantGlobalization=True (runtimeconfig), PredefinedCulturesOnly=True (runtimeconfig)\nILDiet: removed 0 types and 0 methods\nILDiet: counters types.metadata=799 types.runtime=799 types.members=40 types.explicit=1 methods.metadata=9217 methods.body=9208 methods.evidence-body=0 methods.stub=9 methods.removed=0 decode.signature=23606 decode.body=8501 decode.max-per-method=1 summary.methods=370 summary.unknown=114 summary.budget=0 rules.reflection=2457 rules.demand=2995 rules.opaque=2 scope.unknown-members.types=72 scope.unknown-types.types=39 work=1704835 work.budget=180982784 fallback=0 fallback.assemblies=0 registry.factories.kept=0 registry.factories.redirected=0 registry.factories.unknown=0 registry.scripts.kept=0 registry.scripts.filtered=0\ndn2cpp: 62 assemblies, 11243 types, 2630 reachable methods -> <workspace>/nativeaot-expanded/Smoke-StackTraceMetadata-Enabled/generated/generated/generated.cpp (+8 split TUs, generated.h)\ndn2cpp: shared-generics: 822 instantiations in 496 groups, 388/439 bodies shared, 118 rgctx slots in 45 tables, 37 forwarders\ndn2cpp: shared-generics fallbacks: type-identity=10 enum-tryformat=6 enum-tostring=4 fixed-vector-value-element=2 ldftn=2 newobj=2 fixed-vector-element=1 static-virtual=1 typeinfo=1\nC++11 AOT project: <workspace>/nativeaot-expanded/Smoke-StackTraceMetadata-Enabled/generated\n",
+      "err_tail": "dn2cpp: warning: reflection target not recognized: StackTraceMetadata Program+Test108688Regression::GetMethodSecretly(System.Type,System.String) IL_0004 System.Type.GetMethod(String, BindingFlags): the reflected value comes from parameter 1\n  fix: --reflection-root TYPE\ndn2cpp: reflection: 1 unrecognized sites (1 user, 0 framework, 0 backend-covered) -> <workspace>/nativeaot-expanded/Smoke-StackTraceMetadata-Enabled/generated/generated/reflection-unrecognized.tsv\n"
+    },
+    "configure": {
+      "exit": 0,
+      "seconds": 34.39,
+      "stdout_sha256": "30b4cd62a8f604c11e900431dc8f3882dd871dd5c54c46c02a416deffcfdfd67",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "compile": {
+      "exit": 0,
+      "seconds": 434.6,
+      "stdout_sha256": "fc6cba0ca69f00042333eedcf9d956f19a00a4e5e7cdb53d0bacfb3a1115798b",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "native": {
+      "exit": 100,
+      "seconds": 0.03,
+      "stdout_sha256": "5bbcccd6cfa9a94f8c96c1cd299d2688110bc25396f8398a857daf6b2397a342",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "log_tail": "   at System.Environment.get_StackTrace()\n   at Program.Main()\n\n",
+      "err_tail": ""
+    }
+  },
+  "official_nativeaot_linux_control": "not attempted on this constrained host; use separate verified Windows NativeAOT control only as cross-platform context, not Linux oracle",
+  "build_only_policy": {
+    "precompiled_headers": false,
+    "reason": "conserve disk; code and assertion configuration unchanged"
+  },
+  "compiler_assembly_sha256": "135a1b4545682b299b31298f327560746698129053a3a5c87050d57fd5874196",
+  "implementation_version": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "properties": {
+    "AssemblyName": "StackTraceMetadata",
+    "TargetFramework": "net11.0",
+    "TargetArchitecture": "x64",
+    "TargetsWindows": "false",
+    "CLRTestTargetUnsupported": "",
+    "DefineConstants": "TRACE;RELEASE",
+    "AllowUnsafeBlocks": "true",
+    "Features": "",
+    "ServerGarbageCollection": "",
+    "UseSystemResourceKeys": "",
+    "InvariantGlobalization": "true",
+    "IlcTrimMetadata": "",
+    "StackTraceSupport": "",
+    "StackTraceLineNumberSupport": "",
+    "IlcOrderFile": "",
+    "Win32Resource": "",
+    "EnableAggressiveTrimming": "true",
+    "Optimize": "true",
+    "EmbedUntrackedSources": "false",
+    "DebugType": "portable"
+  },
+  "items": {
+    "Compile": [
+      "StackTraceMetadata.cs",
+      "BodyFoldingTest.cs"
+    ],
+    "CMakeProjectReference": [],
+    "RdXmlFile": [],
+    "IlcArg": [
+      "--export-unmanaged-entrypoints"
+    ]
+  },
+  "managed_sha256": "57e75aa2898c1de65dd42d8c081638c4bcd452ab3059fa2bd04b768227dd9bc5",
+  "runtime_config": {
+    "tfm": "net11.0",
+    "framework": {
+      "name": "Microsoft.NETCore.App",
+      "version": "11.0.0"
+    },
+    "configProperties": {
+      "System.Globalization.Invariant": true,
+      "System.Globalization.PredefinedCulturesOnly": true,
+      "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+      "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false
+    }
+  },
+  "coreclr_matches_expected": false,
+  "converter_options_policy": {
+    "reflectionDiscovery": "retained",
+    "reflectionMembers": "roots",
+    "rdXmlSha256": []
+  },
+  "unmapped_optimization_contracts": {
+    "IlcOrderFile": "",
+    "IlcArg": [
+      "--export-unmanaged-entrypoints"
+    ]
+  },
+  "runtime_pack": {
+    "rid": "linux-x64",
+    "version": "11.0.1-windaot.coreclr.linux-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+    "contract": "windaot-v1",
+    "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+    "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+      "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+    }
+  },
+  "target_profile": {
+    "abi": "sysv-amd64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "glibc",
+    "minOS": null,
+    "experimental": false
+  },
+  "translation_units": 10,
+  "runtime_directives": [],
+  "native_sha256": "8c90da7b075c1e721bbef3abe13e6457bb6fbc47bdd2f60fe465cfa46bfec5df",
+  "native_bytes": 4405496,
+  "native_matches_expected": true,
+  "original_sources_unchanged": true,
+  "classification": "pass"
+}

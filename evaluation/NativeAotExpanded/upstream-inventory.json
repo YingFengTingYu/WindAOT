@@ -1,0 +1,312 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project_count": 43,
+  "top_level_count": 33,
+  "dependency_count": 9,
+  "runner_count": 1,
+  "new_top_level_count": 7,
+  "projects": [
+    {
+      "project": "AggregateExecutableLibrary/AggregateLibrary.csproj",
+      "sha256": "c4320fa415280c588f2bc690b4361a8a7e3f6662f48ac29210e8e9daeb2e9156",
+      "role": "top-level-test",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": "aggregate executable library/shim packaging and original native validator required"
+    },
+    {
+      "project": "AggregateExecutableLibrary/HelloExe/HelloExe.csproj",
+      "sha256": "85eca2127a9f3125ea4531cde15fe580244e60caa0fee3baf55348a6f940360f",
+      "role": "dependency-project",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": null
+    },
+    {
+      "project": "AggregateExecutableLibrary/ValidatorExe/ValidatorExe.csproj",
+      "sha256": "b8797b2f98f20295d27c233c6763cafd9be4c91217f0a7caf85c66749e3eb983",
+      "role": "dependency-project",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": null
+    },
+    {
+      "project": "CustomMain/CustomMain.csproj",
+      "sha256": "3f67ce6cb9397e183e1a29345a07f2d156b139b68960c9880fad6e2bec29e4c7",
+      "role": "top-level-test",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": "original static native entrypoint/CustomNativeMain contract required"
+    },
+    {
+      "project": "CustomMainWithStubExe/CustomMainWithStubExe.csproj",
+      "sha256": "bac75d48c940b4dddc464162f8c16d32566982687f780379411480878e98ed8f",
+      "role": "top-level-test",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": "original native stub and shared-library layout required"
+    },
+    {
+      "project": "GenerateUnmanagedEntryPoints/GenerateUnmanagedEntryPoints.csproj",
+      "sha256": "1af2d06d6d1658ab15713fd3c56b20dc6fce3084e5a3685bbf38fd7e6954a923",
+      "role": "top-level-test",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": "export selection from explicit assembly list and native lookup semantics required"
+    },
+    {
+      "project": "GenerateUnmanagedEntryPoints/ReferencedAssembly1/ReferencedAssembly1.csproj",
+      "sha256": "1de5cae504e0ae3ab4687f9f421a0a997c9fbffe51ebf0ba1c7728f5f66348ea",
+      "role": "dependency-project",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": null
+    },
+    {
+      "project": "GenerateUnmanagedEntryPoints/ReferencedAssembly2/ReferencedAssembly2.csproj",
+      "sha256": "57770a055ec7b56e12f70ed9073f7a6107f8fec34bea6dfb4c8d4d590672ac50",
+      "role": "dependency-project",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": null
+    },
+    {
+      "project": "MobileSmokeTest/MobileSmokeTest.csproj",
+      "sha256": "a0793c3f60132eeef8bb727a20273682418302219e032c58b5d8650902b584be",
+      "role": "top-level-test",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": "original project excludes non-Apple-mobile targets; not Linux executable"
+    },
+    {
+      "project": "Regressions/Runtime112629/AssemblyWithDot/AssemblyWithDot.csproj",
+      "sha256": "ed6eea0697538d0fabc648e9a32f5c5f21d7a2bedf3f7d3c473f46fab1c0c5a0",
+      "role": "dependency-project",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": null
+    },
+    {
+      "project": "Regressions/Runtime112629/AssemblyWithUnderscore/AssemblyWithUnderscore.csproj",
+      "sha256": "3509a0179bb6aac6c5a5ba6963bc01f2cda48f6be0d45b452359d7a14f3214be",
+      "role": "dependency-project",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": null
+    },
+    {
+      "project": "Regressions/Runtime112629/Runtime112629.csproj",
+      "sha256": "665b9c88f49f5df12abfb092785a8671f33db301f84e60d04a38d2d8923590cf",
+      "role": "top-level-test",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": "new independent executable adapter; exact upstream Xunit package and alias project references"
+    },
+    {
+      "project": "SmokeTests/AttributeTrimming/AttributeTrimming.csproj",
+      "sha256": "04fba6e945257df92fbf115596e52b3a8c253d41056de84b042bcdda60af25d4",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/ControlFlowGuard/ControlFlowGuard.csproj",
+      "sha256": "388416a001e8d845e8a0a160c5ddad8d37e4532c7d17d86c09e6b456a7d23903",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/Determinism/Determinism.csproj",
+      "sha256": "88b285b3be271a8f9495a2b54def980af25ab0366b7032675c6a208870d5d02b",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/DwarfDump/DwarfDump.csproj",
+      "sha256": "63369bd11dd0043a1631676e9dce23be0bb19fbf2c80d03868853a4c21fba5d9",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/DynamicGenerics/DynamicGenerics.csproj",
+      "sha256": "37b708273745e4f716848cecb1aa0cb55451e57b0c6f33cf20aac1a2b090bda9",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/Exceptions/Exceptions.csproj",
+      "sha256": "dcf9a1dd96a7803f40bbbfa4b8514a583f01c0531b10c8e494009cdd7fb0128d",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/FrameworkStrings/Baseline.csproj",
+      "sha256": "c7f17915af9cf504104ad43ccfc0275f5f8022d62f1628f79e36529fd1a82d4c",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/FrameworkStrings/UseSystemResourceKeys.csproj",
+      "sha256": "ea9f5fd9838110b13f18d995e2a7d78a85de3a15f473b0a2456a93f9f61b9559",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/HardwareIntrinsics/X64Avx.csproj",
+      "sha256": "1bfe07d02a81802facfc4d8ff4520ce1c52a825abd4aa35c0e4014c7e05ce6e0",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/HardwareIntrinsics/X64Avx10v2.csproj",
+      "sha256": "79183e94bbf26abf3f63b6fcf4a56bb31a8c6e18aff52b7016afa7be58758305",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/HardwareIntrinsics/X64Avx2.csproj",
+      "sha256": "bc2d64f701bebc3386bedc3674551a46985bd60243fd21138abb6a1fbf9da3ff",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/HardwareIntrinsics/X64Avx512.csproj",
+      "sha256": "eaa7435325fad17667b4bbf7d4ed0f3689d88a5543b0e09656e32515f25de709",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/HardwareIntrinsics/X64Avx512_VectorT512.csproj",
+      "sha256": "8063d39172c9b0687bd1095291de5c31e275c6b9f700fafb70f9f5b8d8379204",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/HardwareIntrinsics/X64Avx_NoAvx2.csproj",
+      "sha256": "47e4eb260ecca45cfdd6fcf76f76b68d3e860fa6277a18f58c81859d512ef956",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/HardwareIntrinsics/X64Baseline.csproj",
+      "sha256": "84873ea108c00f40726effcb9ac3dd61a8cda638e3ea7c379087500271c84141",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/MultiModule/Library.csproj",
+      "sha256": "ca60696e5cb4ae6343afa1093254b2f0c81e6d3ae8e136ec9b45e66ed0172654",
+      "role": "dependency-project",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/MultiModule/MultiModule.csproj",
+      "sha256": "4c5d8d7d136c45d7f6fd55ee93fa6fda0114095e9a93fbbb9e61aaf0bfe11658",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/PInvoke/PInvoke.csproj",
+      "sha256": "f55a7603f81437b0cecafaed55c68cc8f8d3e9aa6836d5eb2fe88dc5f281a7b7",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/Preinitialization/Preinitialization.csproj",
+      "sha256": "918dcb873bda89820e81566003f5c7cdc6a6ec6abc37d698e85fa496f0ff1b74",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/Reflection/Reflection.csproj",
+      "sha256": "2c86cb058c8661b4fba8d9cde4ff6de6c6fa40475408026cd5e9901ef9d32158",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/Reflection/Reflection_FromUsage.csproj",
+      "sha256": "9e9761bb6f67c64a0b6e5481cee3eccbdaad35fa64ba823787577a046c503d44",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/SharedLibrary/SharedLibrary.csproj",
+      "sha256": "1f61c8e639e2ba24c892ee629e4c934928b71a6a2be44d70e5b48e550804f39b",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/StackTraceMetadata/StackTraceMetadata.csproj",
+      "sha256": "1cbe7a42251b5cc09b42541fb1aa4689e1b1a3dc65453ec98f4d6a46cce21868",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/StackTraceMetadata/StackTraceMetadata_Stripped.csproj",
+      "sha256": "dff24b3150ad4847adfa07afd997ce2a4202245351321735ec655ad4a95b78ed",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/TrimmingBehaviors/Library.csproj",
+      "sha256": "7d1f3aeed165fa2f6148e353d71874f61544bd68a3b3171c98de75f372ebd7e9",
+      "role": "dependency-project",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/TrimmingBehaviors/ShimLibrary.csproj",
+      "sha256": "7515fde04ef15662f7eaafbd848313d903f7991270a76ff35ab0b5fa62fa3809",
+      "role": "dependency-project",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/TrimmingBehaviors/TrimmingBehaviors.csproj",
+      "sha256": "31497391cca5e074747f441b5191d053e743abb2e50fdfebff51a810bcc13f9a",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/UnitTests/UnitTests.csproj",
+      "sha256": "ffbb4a9592de7830f86c03fbb19409d9aa4a4a89841f0aea94ecf4d74642f368",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "SmokeTests/Win32Resources/Win32Resources.csproj",
+      "sha256": "0653d7d4d81f07925bc1d2bce5ef77401947966d1528dd9f140c6aa5d0d47e18",
+      "role": "top-level-test",
+      "suite": "SmokeTests",
+      "adapter_requirement": null
+    },
+    {
+      "project": "StartupHook/StartupHook.csproj",
+      "sha256": "de71ff15c35ca19819493981cbde68c3c081c91554c60f061621d1d88f35532f",
+      "role": "top-level-test",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": "StartupHookSupport and original DOTNET_STARTUP_HOOKS setting required"
+    },
+    {
+      "project": "nativeaot.csproj",
+      "sha256": "af3cba319d87f0c0aa1f520076f6215a17e6cecd45d8ff19aa33b64420d617e9",
+      "role": "aggregate-test-runner",
+      "suite": "NativeAOT additional",
+      "adapter_requirement": null
+    }
+  ]
+}
