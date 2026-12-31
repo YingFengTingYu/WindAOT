@@ -1,0 +1,21 @@
+<Project ToolsVersion="4.0" DefaultTargets="PackageNative" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- These are the two SDK tasks used by Microsoft.Cpp.WindowsPhone.8.0.targets.
+       No managed app, XAML compilation or MDIL step is involved. -->
+  <UsingTask TaskName="Microsoft.Phone.Build.Tasks.ValidateWMAppManifest"
+             AssemblyFile="$(PhoneTasks)\Microsoft.Phone.Build.Tasks.dll" />
+  <UsingTask TaskName="Microsoft.Silverlight.Build.Tasks.XapPackager"
+             AssemblyFile="$(PhoneTasks)\Microsoft.Silverlight.WindowsPhone.Build.Tasks.dll" />
+  <Target Name="PackageNative">
+    <ValidateWMAppManifest WMAppManifest="$(Layout)\WMAppManifest.xml" AppPlatformVersion="8.0" />
+    <ItemGroup>
+      <Source Include="$(Layout)\**\*" />
+      <Payload Include="@(Source)">
+        <TargetPath>$([System.String]::Copy('%(Source.RecursiveDir)').Replace('\','/'))%(Source.Filename)%(Source.Extension)</TargetPath>
+      </Payload>
+    </ItemGroup>
+    <MakeDir Directories="$(PackageDir)\xap-obj" />
+    <XapPackager InputFiles="@(Payload)" ProjectPath="$(MSBuildProjectFullPath)" XapFileName="$(Name).xap"
+                 OutputPath="$(PackageDir)\" IntermediateOutputPath="$(PackageDir)\xap-obj\"
+                 SignXap="false" MDILCompile="false" SdkVersion="8.0" />
+  </Target>
+</Project>

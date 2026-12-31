@@ -4156,6 +4156,11 @@ inline void dn2cpp_main_exit(int32_t code)
 {
 #ifdef DN2CPP_SHARED
     (void)code;
+#elif defined(DN2CPP_WINDOWS_HOST)
+    // CoreApplication owns the dispatcher. Let the host report completion
+    // and request its shutdown after the foreground threads have finished.
+    (void)code;
+    dn2cpp_thread_finish_waits();
 #else
     dn2cpp_thread_finish_waits();
     dn2cpp_environment_exit(code);
@@ -4178,7 +4183,7 @@ void dn2cpp_pal_console_flush(void);
 /// catch falls through to `return 1`), as with dn2cpp_main_exit.
 inline void dn2cpp_main_abort()
 {
-#ifndef DN2CPP_SHARED
+#if !defined(DN2CPP_SHARED) && !defined(DN2CPP_WINDOWS_HOST)
     dn2cpp_pal_console_flush();
     std::abort();
 #endif

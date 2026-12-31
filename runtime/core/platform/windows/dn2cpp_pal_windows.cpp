@@ -442,6 +442,23 @@ int32_t dn2cpp_pal_run_process(const char* executable, const char* const* argv, 
 #endif
 
 
+#ifdef DN2CPP_WINDOWS_HOST
+// App activation supplies no console handles. Use the CRT streams that the
+// host can redirect into LocalState before entering the managed application.
+intptr_t dn2cpp_pal_console_stream_open(int32_t stream)
+{
+    return stream == 1 || stream == 2 ? stream : -1;
+}
+int32_t dn2cpp_pal_console_stream_owned() { return 0; }
+void dn2cpp_pal_console_stream_close(intptr_t) {}
+int32_t dn2cpp_pal_console_stream_read(intptr_t, uint8_t*, int32_t) { return 0; }
+void dn2cpp_pal_console_stream_write(intptr_t stream, const uint8_t* buffer, int32_t length)
+{
+    if (length > 0)
+        dn2cpp_pal_console_write(stream == 2 ? DN2CPP_PAL_CONSOLE_ERR : DN2CPP_PAL_CONSOLE_OUT,
+                                 reinterpret_cast<const char*>(buffer), static_cast<size_t>(length));
+}
+#else
 [[noreturn]] static void dn2cpp_console_throw_win32(DWORD error)
 {
     wchar_t* buffer = nullptr;
@@ -499,3 +516,4 @@ void dn2cpp_pal_console_stream_write(intptr_t handle, const uint8_t* buffer, int
         return;
     dn2cpp_console_throw_win32(error);
 }
+#endif

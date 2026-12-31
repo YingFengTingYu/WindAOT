@@ -133,6 +133,16 @@ internal static class ReportJson
         json.WriteString("instructionSet", profile.InstructionSet);
         json.WriteString("baseline", profile.BaselineKind);
         json.WriteString("minOS", profile.MinOS);
+        if (profile.Windows is { } windows)
+        {
+            json.WriteString("appModel", windows.Model);
+            json.WriteString("windowsSdk", windows.Sdk);
+            json.WriteString("windowsToolset", windows.Toolset);
+            json.WriteString("deviceFamily", windows.DeviceFamily);
+            json.WriteString("device", windows.Device);
+            json.WriteString("subsystemVersion", windows.Subsystem);
+            json.WriteString("package", windows.Package);
+        }
         json.WriteBoolean("experimental", profile.Experimental);
         json.WriteEndObject();
     }
@@ -175,6 +185,7 @@ internal static class ReportJson
 
     internal static void TargetOptions(Utf8JsonWriter json, Arguments options)
     {
+        options.WindowsApp?.Describe(json);
         if (options.RequestedFramework is { } requested) json.WriteString("requestedFramework", requested.Version);
         json.WriteBoolean("invariantGlobalization", options.InvariantGlobalization);
         json.WriteBoolean("stackTraceSupport", options.StackTraceSupport);

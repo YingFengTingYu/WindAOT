@@ -10,9 +10,86 @@ internal enum TargetCpu
 }
 internal enum ByteOrder { Toolchain, Little, Big }
 
+// Deployment choices do not create new framework RIDs. Keep the OS contract,
+// the PE version and the SDK separate (in particular for Windows 10 builds).
+internal sealed record WindowsTarget(string Model, string? Sdk, string? Toolset, string? DeviceFamily,
+    string? Minimum, string? Subsystem, string? Device)
+{
+    internal bool Packaged => Model != "desktop";
+    internal string Package => Model switch { "desktop" => "none", "phone80" => "xap", _ => "appx" };
+
+    internal static WindowsTarget Resolve(TargetCpu cpu, string? minimum, string? model,
+        string? sdk, string? toolset, string? family)
+    {
+        model = model?.ToLowerInvariant() switch { null => "desktop", "uap" => "uwp", var m => m };
+        if (family != null && model != "uwp")
+            throw new ArgumentException("--windows-family selects a UWP device family.");
+        if (model != "desktop" && cpu == TargetCpu.Auto)
+            throw new ArgumentException("A packaged Windows application requires a concrete CPU.");
+        if (model is "uwp" or "desktop")
+        {
+            if (toolset is not (null or "v140" or "v141" or "v142" or "v143" or "v145"))
+                throw new ArgumentException("Use a Windows 10 MSVC toolset (v140, v141, v142, v143 or v145).");
+            if (sdk != null) WindowsVersion(sdk, "--windows-sdk");
+            if (model == "desktop")
+                return new(model, sdk, toolset, null, minimum, minimum, null);
+
+            string name = family?.ToLowerInvariant() switch
+            {
+                null or "universal" => "Windows.Universal",
+                "desktop" => "Windows.Desktop",
+                "mobile" => "Windows.Mobile",
+                _ => throw new ArgumentException("Use --windows-family universal, desktop or mobile.")
+            };
+            bool mobile = name == "Windows.Mobile";
+            if (mobile && cpu is not (TargetCpu.X86 or TargetCpu.Arm32))
+                throw new ArgumentException("Windows 10 Mobile requires x86 (emulator) or arm32 (device).");
+            if (sdk == null)
+                throw new ArgumentException("Select the UWP build SDK with --windows-sdk 10.0.<build>.0.");
+            if (minimum == null || minimum == "10.0")
+                minimum = mobile ? "10.0.10586.0" : "10.0.10240.0";
+            var version = WindowsVersion(minimum, "--min-os");
+            if (version > WindowsVersion(sdk, "--windows-sdk") || (mobile && version.Build > 15254))
+                throw new ArgumentException($"Windows minimum {minimum} exceeds the SDK or selected device family.");
+            return new(model, sdk, toolset, name, minimum, "10.0", mobile ? PhoneDevice(cpu) : null);
+        }
+        if (model is not ("store" or "phone81" or "phone80"))
+            throw new ArgumentException("Use --windows-model desktop, uwp (uap), store, phone81 or phone80.");
+        if (cpu == TargetCpu.Arm64 || (model != "store" && cpu == TargetCpu.X64))
+            throw new ArgumentException($"Unsupported CPU for {model}. Select x86 or arm32, or x64 for Store.");
+        string kit = model switch
+        {
+            "phone80" => "8.0",
+            "phone81" => "8.1",
+            _ => sdk ?? (minimum == "6.2" ? "8.0" : "8.1")
+        };
+        string os = kit == "8.0" ? "6.2" : "6.3";
+        string required = model switch
+        {
+            "phone80" => "v110_wp80", "phone81" => "v120_wp81",
+            _ => kit == "8.0" ? "v110" : "v120"
+        };
+        if (kit is not ("8.0" or "8.1") || (sdk != null && sdk != kit) ||
+            (minimum != null && minimum != os) || (toolset != null && toolset != required))
+            throw new ArgumentException($"Use a matching 8.0 or 8.1 SDK, OS and CRT for {model} " +
+                $"(8.0 uses 6.2, 8.1 uses 6.3, required toolset {required}).");
+        return new(model, kit, required, null, os, os, model == "store" ? null : PhoneDevice(cpu));
+    }
+
+    private static string PhoneDevice(TargetCpu cpu) => cpu == TargetCpu.X86 ? "emulator" : "device";
+
+    private static Version WindowsVersion(string text, string option)
+    {
+        if (!Version.TryParse(text, out var value) || value.ToString() != text ||
+            value is not { Major: 10, Minor: 0, Build: >= 10240 and <= 65535, Revision: >= 0 and <= 65535 })
+            throw new ArgumentException($"Use {option} 10.0.<build>.<revision>, e.g. 10.0.22621.0.");
+        return value;
+    }
+}
+
 /// <summary>
-/// Describes the emitted code. The conversion host, SDK version and available
-/// runtime packs are deliberately outside the target's identity. Auto leaves
+/// Describes the emitted code. The conversion host and available runtime
+/// packs are deliberately outside the target's identity. Auto leaves
 /// the CPU facts open for one desktop export built by several toolchains.
 /// </summary>
 internal sealed class TargetProfile
@@ -22,10 +99,11 @@ internal sealed class TargetProfile
     internal string Abi { get; }
     internal string InstructionSet { get; }
     internal string? MinOS { get; }
+    internal WindowsTarget? Windows { get; }
     internal int AndroidApi { get; }
     internal bool UsesPrivateAndroidPack => System == TargetSystem.Android &&
         Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.RiscV64;
-    internal bool Experimental => UsesPrivateAndroidPack || (System == TargetSystem.Windows && Cpu == TargetCpu.Arm32) || Cpu is
+    internal bool Experimental => Windows is { Packaged: true } || UsesPrivateAndroidPack || (System == TargetSystem.Windows && Cpu == TargetCpu.Arm32) || Cpu is
         TargetCpu.Armv5 or TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
         or TargetCpu.Mips32le or TargetCpu.Mips64 or TargetCpu.Mips64le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64 or TargetCpu.Sh4 or TargetCpu.LoongArch32;
     internal string Platform => System switch
@@ -102,7 +180,7 @@ internal sealed class TargetProfile
     internal string? ImplementationIdentifier => UsesPrivateAndroidPack ? "windaot-experimental-android-" + Abi : RuntimeIdentifier;
 
     private TargetProfile(TargetSystem system, TargetCpu cpu, string abi, string isa,
-                          string? minOS, int api = 0)
+                          string? minOS, int api = 0, WindowsTarget? windows = null)
     {
         System = system;
         Cpu = cpu;
@@ -110,10 +188,14 @@ internal sealed class TargetProfile
         InstructionSet = isa;
         MinOS = minOS;
         AndroidApi = api;
+        Windows = windows;
     }
 
-    internal static TargetProfile Resolve(string platform, string? architecture, string? abi, string? minOS)
+    internal static TargetProfile Resolve(string platform, string? architecture, string? abi, string? minOS,
+        string? windowsModel = null, string? windowsSdk = null, string? windowsToolset = null, string? windowsFamily = null)
     {
+        if (platform != "windows" && (windowsModel ?? windowsSdk ?? windowsToolset ?? windowsFamily) != null)
+            throw new ArgumentException("Windows deployment options require --platform windows.");
         if (platform == "android") return Android(architecture, abi, minOS);
         if (abi != null) throw new ArgumentException("--abi selects an Android ABI. Use --target for desktop architectures.");
         TargetSystem os = platform switch
@@ -149,11 +231,16 @@ internal sealed class TargetProfile
             "sparc64" when !windows => (TargetCpu.Sparc64, "sparcv9", "sparcv9"),
             _ => throw new ArgumentException($"Unsupported {platform} target '{architecture}'.")
         };
+        WindowsTarget? deployment = windows ? WindowsTarget.Resolve(cpu, minOS, windowsModel,
+            windowsSdk, windowsToolset, windowsFamily) : null;
+        if (deployment is { Packaged: true })
+            return new TargetProfile(os, cpu, nativeAbi, isa, deployment.Minimum, windows: deployment);
         if (windows && cpu == TargetCpu.Arm32)
         {
             // ARMNT denotes an ABI, not a deployment entitlement. The Win32
             // PAL does not implement the restricted Windows RT app model.
             minOS ??= "10.0";
+            deployment = deployment! with { Minimum = minOS, Subsystem = minOS };
             if (minOS != "10.0")
                 throw new ArgumentException("Experimental win-arm requires --min-os 10.0. Windows RT 8.x needs a separate app model.");
         }
@@ -169,7 +256,7 @@ internal sealed class TargetProfile
             else if (!minOS.StartsWith("2.", StringComparison.Ordinal) || !Number(minOS[2..], out _))
                 throw new ArgumentException("For Linux --min-os specifies a glibc ABI ceiling such as 2.17.");
         }
-        return new TargetProfile(os, cpu, nativeAbi, isa, minOS);
+        return new TargetProfile(os, cpu, nativeAbi, isa, minOS, windows: deployment);
     }
 
     private static TargetProfile Android(string? architecture, string? abi, string? minOS)

@@ -46,7 +46,10 @@ internal sealed class ConsoleBackend : IEmitBackend
         // compiles with -fvisibility=hidden, which would otherwise hide the symbol.
         // Windows narrow argv uses the active code page, not UTF-8. Shared
         // library hosts retain the exported main(argc, UTF-8 argv) ABI.
-        sb.AppendLine("#if defined(_WIN32) && !defined(DN2CPP_SHARED)");
+        sb.AppendLine("#if defined(DN2CPP_WINDOWS_HOST)");
+        sb.AppendLine($"extern \"C\" bool windaot_windows_sta() {{ return {(sta ? "true" : "false")}; }}");
+        sb.AppendLine("extern \"C\" int windaot_windows_main(int argc, wchar_t** argv)");
+        sb.AppendLine("#elif defined(_WIN32) && !defined(DN2CPP_SHARED)");
         sb.AppendLine(needsArgv
             ? "DN2CPP_RT_EXPORT int wmain(int argc, wchar_t** argv)"
             : "DN2CPP_RT_EXPORT int wmain()");

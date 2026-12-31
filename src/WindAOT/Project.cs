@@ -63,17 +63,26 @@ internal static class Project
             if (!shared) files.Add(item, "runfiles/" + name);
             content.Add(name);
         }
-        var resources = options.Platform == "windows" ? WindowsResources.Read(inputs.Main.File) : null;
+        var resources = options.Platform == "windows" && options.WindowsApp == null ? WindowsResources.Read(inputs.Main.File) : null;
         if (resources != null)
             File.WriteAllBytes(Path.Combine(folder, WindowsResources.FileName), resources.Data);
 
         string app = ApplicationName(inputs.Main.File);
+        if (options.WindowsApp is { } windows)
+        {
+            windows.Write(folder, app, options.Target);
+            files.Add(Path.Combine(local, "templates", "windows"), "windows");
+        }
         if (content.Any(s => string.Equals(s, app + (options.Platform == "windows" ? ".exe" : ""), StringComparison.OrdinalIgnoreCase)))
             throw new IOException("Content basename conflicts with the native executable.");
         string template = File.ReadAllText(Path.Combine(local, "templates", "CMakeLists.txt"));
         string project = template.Replace("@APP_NAME@", app).Replace("@PLATFORM@", options.Platform)
             .Replace("@RUNTIME_ROOT@", shared ? ".." : "native")
             .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
+            .Replace("@WINDOWS_MODEL@", options.WindowsApp == null ? "" : options.Profile.Windows!.Model)
+            .Replace("@WINDOWS_SDK@", options.Profile.Windows?.Sdk ?? "")
+            .Replace("@WINDOWS_TOOLSET@", options.Profile.Windows?.Toolset ?? "")
+            .Replace("@WINDOWS_PE@", options.Profile.Windows?.Subsystem ?? "")
             .Replace("@CPU@", options.Target).Replace("@GUI@", inputs.Main.Gui ? "ON" : "OFF")
             .Replace("@C_LONG_BITS@", options.Profile.CLongBits!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .Replace("@INVARIANT_GLOBALIZATION@", options.InvariantGlobalization ? "ON" : "OFF")
@@ -110,14 +119,15 @@ internal static class Project
                 files.Add(Path.Combine(local, "templates", "window", "AndroidWindow.cpp"), "AndroidWindow.cpp");
         }
         string instructions = File.ReadAllText(Path.Combine(local, "templates", "BUILD.md"));
-        string help = options.AndroidLibrary == null ? options.Platform : "android-library";
+        string help = options.WindowsApp != null ? "windows-app" :
+            options.AndroidLibrary == null ? options.Platform : "android-library";
         string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{help}.md"));
         instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal)
             .Replace("@ANDROID_LIBRARY@", options.AndroidLibrary ?? "")
             .Replace("@ANDROID_TOOLCHAIN@", options.LegacyAndroid ? "NDK r16b (16.1.4479499)" : "NDK r27 or later")
             .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "");
         if (!shared && options.Sdk == null) File.WriteAllText(Path.Combine(folder, "BUILD.md"), instructions);
-        if (options.Platform == "windows")
+        if (options.Platform == "windows" && options.WindowsApp == null)
             File.Copy(Path.Combine(local, "templates", "Build.ps1"), Path.Combine(folder, "Build.ps1"));
         using (var stream = File.Create(Path.Combine(folder, "windaot.json")))
         {
@@ -134,7 +144,7 @@ internal static class Project
                 json.WriteString("app", app);
                 if (options.AndroidLibrary != null)
                     json.WriteString("library", options.AndroidLibrary);
-                json.WriteBoolean("gui", inputs.Main.Gui);
+                json.WriteBoolean("gui", inputs.Main.Gui || options.WindowsApp != null);
                 json.WriteNumber("win32Resources", resources?.Count ?? 0);
                 json.WriteBoolean("ilDiet", options.Trim);
                 json.WriteString("httpTransport", options.FrameworkHttp ? "framework" : "portable");

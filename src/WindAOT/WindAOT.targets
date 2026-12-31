@@ -66,8 +66,12 @@
            Text="Set WindAOTTlsProvider to system, openssl, mbedtls or disabled." />
     <Error Condition="'$(WindAOTTarget)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTTarget)', '\A(auto|x64|x86|arm64|arm32|ppc64|ppc64le|armv5|armv6|riscv32|riscv64|ppc32|mips32|mips32le|mips64|mips64le|s390x|loongarch32|loongarch64|sparc64|sh4)\z'))"
            Text="Set WindAOTTarget to auto, x64, x86, arm64, arm32, ppc64, ppc64le, armv5, armv6, riscv32, riscv64, ppc32, mips32, mips32le, mips64, mips64le, s390x, loongarch32, loongarch64, sparc64 or sh4." />
-    <Error Condition="'$(_WindAOTMinOS)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_WindAOTMinOS)', '\A[0-9]+([.][0-9]+)?\z'))"
+    <Error Condition="'$(_WindAOTMinOS)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_WindAOTMinOS)', '\A[0-9]+([.][0-9]+){0,3}\z'))"
            Text="Set WindAOTMinOS to a Windows version, glibc version or integer Android API level." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTWindowsModel) $(WindAOTWindowsSdk) $(WindAOTWindowsToolset) $(WindAOTWindowsFamily) $(WindAOTWindowsPackage) $(WindAOTWindowsVersion) $(WindAOTWindowsProductId)', '\A[A-Za-z0-9_.-]*([ ][A-Za-z0-9_.-]*){6}\z'))"
+           Text="Invalid Windows target or identity token. Use the CLI option format for each Windows property." />
+    <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTWinMD)$(WindAOTWindowsPublisher)', '[&quot;;\r\n]'))"
+           Text="WindAOTWinMD and WindAOTWindowsPublisher cannot contain quotes, semicolons or newlines." />
     <!-- MSBuild's boolean comparison also accepts aliases such as yes and on. -->
     <Error Condition="'$(WindAOTAndroidWindow)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTAndroidWindow)', '\A(?i:true|false)\z'))"
            Text="Set WindAOTAndroidWindow to true or false." />
@@ -126,6 +130,17 @@
       <_WindAOTOptions Condition="'$(PredefinedCulturesOnly)' != ''">$(_WindAOTOptions) --predefined-cultures-only $(PredefinedCulturesOnly)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(WindAOTTarget)' != ''">$(_WindAOTOptions) --target $(WindAOTTarget)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(_WindAOTMinOS)' != ''">$(_WindAOTOptions) --min-os $(_WindAOTMinOS)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTWindowsModel)' != ''">$(_WindAOTOptions) --windows-model $(WindAOTWindowsModel)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTWindowsSdk)' != ''">$(_WindAOTOptions) --windows-sdk $(WindAOTWindowsSdk)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTWindowsToolset)' != ''">$(_WindAOTOptions) --windows-toolset $(WindAOTWindowsToolset)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTWindowsFamily)' != ''">$(_WindAOTOptions) --windows-family $(WindAOTWindowsFamily)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTWindowsPackage)' != ''">$(_WindAOTOptions) --windows-package $(WindAOTWindowsPackage)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTWindowsVersion)' != ''">$(_WindAOTOptions) --windows-version $(WindAOTWindowsVersion)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTWindowsProductId)' != ''">$(_WindAOTOptions) --windows-product-id $(WindAOTWindowsProductId)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTWinMD)' != '' and $(_WindAOTWindows)">$(_WindAOTOptions) --winmd &quot;%_WIND_WINMD%&quot;</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTWinMD)' != '' and !$(_WindAOTWindows)">$(_WindAOTOptions) --winmd &quot;$_WIND_WINMD&quot;</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTWindowsPublisher)' != '' and $(_WindAOTWindows)">$(_WindAOTOptions) --windows-publisher &quot;%_WIND_PUBLISHER%&quot;</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTWindowsPublisher)' != '' and !$(_WindAOTWindows)">$(_WindAOTOptions) --windows-publisher &quot;$_WIND_PUBLISHER&quot;</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(WindAOTAbi)' != ''">$(_WindAOTOptions) --abi $(WindAOTAbi)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(WindAOTCompileSdk)' != ''">$(_WindAOTOptions) --compile-sdk $(WindAOTCompileSdk)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(WindAOTTargetSdk)' != ''">$(_WindAOTOptions) --target-sdk $(WindAOTTargetSdk)</_WindAOTOptions>
@@ -150,7 +165,7 @@
            Text="WindAOT output and runtime pack paths cannot contain a quote, semicolon or newline." />
     <Message Importance="high" Text="WindAOT $(TargetPath) InvariantGlobalization=$(InvariantGlobalization) PredefinedCulturesOnly=$(PredefinedCulturesOnly)" />
     <Exec Command="$(_WindAOTCommand) $(_WindAOTOptions)"
-          EnvironmentVariables="_WIND_HOST=$(_WindAOTHost);_WIND_TOOL=$(_WindAOTTool);_WIND_ENTRY=$(TargetPath);_WIND_OUTPUT=$(_WindAOTDestination);_WIND_REFERENCE=$(_WindAOTReference);_WIND_PACK=$(_WindAOTPack)"
+          EnvironmentVariables="_WIND_HOST=$(_WindAOTHost);_WIND_TOOL=$(_WindAOTTool);_WIND_ENTRY=$(TargetPath);_WIND_OUTPUT=$(_WindAOTDestination);_WIND_REFERENCE=$(_WindAOTReference);_WIND_PACK=$(_WindAOTPack);_WIND_WINMD=$(WindAOTWinMD);_WIND_PUBLISHER=$(WindAOTWindowsPublisher)"
           WorkingDirectory="$(MSBuildProjectDirectory)" />
   </Target>
 </Project>

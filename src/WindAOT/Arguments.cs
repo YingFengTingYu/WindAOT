@@ -35,7 +35,7 @@ internal sealed class Arguments
 
     // The desktop BCL depends on the target's TLS and socket PALs. Keep
     // portable Linux exports usable without a matching NativeAOT pack.
-    internal bool FrameworkHttp => !PortableHttp && Crypto is not (CryptoProvider.MbedTls or CryptoProvider.Disabled) &&
+    internal bool FrameworkHttp => !PortableHttp && WindowsApp == null && Crypto is not (CryptoProvider.MbedTls or CryptoProvider.Disabled) &&
         (Profile.System == TargetSystem.Windows ||
          Profile.System == TargetSystem.Linux && Profile.Cpu is TargetCpu.Auto or TargetCpu.X64 or TargetCpu.Arm64);
     internal Dn2Cpp.ReflectionTrimLevel ReflectionPolicy { get; private set; } = Dn2Cpp.ReflectionTrimLevel.Aggressive;
@@ -44,6 +44,7 @@ internal sealed class Arguments
     internal int Jobs { get; private set; } = 2;
     internal int CppUnitKiB { get; private set; } = 1024;
     internal TargetProfile Profile { get; private set; } = null!;
+    internal WindowsPackage? WindowsApp { get; private set; }
     internal string? RuntimePack { get; private set; }
     internal bool ExternalRuntimePack { get; private set; }
     internal bool LegacyAndroid { get; private set; }
@@ -79,6 +80,15 @@ internal sealed class Arguments
                                          Experimental Linux targets include armv5, armv6, riscv32, riscv64, ppc32,
                                          mips32, mips32le, mips64, mips64le, s390x, loongarch32, loongarch64, sparc64 and sh4.
         --platform <windows|linux|android> Select the target OS. Default is the conversion host.
+        --windows-model <model>           desktop (default), uwp (uap), store, phone81 (WinRT), phone80 (native).
+        --windows-sdk <version>           Windows 10 SDK build (e.g. 10.0.26100.0) or historical 8.0 / 8.1 SDK.
+        --windows-toolset <toolset>       MSVC toolset family, e.g. v143. Historical targets pin their Store CRT.
+        --windows-family <family>         UWP universal (default), desktop or mobile (x86 emulator, arm32 device).
+        --windows-package <name>          Package identity. Use a distinct name for development.
+        --windows-publisher <subject>     Package publisher, e.g. "CN=Example".
+        --windows-version <version>       Four-part package version (default 1.0.0.0).
+        --windows-product-id <guid>       Stable phone product identifier.
+        --winmd <Windows.winmd>           SDK metadata for raw WinRT interface bindings.
         --abi <Android ABI>               armeabi-v7a, arm64-v8a, x86 or x86_64. Android Studio defaults to all four.
                                          Experimental riscv64 needs a matching pack, invariant mode and API 35+.
         --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24, riscv64 35).
@@ -136,6 +146,8 @@ internal sealed class Arguments
     {
         var result = new Arguments();
         string? platform = null, architecture = null, abi = null, minimum = null;
+        string? model = null, windowsSdk = null, toolset = null, family = null;
+        string? package = null, publisher = null, version = null, productId = null, winmd = null;
         string? compile = null, target = null, id = null, ndk = null, activity = null, sdkPath = null;
         bool android = false;
         bool cryptoSpecified = false;
@@ -218,6 +230,15 @@ internal sealed class Arguments
                 case "--application-id" when id == null: id = Next(); break;
                 case "--ndk-version" when ndk == null: ndk = Next(); break;
                 case "--platform" when platform is null: platform = Next(); break;
+                case "--windows-model" when model == null: model = Next(); break;
+                case "--windows-sdk" when windowsSdk == null: windowsSdk = Next(); break;
+                case "--windows-toolset" when toolset == null: toolset = Next(); break;
+                case "--windows-family" when family == null: family = Next(); break;
+                case "--windows-package" when package == null: package = Next(); break;
+                case "--windows-publisher" when publisher == null: publisher = Next(); break;
+                case "--windows-version" when version == null: version = Next(); break;
+                case "--windows-product-id" when productId == null: productId = Next(); break;
+                case "--winmd" when winmd == null: winmd = Path.GetFullPath(Next()); break;
                 case "--target" or "--arch" when architecture == null: architecture = Next(); break;
                 case "--abi" when abi == null: abi = Next(); break;
                 case "--android-sdk" when sdkPath == null: sdkPath = Path.GetFullPath(Next()); break;
@@ -266,6 +287,12 @@ internal sealed class Arguments
                     result.Input = Path.GetFullPath(flag);
                     break;
             }
+        }
+        if ((model ?? windowsSdk ?? toolset ?? family ?? package ?? publisher ?? version ?? productId ?? winmd) != null)
+        {
+            if (android || platform is not (null or "windows"))
+                throw new ArgumentException("Windows deployment options require --platform windows.");
+            platform = "windows";
         }
         if (sdkPath != null)
         {
@@ -372,9 +399,23 @@ internal sealed class Arguments
             string os = platform ?? host;
             // A single concrete framework cannot be reused by arbitrary CMake toolchains.
             if (os != "android" && architecture is null or "auto") architecture = "x64";
-            result.Profile = TargetProfile.Resolve(os, architecture, abi, minimum);
+            if (windowsSdk == null && model?.ToLowerInvariant() is "uwp" or "uap")
+                windowsSdk = WindowsPackage.InstalledSdk(architecture!);
+            result.Profile = TargetProfile.Resolve(os, architecture, abi, minimum, model, windowsSdk, toolset, family);
             AndroidProject.ValidateToolchain(result.Profile, result.LegacyAndroid);
         }
+        if (result.Profile.Windows is { Packaged: true } deployment)
+        {
+            result.WindowsApp = new WindowsPackage(deployment, result.Input, package, publisher, version, productId, winmd);
+            // Desktop ConsolePal probes GetStdHandle, which is not supplied by
+            // packaged activation. Use the UTF-8 PAL and the host-owned streams.
+            result.CompactConsole = true;
+            result.TlsProvider ??= "disabled";
+            if (result.Tls != ManagedCryptoRoute.Disabled)
+                throw new ArgumentException("Packaged Windows applications currently require --tls-provider disabled.");
+        }
+        else if ((package ?? publisher ?? version ?? productId ?? winmd) != null)
+            throw new ArgumentException("Package identity options and --winmd require a packaged --windows-model.");
         if (result.AndroidWindow)
         {
             if (result.Profile.AndroidApi < 24)
@@ -411,6 +452,13 @@ internal sealed class Arguments
                 result.RuntimeProperties.Add(name, value);
         result.Globalization = GlobalizationSettings.Resolve(result.Input, invariant, predefined, out var requested,
             result.RuntimeProperties);
+        if (result.WindowsApp != null)
+        {
+            if (result.Globalization.InvariantText == null)
+                result.Globalization = result.Globalization with { InvariantText = "true", InvariantSource = "windows-app" };
+            if (!result.InvariantGlobalization)
+                throw new NotSupportedException("Packaged Windows applications currently require --invariant-globalization true.");
+        }
         _ = result.StackTraceSupport;
         _ = result.UseSystemResourceKeys;
         result.RequestedFramework = requested;

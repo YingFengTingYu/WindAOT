@@ -104,3 +104,59 @@ Reject("windows", "arm64", null, "6.1");
 Reject("windows", "x64", null, "5.1");
 Reject("windows", "x86", null, "2.17");
 Console.WriteLine("PASS desktop and Android target profiles");
+
+static TargetProfile Windows(string cpu, string model, string? sdk = null, string? minimum = null,
+    string? toolset = null, string? family = null) =>
+    TargetProfile.Resolve("windows", cpu, null, minimum, model, sdk, toolset, family);
+
+static void RejectWindows(string cpu, string model, string? sdk = null, string? minimum = null,
+    string? toolset = null, string? family = null)
+{
+    try { Windows(cpu, model, sdk, minimum, toolset, family); }
+    catch (ArgumentException) { return; }
+    throw new InvalidOperationException($"Unexpected {model}/{cpu}/{sdk}/{minimum}/{toolset}/{family}.");
+}
+
+foreach (string cpu in new[] { "x86", "x64", "arm32", "arm64" })
+{
+    var desktop = Windows(cpu, "desktop");
+    Require(desktop.Windows is { Packaged: false, Package: "none" });
+    var uwp = Windows(cpu, "uwp", "10.0.22621.0", "10.0.19041.0", "v143");
+    Require(uwp.Windows is { Package: "appx", DeviceFamily: "Windows.Universal", Subsystem: "10.0" });
+    Require(uwp.Windows == Windows(cpu, "UAP", "10.0.22621.0", "10.0.19041.0", "v143").Windows);
+    Require(uwp.MinOS == "10.0.19041.0" && uwp.Abi == desktop.Abi && uwp.RuntimeIdentifier == desktop.RuntimeIdentifier);
+    if (cpu != "arm64")
+    {
+        var store = Windows(cpu, "store", "8.0");
+        Require(store.Windows is { Minimum: "6.2", Toolset: "v110", Package: "appx" });
+        Require(Windows(cpu, "store", "8.1").Windows is { Minimum: "6.3", Toolset: "v120" });
+        Require(store.RuntimeIdentifier == uwp.RuntimeIdentifier && store.PointerBits == uwp.PointerBits);
+    }
+    if (cpu is "x86" or "arm32")
+    {
+        string device = cpu == "x86" ? "emulator" : "device";
+        var mobile = Windows(cpu, "uwp", "10.0.22621.0", "10.0.14393.0", family: "mobile");
+        Require(mobile.Windows is { DeviceFamily: "Windows.Mobile" } && mobile.Windows.Device == device);
+        var phone = Windows(cpu, "phone81");
+        Require(phone.Windows is { Sdk: "8.1", Toolset: "v120_wp81", Package: "appx" } && phone.Windows.Device == device);
+        var native = Windows(cpu, "phone80");
+        Require(native.Windows is { Sdk: "8.0", Toolset: "v110_wp80", Package: "xap" } && native.Windows.Device == device);
+        Require(native.RuntimeIdentifier == phone.RuntimeIdentifier && phone.RuntimeIdentifier == mobile.RuntimeIdentifier);
+    }
+}
+RejectWindows("auto", "store");
+RejectWindows("arm64", "store", "8.1");
+RejectWindows("x64", "phone81");
+RejectWindows("x86", "phone80", "8.1");
+RejectWindows("arm32", "phone81", "8.1", toolset: "v120");
+RejectWindows("arm32", "phone80", "8.0", family: "mobile");
+RejectWindows("arm32", "store", "8.0", "6.3");
+RejectWindows("x86", "store", "8.1", "6.2");
+RejectWindows("arm32", "uwp", "10.0.22621.0", "10.0.19041.0", family: "mobile");
+RejectWindows("x64", "uwp", "10.0.19041.0", family: "mobile");
+RejectWindows("x64", "uwp", "10.0.19041.0", "10.0.22621.0");
+RejectWindows("x86", "uwp", "10.0.019041.0");
+RejectWindows("x86", "uwp", "10.0.22621.0", "6.3");
+RejectWindows("x86", "uwp", "8.1");
+RejectWindows("x86", "phone-silverlight");
+Console.WriteLine("PASS Windows application profiles");

@@ -1,0 +1,179 @@
+// Native CoreApplication host. Use the SDK's ABI headers without a CLR,
+// XAML bootstrap or C++ projection runtime.
+#include <windows.h>
+#include <roapi.h>
+#include <windows.applicationmodel.core.h>
+#include <windows.ui.core.h>
+#include <windows.storage.h>
+#include <wrl.h>
+#include <wrl/wrappers/corewrappers.h>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <thread>
+
+using namespace Microsoft::WRL;
+using namespace Microsoft::WRL::Wrappers;
+using namespace ABI::Windows::ApplicationModel::Core;
+using namespace ABI::Windows::ApplicationModel::Activation;
+using namespace ABI::Windows::UI::Core;
+using namespace ABI::Windows::Storage;
+
+extern "C" int windaot_windows_main(int, wchar_t**);
+extern "C" bool windaot_windows_sta();
+#ifdef WIND_DIRECT3D
+HRESULT wind_create_surface(ICoreWindow* window);
+#endif
+
+#define WIND_TRY(expr) do { HRESULT status_ = (expr); if (FAILED(status_)) return status_; } while (0)
+
+namespace {
+volatile LONG exitCode = 1;
+
+#ifdef WIND_DIAGNOSTICS
+// The package owns this directory. Do not use the current directory or
+// attempt to write next to the executable in the read-only package.
+HRESULT open_logs(std::wstring& path)
+{
+    ComPtr<IApplicationDataStatics> factory;
+    ComPtr<IApplicationData> data;
+    ComPtr<IStorageFolder> folder;
+    ComPtr<IStorageItem> item;
+    HString local;
+    WIND_TRY(RoGetActivationFactory(HStringReference(L"Windows.Storage.ApplicationData").Get(),
+                                   IID_PPV_ARGS(&factory)));
+    WIND_TRY(factory->get_Current(&data));
+    WIND_TRY(data->get_LocalFolder(&folder));
+    WIND_TRY(folder.As(&item));
+    WIND_TRY(item->get_Path(local.GetAddressOf()));
+    path = local.GetRawBuffer(nullptr);
+    path += L"\\windaot-";
+    FILE* file = nullptr;
+    if (_wfreopen_s(&file, (path + L"stdout.txt").c_str(), L"wb", stdout) ||
+        _wfreopen_s(&file, (path + L"stderr.txt").c_str(), L"wb", stderr))
+        return E_FAIL;
+    return S_OK;
+}
+#endif
+
+void run_main(std::wstring activation)
+{
+    // Only the CoreApplication dispatcher owns an application STA. A worker
+    // may initialize the MTA, but cannot initialize a desktop STA in this API family.
+    bool worker = !windaot_windows_sta();
+    if (worker && FAILED(RoInitialize(RO_INIT_MULTITHREADED))) std::_Exit(1);
+    int code = 1;
+#ifdef WIND_DIAGNOSTICS
+    std::wstring path;
+    if (FAILED(open_logs(path))) std::_Exit(1);
+#endif
+    try {
+        // A WinRT launch supplies a single opaque string, not a shell command.
+        wchar_t executable[] = WIND_EXECUTABLE;
+        wchar_t* argv[] = {executable, activation.empty() ? nullptr : &activation[0], nullptr};
+        code = windaot_windows_main(activation.empty() ? 1 : 2, argv);
+    } catch (...) {
+        std::fputs("Unhandled exception leaving the Windows entry point.\n", stderr);
+    }
+    std::fflush(nullptr);
+#ifdef WIND_DIAGNOSTICS
+    FILE* result = nullptr;
+    if (_wfopen_s(&result, (path + L"result.txt").c_str(), L"wb") == 0) {
+        std::fprintf(result, "%d\n", code);
+        std::fclose(result);
+    }
+#endif
+    InterlockedExchange(&exitCode, code);
+    ComPtr<ICoreApplicationExit> shutdown;
+    if (FAILED(RoGetActivationFactory(HStringReference(L"Windows.ApplicationModel.Core.CoreApplication").Get(),
+                                      IID_PPV_ARGS(&shutdown))) || FAILED(shutdown->Exit()))
+        std::_Exit(code);
+    shutdown.Reset();
+    if (worker) RoUninitialize();
+}
+
+class View final : public RuntimeClass<RuntimeClassFlags<WinRt>, IFrameworkView>
+{
+    InspectableClass(L"WindAOT.App", BaseTrust);
+    ComPtr<ICoreApplicationView> view_;
+    ComPtr<ICoreWindow> window_;
+    EventRegistrationToken activated_;
+    bool started_ = false;
+
+    HRESULT activate(ICoreApplicationView*, IActivatedEventArgs* args)
+    {
+        WIND_TRY(window_->Activate());
+        // The process owns one GC, entry thread and module-initializer set.
+        if (started_) return S_OK;
+        ComPtr<ILaunchActivatedEventArgs> launch;
+        HString text;
+        if (SUCCEEDED(args->QueryInterface(IID_PPV_ARGS(&launch))))
+            WIND_TRY(launch->get_Arguments(text.GetAddressOf()));
+        UINT32 length = 0;
+        const wchar_t* value = text.GetRawBuffer(&length);
+        try {
+            started_ = true;
+            if (windaot_windows_sta()) run_main(std::wstring(value, length));
+            else std::thread(run_main, std::wstring(value, length)).detach();
+        } catch (...) { return E_FAIL; }
+        return S_OK;
+    }
+public:
+    IFACEMETHOD(Initialize)(ICoreApplicationView* view) override
+    {
+        typedef ABI::Windows::Foundation::ITypedEventHandler<CoreApplicationView*, IActivatedEventArgs*> Handler;
+        auto callback = Callback<Handler>(this, &View::activate);
+        if (!callback) return E_OUTOFMEMORY;
+        WIND_TRY(view->add_Activated(callback.Get(), &activated_));
+        view_ = view;
+        return S_OK;
+    }
+    IFACEMETHOD(SetWindow)(ICoreWindow* window) override
+    {
+        window_ = window;
+#ifdef WIND_DIRECT3D
+        WIND_TRY(wind_create_surface(window));
+#endif
+        return S_OK;
+    }
+    IFACEMETHOD(Load)(HSTRING) override { return S_OK; }
+    IFACEMETHOD(Run)() override
+    {
+        ComPtr<ICoreDispatcher> dispatcher;
+        WIND_TRY(window_->get_Dispatcher(&dispatcher));
+        return dispatcher->ProcessEvents(CoreProcessEventsOption_ProcessUntilQuit);
+    }
+    IFACEMETHOD(Uninitialize)() override
+    {
+        if (view_) view_->remove_Activated(activated_);
+        view_.Reset();
+        window_.Reset();
+        return S_OK;
+    }
+};
+
+class Source final : public RuntimeClass<RuntimeClassFlags<WinRt>, IFrameworkViewSource, FtmBase>
+{
+    InspectableClass(L"WindAOT.ViewSource", BaseTrust);
+public:
+    IFACEMETHOD(CreateView)(IFrameworkView** view) override
+    {
+        *view = Make<View>().Detach();
+        return *view ? S_OK : E_OUTOFMEMORY;
+    }
+};
+}
+
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
+{
+    WIND_TRY(RoInitialize(RO_INIT_MULTITHREADED));
+    ComPtr<ICoreApplication> app;
+    WIND_TRY(RoGetActivationFactory(HStringReference(L"Windows.ApplicationModel.Core.CoreApplication").Get(),
+                                   IID_PPV_ARGS(&app)));
+    auto source = Make<Source>();
+    if (!source) return E_OUTOFMEMORY;
+    HRESULT hr = app->Run(source.Get());
+    // Runtime workers live for the process lifetime. Avoid static teardown
+    // racing them, just as on the desktop console path.
+    std::_Exit(FAILED(hr) ? static_cast<int>(hr) : static_cast<int>(exitCode));
+}

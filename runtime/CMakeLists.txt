@@ -49,18 +49,38 @@ if(MSVC)
     # link mixes the two CRT models. It also pins what the per-config flags
     # would otherwise decide behind this file's back (a Debug config's -MDd),
     # which is the same failure the forced Release above exists to prevent.
-    if(WINDOWS_STORE)
+    if(WINDOWS_STORE OR WIND_WINDOWS_MODEL)
         # AppContainer libraries must use the package-provided CRT. Select
         # the Store import libraries explicitly instead of the desktop CRT.
         set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
-        set(_store_crt "$ENV{VCToolsInstallDir}/lib/arm/store")
+        if(WIND_WINDOWS_MODEL)
+            set(_store_crt "${WIND_WINDOWS_CRT}")
+        else()
+            set(_store_crt "$ENV{VCToolsInstallDir}/lib/arm/store")
+        endif()
         file(TO_CMAKE_PATH "${_store_crt}" _store_crt)
-        if(NOT EXISTS "${_store_crt}/vcruntime.lib" OR NOT EXISTS "${_store_crt}/msvcprt.lib")
-            message(FATAL_ERROR "Install the v143 ARM Store CRT and set VCToolsInstallDir in the ARM developer shell.")
+        if(NOT EXISTS "${_store_crt}/msvcrt.lib" OR NOT EXISTS "${_store_crt}/msvcprt.lib" OR
+           ((NOT WIND_WINDOWS_MODEL OR WIND_WINDOWS_MODEL STREQUAL "uwp") AND NOT EXISTS "${_store_crt}/vcruntime.lib"))
+            message(FATAL_ERROR "Missing Store CRT in ${_store_crt}. Check the architecture and MSVC toolset.")
         endif()
         link_directories(BEFORE "${_store_crt}")
-        add_compile_definitions(DN2CPP_WINDOWS_APP WINAPI_FAMILY=WINAPI_FAMILY_APP)
-        add_link_options(/APPCONTAINER)
+        add_compile_definitions(DN2CPP_WINDOWS_APP)
+        if(WIND_WINDOWS_MODEL MATCHES "^phone")
+            add_compile_definitions(WINAPI_FAMILY=WINAPI_FAMILY_PHONE_APP PSAPI_VERSION=2 _UITHREADCTXT_SUPPORT=0)
+        else()
+            add_compile_definitions(WINAPI_FAMILY=WINAPI_FAMILY_APP)
+        endif()
+        if(WIND_WINDOWS_MODEL)
+            add_compile_definitions(DN2CPP_WINDOWS_HOST)
+        endif()
+        # Match the SDK properties used by the native Direct3D templates.
+        if(WIND_WINDOWS_MODEL STREQUAL "phone80")
+            add_link_options(/APPCONTAINER:NO /NODEFAULTLIB:ole32.lib)
+        elseif(WIND_WINDOWS_MODEL STREQUAL "phone81")
+            add_link_options(/APPCONTAINER /NODEFAULTLIB:ole32.lib /NODEFAULTLIB:kernel32.lib)
+        else()
+            add_link_options(/APPCONTAINER)
+        endif()
     else()
         set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     endif()
@@ -180,14 +200,15 @@ endif()
 
 set(DN2CPP_NATIVEAOT_PAL_DIR "" CACHE PATH "Linux target NativeAOT runtimes/<rid>/native directory")
 option(DN2CPP_INVARIANT_GLOBALIZATION "Build without native culture services" OFF)
-if(WINDOWS_STORE)
-    # This is the ARMNT library subset. Keep every unsupported selection
-    # visible and do not substitute a desktop archive or a different PAL.
-    if(NOT MSVC OR NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES "^ARM(V7|32)?$"
-            OR NOT DN2CPP_SHARED OR DN2CPP_RUNTIME_EXPORT OR DN2CPP_APP_LINK_FLAGS
+if(WINDOWS_STORE OR WIND_WINDOWS_MODEL)
+    # Existing ARMNT host DLLs and packaged executables share the restricted
+    # PAL, but must never silently turn into one another or use a desktop archive.
+    if(NOT MSVC OR (NOT WIND_WINDOWS_MODEL AND
+            (NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES "^ARM(V7|32)?$" OR NOT DN2CPP_SHARED))
+            OR (WIND_WINDOWS_MODEL AND DN2CPP_SHARED) OR DN2CPP_RUNTIME_EXPORT OR DN2CPP_APP_LINK_FLAGS
             OR DN2CPP_APP_LINK_LIBS OR DN2CPP_GDEXTENSION OR DN2CPP_DOTNET_MODULE
             OR EXISTS "${DN2CPP_APP_DIR}/native-assets.txt")
-        message(FATAL_ERROR "WindowsStore requires an ARM32 shared library built from source. Package dependencies with the UWP host.")
+        message(FATAL_ERROR "Build the packaged Windows host or legacy ARM32 library from source without external link overrides.")
     endif()
     if(DN2CPP_USE_CURL OR NOT DN2CPP_INVARIANT_GLOBALIZATION OR NOT DN2CPP_TLS_PROVIDER STREQUAL "DISABLED")
         message(FATAL_ERROR "WindowsStore has no validated network or globalization PAL. This experiment requires an invariant, TLS-disabled export and DN2CPP_USE_CURL=OFF.")
@@ -1351,7 +1372,11 @@ else()
         # LowLevelFutex imports from the api-ms-win-core-synch-l1-2-0 API set. The
         # set has no import library of its own name, so no pinvoke-libs.txt token
         # can carry it (Compilation.IsRuntimeProvidedPInvokeEntry).
-        if(WINDOWS_STORE)
+        if(WIND_WINDOWS_MODEL MATCHES "^phone")
+            target_link_libraries(dn2cpp_runtime PUBLIC WindowsPhoneCore RuntimeObject PhoneAppModelHost)
+        elseif(WIND_WINDOWS_MODEL STREQUAL "store")
+            target_link_libraries(dn2cpp_runtime PUBLIC kernel32 ole32 runtimeobject)
+        elseif(WINDOWS_STORE)
             target_link_libraries(dn2cpp_runtime PUBLIC WindowsApp)
         else()
             target_link_libraries(dn2cpp_runtime PUBLIC ole32 ws2_32 iphlpapi secur32 synchronization)
@@ -2235,7 +2260,7 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
         endif()
         # WindowsApp.lib provides the device-family API contracts. Linking
         # extra desktop import libraries here would defeat its link checks.
-        if(DN2CPP_PINVOKE_LIBS AND NOT WINDOWS_STORE)
+        if(DN2CPP_PINVOKE_LIBS AND NOT WINDOWS_STORE AND NOT WIND_WINDOWS_MODEL)
             target_link_libraries(${DN2CPP_APP_NAME} PRIVATE ${DN2CPP_PINVOKE_LIBS})
         endif()
     endif()

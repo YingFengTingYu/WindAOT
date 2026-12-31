@@ -9,9 +9,14 @@ param(
     [ValidateSet('5.1','5.2','6.0','6.1','6.2','6.3','10.0')][string] $MinOS
 )
 $ErrorActionPreference = 'Stop'
+$requestedSdk = $requestedTools = $null
 $manifest = Join-Path $PSScriptRoot 'windaot.json'
 if (Test-Path -LiteralPath $manifest -PathType Leaf) {
     $project = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+    if ($project.PSObject.Properties['targetProfile'] -and $project.targetProfile.PSObject.Properties['windowsSdk']) {
+        $requestedSdk = $project.targetProfile.windowsSdk
+        $requestedTools = $project.targetProfile.windowsToolset
+    }
     $target = $project.target
     if ($target -in 'x64','x86','arm64','arm32') {
         if ($PSBoundParameters.ContainsKey('Arch') -and $Arch -ne $target) {
@@ -56,7 +61,35 @@ if ($env:VSCMD_ARG_TGT_ARCH -ne $vcArch -or !(Get-Command cl.exe -ErrorAction Si
     $target = if ($Arch -eq 'x64') { 'amd64' } else { $vcArch }
     & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch $target -HostArch amd64 -SkipAutomaticLocation
 }
-$needSdk = !(Get-Command rc.exe -ErrorAction SilentlyContinue)
+if ($requestedTools) {
+    $versionPattern = switch ($requestedTools) {
+        'v145' { '^14\.5' }
+        'v143' { '^14\.[34]' }
+        'v142' { '^14\.2' }
+        'v141' { '^14\.1' }
+        'v140' { '^14\.0' }
+        default { throw "Unknown toolset $requestedTools." }
+    }
+    if ($env:VCToolsVersion -notmatch $versionPattern) {
+        $finder = "$env:ProgramFiles\Microsoft Visual Studio\Installer\vswhere.exe"
+        if (!(Test-Path -LiteralPath $finder)) {
+            $finder = [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFilesX86'), 'Microsoft Visual Studio\Installer\vswhere.exe')
+        }
+        $roots = & $finder -all -products '*' -property installationPath
+        $chosen = $roots | ForEach-Object { Get-ChildItem "$_\VC\Tools\MSVC\14.*" -Directory -ErrorAction SilentlyContinue } |
+            Where-Object { $_.Name -match $versionPattern -and (Test-Path -LiteralPath "$($_.FullName)\bin\Hostx64\$vcArch\cl.exe") } |
+            Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+        if (!$chosen) { throw "Use a matching $requestedTools developer shell for $vcArch." }
+        $vc = $chosen.FullName
+        $env:VCToolsVersion = $chosen.Name
+        $env:VCToolsInstallDir = "$vc\"
+        $env:PATH = "$vc\bin\Hostx64\$vcArch;$vc\bin\Hostx64\x64;$env:PATH"
+        $env:INCLUDE = "$vc\include;$env:INCLUDE"
+        $env:LIB = "$vc\lib\$vcArch;$env:LIB"
+    }
+}
+$needSdk = !(Get-Command rc.exe -ErrorAction SilentlyContinue) -or
+    ($requestedSdk -and "$env:WindowsSDKVersion".TrimEnd('\','/') -ne $requestedSdk)
 if ($Arch -eq 'arm32') {
     # A newer installed kit may provide rc.exe and headers but omit ARM libs.
     foreach ($lib in 'libucrt.lib','kernel32.lib') {
@@ -69,12 +102,15 @@ if ($needSdk) {
     $kits = "${env:ProgramFiles(x86)}\Windows Kits\10"
     $sdk = Get-ChildItem "$kits\bin" -Directory -Filter '10.*' |
         Where-Object {
+            (!$requestedSdk -or $_.Name -eq $requestedSdk) -and
             (Test-Path -LiteralPath "$($_.FullName)\x64\rc.exe") -and
             (Test-Path -LiteralPath "$kits\Lib\$($_.Name)\ucrt\$vcArch\libucrt.lib") -and
             (Test-Path -LiteralPath "$kits\Lib\$($_.Name)\um\$vcArch\kernel32.lib")
         } |
         Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
-    if (!$sdk) { throw "Install a Windows SDK with $vcArch libraries." }
+    if (!$sdk) { throw "Install a Windows SDK $requestedSdk with $vcArch libraries." }
+    $env:WindowsSDKVersion = "$sdk\"
+    $env:WindowsSdkDir = "$kits\"
     $env:PATH = "$kits\bin\$sdk\x64;$env:PATH"
     $sdkInclude = "$kits\Include\$sdk\ucrt;$kits\Include\$sdk\shared;$kits\Include\$sdk\um;$kits\Include\$sdk\winrt;$kits\Include\$sdk\cppwinrt"
     $sdkLib = "$kits\Lib\$sdk\ucrt\$vcArch;$kits\Lib\$sdk\um\$vcArch"

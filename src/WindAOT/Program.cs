@@ -84,7 +84,7 @@ internal static class Program
                 TargetFrameworkPaths = framework.Assemblies,
                 VerifiedFramework = framework.Selection(options.Profile, options.Crypto, options.TlsProvider),
                 DirectPInvokes = options.Sdk != null ? AndroidSdkInput.DirectPInvokes :
-                    options.AndroidWindow ? AndroidWindowHost.DirectPInvokes : null,
+                    options.AndroidWindow ? AndroidWindowHost.DirectPInvokes : options.WindowsApp?.Bindings.DirectPInvokes,
                 TypeMapEntryAssembly = options.Sdk?.TypeMapEntry,
                 UnmanagedEntryPointAssemblies = options.Sdk?.Exports ?? [],
                 RuntimeProperties = options.RuntimeProperties,

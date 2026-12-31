@@ -514,8 +514,8 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
     // The only reference to `stdout` outside the PAL, and not a write: it configures
     // the stream the Windows PAL's console sink happens to use. A target whose console
     // is not stdio makes this inert rather than wrong.
-    _setmode(_fileno(stdout), _O_BINARY);
-    _setmode(_fileno(stderr), _O_BINARY);
+    if (_fileno(stdout) >= 0) _setmode(_fileno(stdout), _O_BINARY);
+    if (_fileno(stderr) >= 0) _setmode(_fileno(stderr), _O_BINARY);
 #endif
 #ifdef DN2CPP_USE_BOEHM_GC
 #ifdef DN2CPP_GC_OWN_IMAGE_ROOTS

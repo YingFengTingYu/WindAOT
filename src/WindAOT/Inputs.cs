@@ -135,6 +135,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, RuntimePack
         }
         var resolved = new Inputs(main, images.Values.Where(v => v != main).OrderBy(v => v.Name, StringComparer.Ordinal).ToArray(), pack);
         options.Sdk?.Validate(resolved);
+        options.WindowsApp?.Bindings.Resolve(resolved);
         return resolved;
     }
 
