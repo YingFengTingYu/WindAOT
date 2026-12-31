@@ -670,6 +670,28 @@ internal sealed partial class Compilation
         bool runtimeName = false;
         if (api.Name >= 0)
             names = LookupNames(Operand(app, site, api.Name), out runtimeName);
+        if (api.Op is ReflectionOp.GetMethod or ReflectionOp.GetMethods && ReflectionMembers != ReflectionMemberPolicy.Default)
+        {
+            // Replaying a helper argument can establish a concrete invocation.
+            // An enumeration or unknown name on a forwarded Type doesn't request
+            // every method. The original pass already selected direct owners.
+            if ((runtimeName || api.Op == ReflectionOp.GetMethods)
+                && app.TypeInputs is not null && site.Receiver.TypeParameters is not null)
+                return;
+            // A mutable field's initializer may guide a subsequent Invoke, but
+            // only its contract guarantees metadata at an opaque field read.
+            // Retain explicit typeof alternatives even when the paths merge.
+            var receiver = site.Receiver;
+            if (ReflectionMembers == ReflectionMemberPolicy.Roots && receiver.Unknown >= 0
+                && app.Summary.Unknowns[receiver.Unknown] is { Reason: UnknownReason.StaticField, MultipleOrigins: false } field
+                && !IsAnnotatedFieldRead(app.Method.Module, field) && receiver.Alternatives is { } alternatives)
+            {
+                var direct = alternatives.Where(id => app.Summary.Terms[id] is not
+                    { Kind: TermKind.TypeToken, Number: ReflectionSummary.MutableFieldType }).ToArray();
+                if (direct.Length != alternatives.Length)
+                    owners = Resolve(app, new RValue(direct, receiver.Unknown, receiver.TypeParameters, receiver.MemberParameters));
+            }
+        }
         int? memberTypes = api.Op == ReflectionOp.GetMember && api.MemberTypes >= 0
             ? MemberTypesMask(Operand(app, site, api.MemberTypes)) : null;
         bool flagsKnown = true;

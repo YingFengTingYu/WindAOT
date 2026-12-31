@@ -296,6 +296,9 @@ internal sealed class ReflectionSummary
     /// a value type or a sealed type without variant type parameters, and otherwise child 0,
     /// the receiver's unknown.</summary>
     internal const long StaticReceiver = 2;
+    // A possible typeof(T) value imported from a mutable static field is
+    // positive evidence for execution, but isn't an explicit lookup root.
+    internal const long MutableFieldType = 3;
     /// <summary>The <see cref="RTerm.Number"/> of an <c>ldvirtftn</c> <see cref="TermKind.MemberToken"/>.</summary>
     internal const long VirtualTarget = 1;
     // A MethodDef on the open declaring definition, even in an instantiated body.
@@ -3978,7 +3981,7 @@ internal sealed class SummaryInterpreter
                 && (shape.Model != ReflectionSummarizer.FieldModel.Cache || state.Values.Count > 0))
             {
                 foreach (var c in state.Values)
-                    value = Join(value, Import(c.Source, c.Value, token, reason));
+                    value = Join(value, Import(c.Source, c.Value, token, reason, isStatic && shape.PossibleValuesOnly));
                 if (!building && (state.HoldsArray || state.ArrayEscaped))
                     value = Join(value, ArrayOf(state, token, reason));
                 // A store may run after this read or affect another instance.
@@ -4229,12 +4232,20 @@ internal sealed class SummaryInterpreter
     // A value interpreted in another body. An unknown that names a token of the module keeps
     // its reason, a parameter names that body's method, and one that names the other body's
     // locals or offsets becomes the field it was read through.
-    private RValue Import(SummaryInterpreter source, RValue value, int field, UnknownReason reason)
+    private RValue Import(SummaryInterpreter source, RValue value, int field, UnknownReason reason,
+        bool mutableStatic = false)
     {
         var memo = new Dictionary<int, int>();
         var result = RValue.None;
         for (int k = 0; k < value.Count; k++)
-            result = Join(result, ValueOf(ImportTerm(source, value.Alternatives![k], memo, field, reason)));
+        {
+            int id = value.Alternatives![k];
+            var term = source.Terms[id];
+            int imported = mutableStatic && term is { Kind: TermKind.TypeToken, Number: 0 }
+                ? Term(TermKind.TypeToken, term.Token, null, ReflectionSummary.MutableFieldType)
+                : ImportTerm(source, id, memo, field, reason);
+            result = Join(result, ValueOf(imported));
+        }
         if (value.Unknown >= 0)
             result = Join(result, new RValue(null, ImportUnknown(source, value.Unknown, field, reason),
                 memberParameters: value.MemberParameters));
