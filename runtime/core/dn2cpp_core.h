@@ -6302,6 +6302,9 @@ int32_t dn2cpp_marshal_get_last_error(void);
 // way. Reached from Path.GetTempPath's win-x64 GetTempPath2W feature probe (via
 // NativeLibrary.TryGetExport/GetExport).
 void* dn2cpp_native_library_get_symbol(void* handle, Dn2CppString* symbolName);
+#if defined(_WIN64) && !defined(DN2CPP_WINDOWS_APP)
+void dn2cpp_pin_native_library();
+#endif
 
 // NativeAOT-style native-library binding. Resolver registrations are keyed by the
 // declaring assembly's simple-name handle and retain the managed delegate as a GC

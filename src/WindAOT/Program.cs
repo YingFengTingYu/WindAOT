@@ -197,6 +197,8 @@ internal static class Program
                 return TranspileDriver.RunAndroidLibrary(job, out runtimePackVersion);
             if (options.CustomNativeMain != null)
                 return TranspileDriver.RunCustomNativeMain(job, out runtimePackVersion);
+            if (options.WindowsLibrary)
+                return TranspileDriver.RunWindowsLibrary(job, out runtimePackVersion);
             return TranspileDriver.RunConsole(job, out runtimePackVersion);
         }
         finally

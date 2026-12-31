@@ -50,6 +50,8 @@ internal sealed class Arguments
     internal TargetProfile Profile { get; private set; } = null!;
     internal WindowsPackage? WindowsApp { get; private set; }
     internal string? CustomNativeMain { get; private set; }
+    internal bool WindowsLibrary { get; private set; }
+    internal bool WindowsDll => WindowsLibrary || CustomNativeMain == "shared";
     internal UwpProject? Uwp { get; private set; }
     internal string? RuntimePack { get; private set; }
     internal bool ExternalRuntimePack { get; private set; }
@@ -90,6 +92,7 @@ internal sealed class Arguments
                                          mips32, mips32le, mips64, mips64le, s390x, loongarch32, loongarch64, sparc64 and sh4.
         --platform <windows|linux|android> Select the target OS. Default is the conversion host.
         --custom-native-main <mode>       Windows x64 desktop host calls __managed__Main (executable or shared).
+        --windows-library                 Windows x64 DLL with named UnmanagedCallersOnly exports and no Main.
         --windows-model <model>           desktop (default), uwp (uap), store, phone81 (WinRT), phone80 (native).
         --windows-sdk <version>           Windows 10 SDK build (e.g. 10.0.26100.0) or historical 8.0 / 8.1 SDK.
         --windows-toolset <toolset>       MSVC toolset family, e.g. v143. Historical targets pin their Store CRT.
@@ -264,6 +267,7 @@ internal sealed class Arguments
                     if (result.CustomNativeMain is not ("executable" or "shared"))
                         throw new ArgumentException("--custom-native-main expects executable or shared.");
                     break;
+                case "--windows-library" when !result.WindowsLibrary: result.WindowsLibrary = true; break;
                 case "--windows-model" when model == null: model = Next(); break;
                 case "--windows-sdk" when windowsSdk == null: windowsSdk = Next(); break;
                 case "--windows-toolset" when toolset == null: toolset = Next(); break;
@@ -505,9 +509,12 @@ internal sealed class Arguments
         if (result.UnmanagedEntryPointAssemblies.Count != 0 &&
             (result.Profile.System != TargetSystem.Windows || result.WindowsApp != null || result.Uwp != null))
             throw new ArgumentException("--generateunmanagedentrypoints requires a Windows desktop target.");
-        if (result.CustomNativeMain != null && (result.Profile.System != TargetSystem.Windows ||
+        if (result.WindowsLibrary && result.CustomNativeMain != null)
+            throw new ArgumentException("--windows-library and --custom-native-main select different entry point contracts.");
+        if ((result.WindowsLibrary || result.CustomNativeMain != null) && (result.Profile.System != TargetSystem.Windows ||
             result.Profile.Cpu != TargetCpu.X64 || result.WindowsApp != null || result.Uwp != null))
-            throw new ArgumentException("--custom-native-main requires a Windows x64 desktop target.");
+            throw new ArgumentException((result.WindowsLibrary ? "--windows-library" : "--custom-native-main") +
+                " requires a Windows x64 desktop target.");
         if (result.CompactConsole && result.Platform != "windows")
             throw new ArgumentException("--compact-console is only applicable to Windows.");
         if (result.Check && (result.Content.Count > 0 || result.Output != null))
