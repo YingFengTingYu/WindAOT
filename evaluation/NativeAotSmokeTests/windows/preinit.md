@@ -361,3 +361,17 @@ observable side effect still runs once at first access. The positive probe check
 directions of extension and four integer widths. CoreCLR, SDK NativeAOT, WindAOT x64
 on and off and x86 on returned 100. Upstream x64 passed these indirect loads and stopped
 at `TestInitBlock.Simple` line 1523 (0xC0000409). CPU masking preserved the results.
+
+## Bounded static byte fills
+
+`initblk` and the CoreLib `Unsafe.InitBlock` and `InitBlockUnaligned` managed-byte overloads
+accept a zero- or one-byte fill of an ordinary byte static on the owner. As in Microsoft's
+`TypePreinit.cs`, the size check is against the addressed field. A larger write discards
+the speculative plan. The original overrun test then observes the native runtime layout,
+which happened to place its two bytes together in both x64 runs. The evaluator makes no
+assumption about adjacency.
+
+The fixture checks zero and one byte plus a length supplied by a mutable dependency.
+CoreCLR, SDK NativeAOT, WindAOT x64 on and off and x86 on returned 100. The original
+passed both block tests and `TestDataflow`, then stopped at `TestConversions.IntConversions`
+line 1708 (0xC0000409) in both x64 CPU modes.
