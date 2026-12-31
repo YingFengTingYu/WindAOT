@@ -4,7 +4,7 @@ Linux libc is a target dimension, not a host preference. Existing `--platform li
 
 ## Verified core matrix (current checkpoint)
 
-All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all seven introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All seven Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
+All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all eight introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All eight Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
 
 | Target | Core matrix | Actual execution environment | Source runtime pack |
 | --- | ---: | --- | --- |
@@ -14,6 +14,7 @@ All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64
 | linux-musl-x86 | 5/5 | Alpine 3.24 i386 real Linux kernel, QEMU system | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-riscv64 | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-s390x | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
+| linux-musl-ppc64 | 5/5 | Bootlin musl QEMU user (ELFv2 big-endian) | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-ppc64le | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
 
 x64 also passed ThreadLocalValues, LoadMessages, standard named-culture ICU, and standard AUTO managed RSA/SHA. UnixSockets was environment-blocked at the stock CoreCLR oracle. SH4 below is only an isolated toolchain preflight, not a supported target.
@@ -210,3 +211,10 @@ Both GC modes explicitly logged Unity collectors 7.7.0, six collections each ([S
 Bootlin `powerpc64le-power8--musl--stable-2025.08-1` GCC 14.3.0 / musl 1.2.5, archive SHA256 `c32887d632e86da99a1c4efcc4358aa803b89d0d9651df65fb9d241c8edcd6cc`. Standalone [thread/atomic](ppc64le/thread-atomic.out) and [main stack](ppc64le/stack-probe.out) native controls passed under QEMU. ELF64 little-endian, e_flags low ABI bits 2 (ELFv2), `/lib/ld-musl-powerpc64le.so.1`; the GCC frame-registration alias GLIBC_2.0 is already covered by the existing narrow compiler-runtime exception. Source-built and audited CoreLib SHA256 `3e2cb0d79a086e4ee4b17abf39426d6ea1a847f8afb22a883564b6983bbfbd89` ([receipt](ppc64le/corelib.json)); 184-file independent builtin-PAL pack verified. No collector change was needed (PowerPC's existing ELF data-start selection is correct). Invariant, builtin PAL subset only.
 
 Five unchanged real managed applications independently passed twice each: [RuntimePlatform](ppc64le/RuntimePlatform.json), [BclAbi](ppc64le/BclAbi.json) (64-bit pointer/C long/NFloat, little endian), [Portability](ppc64le/Portability.json) ([STW](ppc64le/GC-stop-the-world.err) and [incremental](ppc64le/GC-incremental.err) both Unity GC 7.7.0 with six actual collections), [LinuxFileTime64](ppc64le/LinuxFileTime64.json), [UnixLibrary](ppc64le/UnixLibrary.json). Native images and transitive dependency closure are all musl; the original glibc pack cannot be selected for this musl target. **35/35** basic test configurations across seven actual musl architectures.
+
+
+## Phase 2: PPC64 (big-endian LP64, ELFv2)
+
+Bootlin `powerpc64-power8--musl--stable-2025.08-1`, GCC 14.3.0 / musl 1.2.5, archive SHA256 `37b16e86732696c6d30f4ac41ac6e279567ed1014c05dc44899600a9c8ada8ab`. Independent [thread/atomic](ppc64/thread-atomic.out) and [main stack](ppc64/stack-probe.out) controls passed under QEMU. Big-endian musl uses **ELFv2**, unlike the existing big-endian glibc ELFv1 target. The ABI profile, compiler macro check and ELF flag check enforce this distinction for musl, preserving the original glibc policy. The old glibc image was independently rejected as musl. Source-built and verified CoreLib SHA256 `1725ef6b1ed8e6fda375a34fa8dbf3f8b686d74c683d48da7a1093ec680b95df` ([receipt](ppc64/corelib.json)); 184-file builtin-PAL pack verified.
+
+Five managed applications passed twice each: [RuntimePlatform](ppc64/RuntimePlatform.json), [BclAbi](ppc64/BclAbi.json) (64-bit pointer/C long/NFloat, big endian), [Portability](ppc64/Portability.json) ([STW](ppc64/GC-stop-the-world.err) and [incremental](ppc64/GC-incremental.err) both six actual Unity GC collections), [LinuxFileTime64](ppc64/LinuxFileTime64.json), [UnixLibrary](ppc64/UnixLibrary.json). Exact original frozen inputs, target oracle, interpreter and dependency closure were checked. Invariant builtin PAL subset only. **40/40** basic configurations across eight actual musl architectures.

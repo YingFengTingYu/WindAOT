@@ -17,7 +17,7 @@ from check_linux import ROOT, check_run, digest, require, run
 from check_linux_targets import (TARGETS, check_gc_modes, check_runtime, elf_target,
                                  expected_output, input_files, prepare_input)
 
-MUSL = {"x64": "x86_64", "x86": "i386", "arm64": "aarch64", "arm32": "armhf", "riscv64": "riscv64", "s390x": "s390x", "ppc64le": "powerpc64le"}
+MUSL = {"x64": "x86_64", "x86": "i386", "arm64": "aarch64", "arm32": "armhf", "riscv64": "riscv64", "s390x": "s390x", "ppc64le": "powerpc64le", "ppc64": "powerpc64"}
 DEFAULTS = ("RuntimePlatform", "BclAbi", "Portability", "LinuxFileTime64", "LoadMessages", "ThreadLocalValues", "UnixLibrary", "UnixSockets")
 
 
@@ -120,6 +120,8 @@ def probe(options, case, runtime):
     elf = (directory / "elf.log").read_text()
     actual, flags = elf_target(header, elf)
     require(actual == options.target, f"Wrong ELF architecture {actual}")
+    if actual in ("ppc64", "ppc64le"):
+        require(flags & 3 == 2, "Musl PPC64 requires ELFv2")
     loader = re.search(r"Requesting program interpreter: ([^]]+)\]", elf)
     needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", elf)
     require(loader and loader[1] == f"/lib/ld-musl-{MUSL[options.target]}.so.1" and "libc.so.6" not in needed

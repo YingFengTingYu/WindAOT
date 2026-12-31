@@ -196,8 +196,8 @@ internal sealed class TargetProfile
             throw new ArgumentException("--linux-libc glibc or musl requires --platform linux.");
         if (linuxLibc == "musl" && minOS != null)
             throw new ArgumentException("--min-os sets a glibc symbol-version ceiling, not a musl version.");
-        if (linuxLibc == "musl" && architecture is not ("x64" or "arm64" or "x86" or "arm32" or "riscv64" or "s390x" or "ppc64le"))
-            throw new ArgumentException("The experimental musl targets are x64, arm64, x86, arm32, riscv64, s390x and ppc64le.");
+        if (linuxLibc == "musl" && architecture is not ("x64" or "arm64" or "x86" or "arm32" or "riscv64" or "s390x" or "ppc64le" or "ppc64"))
+            throw new ArgumentException("The experimental musl targets are x64, arm64, x86, arm32, riscv64, s390x, ppc64le and ppc64.");
         if (platform != "windows" && (windowsModel ?? windowsSdk ?? windowsToolset ?? windowsFamily) != null)
             throw new ArgumentException("Windows deployment options require --platform windows.");
         if (platform == "android") return Android(architecture, abi, minOS);
@@ -217,7 +217,7 @@ internal sealed class TargetProfile
             "arm64" => (TargetCpu.Arm64, windows ? "windows-arm64" : "aapcs64", "armv8-a"),
             "arm32" when windows => (TargetCpu.Arm32, "windows-armnt", "armv7-thumb2-vfpv3-d32-neon"),
             "arm32" when !windows => (TargetCpu.Arm32, "aapcs32", "arm"),
-            "ppc64" when !windows => (TargetCpu.Ppc64, "ppc64", "powerpc64"),
+            "ppc64" when !windows => (TargetCpu.Ppc64, linuxLibc == "musl" ? "ppc64-elfv2" : "ppc64", "powerpc64"),
             "ppc64le" when !windows => (TargetCpu.Ppc64le, "ppc64le", "powerpc64le"),
             "armv5" when !windows => (TargetCpu.Armv5, "aapcs32-soft", "armv5te"),
             "armv6" when !windows => (TargetCpu.Armv6, "aapcs32-soft", "armv6"),

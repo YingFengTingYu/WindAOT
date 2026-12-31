@@ -103,15 +103,15 @@ Reject("windows", "arm32", "armeabi-v7a", "10.0");
 Reject("windows", "arm64", null, "6.1");
 Reject("windows", "x64", null, "5.1");
 Reject("windows", "x86", null, "2.17");
-foreach (string cpu in new[] { "x64", "arm64", "x86", "arm32", "riscv64", "s390x", "ppc64le" })
+foreach (string cpu in new[] { "x64", "arm64", "x86", "arm32", "riscv64", "s390x", "ppc64le", "ppc64" })
 {
     var p = TargetProfile.Resolve("linux", cpu, null, null, linuxLibc: "musl");
     Require(p is { Experimental: true, Libc: "musl", BaselineKind: "musl", Platform: "linux" });
     Require(p.RuntimeIdentifier == "linux-musl-" + (cpu == "arm32" ? "arm" : cpu));
-    Require(p.Abi == TargetProfile.Resolve("linux", cpu, null, null).Abi);
+    Require(p.Abi == (cpu == "ppc64" ? "ppc64-elfv2" : TargetProfile.Resolve("linux", cpu, null, null).Abi));
 }
 foreach (var invalid in new[] { ("windows", "x64", (string?)null, "musl"), ("linux", "x64", "2.17", "musl"),
-                                ("linux", "x64", (string?)null, "bionic"), ("linux", "ppc64", (string?)null, "musl") })
+                                ("linux", "x64", (string?)null, "bionic"), ("linux", "sh4", (string?)null, "musl") })
 {
     try { TargetProfile.Resolve(invalid.Item1, invalid.Item2, null, invalid.Item3, linuxLibc: invalid.Item4); }
     catch (ArgumentException) { continue; }
