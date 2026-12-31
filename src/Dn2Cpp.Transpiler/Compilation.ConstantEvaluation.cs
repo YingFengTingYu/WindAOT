@@ -322,6 +322,9 @@ internal sealed partial class Compilation
                 if (objectMethod && op is (ILOpCode.Stsfld or ILOpCode.Stfld or ILOpCode.Ldsflda or ILOpCode.Ldflda
                     or ILOpCode.Starg or ILOpCode.Starg_s or ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Constrained))
                     throw new NotSupportedException("expected a non-mutating instance helper");
+                if (initializer is not null && module != initializer.Module
+                    && op is ILOpCode.Stsfld or ILOpCode.Ldsfld or ILOpCode.Ldsflda)
+                    throw new NotSupportedException("unsupported cross-module static field access");
                 if (receiver is not null && op is (ILOpCode.Stsfld or ILOpCode.Ldsfld or ILOpCode.Newobj or ILOpCode.Newarr
                     or ILOpCode.Starg or ILOpCode.Starg_s))
                     throw new NotSupportedException("unsupported constructor operation");
@@ -510,6 +513,8 @@ internal sealed partial class Compilation
                         var address = Pop();
                         if (receiver is not null && address.Object == receiver)
                             StoreObjectField(receiver, insn, fieldValue);
+                        else if (address.Member is { } entry)
+                            StoreEntryField(method, insn, entry, fieldValue);
                         else
                             StoreInstanceField(StructField(module, insn, address), fieldValue);
                         break;

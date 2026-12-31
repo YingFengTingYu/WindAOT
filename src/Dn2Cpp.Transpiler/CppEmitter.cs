@@ -10726,6 +10726,16 @@ internal sealed partial class CppEmitter
     {
         foreach (var (member, data) in fields)
         {
+            if (data.Struct is { } nested)
+            {
+                EmitNumericFields(sb, $"{prefix}{member.CppAccess}.", nested.Fields);
+                continue;
+            }
+            if (data.FieldAddress is { } address)
+            {
+                sb.AppendLine($"{prefix}{member.CppAccess} = reinterpret_cast<intptr_t>(&{address.Field.CppStaticName});");
+                continue;
+            }
             if (data.IUnknownSlot is { } entry)
             {
                 sb.AppendLine($"{prefix}{member.CppAccess} = unknownSlots[{(int)entry}];");
