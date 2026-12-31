@@ -77,3 +77,18 @@ Both progressed through TestFieldMetadata, TestContainment and
 TestInterfaceMethod. In the usage profile, before retaining abstract slots,
 the first interface lookup reported a missing method. Both then stopped
 with ArgumentException in TestByRefLikeTypeMethod.
+
+## Open delegates on byref-like value types
+
+[RuntimeMethodInfo](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/MethodInfos/RuntimeMethodInfo.cs)
+models the open receiver of a value type instance method as a reference to
+the declaring type. WindAOT's synthetic receiver now preserves the byref-like
+flag of that type when matching delegate signatures. The existing receiver
+comparison and restrictions on boxing still apply.
+
+[OpenRefStructDelegates](../../OpenRefStructDelegates/Program.cs) passed
+four checks on SDK NativeAOT and both WindAOT GC modes using the roots options
+above. It checks mutation of the original receiver, rejection of a by-value
+receiver and a distinct generic instantiation, and a value type argument.
+Both original projects now pass TestByRefLikeTypeMethod. They next failed
+the mscorlib-qualified lookup in TestILScanner.
