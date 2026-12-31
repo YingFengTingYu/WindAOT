@@ -38,8 +38,9 @@ internal readonly struct ConstValue
     internal static ConstValue String(string? text) => new(StackKind.Ref, 0, text);
     internal static ConstValue Reference(InitialObject instance) => new(StackKind.Ref, 0, instance);
     internal static ConstValue Native(long bits) => new(StackKind.Ptr, bits);
+    internal static ConstValue RealLiteral(double value) => new(StackKind.R8, BitConverter.DoubleToInt64Bits(value));
     internal static ConstValue Real(double value) => double.IsFinite(value)
-        ? new(StackKind.R8, BitConverter.DoubleToInt64Bits(value))
+        ? RealLiteral(value)
         : throw new NotSupportedException("non-finite initial value");
     internal double Number => BitConverter.Int64BitsToDouble(Bits);
     internal static ConstValue Value(InitialStruct value) => new(StackKind.Struct, 0, value);
@@ -188,7 +189,7 @@ internal sealed partial class Compilation
             return body;
         }
 
-        private static ConstValue Store(PrimitiveTypeCode type, ConstValue value)
+        private static ConstValue Store(PrimitiveTypeCode type, ConstValue value, bool temporary = false)
         {
             if (value.Kind == StackKind.I4)
             {
@@ -204,7 +205,13 @@ internal sealed partial class Compilation
                 }
             }
             if (value.Kind == StackKind.R8 && type is PrimitiveTypeCode.Single or PrimitiveTypeCode.Double)
-                return type == PrimitiveTypeCode.Single ? ConstValue.Real((float)value.Number) : value;
+            {
+                // Non-finite literals can flow through arguments, returns and locals
+                // to a comparison. Don't commit NaN payloads to static storage.
+                if (temporary && !double.IsFinite(value.Number))
+                    return value;
+                return ConstValue.Real(type == PrimitiveTypeCode.Single ? (float)value.Number : value.Number);
+            }
             if (value.Kind == StackKind.I8 && type is PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64
                 || value.Kind == StackKind.Ref && value.Object is null && type == PrimitiveTypeCode.String
                 || value.IsNative
@@ -368,7 +375,7 @@ internal sealed partial class Compilation
                     {
                         var input = Pop();
                         locals[local] = initializer is not null && types[local] == PrimitiveTypeCode.Object
-                            && input.Kind == StackKind.Ref ? input : Store(types[local], input);
+                            && input.Kind == StackKind.Ref ? input : Store(types[local], input, temporary: true);
                     }
                     else if (locals[local].Struct is { } item)
                         Push(CopyValue(item));
@@ -456,7 +463,7 @@ internal sealed partial class Compilation
                             StoreInstanceField(IndirectField(destination, op), indirect);
                         break;
                     case ILOpCode.Ldc_r4 or ILOpCode.Ldc_r8 when initializer is not null:
-                        Push(ConstValue.Real(insn.FloatOperand));
+                        Push(ConstValue.RealLiteral(insn.FloatOperand));
                         break;
                     case ILOpCode.Conv_i or ILOpCode.Conv_u or ILOpCode.Conv_r4 or ILOpCode.Conv_r8
                         or ILOpCode.Conv_i1 or ILOpCode.Conv_i2 or ILOpCode.Conv_i4 or ILOpCode.Conv_i8
@@ -636,9 +643,11 @@ internal sealed partial class Compilation
             if (input.Kind != StackKind.R8)
                 throw new NotSupportedException("expected a numeric conversion operand");
 
-            // Unchecked floating conversions saturate at the destination width.
-            // ConstValue.Real rejects non-finite input and output.
             double number = input.Number;
+            if (!double.IsFinite(number))
+                return op is ILOpCode.Conv_r4 or ILOpCode.Conv_r8 ? input
+                    : throw new NotSupportedException("non-finite integer conversion");
+            // Unchecked floating conversions saturate at the destination width.
             return op switch
             {
                 ILOpCode.Conv_i1 => ConstValue.I4(sbyte.CreateSaturating(number)),
@@ -789,17 +798,21 @@ internal sealed partial class Compilation
                 return CompareReference(op, left, right);
             if (left.Kind == StackKind.R8 && right.Kind == StackKind.R8)
             {
-                // ConstValue.Real admits only finite inputs, so there is no
-                // unordered case. Arithmetic still falls back to the target.
+                // Floating .un predicates include unordered operands. Negate the
+                // opposite ordered predicate so a NaN on either side compares true.
                 double x = left.Number, y = right.Number;
                 bool match = op switch
                 {
                     ILOpCode.Beq or ILOpCode.Ceq => x == y,
                     ILOpCode.Bne_un => x != y,
-                    ILOpCode.Blt or ILOpCode.Blt_un or ILOpCode.Clt or ILOpCode.Clt_un => x < y,
-                    ILOpCode.Bgt or ILOpCode.Bgt_un or ILOpCode.Cgt or ILOpCode.Cgt_un => x > y,
-                    ILOpCode.Ble or ILOpCode.Ble_un => x <= y,
-                    ILOpCode.Bge or ILOpCode.Bge_un => x >= y,
+                    ILOpCode.Blt or ILOpCode.Clt => x < y,
+                    ILOpCode.Bgt or ILOpCode.Cgt => x > y,
+                    ILOpCode.Ble => x <= y,
+                    ILOpCode.Bge => x >= y,
+                    ILOpCode.Blt_un or ILOpCode.Clt_un => !(x >= y),
+                    ILOpCode.Bgt_un or ILOpCode.Cgt_un => !(x <= y),
+                    ILOpCode.Ble_un => !(x > y),
+                    ILOpCode.Bge_un => !(x < y),
                     _ => throw new NotSupportedException("unsupported floating-point operation"),
                 };
                 return ConstValue.I4(match ? 1 : 0);

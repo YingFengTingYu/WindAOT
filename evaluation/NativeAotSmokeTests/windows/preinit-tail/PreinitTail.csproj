@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <IlcTrimMetadata>false</IlcTrimMetadata>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Preinitialization">
+      <HintPath>$(OriginalAssembly)</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <IlcArg Include="--preinitstatics" />
+  </ItemGroup>
+  <Target Name="RequireOriginal" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(OriginalAssembly)')" Text="Set OriginalAssembly to the unchanged Preinitialization.dll." />
+  </Target>
+</Project>

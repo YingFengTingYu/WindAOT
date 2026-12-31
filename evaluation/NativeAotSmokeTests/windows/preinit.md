@@ -497,3 +497,52 @@ the type definitions with `ilspycmd --disable-updatecheck -l c` gave these input
 | Locked WindAOT CoreCLR target | `A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B` |
 
 The full WindAOT executable still fails here. No substitute type was introduced.
+
+## Separate calls into the unchanged assembly
+
+The [supplemental driver](preinit-tail/Program.cs) invokes one public static
+`Run` per process on the internal test classes. It leaves exceptions unhandled.
+These calls have different reflection roots and no preceding tests, so they cannot
+substitute for the full program's exit 100. A driver exit 0 means the selected
+void method returned normally. The driver referenced the same
+`Preinitialization.dll` as the full program. Its copied dependency also had
+SHA-256 `6460d99470fa8d171016625dd1a99f460254d8b21c4a9ea8f857dfa23f698c3b`.
+
+From the repository root, set `$original` to the absolute path of that managed
+DLL, `$pack` to the locked runtime pack and `$out` to a fresh output directory.
+Use the same SDK package source as the [Windows runner](README.md#reproduce).
+
+```powershell
+$p = 'evaluation/NativeAotSmokeTests/windows/preinit-tail/PreinitTail.csproj'
+dotnet build $p -c Release -p:OriginalAssembly=$original -o "$out/managed"
+Get-FileHash $original, "$out/managed/Preinitialization.dll"
+dotnet publish $p -c Release -p:OriginalAssembly=$original -p:PublishAot=true -p:RuntimeFrameworkVersion=11.0.1 -r win-x64 -o "$out/sdk"
+windaot "$out/managed/PreinitTail.dll" -r "$out/managed/Preinitialization.dll" --platform windows --target x64 --runtime-pack $pack --jobs 1 --reflection-discovery retained --reflection-members usage --preinitstatics -o "$out/tailx64"
+```
+
+Build the exported project as in the runner. Run each executable with one of
+`bcl`, `bounds`, `nan` and `division` in separate invocations.
+
+Before this change, the x64 WindAOT driver returned normally for array bounds
+and division overflow. The NaN test failed at line 2240 because the initializer
+was still lazy. [Microsoft's TypePreinit](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs#L1373-L1419)
+uses floating equality and negates the opposite ordered comparison for `.un`.
+WindAOT now carries non-finite literals through locals and calls for these
+comparisons. It still declines non-finite field stores and integer conversions.
+The probe tests NaN on either side, signed zero, infinity, comparison branches
+and an unordered path that must delay an external write until first access.
+
+| Original method | CoreCLR x64 | SDK NativeAOT 11.0.1 x64 | WindAOT x64 | WindAOT x86 |
+| --- | --- | --- | --- | --- |
+| `TestPreinitializedBclTypes.Run` | Null reference at 2182 | 0 | Null reference | Null reference |
+| `TestArrayLoadBounds.Run` | 0 | 0 | 0 | 0 |
+| `TestFloatNaNComparison.Run` | Lazy at 2240 | 0 | 0 | 0 |
+| `TestDivisionOverflow.Run` | 0 | 0 | 0 | 0 |
+
+The failing reflected calls raised `TargetInvocationException` with the listed
+inner exceptions. The process codes were 0xE0434352 on CoreCLR and 0xC0000409
+on WindAOT. The independent `StaticInitializers` probe returned 100 on CoreCLR,
+SDK NativeAOT, WindAOT x64 with the option enabled and disabled, and WindAOT x86
+with it enabled. The full unchanged x64 WindAOT program still exited 0xC0000409
+in `Assert.IsPreinitialized` with a null reference. WindAOT results agreed with
+the default CPU feature set and `DN2CPP_CPU_FEATURES=none`.

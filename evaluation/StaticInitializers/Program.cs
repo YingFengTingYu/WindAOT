@@ -886,6 +886,48 @@ static class LiteralEntry
     static LiteralEntry() => Values.Left.Vtable = 0x111;
 }
 
+static class FloatingComparisons
+{
+    public static readonly bool Equal, Different, Less, Greater, LessOrEqual, GreaterOrEqual, Zero, Infinity;
+    public static readonly int Branches;
+
+    static double Widen(float value) => value;
+    static int Paths(double a, double b)
+    {
+        if (a < b) return 1;
+        if (a > b) return 2;
+        if (a <= b) return 3;
+        if (a >= b) return 4;
+        if (a == b) return 5;
+        return 6;
+    }
+
+    static FloatingComparisons()
+    {
+        double x = Widen(float.NaN);
+        Equal = x == double.NaN;
+        Different = double.NaN != x;
+        Less = x < 0;
+        Greater = 0 > x;
+        LessOrEqual = 0 <= x;
+        GreaterOrEqual = x >= 0;
+        Zero = Widen(-0.0f) == 0;
+        Infinity = Widen(float.NegativeInfinity) < double.PositiveInfinity;
+        Branches = Paths(x, 0) + Paths(0, x) + Paths(x, x);
+    }
+}
+
+static class UnorderedSideEffect
+{
+    public static int Value;
+    static double Read() => double.NaN;
+    static UnorderedSideEffect()
+    {
+        if (Read() <= 0) Value = -1;
+        else Value = ++External.Effects;
+    }
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1188,6 +1230,12 @@ static class Program
             || PublishedEntries.Values.Right.Vtable != (nint)Unsafe.AsPointer(ref Unsafe.AsRef(in Operations.Values))
             || ((ExtendedOperations*)PublishedEntries.Values.Left.Vtable)->Third(7) != 12) return 86;
         if (!HasConstructor(typeof(LiteralEntry)) || LiteralEntry.Values.Left.Vtable != 0x111) return 87;
+        if (HasConstructor(typeof(FloatingComparisons)) != lazy || FloatingComparisons.Equal
+            || !FloatingComparisons.Different || FloatingComparisons.Less || FloatingComparisons.Greater
+            || FloatingComparisons.LessOrEqual || FloatingComparisons.GreaterOrEqual || !FloatingComparisons.Zero
+            || !FloatingComparisons.Infinity || FloatingComparisons.Branches != 18) return 88;
+        if (!HasConstructor(typeof(UnorderedSideEffect)) || External.Effects != 16
+            || UnorderedSideEffect.Value != 17 || External.Effects != 17) return 89;
         return 100;
     }
 }
