@@ -11,6 +11,7 @@ internal sealed partial class Compilation
     internal bool TypeMappingEnabled => _hasTypeMapDeclarations || HasTypeMapRequests;
     private readonly HashSet<(string Group, bool External)> _typeMapRequests = new();
     private readonly HashSet<string> _typeMapUsed = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _nativeExportMetadata = new(StringComparer.Ordinal);
     private readonly HashSet<string> _typeMapConstructed = new(StringComparer.Ordinal);
     private readonly Dictionary<MethodInfo, TypeDesc> _unmanagedSources = new();
     private readonly List<(MethodInfo Method, string Key, bool Constructed)> _pendingNativeExports = new();
@@ -59,7 +60,7 @@ internal sealed partial class Compilation
         _pendingNativeExports.Add((method, MangleArg(source), constructed));
     }
 
-    private void NoteTypeMappingUse(TypeDesc? type, bool newArray = false, bool typeToken = false)
+    private void NoteTypeMappingUse(TypeDesc? type, bool newArray = false, bool typeToken = false, bool metadata = false)
     {
         if (!TracksTypeMapUses || type is null || ContainsGenericVar(type) || ContainsCanonPlaceholder(type)) return;
         if (newArray)
@@ -70,12 +71,17 @@ internal sealed partial class Compilation
         }
         var key = MangleArg(type);
         _mapDirty |= _typeMapUsed.Add(key);
+        // A cast can select an external map row. It cannot supply the
+        // element handle required by an array-conditioned export.
+        metadata |= newArray || typeToken;
+        if (metadata && _pendingNativeExports.Count != 0)
+            _mapDirty |= _nativeExportMetadata.Add(key);
         // MetadataEETypeNode upgrades reflection-visible value types,
         // delegates and arrays to constructable types.
         if (typeToken && _pendingNativeExports.Count != 0
             && (MapValueType(type) || type.Class is { IsDelegate: true } || type.Kind is TypeKind.SZArray or TypeKind.MDArray))
             _mapDirty |= _typeMapConstructed.Add(key);
-        if (type.Element is { } element) NoteTypeMappingUse(element);
+        if (type.Element is { } element) NoteTypeMappingUse(element, metadata: metadata);
     }
 
     private void ImportTypeMappings()
@@ -153,7 +159,7 @@ internal sealed partial class Compilation
         for (int i = _pendingNativeExports.Count - 1; i >= 0; i--)
         {
             var (method, key, constructed) = _pendingNativeExports[i];
-            if (!(constructed ? _typeMapConstructed : _typeMapUsed).Contains(key)) continue;
+            if (!_typeMapConstructed.Contains(key) && (constructed || !_nativeExportMetadata.Contains(key))) continue;
             _pendingNativeExports.RemoveAt(i);
             Reach(method);
             ReachRootInitializer(method);
@@ -170,7 +176,7 @@ internal sealed partial class Compilation
             NoteTypeIdentityClosure(row.Group);
             if (!external) NoteTypeIdentityClosure(row.Condition!);
             NoteTypeIdentityClosure(row.Target);
-            NoteTypeMappingUse(row.Target);
+            NoteTypeMappingUse(row.Target, metadata: true);
             // This is a Type-based Activator call. A direct constructor edge
             // alone would keep the IL but omit its reflection invoker.
             if (_typeMapEntry is not null && row.Target.Class is { IsAbstract: false, IsInterface: false } owner
