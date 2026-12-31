@@ -90,7 +90,7 @@
     "Portability": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
     "LinuxFileTime64": "7e1b2097fcf64bf9cb8e7c9c2ff7bacf5ce081a03b8849d7dfd80242175e51a4"
   },
-  "passCount": 1,
+  "passCount": 2,
   "totalProbes": 4,
   "complete": false,
   "probes": [
@@ -148,6 +148,68 @@
       "validatedOutput": [
         "abi ptr=4 long=4 nfloat=4 little=True",
         "PASS BCL ABI"
+      ]
+    },
+    {
+      "name": "RuntimePlatform",
+      "input": "4e77de5ed64533fbb8a36097d06e76ad593109c481c45a24b6f51cad9be8b253",
+      "inputFiles": {
+        "RuntimePlatform.deps.json": "5828bc4a73c72f5c4d936ea041028508a68286054cf46bc397e2e3085fdb6df9",
+        "RuntimePlatform.dll": "4e77de5ed64533fbb8a36097d06e76ad593109c481c45a24b6f51cad9be8b253",
+        "RuntimePlatform.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+      },
+      "image": "1a2a8ffe64b7bb08d6dc418843a6793618e1bf2ba66bdb48c80a6efb0a7de5c5",
+      "elf": {
+        "bits": 32,
+        "byteOrder": "little",
+        "machine": 8,
+        "flags": 1342181383,
+        "stack": "RW",
+        "needed": [
+          "libatomic.so.1",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld.so.1"
+        ],
+        "debug": null
+      },
+      "coreclr": "0628b99e1a3679dc32c09e8f9c2ad1cc7b9b07228ec4d87ade581cc645f9b3ec",
+      "expected": "32b10babd6a485d8c4feeff2a11a89f30e61eecde6a5948ece066cc9278b4e11",
+      "stdout": "32b10babd6a485d8c4feeff2a11a89f30e61eecde6a5948ece066cc9278b4e11",
+      "manifest": "ba3670ff1ebe6c78a60396d6a5c8d9b0f4b162812cab5b1dfb330aab8b1d0d04",
+      "runtimePack": {
+        "rid": "linux-mips32le",
+        "version": "11.0.1-windaot.coreclr.linux-mips32le",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "26E6117680FAF15F6E680C7531A9E9C25318BBC09F340C078B335D60B5A367EA",
+        "contract": "windaot-v1",
+        "managedSha256": "fb5e19f52800cee20d721db22fd05b0099763b526643d5ae7596ef71d65d4681",
+        "coreLibSha256": "E0FAC8FB91003E710C25D3615C38B3503C0F349E96E72301BCF1B30AED2A4DA8",
+        "palMode": "builtin"
+      },
+      "nativeBytes": 2983008,
+      "directGlibc": "2.38",
+      "gcModes": null,
+      "reachableMethods": 2367,
+      "translationUnits": 8,
+      "repeat": 2,
+      "caseStatus": "pass",
+      "validatedOutput": [
+        "process=-1",
+        "os=-1",
+        "process64=False",
+        "system64=False",
+        "ridData=linux-mips32le",
+        "rid=linux-mips32le",
+        "width=4",
+        "target=linux"
       ]
     }
   ]
