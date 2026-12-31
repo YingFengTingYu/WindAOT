@@ -962,11 +962,16 @@ internal sealed partial class Compilation
         {
             Method = m, Summary = summary, Canonical = ContextIsCanonical(m.Context),
         };
+        bool hasGetType = false, scansTypeFlow = false;
         for (int i = 0; i < summary.Sites.Length; i++)
         {
             var site = summary.Sites[i];
             if (liveness is not null && !liveness.LiveAt(site.Offset))
                 continue;
+            if (site.Api.Op == ReflectionOp.ObjectGetType)
+                hasGetType = true;
+            else if (site.Api.Op is not (ReflectionOp.GetTypeFromHandle or ReflectionOp.MemberFromHandle))
+                scansTypeFlow = true;
             try
             {
                 _typeParameterFlow.NoteIntrinsic(m, GetReflectionSummarizer(m.Module), summary, site);
@@ -978,15 +983,30 @@ internal sealed partial class Compilation
             }
         }
         ObserveGenericReflectionCalls(app, liveness);
-        ApplyTypeContracts(m, summary, liveness);
+        // NativeAOT's Object_GetType intrinsic is below the body scan threshold.
+        // A query such as Type.BaseType or an annotated input/output can trigger
+        // analysis. Forwarding Type to an ordinary parameter does not.
+        scansTypeFlow |= ApplyTypeContracts(m, summary, liveness);
+        if (hasGetType && scansTypeFlow && ReflectionMembers == ReflectionMemberPolicy.Roots)
+            foreach (var site in summary.Sites)
+            {
+                if (site.Api.Op != ReflectionOp.ObjectGetType || liveness is not null && !liveness.LiveAt(site.Offset))
+                    continue;
+                try { NoteGetTypeReceiver(app, site); }
+                catch (NotSupportedException e) when (!IsMustEscape(e))
+                {
+                    // A receiver that does not decode supplies no type contract.
+                }
+            }
     }
 
     private readonly TypeParameterFlow<MethodInfo> _typeParameterFlow =
         new(static (caller, token) => caller.Module.MethodMap.GetValueOrDefault((MethodDefinitionHandle)SRME.EntityHandle(token)));
 
-    private void ApplyTypeContracts(MethodInfo method, ReflectionSummary summary, BranchLiveness? liveness)
+    private bool ApplyTypeContracts(MethodInfo method, ReflectionSummary summary, BranchLiveness? liveness)
     {
-        if (summary.TypeArgumentSites.Length == 0 && summary.TypeWrites.Length == 0 && !_typeParameterFlow.HasPending) return;
+        if (summary.TypeArgumentSites.Length == 0 && summary.TypeWrites.Length == 0 && !_typeParameterFlow.HasPending) return false;
+        bool hasContract = false;
         var app = new ReflectionApplication
         {
             Method = method, Summary = summary, Canonical = ContextIsCanonical(method.Context),
@@ -998,7 +1018,7 @@ internal sealed partial class Compilation
                 continue;
             try
             {
-                ApplyAnnotatedTypeArgument(app, i);
+                hasContract |= ApplyAnnotatedTypeArgument(app, i);
             }
             catch (NotSupportedException e) when (!IsMustEscape(e))
             {
@@ -1019,6 +1039,7 @@ internal sealed partial class Compilation
                 }
                 if (_typeParameterFlow.ObserveOutput(method, summary, site)) continue;
                 var members = site.FieldToken == 0 ? site.Declared : FieldWriteMembers(method, site.FieldToken);
+                hasContract |= members != AccessedMembers.None;
                 _typeParameterFlow.Require(method, site.Value, members);
                 ApplyAccessedValue(app, site.Value, members);
             }
@@ -1089,6 +1110,7 @@ internal sealed partial class Compilation
                 // Apply the same resolution policy as the original call site.
             }
         }
+        return hasContract;
     }
 
     private AccessedMembers FieldWriteMembers(MethodInfo method, int token)
@@ -1098,13 +1120,13 @@ internal sealed partial class Compilation
             : GetReflectionSummarizer(owner.Module).FieldMembers(field.Handle);
     }
 
-    private void ApplyAnnotatedTypeArgument(ReflectionApplication app, int index)
+    private bool ApplyAnnotatedTypeArgument(ReflectionApplication app, int index)
     {
         var argument = app.Summary.TypeArgumentSites[index];
         var caller = app.Method;
         var callee = ResolveMethodHandle(caller.Module, SRME.EntityHandle(argument.Token), caller.Context, caller.DeclaringClass);
         if (callee is null || callee.Handle.IsNil)
-            return;
+            return false;
         var members = argument.MemberInput ? AccessedMembers.None
             : GetReflectionSummarizer(callee.Module).GetDynamicallyAccessedMemberTypes(callee.Handle, argument.Parameter, argument.ByReference);
         bool direct = callee.Rva != 0 && (!argument.Callvirt || !callee.IsVirtual
@@ -1114,6 +1136,7 @@ internal sealed partial class Compilation
             _typeParameterFlow.ObserveCall(caller, app.Summary, index, callee);
         ApplyAccessedValue(app, argument.Argument, members);
         NoteServiceTypeArgument(app, callee, argument);
+        return members != AccessedMembers.None;
     }
 
     private const AccessedMembers ConstructorMembers =
@@ -1381,8 +1404,6 @@ internal sealed partial class Compilation
             case ReflectionOpKind.OwnerMetadata:
             {
                 var owner = Op(api.Target);
-                if (api.Op == ReflectionOp.ObjectGetType)
-                    NoteGetTypeReceiver(app, site);
                 if (api.Op == ReflectionOp.GetInterfaceMap)
                     NoteInterfaceMaps(app, site.Receiver, site.Operands[0]);
                 if (api.Op == ReflectionOp.ScopedFieldFromHandle)

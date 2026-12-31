@@ -32,6 +32,19 @@ class BareReceiver
 }
 
 [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)]
+class ForwardedReceiver
+{
+    private int Hidden() => 6;
+}
+
+[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)]
+class AnnotatedReceiver
+{
+    private int Hidden() => 7;
+    public void Unused() { }
+}
+
+[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)]
 sealed class ExactReceiver
 {
     private int Hidden() => 5;
@@ -49,6 +62,16 @@ static class Program
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static Type BareType(BareReceiver value) => value.GetType();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static MethodInfo[] Forwarded(ForwardedReceiver value) => Listed(value.GetType());
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static MethodInfo[] Query([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] Type type)
+        => Listed(type);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static MethodInfo[] Annotated(AnnotatedReceiver value) => Query(value.GetType());
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static Type ExactType(ExactReceiver value)
@@ -74,6 +97,9 @@ static class Program
         GC.KeepAlive(new Unqueried());
         if (Listed(typeof(Unqueried)).Length != 0) throw new Exception("allocation alone");
         if (Listed(BareType(new BareReceiver())).Length != 0) throw new Exception("bare GetType helper");
+        if (Forwarded(new ForwardedReceiver()).Length != 0) throw new Exception("unannotated Type argument");
+        var annotated = Annotated(new AnnotatedReceiver());
+        if (annotated.Length != 1 || annotated[0].Name != "Hidden") throw new Exception("annotated Type argument");
         if (Listed(ExactType(new ExactReceiver())).Length != 0) throw new Exception("sealed static receiver");
         Console.WriteLine("PASS GetType receiver and allocation");
         return 100;

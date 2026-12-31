@@ -103,12 +103,15 @@ Under roots, WindAOT defers application type annotations until a
 receiver and an allocated implementation meet. It applies the annotation
 to the concrete type and annotated bases. The existing type flow
 summary distinguishes bare identity helpers from methods that also
-query members or carry type arguments or outputs. This approximation
+query members or use annotated type arguments or outputs. An ordinary
+Type parameter alone does not request a scan. Only live sites in the
+current instantiation contribute. This approximation
 does not model every SDK trigger, such as a call carrying a diagnostic
 attribute.
 
 [GetTypeContracts](../../GetTypeContracts/Program.cs) checks the runtime
-base, invocation of the single retained method and five negative paths.
+base, invocation of the single retained method, forwarding with and
+without a parameter annotation and five other negative paths.
 CoreCLR listed both methods. SDK NativeAOT returned 100 with an IL2070
 warning on the deliberately opaque Type parameter. The control and
 the unchanged Dataflow.Run driver both returned 100 in WindAOT default,
