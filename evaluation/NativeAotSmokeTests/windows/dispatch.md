@@ -34,3 +34,25 @@ progressed through the dynamic invoke stubs to `TestImportFailure`.
 Interfaces still failed at the default variant test. The worker assertion
 in `RunMoreThanMaxJobsMakesOneJobWaitForStarvationDetection` terminated
 the process with `0xC0000409`.
+
+## Instance interface dispatch
+
+[DispatchResolve](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/Runtime.Base/src/System/Runtime/DispatchResolve.cs)
+looks for class implementations before default bodies. It considers an
+exact and then a variant mapping at each class level. WindAOT now keeps
+the mapping level when resolving a slot, with the same interface order
+used by static dispatch. A more derived variant class mapping takes
+precedence over an inherited exact mapping.
+
+The pinned `Interfaces.Run` completed successfully, including the dynamic
+cast and static virtual groups. The focused test also exposed a fault in
+the generic context of a shared default method on a top-level interface.
+[SealedVTableNode](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs)
+selects the interface providing the generic context. WindAOT passes that
+context through the existing method forwarder. A class base chain cannot
+identify which closed interface provides the body.
+
+[VariantInstanceCalls](../../VariantInstanceCalls/Program.cs) returned
+100 under CoreCLR, SDK NativeAOT and WindAOT. It covers exact and variant
+implementations, class hierarchy order, overloads, delegates, covariance,
+default method context and value-type invariance.
