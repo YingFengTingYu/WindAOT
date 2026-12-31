@@ -11,10 +11,14 @@ internal sealed partial class AppleExport
         // A flat iOS bundle containing a root Resources/ or Contents/
         // directory is interpreted as a different CFBundle layout. macOS
         // resources already live below Contents/Resources.
-        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "WindResources.sha256" };
         if (profile.System == TargetSystem.IOS)
+        {
+            if (reserved.Contains(app))
+                throw new InvalidDataException("Executable name conflicts with the resource manifest.");
             reserved.UnionWith([app, "Info.plist", "PkgInfo", "embedded.mobileprovision", "_CodeSignature",
                 "Contents", "Resources", "Frameworks"]);
+        }
         foreach (string path in runfiles)
         {
             if (path.IndexOfAny([';', '$', '"']) >= 0)
@@ -45,7 +49,7 @@ internal sealed partial class AppleExport
         }
         if (Bundle)
         {
-            Copy("PruneResources.cmake");
+            Copy("SyncResources.cmake");
             if (Model.DeviceIpa) Copy("PackageIPA.cmake");
         }
         if (Product == "static")

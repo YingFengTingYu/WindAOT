@@ -56,41 +56,41 @@ function(_wind_apple_bundle target)
     set_target_properties(${target} PROPERTIES MACOSX_BUNDLE ON MACOSX_BUNDLE_INFO_PLIST "${_plist}"
         MACOSX_BUNDLE_GUI_IDENTIFIER "${_wind_bundleIdentifier}"
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${_wind_bundleIdentifier}"
+        XCODE_ATTRIBUTE_INFOPLIST_FILE "${_plist}"
         XCODE_ATTRIBUTE_INFOPLIST_EXPAND_BUILD_SETTINGS NO
         XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE NO XCODE_ATTRIBUTE_SKIP_INSTALL NO)
     if(_wind_cmakeSystem STREQUAL "iOS")
         set_target_properties(${target} PROPERTIES XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "${_wind_deviceFamily}")
     endif()
-    # The CMake resource phase strips the leading Resources/ on iOS and
-    # preserves it on macOS. Keep nested directories, including *.lproj.
-    file(GLOB_RECURSE _resources CONFIGURE_DEPENDS LIST_DIRECTORIES false
-        RELATIVE "${_wind_root}/runfiles" "${_wind_root}/runfiles/*")
-    # Ninja copies resources independently. Make a resource-only change
-    # invalidate the link so POST_BUILD signs the final bundle again.
-    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_plist}")
-    foreach(_item IN LISTS _resources)
-        get_filename_component(_folder "${_item}" DIRECTORY)
-        set(_source "${_wind_root}/runfiles/${_item}")
-        set_source_files_properties("${_source}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources/${_folder}")
-        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_source}")
-        target_sources(${target} PRIVATE "${_source}")
-    endforeach()
-
-    # Removing a resource also removes its LINK_DEPENDS entry. Keep the
-    # list as a link input so a deletion alone re-runs cleanup and signing.
-    set(_manifest "${CMAKE_CURRENT_BINARY_DIR}/WindResources.list")
-    file(GENERATE OUTPUT "${_manifest}" CONTENT "${_resources}")
-    set(_prune "${_wind_root}/apple/PruneResources.cmake")
-    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_manifest}" "${_prune}")
+    # Xcode plans Copy Bundle Resources before a scheme can regenerate its
+    # project. Resolve the live file set in the always-run post-build phase,
+    # before CodeSign. The workload has already compiled platform assets.
+    set(_sync "${_wind_root}/apple/SyncResources.cmake")
+    set(_outputs "")
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+        # A script with no in-bundle outputs does not invalidate Xcode's
+        # CodeSign task on a resource-only change. Use the actual product
+        # directory (also for Archive), not a hardcoded Release path. The
+        # leading slash prevents CMake from prefixing the build directory.
+        set(_outputs BYPRODUCTS "/$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/WindResources.sha256")
+    else()
+        # Other generators run POST_BUILD only when linking. Track contents
+        # and membership so a pure deletion also reruns the signing step.
+        file(GLOB_RECURSE _resources CONFIGURE_DEPENDS LIST_DIRECTORIES false "${_wind_root}/runfiles/*")
+        set(_manifest "${CMAKE_CURRENT_BINARY_DIR}/WindResources.list")
+        file(GENERATE OUTPUT "${_manifest}" CONTENT "${_resources}")
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_plist}" "${_sync}" "${_manifest}" ${_resources})
+    endif()
     set(_folder "")
     if(_wind_cmakeSystem STREQUAL "Darwin")
         set(_folder "/Contents/Resources")
     endif()
-    add_custom_command(TARGET ${target} POST_BUILD
+    add_custom_command(TARGET ${target} POST_BUILD ${_outputs}
         COMMAND "${CMAKE_COMMAND}" "-Dbundle=$<TARGET_BUNDLE_DIR:${target}>" "-Dfolder=${_folder}"
-            "-Dsource=${_wind_root}/runfiles" "-Dmanifest=${_manifest}"
+            "-Dsource=${_wind_root}/runfiles" "-Dexecutable=$<TARGET_FILE_NAME:${target}>"
+            "-Dxcode=$<STREQUAL:${CMAKE_GENERATOR},Xcode>"
             "-Dprevious=${CMAKE_CURRENT_BINARY_DIR}/WindResources-$<CONFIG>.installed"
-            -P "${_prune}" VERBATIM)
+            -P "${_sync}" VERBATIM)
 endfunction()
 
 function(_wind_apple_sign target)

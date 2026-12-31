@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the shipped CLI and MSBuild targets on one Apple slice. Never boot a simulator."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -177,6 +178,14 @@ class Slice:
         self.image(image)
         require((resources / asset).read_bytes() == (HERE / "Bundle" / asset).read_bytes(), "Missing resource")
         result = self.report["products"]["app"] = {"linked": True, "ran": False}
+        plist = project / "apple/Info.plist"
+        plist.write_text(plist.read_text().replace("WindParameters", "WindUpdated"))
+        self.build(project, configure=False)
+        updated = plistlib.loads((content / "Info.plist").read_bytes())
+        require(updated.get("WindUpdated") == metadata["WindParameters"] and "WindParameters" not in updated,
+                "The active build still uses a stale Info.plist")
+        if not device:
+            run("codesign", "--verify", "--strict", bundle)
         # Resource deletion alone must invalidate the signed bundle. A stale
         # file would otherwise also ship in an unsigned device IPA.
         extra = "Assets/文 件.txt"
@@ -184,9 +193,16 @@ class Slice:
         source.write_bytes(b"temporary")
         self.build(project, configure=False)
         require((resources / extra).read_bytes() == b"temporary", "Resource was not added")
+        renamed = "Assets/改名.dat"
+        source = source.rename(project / "runfiles" / renamed)
+        self.build(project, configure=False)
+        require(not (resources / extra).exists() and (resources / renamed).read_bytes() == b"temporary",
+                "Resource rename left stale contents")
+        if not device:
+            run("codesign", "--verify", "--strict", bundle)
         source.unlink()
         self.build(project, configure=False)
-        require(not (resources / extra).exists() and image.is_file() and
+        require(not (resources / renamed).exists() and image.is_file() and
                 (resources / asset).is_file(), "Resource removal changed the wrong files")
         result["resourceRemoval"] = True
         if not device:
@@ -198,6 +214,11 @@ class Slice:
             require((resources / asset).read_bytes() == changed, "Resource was not updated")
             run("codesign", "--verify", "--strict", bundle)
             result["signature"] = "ad-hoc"
+        if self.xcode:
+            manifest = (resources / "WindResources.sha256").read_text().splitlines()
+            line = hashlib.sha256((resources / asset).read_bytes()).hexdigest() + "  " + asset
+            require(line in manifest and not any(entry.endswith((extra, renamed)) for entry in manifest),
+                    "Stale Xcode resource manifest")
         if device:
             build = self.check(project)
             sentinel = build / "ipa/Release/Payload/keep"
@@ -207,7 +228,8 @@ class Slice:
             require(sentinel.read_text() == "unrelated", "IPA staging mutated an unrelated Payload")
             with zipfile.ZipFile(build / "ipa/Release/Bundle.ipa") as ipa:
                 require(not ipa.testzip(), "Corrupt IPA")
-                require("Payload/Bundle.app/" + extra not in ipa.namelist(), "Deleted resource in IPA")
+                require(all("Payload/Bundle.app/" + name not in ipa.namelist() for name in (extra, renamed)),
+                        "Deleted resource in IPA")
                 for path in (asset, "Info.plist", "Bundle"):
                     require(ipa.read("Payload/Bundle.app/" + path) == (bundle / path).read_bytes(),
                             f"Incorrect IPA payload: {path}")

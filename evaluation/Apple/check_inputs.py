@@ -19,23 +19,65 @@ def archive(root, sdk, arch, version="15.0"):
     return lib
 
 
-def check_pruning(project, root):
+def check_resources(project, root):
     bundle = root / "test.app"
     bundle.mkdir()
     (bundle / "keep").write_bytes(b"not a resource")
-    (bundle / "obsolete").write_bytes(b"old asset")
-    manifest, previous = root / "list", root / "previous"
-    command = ["cmake", f"-Dbundle={bundle}", "-Dfolder=", f"-Dsource={project / 'runfiles'}",
-               f"-Dmanifest={manifest}", f"-Dprevious={previous}", "-P", project / "apple/PruneResources.cmake"]
-    manifest.write_text("obsolete")
+    source, previous = root / "live-assets", root / "previous"
+    source.mkdir()
+    command = ["cmake", f"-Dbundle={bundle}", "-Dfolder=", f"-Dsource={source}",
+               "-Dexecutable=Fixture", f"-Dprevious={previous}", "-P", project / "apple/SyncResources.cmake"]
+    (source / "obsolete").write_bytes(b"old asset")
     run(*command)
-    manifest.write_text("")
+    require((bundle / "obsolete").read_bytes() == b"old asset", "Missing new resource")
+    (source / "obsolete").rename(source / "新 文件")
     run(*command)
-    require((bundle / "keep").read_bytes() == b"not a resource" and not (bundle / "obsolete").exists(),
+    require((bundle / "新 文件").read_bytes() == b"old asset" and not (bundle / "obsolete").exists(),
+            "Stale file after renaming a resource")
+    (source / "新 文件").unlink()
+    run(*command)
+    require((bundle / "keep").read_bytes() == b"not a resource" and not (bundle / "新 文件").exists(),
             "Bundle cleanup must only remove previously copied resources")
+    changing = source / "entry"
+    changing.write_bytes(b"original")
+    run(*command)
+    changing.rename(source / "Entry")
+    run(*command)
+    require("Entry" in os.listdir(bundle) and "entry" not in os.listdir(bundle), "Case-only rename lost")
+    (source / "Entry").unlink()
+    changing.mkdir()
+    (changing / "nested").write_bytes(b"nested")
+    run(*command)
+    require((bundle / "entry/nested").read_bytes() == b"nested", "File to directory transition failed")
+    (changing / "nested").unlink()
+    changing.rmdir()
+    changing.write_bytes(b"new")
+    (bundle / "entry/other").write_bytes(b"unrelated")
+    run(*command, expect_error="collides with a directory")
+    require((bundle / "entry/other").read_bytes() == b"unrelated", "Cleanup removed an unrelated file")
+    (bundle / "entry/other").unlink()
+    run(*command)
+    require((bundle / "entry").read_bytes() == b"new", "Directory to file transition failed")
+    for name in ["info.PLIST", "Fixture", "_CodeSignature", "WindResources.sha256"]:
+        (source / name).write_bytes(b"reserved")
+        run(*command, expect_error="Reserved bundle resource path")
+        (source / name).unlink()
+    (source / "source-link").symlink_to(root, target_is_directory=True)
+    run(*command, expect_error="Unexpected bundle resource path")
+    (source / "source-link").unlink()
+    marker = bundle / "WindResources.sha256"
+    marker.symlink_to(previous)
+    run("cmake", "-Dxcode=1", *command[1:], expect_error="Unexpected bundle resource path")
+    marker.unlink()
     # Replacing a resource directory with a symlink must not let cleanup
     # follow the link and remove an unrelated file outside the bundle.
     (bundle / "redirect").symlink_to(root, target_is_directory=True)
+    (source / "redirect").mkdir()
+    (source / "redirect/new").write_bytes(b"no")
+    run(*command, expect_error="Unexpected bundle resource path")
+    require(not (root / "new").exists(), "Copy followed a symlink")
+    (source / "redirect/new").unlink()
+    (source / "redirect").rmdir()
     previous.write_text("redirect/previous")
     run(*command, expect_error="Unexpected bundle resource path")
     require(previous.is_file(), "Bundle cleanup followed a symlink")
@@ -82,7 +124,7 @@ def check(tool, pack, root):
     source = root / "standalone"
     version = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version").stdout.strip()
     run(*sim, "--apple-sdk", version, "-o", source)
-    check_pruning(source, root)
+    check_resources(source, root)
     for sdk in ("iphonesimulator", "iphoneos"):
         sdk_path = run("xcrun", "--sdk", sdk, "--show-sdk-path").stdout.strip()
         run("cmake", "-S", source, "-B", root / sdk, "-G", "Ninja",

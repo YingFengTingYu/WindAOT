@@ -159,6 +159,7 @@ dotnet msbuild evaluation/AppleSdk/Desk/Desk.csproj -t:WindAOT \
 - `--apple-framework CoreText` 链接系统 Framework。传名称即可。可重复使用 `--apple-native` 加入 C、C++、Objective-C、Objective-C++ 源码、头文件及静态库。使用不同的文件名。静态库的 Mach-O 成员须匹配 CPU、平台和部署版本。应用中的 `DllImport("__Internal")` 可直接调用这些符号。见[包含原生资源读取器的普通项目](../evaluation/Apple/Bundle/Bundle.csproj)。
 - `--apple-plist` 接受 XML Info.plist。包名、可执行文件、平台、部署版本由导出目标决定。应用自定义键、隐私声明和嵌套字典保留。`--application-id` 可覆盖 bundle identifier。UIKit 控制台提供自己的场景声明。需要自己管理场景时，使用托管入口或平台项目。
 - `--content path/to/Assets` 保留最后一级目录名及内部路径。macOS 应用包使用 `Contents/Resources/Assets`，iOS 使用 `Assets`。iOS 顶层的 `Resources`、`Contents` 会改变系统对包结构的识别，`Frameworks` 和签名目录也有专用用途。可用 NSBundle 定位打包资源。许可证与资源一起分发。
+- 导出后可直接编辑 `apple/Info.plist` 中的应用字段，或增删、改名和替换 `runfiles/` 内的普通文件。下次构建会在签名前同步文件，只清理先前安装且本次已移除的资源。直接构建 Xcode 的 `program` scheme 也会更新包内的 `WindResources.sha256` 清单，供 Xcode 追踪签名依赖。请保留这个顶层文件名。修改项目中的资源编译设置或资产目录时需重新导出。
 - macOS 和模拟器可执行产物默认本地 ad hoc 签名 `--apple-sign -`。设备默认 `--apple-sign off`。静态库随最终应用签名。`--apple-entitlements` 选择权限文件。工作负载项目会保留非空的合并权限文件，显式参数可覆盖它。未签名的工作负载导出保留文件供日后使用。
 - 配置设备签名时使用 Xcode 生成器。`--apple-team <TeamID> --apple-sign automatic` 选择自动签名。手动配置使用 `--apple-sign "Apple Development" --apple-provision "<描述文件名称>"` 并按需指定团队。项目中的证书和描述文件不会自动移植到导出工程。需要核对 bundle identifier、权限、证书和本机已配置的描述文件。打包时，选择了正式身份的设备应用须通过签名检查并含嵌入的描述文件。
 
