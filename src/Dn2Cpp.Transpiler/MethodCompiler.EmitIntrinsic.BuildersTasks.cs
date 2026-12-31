@@ -93,31 +93,36 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_threadpool_queue({Cast(callback, "Dn2CppObject*")}, {state}, {(name == "QueueUserWorkItem" ? "true" : "false")})");
                 return true;
             }
-            // UnsafeQueueUserWorkItem(IThreadPoolWorkItem, bool preferLocal) -> bool
-            // (always true): fire-and-forget the work item's Execute() on the same
+            // UnsafeQueueUserWorkItem(IThreadPoolWorkItem, bool preferLocal)
+            // and CoreLib's high-priority wait completions run Execute() on the same
             // pool. The Execute implementation is resolved through the receiver's
             // interface table at enqueue time and packaged as the callback+state
             // pseudo-delegate the pool's fire-and-forget path already invokes
             // (dn2cpp_threadpool_queue_workitem). The reachability twin — marking
             // IThreadPoolWorkItem.Execute used so every allocated work-item type
             // wires + reaches its body — is ReachThreadPoolWorkItemExecute.
-            case ("System.Threading.ThreadPool", "UnsafeQueueUserWorkItem")
-                when sig.ParameterTypes is
-                    [{ Kind: TypeKind.Class, Class: { IsInterface: true } wiItf },
-                     { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }]
+            case ("System.Threading.ThreadPool", "UnsafeQueueUserWorkItem" or "UnsafeQueueHighPriorityWorkItemInternal")
+                when (name == "UnsafeQueueUserWorkItem"
+                        ? sig.ReturnType.Primitive == PrimitiveTypeCode.Boolean
+                            && sig.ParameterTypes is [_, { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }]
+                        : Method.Module.AssemblyName == "System.Private.CoreLib" && sig.ParameterTypes.Length == 1 && sig.ReturnType.IsVoid)
+                    && sig.ParameterTypes[0] is { Kind: TypeKind.Class, Class: { IsInterface: true,
+                        FullName: "System.Threading.IThreadPoolWorkItem", Module.AssemblyName: "System.Private.CoreLib" } wiItf }
                     && wiItf.Methods.FirstOrDefault(m =>
                         m.Name == "Execute" && !m.IsStatic && m.Signature.ParameterTypes.Length == 0)
                         is { VtableSlot: >= 0 } wiExec:
             {
-                Pop(); // bool preferLocal — scheduling hint the fixed pool ignores
+                if (!sig.ReturnType.IsVoid) Pop(); // bool preferLocal
                 var wi = Pop();
                 Comp.NoteReferencedType(wiItf);
                 string tmp = NewTemp("Dn2CppObject*");
                 Emit($"{tmp} = {Cast(wi, "Dn2CppObject*")};");
                 Emit($"if ({tmp} == nullptr) dn2cpp_throw_argument_null_param(\"callBack\");");
-                Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_threadpool_queue_workitem({tmp}, " +
-                    $"dn2cpp_resolve_interface({tmp}->type, &{wiItf.CppTypeInfoName})[{wiExec.VtableSlot}])");
+                string invoke = $"dn2cpp_resolve_interface({tmp}->type, &{wiItf.CppTypeInfoName})[{wiExec.VtableSlot}]";
+                if (sig.ReturnType.IsVoid)
+                    Emit($"dn2cpp_threadpool_queue_workitem({tmp}, {invoke}, true);");
+                else
+                    Push(StackKind.I4, "int32_t", $"dn2cpp_threadpool_queue_workitem({tmp}, {invoke})");
                 return true;
             }
             case ("System.Threading.ThreadPool", "get_ThreadCount") when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0:

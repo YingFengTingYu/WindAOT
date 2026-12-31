@@ -799,6 +799,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             if (_c.InvalidTypeLoad(_method) is { } invalid)
             {
                 // A failed import precedes execution of this method's own EH regions.
+                if (invalid.ExplicitGenericLayout)
+                    return _c.Phase == EmitPhase.Planning ? "" : $"{Signature(_method)}\n{{\n    dn2cpp_throw_type_load();\n}}\n";
                 return _c.Phase == EmitPhase.Planning ? "" : $"{Signature(_method)}\n{{\n"
                     + $"    dn2cpp_throw_invalid_initializer({CppEmitter.InvalidInitializerArguments(invalid)});\n}}\n";
             }
@@ -1025,6 +1027,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             && _method.Signature.ParameterTypes is [{ } hashInput] && IsCharSpan(hashInput);
         bool unicodeTables = _method.DeclaringClass.FullName == "System.Globalization.CharUnicodeInfo"
             && _module.AssemblyName == "System.Private.CoreLib";
+        var points = _module.StackTraceLocations?.GetValueOrDefault(_method.Handle);
+        int currentPoint = -1;
         for (int index = 0; index < insns.Count; index++)
         {
             var insn = insns[index];
@@ -1178,6 +1182,20 @@ internal sealed partial class MethodCompiler : IEvalStack
             // exception-region boundary, where another path can join.
             if (_body.Length != insnBodyEnd)
                 _dominatingGuards.Clear();
+            if (points is not null)
+            {
+                int previous = currentPoint;
+                while (currentPoint + 1 < points.Length && points[currentPoint + 1].Offset <= insn.Offset)
+                    currentPoint++;
+                // A branch can enter a statement whose first instruction
+                // did not execute. Re-establish the location at every join.
+                if (currentPoint >= 0 && (previous != currentPoint || _body.Length != insnBodyEnd
+                    || _async is not null && insn.OpCode is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj))
+                {
+                    _tracePoints = points;
+                    Emit($"__shadowFrame.location(&__traceSites[{currentPoint}]);");
+                }
+            }
             if (_nullReceiverDictionaryChecks?.Contains(insn.Offset) == true)
                 Emit("dn2cpp_null_check(a0);");
             _insnBodyStart = _body.Length;
@@ -1396,6 +1414,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         }
         if (_nativeTask)
             sb.AppendLine("    Dn2CppNativeTaskScope __nativeTask;");
+        AppendArrayComponentChecks(sb);
         if (entryGuard is not null)
             sb.AppendLine($"    {entryGuard}();");
         if (_c.EmitCooperativeGcPolls)
@@ -1531,15 +1550,31 @@ internal sealed partial class MethodCompiler : IEvalStack
         return CppEmitter.CppUtf8Literal(typeName + "." + _method.Name + "()" + mark);
     }
 
+    private StackTraceLocation[]? _tracePoints;
+
     private void AppendShadowFrame(StringBuilder sb)
     {
         if (!_c.ShadowStackEnabled)
             return;
         string detail = "";
-        if (_c.NeedsDiagnosticMethods && !_method.Handle.IsNil && !_method.DeclaringClass.Handle.IsNil)
+        string method = "nullptr";
+        if ((_c.NeedsDiagnosticMethods || _method.IsStackTraceHidden)
+            && !_method.Handle.IsNil && !_method.DeclaringClass.Handle.IsNil)
         {
             sb.AppendLine($"    static const Dn2CppTraceMethod __traceMethod = {CppEmitter.DiagnosticMethodLiteral(_method)};");
-            detail = ", &__traceMethod";
+            method = "&__traceMethod";
+            sb.AppendLine("    static const Dn2CppTraceSite __traceStart = { &__traceMethod, nullptr, 0 };");
+            detail = ", &__traceStart";
+        }
+        if (_tracePoints is not null)
+        {
+            sb.AppendLine("    static const Dn2CppTraceSite __traceSites[] = {");
+            foreach (var point in _tracePoints)
+            {
+                string file = CppEmitter.CppUtf8Literal(point.FileName).Replace("?", "\\?");
+                sb.AppendLine($"        {{ {method}, {file}, {point.Line} }},");
+            }
+            sb.AppendLine("    };");
         }
         sb.AppendLine($"    Dn2CppShadowFrame __shadowFrame({ShadowFrameName()}{detail});");
     }

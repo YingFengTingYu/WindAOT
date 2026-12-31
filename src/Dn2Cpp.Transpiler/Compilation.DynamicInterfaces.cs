@@ -46,10 +46,10 @@ internal sealed partial class Compilation
         _dynamicInterfaceCandidates.Clear();
     }
 
-    private void NoteDynamicInterfaceImplementation(ClassInfo type)
+    private CustomAttributeHandle DynamicInterfaceMarker(ClassInfo type)
     {
         if (!type.IsInterface || type.Handle.IsNil || ContainsCanonPlaceholder(type) || ContainsGenericVar(type))
-            return;
+            return default;
         var reader = type.Module.Reader;
         var attrs = reader.GetTypeDefinition(type.Handle).GetCustomAttributes();
         foreach (var handle in attrs)
@@ -59,12 +59,19 @@ internal sealed partial class Compilation
                 "System.Runtime.InteropServices.DynamicInterfaceCastableImplementationAttribute"
                 || DeclaringDefinitionOf(type.Module, attr.Constructor)?.Module.AssemblyName != "System.Private.CoreLib")
                 continue;
-            if (DynamicInterfaceHelpers is not null)
-                ReachDynamicInterface(type, handle);
-            else
-                _dynamicInterfaceCandidates.Add((type, handle));
-            break;
+            return handle;
         }
+        return default;
+    }
+
+    private void NoteDynamicInterfaceImplementation(ClassInfo type)
+    {
+        var marker = DynamicInterfaceMarker(type);
+        if (marker.IsNil) return;
+        if (DynamicInterfaceHelpers is not null)
+            ReachDynamicInterface(type, marker);
+        else
+            _dynamicInterfaceCandidates.Add((type, marker));
     }
 
     // The returned interface supplies method bodies, not an allocation.

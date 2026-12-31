@@ -1171,7 +1171,7 @@ internal sealed partial class Compilation
         // An elided initializer is never compiled (ElidesInitializer).
         if (ElidesInitializer(c))
             return;
-        if (c.StaticCctor is { } cctor)
+        if (c.StaticCctor is { } cctor && !TryPreinitialize(cctor))
             Reach(cctor);
     }
 
@@ -1181,7 +1181,7 @@ internal sealed partial class Compilation
     /// absent network surfaces. RunClassConstructor treats such an initializer as run; only
     /// a declared initializer outside this set and left unreached is unretained.</summary>
     internal bool ElidesInitializer(ClassInfo c) =>
-        c.IntrinsicCppName is not null || c.IsIntrinsicType || c.PlatformIsa is not null
+        c.PreinitializedFields is not null || c.IntrinsicCppName is not null || c.IsIntrinsicType || c.PlatformIsa is not null
         || IsBoundedMethod(c.FullName, ".cctor")
         || IsDynamicCodegenMember(c, ".cctor") || IsAbsentNetworkPalMember(c, ".cctor");
 
@@ -5134,6 +5134,42 @@ internal sealed partial class Compilation
         ambiguous = false;
         if (!itfMethod.IsVirtual)
             return itfMethod.IsStatic || itfMethod.Rva == 0 ? null : itfMethod;
+        var hit = ClassInterfaceSlot(c, itfMethod, out var level);
+        // NativeAOT DispatchResolve looks for class implementations first,
+        // exact then variant at each level. A more derived mapping supersedes
+        // even an exact base mapping. Only then can an interface body win.
+        var want = itfMethod.DeclaringClass;
+        if (level != c && !c.IsInterface && !itfMethod.IsStatic && !itfMethod.Handle.IsNil
+            && itfMethod.Context.MethodArgs.Length == 0 && GenericVarianceMask(want) is int mask and not 0)
+            foreach (var have in RuntimeInterfaceOrder(c))
+            {
+                if (have == want || !VariantMatches(have, want, mask)
+                    || CorrespondingSlotOrNull(have, itfMethod) is not { } slot
+                    || ClassInterfaceSlot(c, slot, out var variantLevel) is not { } body
+                    || variantLevel is null || level == variantLevel
+                    || level is not null && !DerivesFromOrIs(variantLevel, level))
+                    continue;
+                hit = body;
+                level = variantLevel;
+                if (level == c)
+                    break;
+            }
+        if (hit is not null)
+            return ClassSlotBodyOrNull(c, hit);
+        if (itfMethod.IsStatic)
+            return null;
+        // A derived interface's reabstraction, or sibling overrides with no most
+        // specific one, leave the slot without a body.
+        if (DerivedInterfaceImplOrNull(c, itfMethod, out ambiguous) is { } derived)
+            return derived.IsAbstract ? null : derived;
+        return !ambiguous && !itfMethod.IsAbstract && itfMethod.Rva != 0 ? itfMethod : null;
+    }
+
+    // The level that maps a slot may inherit its implementation from a
+    // different class. Keep the mapping level until variant selection ends.
+    private MethodInfo? ClassInterfaceSlot(ClassInfo c, MethodInfo itfMethod, out ClassInfo? level)
+    {
+        level = null;
         var declaring = itfMethod.DeclaringClass;
         List<ClassInfo>? listing = null;
         MethodInfo? hit = null;
@@ -5146,6 +5182,8 @@ internal sealed partial class Compilation
                 (listing ??= new List<ClassInfo>()).Add(b);
                 hit = PublicVirtualImplOrNull(b, b, itfMethod);
             }
+            if (hit is not null)
+                level = b;
         }
         // A listing level with an empty inherited slot fills it from the
         // public virtuals it inherits, base-most listing level first.
@@ -5155,6 +5193,8 @@ internal sealed partial class Compilation
                 var stop = i + 1 < listing.Count ? listing[i + 1] : null;
                 for (var b = listing[i].BaseClass; b is not null && b != stop && hit is null; b = b.BaseClass)
                     hit = PublicVirtualImplOrNull(b, listing[i], itfMethod);
+                if (hit is not null)
+                    level = listing[i];
             }
         // A type that does not implement the interface has no listing level;
         // any same-signature body answers.
@@ -5167,27 +5207,7 @@ internal sealed partial class Compilation
                             hit = m;
                             break;
                         }
-        if (hit is not null)
-            return ClassSlotBodyOrNull(c, hit);
-        if (itfMethod.IsStatic)
-            return null;
-        // A derived interface's reabstraction, or sibling overrides with no most
-        // specific one, leave the slot without a body.
-        if (DerivedInterfaceImplOrNull(c, itfMethod, out ambiguous) is { } derived)
-            return derived.IsAbstract ? null : derived;
-        if (ambiguous)
-            return null;
-        // No class in the hierarchy provides an implementation. If the interface
-        // method itself is a *default interface method* — a concrete (non-abstract)
-        // instance body declared on the interface — the CLR binds the dispatch to
-        // that default. Return it so the implementing type's interface slot points at
-        // the default body rather than a null one, which would fault on dispatch (a
-        // class that inherits an interface's default without overriding it, e.g.
-        // ConsoleBackend inheriting IEmitBackend.ExternallyAllocatedClasses's default).
-        // A truly abstract slot (Rva == 0) has no default and stays null.
-        if (!itfMethod.IsStatic && !itfMethod.IsAbstract && itfMethod.Rva != 0)
-            return itfMethod;
-        return null;
+        return hit;
     }
 
     /// <summary>The explicit body that the most specific interface deriving from
@@ -7067,6 +7087,8 @@ internal sealed partial class Compilation
                 if (insn.Token == 0 || (uint)insn.Token >> 24 == 0x70)
                     continue;
                 var handle = SRME.EntityHandle(insn.Token);
+                if (_explicitGenericLayouts is not null && RejectInvalidLayoutImport(m, handle, insn.Offset))
+                    return;
                 NoteMediumOperand(module, handle, m.Context);
                 if (_dormantEmbeddedOwners.Count != 0
                     && handle.Kind is HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification
@@ -7408,7 +7430,7 @@ internal sealed partial class Compilation
                         if (t is { Name: "RunClassConstructor", DeclaringClass.FullName: "System.Runtime.CompilerServices.RuntimeHelpers" })
                         {
                             if (lastLdtokenType is { Kind: TypeKind.Class, Class: { } lcc }
-                                && lcc.EnsureMembers().StaticCctor is { } lccc)
+                                && lcc.EnsureMembers().StaticCctor is { } lccc && !TryPreinitialize(lccc))
                                 Reach(lccc);
                             constrained = null;
                             continue;

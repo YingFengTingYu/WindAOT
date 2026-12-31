@@ -273,6 +273,7 @@ internal sealed partial class Compilation
         public required MethodInfo Method;
         public required ReflectionSummary Summary;
         public required bool Canonical;
+        public Dictionary<int, RResolved>? TypeInputs;
         /// <summary>The alternatives the resolved terms hold together.</summary>
         public int Resolved;
         public readonly Dictionary<int, RResolved> Terms = new();
@@ -793,10 +794,11 @@ internal sealed partial class Compilation
 
     /// <summary>A site re-applied when its finite template alternative gains a static
     /// instantiation.</summary>
-    private readonly record struct PendingSelection(int Module, int Definition, MethodInfo Method, int Site);
+    private readonly record struct PendingSelection(int Module, int Definition, MethodInfo Method, int Site,
+        Dictionary<int, RResolved>? TypeInputs);
 
     private readonly List<PendingSelection> _pendingReflectionSelections = new();
-    private readonly HashSet<(int, int, MethodInfo, int)> _pendingReflectionSelectionsSeen = new();
+    private readonly HashSet<PendingSelection> _pendingReflectionSelectionsSeen = new();
     private int _pendingSelectionClassCursor;
 
     /// <summary>Definitions a recognized MakeGenericType receives whose closed type exists
@@ -836,6 +838,7 @@ internal sealed partial class Compilation
                 // A member that does not decode is not reflectively reachable either.
             }
         }
+        ObserveGenericReflectionCalls(app, liveness);
         ApplyTypeContracts(m, summary, liveness);
     }
 
@@ -1240,6 +1243,8 @@ internal sealed partial class Compilation
                     NoteInterfaceMaps(app, site.Receiver, site.Operands[0]);
                 if (api.Op == ReflectionOp.ScopedFieldFromHandle)
                     ReachScopedField(owner, Op(1));
+                if (api.Op == ReflectionOp.GetMemberWithSameMetadataDefinitionAs)
+                    NoteListedRows(ResolveMappedMember(app, owner, Op(0)).Items);
                 if (api.Op is ReflectionOp.GetParameters or ReflectionOp.ReturnParameter)
                     NoteParameterProviders(owner, api.Op == ReflectionOp.ReturnParameter);
                 foreach (var cls in ClassesOf(owner))
@@ -1424,7 +1429,16 @@ internal sealed partial class Compilation
             case ReflectionOp.RunClassConstructor:
                 foreach (var cls in ClassesOf(target))
                     if (!ContainsCanonPlaceholder(cls) && !ContainsGenericVar(cls))
+                    {
                         ReachCctor(cls);
+                        // NativeAOT ReflectionMarker.MarkStaticConstructor roots
+                        // the declaration even when there is no lazy body left.
+                        if (cls.PreinitializedFields is not null)
+                        {
+                            NoteReflectionMetadataOwner(cls);
+                            ListReflectionRow(cls.Methods.Single(m => m.Name == ".cctor"));
+                        }
+                    }
                 if (target.Unknown is not null)
                     RecordReflectionDiagnostic(app, site, ReflectionDiagnosticKind.Execution,
                         "Type comes from " + target.Unknown + " — no type initializer retained",
@@ -2786,9 +2800,11 @@ internal sealed partial class Compilation
                     // from this caller's IL. Keep the identity for MakeGenericType.
                     // An independent token or usage may still root the handle.
                     if (ReflectionMembers != ReflectionMemberPolicy.Default
-                        && args.Items.All(a => a.Elements?.Any(element => element.IndirectValueType) == true))
+                        && args.Items.All(a => a.Elements?.Any(element => element.IndirectValueType) == true)
+                        && !HasRuntimeInstantiation(cls))
                     {
                         NoteTypeIdentityClosure(type, keepSeed: false);
+                        NoteGrowingSelection(app, module.Index, SRME.GetToken(e.Definition));
                         result.Unknown ??= "MakeGenericType with a value type returned by a helper";
                     }
                     else
@@ -2827,6 +2843,33 @@ internal sealed partial class Compilation
         return result;
     }
 
+    // A retained C<S<string>> supplies the specific canonical template for
+    // C<S<object>>. NativeAOT recursively canonicalizes reference arguments
+    // inside value types, preserving the exact identity of scalar arguments.
+    private bool HasRuntimeInstantiation(ClassInfo requested)
+    {
+        foreach (var candidate in InstancesFor(requested.Module, requested.Handle).Values)
+            if ((IsAllocated(candidate) || ReferencedTypes.Contains(candidate) && !IsIdentityOnlyReference(candidate))
+                && SameArguments(candidate.Context.TypeArgs, requested.Context.TypeArgs))
+                return true;
+        return false;
+
+        static bool SameArguments(TypeDesc[] a, TypeDesc[] b)
+        {
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (ReferenceEquals(a[i], b[i]) || IsReferenceArg(a[i]) && IsReferenceArg(b[i]))
+                    continue;
+                if (a[i].Class is not { IsValueType: true } left || b[i].Class is not { IsValueType: true } right
+                    || left.Module != right.Module || left.Handle != right.Handle
+                    || !SameArguments(left.Context.TypeArgs, right.Context.TypeArgs))
+                    return false;
+            }
+            return true;
+        }
+    }
+
     /// <summary>Re-applies the site being applied when the definition (module index and
     /// token) gains an instantiation, and marks the terms being resolved as listing its
     /// instantiations, so every other site that reads one of them is re-applied too.</summary>
@@ -2839,8 +2882,12 @@ internal sealed partial class Compilation
             if (!growing.Contains((module, definition)))
                 growing.Add((module, definition));
         }
-        if (app.Site >= 0 && _pendingReflectionSelectionsSeen.Add((module, definition, app.Method, app.Site)))
-            _pendingReflectionSelections.Add(new PendingSelection(module, definition, app.Method, app.Site));
+        // A template may become a static instantiation after a different
+        // member of the same type is selected. Re-read this site's arguments
+        // in the very same calling context when that happens.
+        var selection = new PendingSelection(module, definition, app.Method, app.Site, app.TypeInputs);
+        if (app.Site >= 0 && _pendingReflectionSelectionsSeen.Add(selection))
+            _pendingReflectionSelections.Add(selection);
     }
 
     /// <summary>The first level below the template levels of a clone of
@@ -3911,7 +3958,11 @@ internal sealed partial class Compilation
                 var m = pending.Method;
                 if (!m.Module.ReflectionSummaries.TryGetValue(m.Handle, out var summary))
                     continue;
-                var app = new ReflectionApplication { Method = m, Summary = summary, Canonical = ContextIsCanonical(m.Context) };
+                var app = new ReflectionApplication
+                {
+                    Method = m, Summary = summary, Canonical = ContextIsCanonical(m.Context),
+                    TypeInputs = pending.TypeInputs,
+                };
                 try
                 {
                     ApplySite(app, pending.Site);
@@ -4995,6 +5046,10 @@ internal sealed partial class Compilation
         var result = new RResolved();
         for (int i = 0; i < value.Count; i++)
             result.Merge(ResolveTerm(app, value.Alternatives![i]));
+        if (app.TypeInputs is { } inputs && value.TypeParameters is { } parameters)
+            foreach (int position in parameters)
+                if (inputs.TryGetValue(position, out var input))
+                    result.AddRange(input.Items);
         if (value.Unknown >= 0)
         {
             var unknown = app.Summary.Unknowns[value.Unknown];
@@ -5055,23 +5110,29 @@ internal sealed partial class Compilation
     // GetMemberWithSameMetadataDefinitionAs searches declared rows on the receiver
     // and its bases. Match the original MethodDef, since substitution can make
     // distinct overloads look identical on a closed type.
-    private void ResolveMappedMember(ReflectionApplication app, RResolved receivers, RResolved sources, RResolved result)
+    private RResolved ResolveMappedMember(ReflectionApplication app, RResolved receivers, RResolved sources)
     {
-        result.Unknown = sources.Unknown;
+        var result = new RResolved { Unknown = sources.Unknown };
+        var classes = ClassesOf(receivers);
+        // A template has no executable MethodDef table of its own. A known
+        // constructed receiver can use the same specialization as a lookup.
+        foreach (var receiver in receivers.Items)
+            if (receiver.Kind == REntityKind.Template && ExactTemplateType(receiver)?.Class is { } closed)
+                classes.Add(closed);
         foreach (var item in sources.Items)
         {
             var source = item.Metadata ?? item;
             if (source.Kind == REntityKind.Null)
                 continue;
-            if (source.Method is not { Name: ".ctor", IsStatic: false } ctor || ctor.Handle.IsNil)
+            if (source.Method is not { } method || method.Handle.IsNil)
             {
                 result.Unknown ??= "the result of System.Type::GetMemberWithSameMetadataDefinitionAs";
                 continue;
             }
-            var definition = ctor.DeclaringClass;
+            var definition = method.DeclaringClass;
             var module = definition.Module;
             var handle = definition.Handle;
-            foreach (var receiver in ClassesOf(receivers))
+            foreach (var receiver in classes)
                 foreach (var level in BaseChain(receiver))
                     if (level.Module == module && level.Handle == handle)
                     {
@@ -5095,11 +5156,22 @@ internal sealed partial class Compilation
 
             void Add(ClassInfo cls)
             {
-                if (!ContainsCanonPlaceholder(cls) && !ContainsGenericVar(cls)
-                    && MethodOf(cls, ctor.Handle) is { } mapped)
+                if (ContainsCanonPlaceholder(cls) || ContainsGenericVar(cls))
+                    return;
+                // Mapping a constructed generic method returns its definition
+                // on this owner. MakeGenericMethod supplies new arguments.
+                var mapped = GenericParameterCount(method) == 0 ? MethodOf(cls, method.Handle)
+                    : GenericMethodDefinition(cls, method.Handle);
+                if (mapped is not null)
+                {
+                    // Closed owners can arrive after the original lookup
+                    // via a later call-site or template specialization.
+                    NoteReflectionMetadataOwner(cls);
                     result.Add(new REntity { Kind = REntityKind.Method, Method = mapped, Owner = cls });
+                }
             }
         }
+        return result;
     }
 
     private RResolved Child(ReflectionApplication app, RTerm t, int slot) =>
@@ -5373,7 +5445,7 @@ internal sealed partial class Compilation
                 result.Merge(Resolve(app, app.Summary.ValueOf(id)));
                 break;
             case TermKind.MappedMember:
-                ResolveMappedMember(app, Child(app, t, 0), Child(app, t, 1), result);
+                result = ResolveMappedMember(app, Child(app, t, 0), Child(app, t, 1));
                 break;
             case TermKind.ScopedField:
                 result.Merge(ResolveScopedField(Child(app, t, 0), Child(app, t, 1)));
@@ -5404,6 +5476,10 @@ internal sealed partial class Compilation
             case TermKind.Element:
             {
                 var of = Child(app, t, 0);
+                if (app.TypeInputs is { } inputs && t.MemberSources is { } sources)
+                    foreach (var source in sources)
+                        if (inputs.TryGetValue(source.Position, out var argument))
+                            of.AddRange(argument.Items);
                 foreach (var e in of.Items)
                     if (e.Kind == REntityKind.TypeArray && e.Elements is { } elements)
                     {

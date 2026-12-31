@@ -66,6 +66,7 @@ internal sealed class Module
     public required string Path;
     public bool IsTargetFramework;
     public bool IsILDietRewritten;
+    public Dictionary<MethodDefinitionHandle, StackTraceLocation[]>? StackTraceLocations;
     public NumberBigIntegerLayout? NumberBigInteger;
     /// <summary>The compilation this module belongs to; a <see cref="ClassInfo"/> reaches it
     /// through here to decode its own members on demand. A field rather than a static for the
@@ -336,6 +337,8 @@ internal sealed partial class Compilation
     public bool ShadowStackEnabled { get; private set; }
     internal bool NeedsDiagnosticMethods { get; private set; }
     internal bool StackTraceSupported { get; }
+    private bool StartupHookSupport { get; }
+    internal MethodInfo? ProcessStartupHooks { get; private set; }
     internal bool EmitWebGcLiveness { get; }
     internal bool EmitCooperativeGcPolls { get; }
     internal string? WindowsAppModel { get; }
@@ -620,6 +623,7 @@ internal sealed partial class Compilation
         // typeof-equality branch folds, and a hot-update world must not prune (see the field).
         // A --hotupdate-base build IS a hot-update world, hence the OR.
         _hotUpdatePosture = options.HotUpdatePosture || options.HotupdateBase;
+        _preinitializeStatics = options.PreinitializeStatics && !_hotUpdatePosture && _backend is ConsoleBackend;
         _hotUpdateBase = options.HotupdateBase;
         _noAdoptAsync = options.NoAdoptAsync ?? Array.Empty<string>();
         _cliCutMethods = (options.CutMethods ?? Array.Empty<string>()).Select(ParseCutSpec).ToHashSet();
@@ -676,7 +680,9 @@ internal sealed partial class Compilation
             true, options.FeatureSwitches, options.RuntimeProperties);
         UseSystemResourceKeys = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.ResourceKeysSwitch,
             false, options.FeatureSwitches, options.RuntimeProperties);
-        ShadowStackEnabled = StackTraceSupported && options.ShadowStack;
+        StartupHookSupport = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.StartupHookSwitch,
+            false, options.FeatureSwitches, options.RuntimeProperties);
+        ShadowStackEnabled = StackTraceSupported && (options.ShadowStack || options.StackTraceLineNumbers);
         EmitWebGcLiveness = options.EmitWebGcLiveness;
         EmitCooperativeGcPolls = options.EmitCooperativeGcPolls;
         WindowsAppModel = options.WindowsAppModel;
@@ -723,6 +729,11 @@ internal sealed partial class Compilation
             // substitution; the flat generation directory grants no provenance.
             LoadModule(path, loadSet.TargetFrameworkIndexes.Contains(Modules.Count),
                 _hasEffectiveILDietPreservation && options.ILDietAssemblyModes[Modules.Count].Mode == "rewritten");
+        if (StackTraceSupported && options.StackTraceLineNumbers)
+            foreach (var module in Modules)
+                if (!module.IsTargetFramework)
+                    module.StackTraceLocations = StackTraceLocation.Read(module, OriginalAssemblyPaths[module.Index],
+                        module.IsILDietRewritten ? options.ILDietAssemblyModes[module.Index].OriginalMethodTokens : null);
         // Runs after EVERY load path above (explicit -r, the auto-ref closure, the
         // injected default refs): a --no-manifest-resources naming an injected shim
         // or a closure-loaded BCL assembly is legitimate, so the name set to
@@ -1969,14 +1980,13 @@ internal sealed partial class Compilation
     /// delegate through that row.</summary>
     public bool NeedsDelegateInvokeRows { get; set; }
 
-    /// <summary>Non-blittable but marshalable value structs (string/bool/blittable/
-    /// nested-blittable fields) passed to a P/Invoke by value or by ref. Each needs a
+    /// <summary>Marshalled records passed by value, by ref, in arrays or as fields. Each needs a
     /// generated native-layout <c>tn_&lt;Name&gt;</c> plus field-by-field marshal-in/out
     /// helpers (<see cref="CppEmitter.EmitPInvokeMarshalStructs"/>); the call site
     /// (<c>MethodCompiler.EmitPInvokeCall</c>) registers the type here when it lowers such
     /// an argument. The owning managed struct is also force-emitted (its <c>t_&lt;Name&gt;</c>
     /// layout backs the marshallers).</summary>
-    public HashSet<ClassInfo> PInvokeMarshalStructs { get; } = new();
+    internal Dictionary<ClassInfo, NativeRecordLayout> PInvokeMarshalStructs { get; } = new();
 
     /// <summary>Resolves a cross-assembly TypeRef to a TypeDef/Template in a
     /// loaded module, or null when the target assembly is not loaded (in which
@@ -2560,6 +2570,8 @@ internal sealed partial class Compilation
                 if (td.GetGenericParameters().Count > 0)
                 {
                     module.GenericTemplates.Add(tdh);
+                    if ((td.Attributes & TypeAttributes.LayoutMask) == TypeAttributes.ExplicitLayout)
+                        (_explicitGenericLayouts ??= new()).Add((module, tdh));
                     continue;
                 }
                 ModelCensus.ClassesPass1++;
@@ -5884,6 +5896,15 @@ internal sealed partial class Compilation
         {
             Reach(EntryPoint);
             ReachRootInitializer(EntryPoint);
+            if (StartupHookSupport && _targetOS == "windows" && WindowsAppModel == null
+                && _backend is null or ConsoleBackend)
+            {
+                var core = Modules.FirstOrDefault(m => m.AssemblyName == "System.Private.CoreLib")
+                    ?? throw new NotSupportedException("Startup hooks require System.Private.CoreLib.");
+                ProcessStartupHooks = ReachIntrinsicStaticMethod(core, "System", "StartupHookProvider",
+                    "ProcessStartupHooks", m => m.Signature.ReturnType.IsVoid
+                        && m.Signature.ParameterTypes is [{ IsString: true }]);
+            }
         }
         SeedExportContract();
         if (_hotUpdateBase && FindClassByFullName("System.Object") is { } obj)
@@ -6555,7 +6576,11 @@ internal sealed partial class Compilation
         {
             // Reading a serialized System.Type needs its identity, even when
             // the program has no independent runtime use of that type.
-            NoteTypeIdentityClosure(type, keep && ReflectionMembers == ReflectionMemberPolicy.Default);
+            // A dynamic interface implementation may be passed directly
+            // to GetInterfaceImplementation after reading a custom attribute.
+            // Its Type must supply a runtime handle and dispatch targets.
+            NoteTypeIdentityClosure(type, keep && (ReflectionMembers == ReflectionMemberPolicy.Default
+                || type.Class is { } cls && !DynamicInterfaceMarker(EnsureShape(cls)).IsNil));
             // A System.Type attribute argument is itself an observable use
             // of a resolved definition. It need not have a closed instance
             // or a separate ldtoken in a method. Keep its assembly identity

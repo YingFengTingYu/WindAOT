@@ -117,6 +117,8 @@ internal static class Program
                 ReflectionTrimLevel = options.ReflectionPolicy,
                 DiscoverRetainedMembers = options.DiscoverRetainedMembers,
                 ReflectionMembers = options.ReflectionMembers,
+                PreinitializeStatics = options.PreinitializeStatics,
+                StackTraceLineNumbers = options.StackTraceSupport && options.StackTraceLineNumbers,
                 CompactConsole = options.CompactConsole,
                 EmitCooperativeGcPolls = options.WindowsApp != null && options.Profile.Windows!.Model != "uwp",
                 WindowsAppModel = options.WindowsApp == null ? null : options.Profile.Windows!.Model,

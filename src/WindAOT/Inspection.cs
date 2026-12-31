@@ -172,6 +172,7 @@ internal static class ReportJson
         json.WriteString("reflectionTrimLevel", options.ReflectionPolicy.ToString().ToLowerInvariant());
         json.WriteString("reflectionDiscovery", options.DiscoverRetainedMembers ? "retained" : "strict");
         json.WriteString("reflectionMembers", options.ReflectionMembers.ToString().ToLowerInvariant());
+        json.WriteBoolean("preinitializeStatics", options.PreinitializeStatics);
         json.WriteBoolean("compactConsole", options.CompactConsole);
         json.WriteBoolean("compactTypeof", options.CompactTypeof);
         if (options.FeatureSwitches.Count != 0)
@@ -187,8 +188,11 @@ internal static class ReportJson
     {
         options.WindowsApp?.Describe(json);
         if (options.RequestedFramework is { } requested) json.WriteString("requestedFramework", requested.Version);
+        if (options.Platform == "windows" && options.WindowsApp == null)
+            json.WriteBoolean("startupHookSupport", options.StartupHookSupport);
         json.WriteBoolean("invariantGlobalization", options.InvariantGlobalization);
         json.WriteBoolean("stackTraceSupport", options.StackTraceSupport);
+        json.WriteBoolean("stackTraceLineNumbers", options.StackTraceSupport && options.StackTraceLineNumbers);
         json.WriteBoolean("useSystemResourceKeys", options.UseSystemResourceKeys);
         // Record the target decision even when no switch was specified. The
         // framework route and the native SYSTEM setting describe the same choice.

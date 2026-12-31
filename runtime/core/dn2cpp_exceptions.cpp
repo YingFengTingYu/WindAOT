@@ -362,7 +362,7 @@ void dn2cpp_exc_stamp_trace(Dn2CppObject* obj, Dn2CppString* assembly)
         {
             const auto& entry = ss->frames[stored - 1 - i];
             t->entries[i] = const_cast<char*>(entry.text);
-            t->entries[stored + i] = const_cast<Dn2CppTraceMethod*>(entry.diagnostic);
+            t->entries[stored + i] = const_cast<Dn2CppTraceSite*>(entry.site);
         }
         dn2cpp_capture_frames(obj, t);
         return;
@@ -538,6 +538,7 @@ static const char* dn2cpp_default_message_key(const Dn2CppTypeInfo* ti)
     if (ti == &dn2cpp_invalid_cast_exception_type) return DN2CPP_SR_INVALID_CAST;
     if (ti == &dn2cpp_array_type_mismatch_exception_type) return DN2CPP_SR_ARRAY_TYPE_MISMATCH;
     if (ti == &dn2cpp_type_load_exception_type) return DN2CPP_SR_TYPE_LOAD;
+    if (ti == &dn2cpp_not_implemented_exception_type) return DN2CPP_SR_NOT_IMPLEMENTED;
     if (ti == &dn2cpp_not_supported_exception_type) return DN2CPP_SR_NOT_SUPPORTED;
     if (ti == &dn2cpp_platform_not_supported_exception_type) return DN2CPP_SR_PLATFORM_NOT_SUPPORTED;
     if (ti == &dn2cpp_format_exception_type) return DN2CPP_SR_FORMAT;
@@ -1237,6 +1238,7 @@ static int32_t dn2cpp_exception_default_hresult(const Dn2CppTypeInfo* ti)
         { &dn2cpp_type_load_exception_type, 0x80131522u },
         { &dn2cpp_dll_not_found_exception_type, 0x80131524u },
         { &dn2cpp_entry_point_not_found_exception_type, 0x80131523u },
+        { &dn2cpp_not_implemented_exception_type, 0x80004001u },
         { &dn2cpp_not_supported_exception_type, 0x80131515u },
         { &dn2cpp_format_exception_type, 0x80131537u },
         { &dn2cpp_platform_not_supported_exception_type, 0x80131539u },
@@ -1322,6 +1324,7 @@ Dn2CppObject* dn2cpp_exception_for_hresult(int32_t hresult)
     const Dn2CppTypeInfo* ti = &dn2cpp_com_exception_type;
     switch (static_cast<uint32_t>(hresult))
     {
+        case 0x80004001u: ti = &dn2cpp_not_implemented_exception_type; break;
         case 0x80004002u: ti = &dn2cpp_invalid_cast_exception_type; break;
         case 0x80004003u: ti = &dn2cpp_null_reference_exception_type; break;
         case 0x80070057u: ti = &dn2cpp_argument_exception_type; break;
@@ -1454,6 +1457,7 @@ struct Dn2CppExcFrameEntry
     const char* typeName;
     const char* methodName;
     bool collapsed; // distinct names share this fnPtr (shared generics / ICF)
+    bool hidden;
 };
 
 static bool dn2cpp_exc_same_name(const Dn2CppExcFrameEntry& a, const Dn2CppExcFrameEntry& b)
@@ -1491,7 +1495,7 @@ static std::vector<Dn2CppExcFrameEntry>& dn2cpp_exc_fn_index()
             {
                 const auto* owner = mi->declaringType;
                 rows.push_back({ reinterpret_cast<uintptr_t>(mi->fnPtr),
-                    owner, nullptr, mi->name, false });
+                    owner, nullptr, mi->name, false, false });
             }
         };
         auto add = [&addMethod](Dn2CppMetadataTable<Dn2CppMethodInfo> table, int32_t count)
@@ -1513,6 +1517,7 @@ static std::vector<Dn2CppExcFrameEntry>& dn2cpp_exc_fn_index()
         {
             static constexpr uint32_t extraTag = 0x80000000u;
             constexpr uint32_t collapsedTag = 0x40000000u;
+            constexpr uint32_t hiddenTag = 0x40000000u;
             const auto nameAt = [image](uint32_t ref)
             {
                 return (ref & extraTag) != 0
@@ -1531,8 +1536,8 @@ static std::vector<Dn2CppExcFrameEntry>& dn2cpp_exc_fn_index()
                     const auto* owner = typeIndex < static_cast<uint32_t>(handleCount)
                         ? dn2cpp_type_registry_handle(static_cast<int32_t>(typeIndex)) : nullptr;
                     rows.push_back({ reinterpret_cast<uintptr_t>(row.entry), owner,
-                        owner == nullptr ? nameAt(typeRef) : nullptr, nameAt(row.methodOffset),
-                        (row.typeOffset & collapsedTag) != 0 });
+                        owner == nullptr ? nameAt(typeRef) : nullptr, nameAt(row.methodOffset & ~hiddenTag),
+                        (row.typeOffset & collapsedTag) != 0, (row.methodOffset & hiddenTag) != 0 });
                 }
             }
         }
@@ -1546,6 +1551,7 @@ static std::vector<Dn2CppExcFrameEntry>& dn2cpp_exc_fn_index()
                 // A reflection row or a linker-folded body can win over a
                 // name-only row; still propagate its pre-folded aliases.
                 auto& representative = state.entries.back();
+                representative.hidden = representative.hidden || rows[i].hidden;
                 representative.collapsed = representative.collapsed
                     || rows[i].collapsed || !dn2cpp_exc_same_name(representative, rows[i]);
                 continue;
@@ -1588,10 +1594,14 @@ static const Dn2CppExcFrameEntry* dn2cpp_exc_resolve_entry(void* fnEntry)
 // materialization so the two cannot drift: a frame the render prints
 // and the materialization drops (or renders differently) would be a silent
 // inconsistency.
-static bool dn2cpp_exc_frame_text(void* fnEntry, std::string& out)
+static bool dn2cpp_exc_frame_text(void* fnEntry, std::string& out, bool* hidden = nullptr)
 {
     const Dn2CppExcFrameEntry* e = dn2cpp_exc_resolve_entry(fnEntry);
     if (e == nullptr)
+        return false;
+    if (hidden != nullptr)
+        *hidden = e->hidden;
+    else if (e->hidden)
         return false;
     if (e->owner != nullptr)
         out += dn2cpp_diagnostic_type_name(e->owner, "<unknown>");
@@ -1608,8 +1618,8 @@ static bool dn2cpp_exc_frame_text(void* fnEntry, std::string& out)
 // Renders the resolved frames ("   at Type.Method()" per line, '\n'-joined, no
 // trailing newline) into `out`; false when nothing was captured or nothing
 // resolves — the caller degrades to null / no trace section. Frame format
-// divergences from real .NET, declared: no parameter list, no "in file:line"
-// (dn2cpp emits no debug map), '\n' on every platform, and a shared-generic
+// divergences from real .NET, declared: no parameter list,
+// '\n' on every platform, and a shared-generic
 // frame names its representative instantiation with a "[shared generic]" mark.
 // A kind-1 (shadow-stack) trace renders its baked names directly — no capture
 // resolution, so no frame can fail to resolve or be dropped here.
@@ -1636,10 +1646,20 @@ static bool dn2cpp_exc_trace_render(Dn2CppObject* ex, std::string& out)
         }
         for (int32_t i = 0; i < trace->count; i++)
         {
+            const auto* site = static_cast<const Dn2CppTraceSite*>(trace->entries[trace->count + i]);
+            if (site != nullptr && site->diagnostic != nullptr && site->diagnostic->hidden)
+                continue;
             if (any)
                 out += '\n';
             out += "   at ";
             out += static_cast<const char*>(trace->entries[i]);
+            if (site != nullptr && site->file != nullptr)
+            {
+                out += " in ";
+                out += site->file;
+                out += ":line ";
+                out += std::to_string(site->line);
+            }
             any = true;
         }
         return any;
@@ -2078,6 +2098,7 @@ Dn2CppStackFrame* dn2cpp_stackframe_new(Dn2CppString* fileName, int32_t line, in
     auto* f = static_cast<Dn2CppStackFrame*>(dn2cpp_alloc(sizeof(Dn2CppStackFrame)));
     f->type = &dn2cpp_stackframe_type;
     f->diagnostic = nullptr;
+    f->hidden = false;
     dn2cpp_gc_store_ref(&f->fileName, fileName);
     f->lineNumber = line;
     f->columnNumber = column;
@@ -2085,20 +2106,22 @@ Dn2CppStackFrame* dn2cpp_stackframe_new(Dn2CppString* fileName, int32_t line, in
     return f;
 }
 
-// One materialized frame of a captured trace: the rendered method text
-// and nothing else — a captured frame never carries a fileName (dn2cpp emits no
-// debug map), which is what keeps the render arms below exclusive.
+// Keep the diagnostic identity independently of the request for file information.
 static Dn2CppStackFrame* dn2cpp_stackframe_of_text(const char* text, size_t len,
-                                                  const Dn2CppTraceMethod* diagnostic = nullptr)
+                                                  const Dn2CppTraceSite* site = nullptr, bool needFileInfo = false)
 {
-    Dn2CppStackFrame* f = dn2cpp_stackframe_new(nullptr, 0, 0);
-    f->diagnostic = diagnostic;
+    const char* file = needFileInfo && site != nullptr ? site->file : nullptr;
+    Dn2CppStackFrame* f = dn2cpp_stackframe_new(
+        file != nullptr ? dn2cpp_string_from_utf8(file, static_cast<int32_t>(std::strlen(file))) : nullptr,
+        file != nullptr ? site->line : 0, 0);
+    f->diagnostic = site != nullptr ? site->diagnostic : nullptr;
+    f->hidden = f->diagnostic != nullptr && f->diagnostic->hidden;
     dn2cpp_gc_store_ref(&f->methodDesc,
         dn2cpp_string_from_utf8(text, static_cast<int32_t>(len)));
     return f;
 }
 
-Dn2CppStackFrame* dn2cpp_stackframe_capture(int32_t skipFrames)
+Dn2CppStackFrame* dn2cpp_stackframe_capture(int32_t skipFrames, bool needFileInfo)
 {
     const auto* ss = dn2cpp_shadow_tls;
     if (g_stack_traces_supported && ss != nullptr && skipFrames >= 0 && skipFrames < ss->depth)
@@ -2107,7 +2130,7 @@ Dn2CppStackFrame* dn2cpp_stackframe_capture(int32_t skipFrames)
         if (index < ss->cap)
         {
             const auto& entry = ss->frames[index];
-            return dn2cpp_stackframe_of_text(entry.text, std::strlen(entry.text), entry.diagnostic);
+            return dn2cpp_stackframe_of_text(entry.text, std::strlen(entry.text), entry.site, needFileInfo);
         }
     }
     return dn2cpp_stackframe_new(nullptr, 0, 0);
@@ -2116,28 +2139,22 @@ Dn2CppStackFrame* dn2cpp_stackframe_capture(int32_t skipFrames)
 // One rendered frame line, without the "   at " prefix the trace adds.
 static void dn2cpp_stackframe_render(std::string& s, Dn2CppStackFrame* f)
 {
-    // A frame materialized from a shadow-stack / exception capture carries its
-    // rendered method text (and never a fileName, so this arm and the
-    // caller-supplied one below cannot both apply). The text matches the
-    // exception render's frame lines byte-for-byte — same source strings.
-    if (f != nullptr && f->methodDesc != nullptr)
-    {
-        dn2cpp_append_utf8(s, f->methodDesc);
-        s += '\n';
-        return;
-    }
-    if (f == nullptr || f->fileName == nullptr)
+    if (f == nullptr || (f->fileName == nullptr && f->methodDesc == nullptr))
     {
         s += k_stackframe_unavailable;
         return;
     }
-    // A caller-supplied (file, line) frame is real information, so report it. The
-    // method is the part AOT cannot recover, and the text says so rather than
-    // inventing a name.
-    s += "<unknown method> in ";
-    dn2cpp_append_utf8(s, f->fileName);
-    s += ":line ";
-    s += std::to_string(static_cast<long long>(f->lineNumber));
+    if (f->methodDesc != nullptr)
+        dn2cpp_append_utf8(s, f->methodDesc);
+    else
+        s += "<unknown method>";
+    if (f->fileName != nullptr)
+    {
+        s += " in ";
+        dn2cpp_append_utf8(s, f->fileName);
+        s += ":line ";
+        s += std::to_string(static_cast<long long>(f->lineNumber));
+    }
     s += '\n';
 }
 
@@ -2187,7 +2204,8 @@ static Dn2CppStackTrace* dn2cpp_stacktrace_empty(const Dn2CppTypeInfo* frameArrT
 // and a skip beyond the logical depth leaves an empty trace.
 template<class NameAt>
 static DN2CPP_FORCE_INLINE Dn2CppStackTrace* dn2cpp_stacktrace_shadow(
-    const Dn2CppTypeInfo* frameArrTi, int32_t stored, int32_t dropped, int32_t skipFrames, NameAt nameAt)
+    const Dn2CppTypeInfo* frameArrTi, int32_t stored, int32_t dropped, int32_t skipFrames,
+    bool needFileInfo, NameAt nameAt)
 {
     const int32_t skip = skipFrames < 0 ? 0 : skipFrames;
     const int32_t skipDropped = std::min(skip, dropped);
@@ -2198,13 +2216,14 @@ static DN2CPP_FORCE_INLINE Dn2CppStackTrace* dn2cpp_stacktrace_shadow(
     {
         const auto entry = nameAt(skipStored + i);
         dn2cpp_gc_store_ref(&frames->data[i],
-            reinterpret_cast<Dn2CppObject*>(dn2cpp_stackframe_of_text(entry.text, std::strlen(entry.text), entry.diagnostic)));
+            reinterpret_cast<Dn2CppObject*>(dn2cpp_stackframe_of_text(entry.text, std::strlen(entry.text),
+                entry.site, needFileInfo)));
     }
     return dn2cpp_stacktrace_wrap(frames, dropped - skipDropped);
 }
 
 // The caller's guard is the innermost live frame. This constructor pushes no frame.
-Dn2CppStackTrace* dn2cpp_stacktrace_new(const Dn2CppTypeInfo* frameArrTi, int32_t skipFrames)
+Dn2CppStackTrace* dn2cpp_stacktrace_new(const Dn2CppTypeInfo* frameArrTi, int32_t skipFrames, bool needFileInfo)
 {
     if (!g_stack_traces_supported)
         return dn2cpp_stacktrace_empty(frameArrTi);
@@ -2215,7 +2234,7 @@ Dn2CppStackTrace* dn2cpp_stacktrace_new(const Dn2CppTypeInfo* frameArrTi, int32_
         return dn2cpp_stacktrace_empty(frameArrTi);
     const int32_t stored = std::min(ss->depth, ss->cap);
     // Live frames are in push order, outermost first.
-    return dn2cpp_stacktrace_shadow(frameArrTi, stored, ss->depth - stored, skipFrames,
+    return dn2cpp_stacktrace_shadow(frameArrTi, stored, ss->depth - stored, skipFrames, needFileInfo,
         [ss, stored](int32_t i) { return ss->frames[stored - 1 - i]; });
 }
 
@@ -2224,7 +2243,7 @@ Dn2CppStackTrace* dn2cpp_stacktrace_new(const Dn2CppTypeInfo* frameArrTi, int32_
 // (kind 0) and ex.StackTrace already renders it there, so answering
 // "unavailable" beside it would be the silent inconsistency §4-B forbids.
 Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrTi,
-                                                 Dn2CppObject* ex, int32_t skipFrames)
+                                                 Dn2CppObject* ex, int32_t skipFrames, bool needFileInfo)
 {
     // Same shape test as the stamp: null, or a base chain that never reaches
     // System.Exception (no trace slot to read), degrades to zero frames (real
@@ -2239,22 +2258,23 @@ Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrT
     if (trace->kind == 1)
     {
         // The stamp already stores names innermost first.
-        return dn2cpp_stacktrace_shadow(frameArrTi, trace->count, trace->dropped, skipFrames,
+        return dn2cpp_stacktrace_shadow(frameArrTi, trace->count, trace->dropped, skipFrames, needFileInfo,
             [trace](int32_t i) { return Dn2CppShadowEntry{
                 static_cast<const char*>(trace->entries[i]),
-                static_cast<const Dn2CppTraceMethod*>(trace->entries[trace->count + i]) }; });
+                static_cast<const Dn2CppTraceSite*>(trace->entries[trace->count + i]) }; });
     }
     const int32_t skip = skipFrames < 0 ? 0 : skipFrames;
     // Kind 0: resolve each entry through the same helper the render uses, dropping
     // what does not resolve exactly as the render drops it — so skip counts only
     // frames a caller could observe (FrameCount and ToString stay consistent
     // under skip), never the capture machinery's own unresolvable entries.
-    std::vector<std::string> lines;
+    std::vector<std::pair<std::string, bool>> lines;
     for (int32_t i = 0; i < trace->count; i++)
     {
         std::string line;
-        if (dn2cpp_exc_frame_text(trace->entries[i], line))
-            lines.push_back(std::move(line));
+        bool hidden = false;
+        if (dn2cpp_exc_frame_text(trace->entries[i], line, &hidden))
+            lines.emplace_back(std::move(line), hidden);
     }
     size_t start = static_cast<size_t>(skip) < lines.size()
         ? static_cast<size_t>(skip) : lines.size();
@@ -2263,9 +2283,10 @@ Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrT
                                    : dn2cpp_array_empty_ref(frameArrTi);
     for (int32_t i = 0; i < n; i++)
     {
-        const std::string& line = lines[start + static_cast<size_t>(i)];
-        dn2cpp_gc_store_ref(&frames->data[i],
-            reinterpret_cast<Dn2CppObject*>(dn2cpp_stackframe_of_text(line.c_str(), line.size())));
+        const auto& line = lines[start + static_cast<size_t>(i)];
+        auto* frame = dn2cpp_stackframe_of_text(line.first.c_str(), line.first.size());
+        frame->hidden = line.second;
+        dn2cpp_gc_store_ref(&frames->data[i], reinterpret_cast<Dn2CppObject*>(frame));
     }
     return dn2cpp_stacktrace_wrap(frames, 0);
 }
@@ -2326,8 +2347,11 @@ Dn2CppString* dn2cpp_stacktrace_tostring(Dn2CppObject* obj)
     }
     for (int32_t i = 0; i < st->frames->length; i++)
     {
+        auto* frame = reinterpret_cast<Dn2CppStackFrame*>(st->frames->data[i]);
+        if (frame != nullptr && frame->hidden)
+            continue;
         s += "   at ";
-        dn2cpp_stackframe_render(s, reinterpret_cast<Dn2CppStackFrame*>(st->frames->data[i]));
+        dn2cpp_stackframe_render(s, frame);
     }
     return dn2cpp_string_from_utf8(s.c_str(), static_cast<int32_t>(s.size()));
 }

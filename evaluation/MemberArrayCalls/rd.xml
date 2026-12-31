@@ -1,0 +1,7 @@
+<Directives>
+  <Application>
+    <Assembly Name="MemberArrayCalls">
+      <Type Name="Storage`1[[System.Object, System.Runtime]]" Dynamic="Required All" />
+    </Assembly>
+  </Application>
+</Directives>

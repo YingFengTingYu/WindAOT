@@ -735,6 +735,15 @@ internal sealed partial class MethodCompiler
     /// call on the constant). Returns false if the declaring type isn't one.</summary>
     private bool TryIntrinsicStaticField(FieldInfo fld, bool wantAddress, int token)
     {
+        // System.Type is intrinsic. CoreLib initializes its readonly
+        // namespace separator in a type constructor with no emitted storage.
+        if (!wantAddress && fld.Name == "Delimiter" && fld.DeclaringClass.FullName == "System.Type"
+            && fld.DeclaringClass.Module.AssemblyName is "System.Private.CoreLib" or "mscorlib"
+            && fld.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char })
+        {
+            PushI4Const('.');
+            return true;
+        }
         if (fld.Name == "s_cachedCulturesByName" && fld.DeclaringClass == Method.DeclaringClass
             && fld.IsStatic && Method.Name == "get_CachedCulturesByName" && CoreIntrinsics.IsCultureIdentityBody(Method)
             && fld.Type.Class != null && fld.Type.Class == Method.Signature.ReturnType.Class)

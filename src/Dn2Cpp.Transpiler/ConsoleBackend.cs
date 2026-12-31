@@ -81,6 +81,15 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine("#if defined(_WIN32) && !defined(DN2CPP_SHARED) && !defined(_WIN32_WCE)");
         sb.AppendLine($"        Dn2CppWindowsApartment __apartment({(sta ? "true" : "false")});");
         sb.AppendLine("#endif");
+        // NativeAOT runs the CoreLib startup hook provider before application
+        // module initializers. A DLL host owns its own startup policy.
+        if (emitter.ProcessStartupHooks is { } provider)
+        {
+            const string variable = "DOTNET_STARTUP_HOOKS";
+            sb.AppendLine("#ifndef DN2CPP_SHARED");
+            sb.AppendLine($"        {provider.Emittable.CppName}(dn2cpp_env_get_variable(dn2cpp_string_from_utf8(\"{variable}\", {variable.Length})));");
+            sb.AppendLine("#endif");
+        }
         emitter.EmitModuleInitializerCalls(sb, cctors, propagateFailure: true);
         // The entry point runs with no IL caller, so main triggers its type's initializer;
         // inside the handler, a throwing one is unhandled as in .NET.

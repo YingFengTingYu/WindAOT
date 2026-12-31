@@ -118,7 +118,7 @@ internal sealed partial class MethodCompiler
         return (instance, DirectCall(setter, new List<string> { cast, raw }) + ";");
     }
 
-    private string EmitProtectedNativeCall(TypeDesc ret, string call, List<HandleArgument>? handles, bool lastError,
+    private string EmitProtectedNativeCall(TypeDesc ret, string call, List<HandleArgument>? handles,
         bool unicode, UnmanagedType? marshalAs, string? swappedResult)
     {
         // Allocate the finalizable wrapper before the call can transfer a
@@ -155,8 +155,6 @@ internal sealed partial class MethodCompiler
         }
         else
             Emit((ret.IsVoid ? "" : raw + " = ") + call + ";");
-        if (lastError)
-            Emit("dn2cpp_pinvoke_capture_last_error();");
         if (owns)
             Emit(result.Store);
         if (publish is not null)

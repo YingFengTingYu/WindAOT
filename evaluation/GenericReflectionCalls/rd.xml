@@ -1,0 +1,16 @@
+<Directives>
+  <Application>
+    <Assembly Name="GenericReflectionCalls">
+      <Type Name="Pair`1[[System.Object, System.Runtime]]" Dynamic="Required All">
+        <Method Name="Describe">
+          <GenericArgument Name="System.Object, System.Runtime" />
+        </Method>
+      </Type>
+      <Type Name="Program">
+        <Method Name="Capture">
+          <GenericArgument Name="System.Object, System.Runtime" />
+        </Method>
+      </Type>
+    </Assembly>
+  </Application>
+</Directives>

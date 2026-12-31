@@ -1530,6 +1530,7 @@ internal sealed partial class CppEmitter
             _pendingClosedSignatureIdentities = null;
             foreach (var signature in pending)
                 TryNoteSignatureIdentity(signature);
+            NoteDeclaringTypeIdentities();
             _e._referencedIntrinsicTis = ReferencedIntrinsicTypeInfos(includeSignatureRelations: true);
             NoteReferencedIntrinsicArguments(includeSignatureRelations: true);
             if (_c.PlantUnmappedArrayGenericItfRows().Count > 0)
@@ -1851,6 +1852,8 @@ internal sealed partial class CppEmitter
                     if (HasUnresolvedBaseOnChain(c))
                         activation |= UnresolvedBase;
                 }
+                var (nestedTypes, nestedCount) = genericCount == 0 && _c.IsUserModule(c.Module) && !c.Handle.IsNil
+                    ? NestedTypeTable(c.Module, c.Handle, c.CppName) : ("nullptr", 0);
                 var metadata = new TypeMetadata {
                     Native = _c.UsesNativeReflectionMetadata(c),
                     Name = _e.UseStructuralTypeNames && genericCount > 0 ? null : displayName,
@@ -1858,6 +1861,7 @@ internal sealed partial class CppEmitter
                     Interfaces = interfaces, InterfaceCount = interfaceCount,
                     Flags = flags,
                     GenericDef = genericDef, GenericArgs = genericArgs, GenericArgCount = genericCount,
+                    NestedTypes = nestedTypes, NestedCount = nestedCount,
                     Methods = helperTable?.Expr ?? "nullptr", MethodCount = helperTable?.Count ?? 0,
                     Ctors = helperConstructors?.Expr ?? "nullptr", CtorCount = helperConstructors?.Count ?? 0,
                     Props = helperProperties?.Expr ?? "nullptr", PropCount = helperProperties?.Count ?? 0,
@@ -2095,6 +2099,15 @@ internal sealed partial class CppEmitter
                 if (_emittedGenericDefinitions.Add((cls.Module, cls.Handle)))
                     definitions.Add((cls, info));
             }
+            // Signature-only handles are emitted after the enclosing definitions.
+            foreach (var cls in _e._referencedIntrinsicTis)
+                if (_c.IsUserModule(cls.Module) && IsNestedType(cls))
+                {
+                    if (_e.GenericDefInfo(cls) is not null)
+                        _emittedGenericDefinitions.Add((cls.Module, cls.Handle));
+                    else
+                        _nestedIdentities.Add(cls);
+                }
             foreach (var (cls, gi) in definitions)
             {
                 if (_e._genericDefSyms.ContainsKey(gi.DefName))
@@ -5265,6 +5278,9 @@ internal sealed partial class CppEmitter
             // lookup answers those from the runtime's rows (dn2cpp_meta_lookup).
             if (cls.IsEnum || _e.IsCanonicalWorld(cls))
                 return;
+            // PC captures need the hidden bit even when a reflection row supplies the name.
+            if (_c.StackTraceSupported && !_c.ShadowStackEnabled)
+                _e.NoteStrippedStackNames(cls, cls.Methods.Where(m => m.IsStackTraceHidden));
             // A class without a constructor table refuses constructor queries
             // (DN2CPP_TA_CTOR_ROWS_TRIMMED); its frames keep their names.
             bool keepCtors = _c.KeepsConstructorRows(cls);
@@ -5310,9 +5326,16 @@ internal sealed partial class CppEmitter
                     && _e.KeepsReflectionMethodRow(cls, m, propertyAccessors)
                     && seenMethod.Add(m.CppName))
                 .ToList();
+            // Retaining a single method can leave its declaring type with a
+            // sparse table. Sibling bodies still need PC names after trimming.
+            if (keepRefl && !_c.ShadowStackEnabled && _c.FiltersApplicationMembers(cls))
+                _e.NoteStrippedStackNames(cls, cls.Methods.Where(m => !IsRuntimeConstructor(m)
+                    && !IsRuntimeInitializer(m) && !seenMethod.Contains(m.CppName)));
             var seenCtor = new HashSet<string>(System.StringComparer.Ordinal);
             var ctors = cls.Methods
-                .Where(m => (IsRuntimeConstructor(m) || IsRuntimeInitializer(m)) && seenCtor.Add(m.CppName))
+                .Where(m => (IsRuntimeConstructor(m) || IsRuntimeInitializer(m)
+                    && (cls.PreinitializedFields is null || !_c.FiltersApplicationMembers(cls)
+                        || _c.KeepsSelectedMethod(m))) && seenCtor.Add(m.CppName))
                 .ToList();
             // The constructor table follows its own keep-set (Compilation.KeepsConstructorRows):
             // a type chosen at run time can be constructed without any member table, as the

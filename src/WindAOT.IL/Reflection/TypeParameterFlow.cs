@@ -65,7 +65,7 @@ internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> lo
         bool hasValue = false;
         do
         {
-            if (!sites[end].MemberInput && !sites[end].ByReference) hasValue = true;
+            if (sites[end].CanSubstitute) hasValue = true;
             end++;
         } while (end < sites.Length && SameCall(sites[end]));
         if (!hasValue) return;
