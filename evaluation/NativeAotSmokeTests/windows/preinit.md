@@ -422,3 +422,18 @@ helper whose constructor must run once at first use. CoreCLR, SDK NativeAOT,
 WindAOT x64 on and off and x86 on returned 100. CPU masking preserved the results.
 The emitted upstream copies retain all expected method symbols, but both x64
 runs still stop before these assertions at line 1872 (0xC0000409).
+
+## Unmanaged function pointer conventions
+
+The CLR identity model normalizes unmanaged conventions. The evaluator separately
+checks the field's raw calling convention and the target's CoreLib
+`UnmanagedCallersOnlyAttribute`, following the interop facade to its definition.
+Only matching platform, member function, Cdecl or Stdcall signatures are accepted.
+The emitter still uses WindAOT's normal callable entry points and native prologues.
+
+An initial direct-assembly check rejected the facade and the fixture returned 81.
+After resolving the forwarded attribute, the fixture compares all four addresses and
+calls each 2,048 times, including pointer arguments. An intentionally mismatched cast
+only compares the address and retained its runtime initializer in generated C++.
+CoreCLR, SDK NativeAOT, WindAOT x64 on and off and x86 on returned 100. The CPU mask
+preserved results. Both upstream x64 runs still stop at line 1872 (0xC0000409).
