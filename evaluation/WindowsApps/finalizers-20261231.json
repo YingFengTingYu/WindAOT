@@ -1,0 +1,99 @@
+{
+  "stock": [],
+  "windaot": [
+    {
+      "model": "store",
+      "arch": "x86",
+      "sdk": "8.0",
+      "toolset": "v110",
+      "compiler": "a68261a46fd5e52b886502148a78773fb3d9b8b16c850e3a1d8b8b152d04f40e",
+      "minimum": "6.2",
+      "device": null,
+      "family": null,
+      "frontend": "clang-cl 18.0.4",
+      "runtime": {
+        "rid": "win-x86",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
+      },
+      "inputSha256": "C9A9F977492A3B53B617167021DF9AB3EB37D8BA27734A8FD8A4D824033091B0",
+      "winmd": "90dac350b8c4eb2308a56de8ada4bdffe1a951d0d3cdae0d967b953b0144b786",
+      "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "importLibrariesSha256": "5e46ac0119daddf0c906cf045942d06ca6bc1e55648a5259517b9c738f8813c1",
+      "linker": "c4975b69d0732eda62fd4fd8a4971de5a9b195d05dacd19129dc93fa42eb22d3",
+      "crt": "3ca8b179243f7a4e7f9242e428811822387879a4a9c49c19cfec99296299d2a8",
+      "vclibsSha256": "c4c39183868eb5494b1a86c8498fde57715b858d6a7daf30e3918bfdc073c0cd",
+      "apiList": "SupportedAPIsXML-6.2.0.xml",
+      "apiListSha256": "0a0a2430db72c4a5a7f64ed16c72ae891fa1feee5765a4fd848aa6ba55c20e69",
+      "manifestSha256": "a1692523ea46d9981be323bc2cf13f7dc82772783e7d4662ca156596f2915077",
+      "machine": "0x14c",
+      "subsystem": "6.2",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "f017ec58fe6a6650917a20d1d183fea5fda4d31b912dec91a8c15d043cd7c590",
+      "imports": 198,
+      "exeSha256": "70a8cf8c497323ddf1a5bfc48bc2b9f89239f89e8317e4bb6f4ea155017de648",
+      "packageSha256": "bfa985eda7e9b4e77989c1701518adfdd0a857a3091b377ca37e465ec573a14b",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.s80.x86.universal_1.0.0.0_x86__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.110.00_11.0.51106.1_x86__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 1,
+        "mainResult": 0,
+        "stdout": [
+          "type handle tables passed"
+        ]
+      }
+    },
+    {
+      "model": "store",
+      "arch": "x86",
+      "sdk": "8.1",
+      "toolset": "v120",
+      "compiler": "a68261a46fd5e52b886502148a78773fb3d9b8b16c850e3a1d8b8b152d04f40e",
+      "minimum": "6.3",
+      "device": null,
+      "family": null,
+      "frontend": "clang-cl 18.0.4",
+      "runtime": {
+        "rid": "win-x86",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
+      },
+      "inputSha256": "C9A9F977492A3B53B617167021DF9AB3EB37D8BA27734A8FD8A4D824033091B0",
+      "winmd": "08ada3d17634c968d6fef75f6a4dcfddba2b2f15ca57df24ab84b719b96c1ea4",
+      "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "importLibrariesSha256": "1c034c569177636dda0298af4526dca989f3656e8a01f41b88bc77537fe24b7b",
+      "linker": "aafed37100cae3e25388acb0244219427c4b7dd9a155a7df011f5a5ddde3be64",
+      "crt": "e53a695a37d2f91e833686cf93dcc7ada84a2b1c8b50b815d58fe47cd71b223d",
+      "vclibsSha256": "b84b2012d539c5eaaf9eae510057a86cbba9b7503b73523a65ab640974c2accb",
+      "apiList": "SupportedAPIsXML-6.3.0.xml",
+      "apiListSha256": "0e26a1435384a641fb23697c818d29cc910cf75a6147ed3704eafe8266dac86d",
+      "manifestSha256": "173557798dcbad32ab466eb57461458f8db3ef25f19cf3d21dcd2a4d91bb54a9",
+      "machine": "0x14c",
+      "subsystem": "6.3",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "4063f745dabfb2a8d7ebbfd4f13b7106c458a563234bdec408fe93e61c747679",
+      "imports": 191,
+      "exeSha256": "76c8ab358bdbd235ee5cdbf1452e77fe6cd5981f64181ee2587a4f7c0cd6a27e",
+      "packageSha256": "69791679016a582d92cc919c45f6fb9485887552429bb9b4e47e92bc48ec54eb",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.s81.x86.universal_1.0.0.0_x86__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.120.00_12.0.21005.1_x86__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 1,
+        "mainResult": 0,
+        "stdout": [
+          "type handle tables passed"
+        ]
+      }
+    }
+  ]
+}

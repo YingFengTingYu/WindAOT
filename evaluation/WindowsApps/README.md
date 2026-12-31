@@ -12,6 +12,8 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 
 另见 [窗口退出对照](WindowClose.md)。本机原版 Visual C++、微软 NativeAOT 和 WindAOT UWP 窗口在相同的系统关闭请求下都出现了进程退出码 1。报告独立记录宿主观察到的 Main 返回值、进程退出码和包移除结果。
 
+[Store x86 终结器回归](finalizers-20261231.json) 使用原有 [TypeHandleTables](../TypeHandleTables/Program.cs)。它执行 `GC.Collect`、`GC.SuppressFinalize` 和继承的终结器调用。8.0 与 8.1 两个包在 Windows 11 上都得到与 CoreCLR 相同的输出和 Main 返回值 0。VC11 与 VC12 的 x86 原子操作含手写汇编，内联到 Clang 重新对齐栈的调用方时会覆盖用于栈寻址的 ESI。历史 x86 配置把 `xatomic.h` 的原语保留在独立函数中，保留原有 CRT 和锁语义。
+
 [数组与枚举回归](arrays-20261231.json) 另覆盖 14 个目标。UWP、Store 8.0、Store 8.1 各自的 x86 和 x64 包在 Windows 11 运行，均通过 HSTRING 数组、嵌入空字符、枚举和字节缓冲区边界检查，Main 返回 0。其余为交叉链接和打包验证。
 
 [结构体回归](structures-20261231.json) 在同样的 14 个目标上验证 WinMD 值类型和结构体数组。6 个 Windows 11 包通过了 `PropertyValue` 的实际往返并撤销注册。WP8 ARM 的结构体包和从原数组测试重新生成的 XAP 还通过了[兼容层的无显示测试](phone-abi-20261231.json)。

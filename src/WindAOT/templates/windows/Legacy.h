@@ -53,6 +53,22 @@
 
 #ifdef __cplusplus
 #include <type_traits>
+#if defined(_M_IX86) && defined(__clang__)
+// VC11/12 xatomic uses ESI as the address register for cmpxchg8b.
+// When inlined into a realigned frame, clang-cl can use that same ESI
+// as the frame base for the other operands, overwriting adjacent globals.
+// Keep the SDK's atomic primitives in their own frames. Pre-include their
+// dependencies so the attribute does not extend to the rest of the STL.
+#include <xatomic0.h>
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
+#include <intrin.h>
+#include <xutility>
+#pragma clang attribute push(__attribute__((noinline)), apply_to = function)
+#include <xatomic.h>
+#pragma clang attribute pop
+#endif
 #if defined(_M_ARM) && !defined(__clang__)
 // Old stddef.h computes offsets through a null pointer. Use the compiler
 // constant expression in the metadata row layouts.
