@@ -12,7 +12,7 @@ It does not infer NativeAOT's optimization defaults or map unrelated ILC switche
   [TypePreinit](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs)
   interprets IL with a budget and can reject an entire attempt. WindAOT reuses its bounded constant
   evaluator for non-generic application types on the console backend. It never loads the application into
-  the compiler process. Unsupported instructions, exception regions, thread-static accesses, writes to
+  the compiler process. Unsupported instructions, finally regions, thread-static accesses, writes to
   another type and annotated fields leave the complete initializer on the normal lazy path.
 * Integer computation, same-type static helpers, direct finite floating-point stores and interned string
   literals are supported. The generated image contains final scalar values. String references are fixed
@@ -97,3 +97,58 @@ on Windows x64. The next failed assertion was `TestReferenceTypeAllocation` at l
 in both normal and masked runs. The independent probe checks allocation identity, equality computed
 inside the initializer, type identity and lazy initialization of a finalizable class. It returned
 100 in all four configurations and in both masked WindAOT runs.
+
+## Numeric reference types
+
+For direct subclasses of `System.Object`, the same interpreter can execute a local instance
+constructor with primitive numeric parameters and fields. It requires a direct base constructor
+call, retains the allocated type's interface and virtual dispatch dependencies, and emits data
+for a normal GC object. Finalizers, mutable reference fields, nested allocations, external calls,
+class initializers and static field effects in the constructor fall back to runtime execution.
+
+The independent probe covers interface calls, a mutable alias, two distinct instances with identical
+contents, floating-point negative zero, reference storage and an externally visible increment.
+It returned 100 for CoreCLR, SDK NativeAOT and the x64 WindAOT builds with and without the option,
+including CPU masking. The upstream project completed `TestReferenceTypeAllocation` and
+`TestReferenceTypeWithGCPointerAllocation` and then failed in `TestRelationalOperators` at line 511
+(0xC0000409) in both CPU configurations.
+
+## Comparisons and non-throwing paths
+
+Finite single- and double-precision values now participate in comparisons, including equality of
+negative and positive zero. Unknown operations, non-finite values and floating-point arithmetic fall
+back. Following `TypePreinit`, the evaluator can leave a catch-only protected region normally.
+It cannot execute a handler. A throwing operation, filter, fault or finally rejects the entire attempt.
+
+After integrating the [generic layout validation](dispatch.md) in `8fb5c7a5`, the same x64 upstream
+DLL passed the relational, finally, catch and invalid layout cases in both runs. The first failure
+was `TestRefs` at line 642 (0xC0000409). The probe now tests normal and exceptional paths through
+a catch and a required finally. All four configurations and both masked runs returned 100.
+
+## Managed references to numeric structs
+
+Static fields with sequential numeric struct types can serve as the backing storage for references
+passed to, returned by or aliased inside local helpers. The evaluator checks each address against
+the declared struct, and refuses to let a local address escape its frame. It reads and writes numeric
+fields by their metadata tokens and admits only matching indirect load and store opcodes. This
+also covers auto-property accessors. Generated startup assignments use the target's named fields.
+
+The probe uses two structs, shared references, direct and property writes, and an Int16 increment
+through a field address. Both x64 WindAOT modes returned 100 with and without masking, as did
+CoreCLR and SDK NativeAOT. The upstream program passed `TestRefs` and failed at `TestDelegate` line
+659 (0xC0000409) with both CPU configurations.
+
+## Readonly dependencies
+
+Same-module reads of an ordinary `initonly` static can evaluate its owner's initializer.
+The complete dependency graph shares the work and depth bounds. Results remain private to the
+attempt until every dependency succeeds. Cycles, mutable fields, foreign addresses and foreign
+array or struct contents reject the attempt. A shared object reference keeps its identity.
+
+An initial SDK probe returned 26 because it expected a short-circuit identity expression to fold.
+Replaying the SDK response file with `ilc --verbose` showed that `Source` and `Middle` preinitialized
+but `DerivedValues` fell back at `bne.un.s`. The pinned `TypePreinit` accepts reference equality
+in `ceq` and restricts its two-operand conditional branches to numeric operands. The revised probe
+checks both cases, value and object identity, late reads of mutable fields and a two-type cycle.
+All four configurations and both masked runs returned 100. The original project still failed at
+`TestDelegate` line 659 (0xC0000409) in both CPU modes. Its later dependency cases had not run yet.

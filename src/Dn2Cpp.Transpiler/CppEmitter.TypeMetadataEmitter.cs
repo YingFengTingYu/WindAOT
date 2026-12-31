@@ -3632,9 +3632,7 @@ internal sealed partial class CppEmitter
         private int ConstructorBindingFlags(string name, SignatureHeader header,
             bool lastIsVector, MetadataReader reader, ParameterHandle last)
         {
-            if (name != ".ctor")
-                return 0;
-            int flags = header.CallingConvention == SignatureCallingConvention.VarArgs ? 2 : 0;
+            int flags = name == ".ctor" && header.CallingConvention == SignatureCallingConvention.VarArgs ? 2 : 0;
             if (lastIsVector && !last.IsNil && _c.ReflectionContracts.IsParamArrayParameter(reader, last))
                 flags |= 1;
             return flags;

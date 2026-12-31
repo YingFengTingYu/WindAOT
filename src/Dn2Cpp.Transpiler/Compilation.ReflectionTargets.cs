@@ -273,7 +273,7 @@ internal sealed partial class Compilation
         public required MethodInfo Method;
         public required ReflectionSummary Summary;
         public required bool Canonical;
-        public Dictionary<int, RResolved>? TypeInputs;
+        public Dictionary<MemberSource, RResolved>? TypeInputs;
         /// <summary>The alternatives the resolved terms hold together.</summary>
         public int Resolved;
         public readonly Dictionary<int, RResolved> Terms = new();
@@ -709,6 +709,16 @@ internal sealed partial class Compilation
                     {
                         var members = NoteListedRows(SelectMembers(cls, memberKind, name, flags, types, arity,
                             api.Op == ReflectionOp.GetMember, returns, runtimeName: runtimeName), namedProperty);
+                        // A named application method can escape through a field
+                        // or a helper. NativeAOT roots its invoke mapping at the
+                        // lookup even if the subsequent call site is opaque.
+                        if (ReflectionMembers != ReflectionMemberPolicy.Default && api.Op == ReflectionOp.GetMethod
+                            && !runtimeName && name is not null && flagsKnown && IsUserModule(cls.Module)
+                            && !_reflectionMetadataViews.Contains(cls))
+                            foreach (var member in members)
+                                if (member.Method is { IsAbstract: false, Rva: not 0 } method
+                                    && IsUserModule(method.Module) && !IsOpenGenericMethod(method))
+                                    InvokeTarget(method);
                         if (exactTuples is not null)
                             foreach (var member in members)
                                 if (member.Method is { } method && method.DeclaringClass == cls
@@ -795,7 +805,7 @@ internal sealed partial class Compilation
     /// <summary>A site re-applied when its finite template alternative gains a static
     /// instantiation.</summary>
     private readonly record struct PendingSelection(int Module, int Definition, MethodInfo Method, int Site,
-        Dictionary<int, RResolved>? TypeInputs);
+        Dictionary<MemberSource, RResolved>? TypeInputs);
 
     private readonly List<PendingSelection> _pendingReflectionSelections = new();
     private readonly HashSet<PendingSelection> _pendingReflectionSelectionsSeen = new();
@@ -1501,6 +1511,9 @@ internal sealed partial class Compilation
                 var owners = target;
                 var names = KnownStrings(Operand(app, site, api.Name), out bool namesComplete);
                 var flagSet = FlagAlternatives(Operand(app, site, api.Flags), api.DefaultFlags, out bool flagsKnown);
+                if (ReflectionMembers != ReflectionMemberPolicy.Default && target.Unknown is not null
+                    && namesComplete && names is { Count: > 0 } && flagsKnown)
+                    owners = ExistingInvokeMemberOwners(app, site, target);
                 if (!flagsKnown) flagSet.Add(AnyLookup | ReflectionApis.CreateInstance | ReflectionApis.OptionalParamBinding);
                 int arguments = KnownLength(Operand(app, site, api.Args));
                 bool usesName = false;
@@ -1542,7 +1555,11 @@ internal sealed partial class Compilation
                                 foreach (var e in NoteListedRows(SelectMembers(cls, null, !IsDefaultMemberAlias(name) ? name
                                              : DefaultMemberName(cls) ?? "ToString", flags, null, -1,
                                              allowPrefix: true, includeNestedTypes: false)))
+                                {
                                     InvokeSelected(e, app, ReflectionAccessor.All);
+                                    if (e.Method is { } method)
+                                        NoteParamArrayAllocation(method);
+                                }
                         // CreateInstance ignores the name.
                         if (construct)
                             ConstructActivation(cls, new[] { createFlags }, arguments, flagsKnown, directDefault: false);
@@ -1590,6 +1607,42 @@ internal sealed partial class Compilation
                 break;
             }
         }
+    }
+
+    // Keep the unknown-input diagnostic. A named InvokeMember on a known
+    // generic definition may also select an already compiled instantiation.
+    private RResolved ExistingInvokeMemberOwners(ReflectionApplication app, RSite site, RResolved target)
+    {
+        var result = new RResolved();
+        result.Merge(target);
+        foreach (int id in site.Receiver.Alternatives ?? Array.Empty<int>())
+        {
+            var term = app.Summary.Terms[id];
+            if (term.Kind != TermKind.MadeGeneric) continue;
+            foreach (var item in Child(app, term, 0).Items)
+            {
+                if (item.Kind != REntityKind.Definition || item.Assembly is not { } module || !IsUserModule(module))
+                    continue;
+                NoteGrowingSelection(app, module.Index, SRME.GetToken(item.Definition));
+                foreach (var cls in InstancesFor(module, item.Definition).Values)
+                    if (!ContainsCanonPlaceholder(cls) && !ContainsGenericVar(cls)
+                        && (IsAllocated(cls) || ReferencedTypes.Contains(cls) && !IsIdentityOnlyReference(cls)))
+                        result.Add(TypeEntity(TypeDesc.MakeClass(cls)));
+            }
+        }
+        return result;
+    }
+
+    private void NoteParamArrayAllocation(MethodInfo method)
+    {
+        if (method.Handle.IsNil || IsOpenGenericMethod(method)
+            || method.Signature.ParameterTypes is not [.., { Kind: TypeKind.SZArray, Element: { } element }])
+            return;
+        var reader = method.Module.Reader;
+        foreach (var handle in reader.GetMethodDefinition(method.Handle).GetParameters())
+            if (reader.GetParameter(handle).SequenceNumber == method.Signature.ParameterTypes.Length
+                && ReflectionContracts.IsParamArrayParameter(reader, handle))
+                NoteConstructedArrayElement(element);
     }
 
     private void InvokeSelected(REntity e, ReflectionApplication app, ReflectionAccessor accessor, bool publicAccessors = false)
@@ -5046,10 +5099,15 @@ internal sealed partial class Compilation
         var result = new RResolved();
         for (int i = 0; i < value.Count; i++)
             result.Merge(ResolveTerm(app, value.Alternatives![i]));
-        if (app.TypeInputs is { } inputs && value.TypeParameters is { } parameters)
-            foreach (int position in parameters)
-                if (inputs.TryGetValue(position, out var input))
+        if (app.TypeInputs is { } inputs)
+        {
+            foreach (int position in value.TypeParameters ?? [])
+                if (inputs.TryGetValue(new(0, position), out var input))
                     result.AddRange(input.Items);
+            foreach (var captured in value.MemberParameters ?? [])
+                if (captured.MethodToken != 0 && inputs.TryGetValue(captured, out var argument))
+                    result.AddRange(argument.Items);
+        }
         if (value.Unknown >= 0)
         {
             var unknown = app.Summary.Unknowns[value.Unknown];
@@ -5478,7 +5536,7 @@ internal sealed partial class Compilation
                 var of = Child(app, t, 0);
                 if (app.TypeInputs is { } inputs && t.MemberSources is { } sources)
                     foreach (var source in sources)
-                        if (inputs.TryGetValue(source.Position, out var argument))
+                        if (inputs.TryGetValue(source, out var argument))
                             of.AddRange(argument.Items);
                 foreach (var e in of.Items)
                     if (e.Kind == REntityKind.TypeArray && e.Elements is { } elements)

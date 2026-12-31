@@ -79,6 +79,134 @@ static class WritesThread
     [ThreadStatic] public static int Count = 42;
 }
 
+static class DerivedValues
+{
+    public static readonly int Count = Middle.Count + 1;
+    public static readonly object Gate = Middle.Gate;
+    public static readonly bool Same;
+    static DerivedValues()
+    {
+        object other = Source.Gate;
+        Same = ReferenceEquals(Gate, other) && ReferenceEquals(other, Source.Gate);
+    }
+}
+
+static class Middle
+{
+    public static readonly int Count = Source.Count + 1;
+    public static readonly object Gate = Source.Gate;
+}
+
+static class DirectComparison
+{
+    public static readonly int Count = Middle.Count + 1;
+    public static readonly object Gate = Middle.Gate;
+    public static readonly bool Same = ReferenceEquals(Gate, Source.Gate);
+}
+
+static class Source
+{
+    public static readonly int Count = 9;
+    public static readonly object Gate = new();
+}
+
+static class CycleA
+{
+    public static readonly int Value;
+    static CycleA() => Value = CycleB.Value + 1;
+}
+
+static class CycleB
+{
+    public static readonly int Value;
+    static CycleB() => Value = CycleA.Value + 1;
+}
+
+static class LateRead
+{
+    public static readonly int Value;
+    static LateRead() => Value = Source.Count + External.Effects;
+}
+
+static class Totals
+{
+    public struct Bucket
+    {
+        public int Count { get; set; }
+        public double Weight { get; set; }
+        public short Tag;
+    }
+
+    public static Bucket Left;
+    public static Bucket Right;
+
+    static ref Bucket Select(bool left)
+    {
+        if (left) return ref Left;
+        return ref Right;
+    }
+
+    static void Update(ref Bucket value, int amount, double weight)
+    {
+        value.Count += amount;
+        value.Weight = weight;
+        value.Tag = -7;
+    }
+
+    static Totals()
+    {
+        ref Bucket current = ref Select(true);
+        Update(ref current, 3, -2.5);
+        Left.Count++;
+        Update(ref Select(false), current.Count, 0.5);
+        current.Tag++;
+        Right.Count++;
+    }
+}
+
+static class Decisions
+{
+    public static double Low = -1.25;
+    public static float High = 0.5f;
+    public static double Zero = 0.0;
+    public static bool Valid;
+
+    static Decisions()
+    {
+        try
+        {
+            if (Low >= 0 || High <= 0 || Zero != -0.0 || Low > 0 || High < 0)
+                throw new InvalidOperationException();
+            Valid = Low < Zero && High > 0;
+        }
+        catch (Exception)
+        {
+            Valid = false;
+        }
+    }
+}
+
+static class Caught
+{
+    public static int Index = 1;
+    public static int Value;
+    static Caught()
+    {
+        try { Value = (new int[1])[Index]; }
+        catch (IndexOutOfRangeException) { Value = 23; }
+    }
+}
+
+static class RequiresFinally
+{
+    public static int Value;
+    static RequiresFinally()
+    {
+        try { Value = 1; }
+        finally { Value++; }
+    }
+}
+
 static class Tokens
 {
     public static readonly object Left = new();
@@ -98,6 +226,52 @@ static class NeedsFinalizer
     public static object Token = new Tracked();
 }
 
+interface IReading { int Read(); }
+
+static class Readings
+{
+    public sealed class Sample : IReading
+    {
+        public int Count;
+        public readonly double Scale;
+        public readonly float Sign;
+
+        public Sample(int count, double scale, float sign)
+        {
+            Count = count;
+            Scale = scale;
+            Sign = sign;
+        }
+
+        public int Read() => Count;
+    }
+
+    public static readonly Sample First = new(42, 0.125, -0.0f);
+    public static readonly Sample Alias = First;
+    public static readonly Sample Other = new(42, 0.125, -0.0f);
+}
+
+static class NeedsReference
+{
+    public sealed class Box
+    {
+        public string Text;
+        public Box(string text) => Text = text;
+    }
+    public static readonly Box Item = new("before");
+}
+
+static class NeedsSideEffect
+{
+    public sealed class Counter
+    {
+        public int Value;
+        public Counter() => Value = ++External.Effects;
+    }
+    public static readonly Counter Item;
+    static NeedsSideEffect() => Item = new Counter();
+}
+
 static class External
 {
     public static int Effects;
@@ -115,6 +289,9 @@ static class Partial
 
 static class Program
 {
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Read(IReading reading) => reading.Read();
+
     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070")]
     [MethodImpl(MethodImplOptions.NoInlining)]
     static bool HasConstructor(Type type) => type.GetConstructor(BindingFlags.Static | BindingFlags.NonPublic,
@@ -168,6 +345,33 @@ static class Program
             || ReferenceEquals(Tokens.Left, Tokens.Right)) return 16;
         if (!HasConstructor(typeof(NeedsFinalizer)) || NeedsFinalizer.Token.GetType() != typeof(NeedsFinalizer.Tracked))
             return 17;
+        if (HasConstructor(typeof(Readings)) != lazy || Readings.First.GetType() != typeof(Readings.Sample)
+            || Read(Readings.First) != 42 || Readings.First.Scale != 0.125
+            || BitConverter.SingleToInt32Bits(Readings.First.Sign) != int.MinValue) return 18;
+        Readings.Alias.Count++;
+        if (Read(Readings.First) != 43 || Read(Readings.Other) != 42) return 19;
+        if (!HasConstructor(typeof(NeedsReference)) || NeedsReference.Item.Text != "before") return 20;
+        NeedsReference.Item.Text = "after";
+        if (NeedsReference.Item.Text != "after" || !HasConstructor(typeof(NeedsSideEffect))
+            || External.Effects != 1 || NeedsSideEffect.Item.Value != 2 || External.Effects != 2) return 21;
+        if (HasConstructor(typeof(Decisions)) != lazy || !Decisions.Valid) return 22;
+        if (!HasConstructor(typeof(Caught)) || Caught.Value != 23) return 23;
+        if (!HasConstructor(typeof(RequiresFinally)) || RequiresFinally.Value != 2) return 24;
+        if (HasConstructor(typeof(Totals)) != lazy || Totals.Left.Count != 4 || Totals.Left.Weight != -2.5
+            || Totals.Right.Count != 5 || Totals.Right.Weight != 0.5
+            || Totals.Left.Tag != -6 || Totals.Right.Tag != -7) return 25;
+        // The short-circuit expression emits a two-object bne.un branch.
+        // NativeAOT folds ceq below but leaves this constructor lazy.
+        if (!HasConstructor(typeof(DerivedValues)) || !DerivedValues.Same || DerivedValues.Count != 11
+            || HasConstructor(typeof(Middle)) != lazy || HasConstructor(typeof(Source)) != lazy
+            || !ReferenceEquals(DerivedValues.Gate, Source.Gate)) return 26;
+        if (!HasConstructor(typeof(CycleA)) || !HasConstructor(typeof(CycleB))
+            || CycleA.Value != 2 || CycleB.Value != 1) return 27;
+        if (!HasConstructor(typeof(LateRead))) return 28;
+        External.Effects = 7;
+        if (LateRead.Value != 16) return 29;
+        if (HasConstructor(typeof(DirectComparison)) != lazy || !DirectComparison.Same
+            || DirectComparison.Count != 11 || !ReferenceEquals(DirectComparison.Gate, Source.Gate)) return 30;
         return 100;
     }
 }
