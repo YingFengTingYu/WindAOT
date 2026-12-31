@@ -5869,6 +5869,9 @@ struct Dn2CppThreadSync
     Dn2CppWaitCondition cv;
     bool done;
     std::thread* handle = nullptr;
+#if defined(__APPLE__)
+    pthread_t attached = nullptr; // borrowed until the native thread exits
+#endif
     Dn2CppThreadSync* nextWaiter = nullptr;
     bool poolWaiter = false;
     std::atomic<unsigned> owners{1};
@@ -6112,11 +6115,11 @@ int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority)
         if (set && t->priorityDelta != priority - 2)
         {
             pthread_t thread = t == g_current_thread ? pthread_self()
-                : s->handle ? s->handle->native_handle() : nullptr;
+                : s->handle ? s->handle->native_handle() : s->attached;
             if (thread)
                 dn2cpp_darwin_set_priority(thread, priority - 2);
             else if (!t->start)
-                dn2cpp_throw_platform_not_supported("No native handle for a foreign materialized thread.");
+                dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, "ThreadState_Dead_Priority");
         }
 #else
         HANDLE h = t == g_current_thread ? GetCurrentThread() : s->handle
@@ -6658,6 +6661,26 @@ static void dn2cpp_thread_materialize_current(int32_t managedId, bool background
     t->life.store(Dn2CppThreadLife::Running, std::memory_order_release);
     // An attached thread has already started. Join can observe a known exit.
     t->sync = new Dn2CppThreadSync();
+#if defined(__APPLE__)
+    // Attached workers and native callers have no owning std::thread.
+    // Invalidate the borrowed pthread under the priority setter's lock
+    // before Darwin can recycle it, including threads the host registered
+    // with the GC itself. Attached signals, unlike dedicated pool waiters,
+    // are retained for subsequent joins.
+    struct Attachment
+    {
+        Dn2CppThreadSync* signal = nullptr;
+        ~Attachment()
+        {
+            if (!signal) return;
+            std::lock_guard<std::mutex> lock(signal->m);
+            signal->attached = nullptr;
+        }
+    };
+    thread_local Attachment attachment;
+    attachment.signal = static_cast<Dn2CppThreadSync*>(t->sync);
+    attachment.signal->attached = pthread_self();
+#endif
     auto* node = static_cast<Dn2CppMaterializedThread*>(dn2cpp_alloc(sizeof(Dn2CppMaterializedThread)));
     dn2cpp_gc_store_ref(&node->t, t);
     {
@@ -7162,7 +7185,11 @@ static void dn2cpp_pool_worker(unsigned replacement, unsigned delayMs)
         {
             if (!g_current_thread->isBackground.load(std::memory_order_relaxed))
                 dn2cpp_thread_set_background(g_current_thread, 1);
-#if (defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)) || defined(__APPLE__)
+#if defined(__APPLE__)
+            // Another managed thread can change this worker's priority.
+            // The setter checks the cached value under the start lock.
+            dn2cpp_thread_priority(g_current_thread, true, 2);
+#elif defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)
             // A materialized worker has no externally addressable native
             // handle. Only this thread can change its managed priority.
             if (g_current_thread->priorityDelta != 0)
