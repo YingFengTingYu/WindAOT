@@ -1,0 +1,90 @@
+# Original TrimmingBehaviors on Windows x64
+
+[windows_trimming.py](../windows_trimming.py) builds the
+[pinned project](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/TrimmingBehaviors/TrimmingBehaviors.csproj)
+and executes its unchanged [Main](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/TrimmingBehaviors/Main.cs).
+Each invocation runs six groups in order. The runner checks every start
+and result banner and the process exit. It runs both explicit GC modes
+even if the default WindAOT execution fails.
+
+## Reproduce
+
+Use a Windows x64 Visual Studio developer PowerShell with Python 3.11+,
+CMake, Ninja, SDK 11.0.101 and the [locked source pack](../../../tools/Bcl/README.md).
+Set `$archive` to the dotnet/runtime tarball identified by the
+[32-file control record](trimming-controls.json). Use a new or empty
+output directory. The package paths are read-only NuGet sources.
+Supply the 11.0.1 win-x64 NativeAOT, ILCompiler, ILLink and runtime
+packages and the xUnit 2.9.3 package closure. If xUnit lives in a
+separate cache, add `--xunit-packages $xunitCache` to `$common`.
+
+```powershell
+dotnet build src/WindAOT -c Release -m:1 -o artifacts/trimming-tool
+$runner = 'evaluation/NativeAotSmokeTests/windows_trimming.py'
+$common = @('--archive', $archive, '--tool', 'artifacts/trimming-tool/windaot.exe',
+            '--runtime-pack', 'artifacts/bcl/source', '--nativeaot-packages',
+            "$HOME/.nuget/packages", '--jobs', '1')
+python -B $runner @common --out artifacts/trimming
+$exit = $LASTEXITCODE
+$report = Get-Content artifacts/trimming/report.json -Raw | ConvertFrom-Json
+$report.steps.wind | Select-Object exit, passed, complete, success
+$report.steps.wind.frames
+```
+
+The reference package cache used Microsoft.NETCore.App.Runtime.win-x64,
+Microsoft.NETCore.App.Runtime.NativeAOT.win-x64,
+Microsoft.AspNetCore.App.Runtime.win-x64,
+Microsoft.WindowsDesktop.App.Runtime.win-x64, Microsoft.DotNet.ILCompiler,
+runtime.win-x64.Microsoft.DotNet.ILCompiler and Microsoft.NET.ILLink.Tasks,
+all at 11.0.1. Its xUnit, core, assert and extensibility packages were
+2.9.3, with xunit.abstractions 2.0.3 and xunit.analyzers 1.18.0.
+Restore uses an empty per-run package directory.
+
+The default maps the SDK's single-module Release `-O` to
+`--preinitstatics`. The [ILCompiler policy](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler/Program.cs#L483-L485)
+enables this optimization unless explicitly suppressed. To compare with
+WindAOT preinitialization disabled, run the following in another output
+directory. The SDK control keeps its original optimization settings.
+
+```powershell
+python -B $runner @common --out artifacts/trimming-no-preinit --no-preinitstatics
+```
+
+## Inputs and checks
+
+- Extraction checks the archive SHA-256 and each source hash, including
+  all project files and XML. The report checks these files again after
+  execution. Generated DLL and PDB hashes describe this build. Output
+  paths can differ from the earlier control run.
+- The isolated build supplies the parent project's net11.0 Windows x64
+  Release settings, aggressive trimming, preview C#, unsafe compilation,
+  the TestLibrary project path and the Arcade xUnit version property.
+  Project-specific intermediate paths keep the three adjacent project
+  files independent. The original source selection and Release conditional
+  branches remain in effect.
+- `evaluated.json` records the compiler defines, library references,
+  resources and external inputs. MSBuild builds the original Library,
+  ShimLibrary and CoreCLRTestLibrary projects. The runner checks all
+  seven logical resource mappings, including the three embedded
+  ILLink XML files. The original Main does not call
+  `ILLinkLinkAttributes.Run`. See [isolated controls](trimming-dataflow.md)
+  for the separate limitations of that test.
+- CoreCLR and WindAOT share the managed Release output. The SDK control
+  is an independent NativeAOT 11.0.1 publish. The runner checks the ILC
+  response file for its three library references, descriptor, both
+  ordered substitutions, export, optimization and reflection settings.
+- WindAOT receives all three references, the external descriptor and
+  both substitutions in project order, retained discovery, roots
+  metadata, unmanaged exports for TrimmingBehaviors and the original
+  nullability switch. The harness verifies these settings and input
+  hashes against `generated/windaot.json`. It requests WindAOT source
+  lines from the adjacent portable PDBs for diagnostics. Use
+  `--no-stack-trace-line-numbers` to disable that diagnostic option.
+- `report.json` records commands, per-group outcomes, original process
+  exits, source locations, package versions and hashes. Inspect
+  `wind.log`, `wind-gc0.log`, `wind-gc1.log` and their matching `.err`
+  files. GC statistics identify the explicit stop-the-world and
+  incremental runs. The CoreCLR baseline is checked separately because
+  it lacks trimming and native exports. The wrapper exits zero only
+  for the recorded CoreCLR baseline plus all six successes and exit
+  100 in the SDK control and all three WindAOT runs.
