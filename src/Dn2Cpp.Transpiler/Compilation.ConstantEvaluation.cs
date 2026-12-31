@@ -14,6 +14,10 @@ internal readonly struct ConstValue
     internal InitialArray? Array => _data as InitialArray;
     internal InitialStruct? Struct => _data as InitialStruct;
     internal InitialMember? Member => _data as InitialMember;
+    internal InitialSpan? Span => _data as InitialSpan;
+    internal InitialSpanSlot? SpanSlot => _data as InitialSpanSlot;
+    internal InitialSpanItem? SpanItem => _data as InitialSpanItem;
+    internal InitialStackMemory? Memory => _data as InitialStackMemory;
     internal bool IsNative => Kind == StackKind.Ptr && _data is null;
 
     private ConstValue(StackKind kind, long bits, object? data = null)
@@ -35,6 +39,11 @@ internal readonly struct ConstValue
     internal static ConstValue Value(InitialStruct value) => new(StackKind.Struct, 0, value);
     internal static ConstValue Address(InitialStruct local) => new(StackKind.Ptr, 0, local);
     internal static ConstValue Address(InitialMember member) => new(StackKind.Ptr, 0, member);
+    internal static ConstValue Value(InitialSpan view) => new(StackKind.Struct, 0, view);
+    internal static ConstValue Local(InitialSpanSlot slot) => new(StackKind.Struct, 0, slot);
+    internal static ConstValue Address(InitialSpanSlot slot) => new(StackKind.Ptr, 0, slot);
+    internal static ConstValue Address(InitialSpanItem item) => new(StackKind.Ptr, 0, item);
+    internal static ConstValue Address(InitialStackMemory memory) => new(StackKind.Ptr, 0, memory);
     internal ulong Unsigned => Kind == StackKind.I4 ? unchecked((uint)Bits) : unchecked((ulong)Bits);
     internal bool IsTrue => Kind switch
     {
@@ -139,7 +148,7 @@ internal sealed partial class Compilation
             var owner = method.DeclaringClass;
             if (method.IsStatic == instance || method.IsVirtual
                 || method.Name == ".cctor" && method != initializer || method.Rva == 0
-                || method.Context.MethodArgs.Length != 0 || owner.GenericArity != 0
+                || method.Context.MethodArgs.Length != 0 || (owner.GenericArity != 0 && method != initializer)
                 || method.Signature.Header.RawValue != (instance ? 0x20 : 0) || method.IsRuntimeAsync
                 || method.IsSynchronized || method.IsUnmanagedCallersOnly)
                 throw new NotSupportedException("expected a supported ordinary IL method");
@@ -151,7 +160,7 @@ internal sealed partial class Compilation
                 || compilation.RefusesBackendCall(method) || compilation._backend?.ShouldSkipMethodBody(owner, method) == true
                 || CoreIntrinsics.TryFindCallableRow(method, owner.FullName, out _, out _, out _))
                 throw new NotSupportedException($"the IL body of {owner.FullName}.{method.Name} is replaced at runtime");
-            var body = method.Module.PE.GetMethodBody(method.Rva);
+            var body = method.GetBody();
             // TypePreinit can follow a non-throwing path through a try/catch.
             // A finally must run even if no instruction throws. Never skip it.
             if (!body.ExceptionRegions.IsEmpty && (initializer is null
@@ -192,8 +201,8 @@ internal sealed partial class Compilation
             typedLocals = null;
             if (body.LocalSignature.IsNil)
                 return Array.Empty<ConstValue>();
-            // Decode only bare primitives, primitive vectors, direct value-type
-            // definitions and their addresses. Never instantiate generic locals.
+            // Read supported local types directly. Recognizing Span<T> here
+            // never instantiates arbitrary generic locals.
             var signature = module.Reader.GetStandaloneSignature(body.LocalSignature);
             var blob = module.Reader.GetBlobReader(signature.Signature);
             if (!body.LocalVariablesInitialized || blob.ReadSignatureHeader().Kind != SignatureKind.LocalVariables)
@@ -209,6 +218,9 @@ internal sealed partial class Compilation
                 types[i] = (PrimitiveTypeCode)blob.ReadByte();
                 if (initializer is not null && (byte)types[i] == 0x11) // ELEMENT_TYPE_VALUETYPE
                     locals[i] = ConstValue.Value(new InitialStruct(ValueElement(module, blob.ReadTypeHandle()).Class!));
+                else if (initializer is not null && (byte)types[i] == 0x15) // ELEMENT_TYPE_GENERICINST
+                    locals[i] = ConstValue.Local(new InitialSpanSlot(SpanElement(module, ref blob)
+                        ?? throw new NotSupportedException("unsupported generic local")));
                 else if (initializer is not null && (byte)types[i] == 0x10 && blob.ReadByte() == 0x11) // BYREF VALUETYPE
                     (typedLocals ??= new TypeDesc?[count])[i] = TypeDesc.MakeByRef(ValueElement(module, blob.ReadTypeHandle()));
                 else if (initializer is not null && (byte)types[i] == 0x1D) // ELEMENT_TYPE_SZARRAY
@@ -299,7 +311,20 @@ internal sealed partial class Compilation
                 {
                     if ((uint)local >= (uint)locals.Length)
                         throw new NotSupportedException("invalid local index in constant method");
-                    if (typedLocals?[local] is { } expected)
+                    if (locals[local].SpanSlot is { } slot)
+                    {
+                        if (op is ILOpCode.Ldloca or ILOpCode.Ldloca_s)
+                            Push(ConstValue.Address(slot));
+                        else if (ILDecoder.IsStoreLocal(op))
+                        {
+                            if (Pop().Span is not { } view || view.Data.Element.Primitive != slot.Element)
+                                throw new NotSupportedException("expected a span of the declared element type");
+                            slot.Value = view;
+                        }
+                        else
+                            Push(ConstValue.Value(slot.Value ?? throw new NotSupportedException("unassigned span local")));
+                    }
+                    else if (typedLocals?[local] is { } expected)
                     {
                         if (op is ILOpCode.Ldloca or ILOpCode.Ldloca_s)
                             throw new NotSupportedException("address of reference local");
@@ -360,12 +385,18 @@ internal sealed partial class Compilation
                     case ILOpCode.Ldind_i1 or ILOpCode.Ldind_u1 or ILOpCode.Ldind_i2 or ILOpCode.Ldind_u2
                         or ILOpCode.Ldind_i4 or ILOpCode.Ldind_u4 or ILOpCode.Ldind_i8
                         or ILOpCode.Ldind_r4 or ILOpCode.Ldind_r8 when initializer is not null:
-                        Push(ReadInstanceField(IndirectField(Pop(), op)));
+                        var source = Pop();
+                        Push(source.SpanItem is { } read ? LoadSpanItem(read, op)
+                            : ReadInstanceField(IndirectField(source, op)));
                         break;
                     case ILOpCode.Stind_i1 or ILOpCode.Stind_i2 or ILOpCode.Stind_i4 or ILOpCode.Stind_i8
                         or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 when initializer is not null:
                         var indirect = Pop();
-                        StoreInstanceField(IndirectField(Pop(), op), indirect);
+                        var destination = Pop();
+                        if (destination.SpanItem is { } write)
+                            StoreSpanItem(module, write, insn, indirect);
+                        else
+                            StoreInstanceField(IndirectField(destination, op), indirect);
                         break;
                     case ILOpCode.Ldc_r4 or ILOpCode.Ldc_r8 when initializer is not null:
                         Push(ConstValue.Real(insn.FloatOperand));
@@ -379,8 +410,11 @@ internal sealed partial class Compilation
                     case ILOpCode.Newarr when initializer is not null:
                         Push(NewArray(method, insn, Pop()));
                         break;
+                    case ILOpCode.Localloc when initializer is not null && receiver is null && top == 1:
+                        Push(AllocateStack(Pop()));
+                        break;
                     case ILOpCode.Newobj when initializer is not null:
-                        Push(NewObject(method, insn, stack, ref top, depth));
+                        Push(SpanCall(method, insn, stack, ref top) ?? NewObject(method, insn, stack, ref top, depth));
                         break;
                     case ILOpCode.Ldftn when initializer is not null && receiver is null
                         && pc < code.Count && code[pc].OpCode == ILOpCode.Newobj:
@@ -500,6 +534,9 @@ internal sealed partial class Compilation
             if (handle.Kind == HandleKind.MemberReference)
             {
                 var member = module.Reader.GetMemberReference((MemberReferenceHandle)handle);
+                if (initializer is not null && insn.OpCode == ILOpCode.Call
+                    && SpanCall(caller, insn, stack, ref top) is { } span)
+                    return span;
                 if (member.Parent.Kind == HandleKind.TypeReference
                     && IsRuntimeSystemTypeReference(module, (TypeReferenceHandle)member.Parent, "String"))
                 {

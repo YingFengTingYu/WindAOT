@@ -884,7 +884,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 $"{_method.DeclaringClass.FullName}.{_method.Name}: [HotPath] bodies compile per instantiation");
         if (_method.IsRuntimeAsync)
             ValidateRuntimeAsyncBody();
-        var bodyBlock = _module.PE.GetMethodBody(_method.Rva);
+        var bodyBlock = _method.GetBody();
         List<Instruction> insns;
         try
         {
@@ -2916,7 +2916,11 @@ internal sealed partial class MethodCompiler : IEvalStack
             && !(ReferenceEquals(fld.DeclaringClass, _method.DeclaringClass) && _method.IsStatic
                 && _method.Name == ".cctor"
                 && (_method.Attributes & System.Reflection.MethodAttributes.RTSpecialName) != 0))
-            EmitCctorGuard($"((void(*)()){RgctxSlotAccess(RgctxSlotKind.CctorEnsureFn, token, "statics", fld.Name)})();");
+        {
+            string ensure = RgctxSlotAccess(RgctxSlotKind.CctorEnsureFn, token, "statics", fld.Name);
+            string check = _c.MayPreinitializeGenericStatics(fld.DeclaringClass.Module) ? $"if ({ensure}) " : "";
+            EmitCctorGuard($"{check}((void(*)()){ensure})();");
+        }
         if (fld.IsThreadStatic)
         {
             string member = RgctxSlotAccess(RgctxSlotKind.GcThreadStaticMember, token, "statics", fld.Name);

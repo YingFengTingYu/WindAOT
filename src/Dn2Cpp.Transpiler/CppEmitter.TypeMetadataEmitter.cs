@@ -729,6 +729,7 @@ internal sealed partial class CppEmitter
             : !_c.KeepsReflectionMetadata(cls) || !HasReflectableMethodArguments(method))
             return false;
         if (_c.FiltersApplicationMembers(cls) && !_c.KeepsSelectedMethod(method)
+            && !_c.HasLayoutMethodDefinition(method)
             && !_activationConstructorRows.Contains(method) && !propertyAccessors.Contains(method.Handle))
             return false;
         // A dependency on one method must not expose every overload of its
@@ -744,6 +745,7 @@ internal sealed partial class CppEmitter
     private bool CanTrimMethodRow(MethodInfo method, HashSet<MethodDefinitionHandle> accessors) =>
         method.Rva != 0 && !IsRuntimeInitializer(method)
         && !_c.Reachable.Contains(method) && !_c.KeepsUnreachedRow(method)
+        && !_c.HasLayoutMethodDefinition(method)
         && !accessors.Contains(method.Handle) && !_activationConstructorRows.Contains(method);
 
     private static HashSet<MethodDefinitionHandle> ReflectionAccessorHandles(ClassInfo cls)
@@ -4731,15 +4733,18 @@ internal sealed partial class CppEmitter
                 (string Expr, int Count) mca = ("nullptr", 0);
                 (string Expr, int Count) rca = ("nullptr", 0);
                 var paramHandles = new Dictionary<int, ParameterHandle>();
+                bool limited = definitionOnly && _c.FiltersApplicationMembers(cls)
+                    && !_c.KeepsSelectedMethod(m) && _c.HasLimitedMethodMetadata(m.Module, m.Handle);
                 try
                 {
                     var rdr = m.Module.Reader;
                     var md = rdr.GetMethodDefinition(m.Handle);
-                    if (attrCls)
+                    if (!limited && attrCls)
                         mca = _e.BuildAttrTable(_sb, $"{tab}_{rows.Count}", m.Module, md.GetCustomAttributes(),
                             _c.MethodAttributeRows);
                     foreach (var pph in md.GetParameters())
                     {
+                        if (limited) break;
                         var par = rdr.GetParameter(pph);
                         if (par.SequenceNumber >= 1)
                             paramHandles[par.SequenceNumber - 1] = pph;
@@ -4792,7 +4797,7 @@ internal sealed partial class CppEmitter
                             : _e.ReflectionPass(ps[i], _emittedEnums, FunctionPointerSpelling(m, i, ps[i]));
 
                         prows.Add(ParameterRow(
-                            paramType: ptInfo, name: names[i] is { Length: > 0 } parameterName ? parameterName : null,
+                            paramType: ptInfo, name: !limited && names[i] is { Length: > 0 } parameterName ? parameterName : null,
                             customAttrs: pca, ilAttrs: pAttrs,
                             requiredModifiers: req, optionalModifiers: opt, modifiersKnown: modifiersKnown,
                             genericDefinitionKey: genericDefinition is { } pk ? pk.ParameterKeys[i] : null,

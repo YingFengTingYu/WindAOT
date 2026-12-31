@@ -2479,7 +2479,7 @@ internal sealed partial class CppEmitter
             foreach (var parameter in signature.ParameterTypes)
                 if (!IsParallelScalarPrimitive(parameter))
                     return _parallelBodyPureShape[m] = false;
-            var body = m.Module.PE.GetMethodBody(m.Rva);
+            var body = m.GetBody();
             if (body.ExceptionRegions.Length != 0
                 || !HasOnlyParallelScalarPrimitiveLocals(m.Module, body.LocalSignature))
                 return _parallelBodyPureShape[m] = false;
@@ -3913,8 +3913,19 @@ internal sealed partial class CppEmitter
             sb.AppendLine("    dn2cpp_install_aot_generic_ranges(aotGenericRanges);");
         }
         sb.AppendLine("    dn2cpp_init_strings();");
+        if (_staticArrayStorage is not null)
+            sb.Append(_staticArrayStorage);
         if (_staticFixups is not null)
             sb.Append(_staticFixups);
+        if (_staticArrayCount > 0)
+        {
+            sb.AppendLine("    static const void* arrayStarts[] = {");
+            for (int i = 0; i < _staticArrayCount; i++)
+                sb.AppendLine($"        staticArray{i},");
+            sb.AppendLine("    };");
+            sb.AppendLine($"    static Dn2CppStaticArrayTable arrays = {{ arrayStarts, {_staticArrayCount}, nullptr }};");
+            sb.AppendLine("    dn2cpp_register_static_arrays(&arrays);");
+        }
         if (_backend is not ConsoleBackend { Hosted: true })
             EmitCommandLine(sb);
         if (_c.AppContextDataSetter is { } setter)
@@ -7741,8 +7752,8 @@ internal sealed partial class CppEmitter
             // directory costs the module its resources, never the transpile.
             return ("nullptr", 0, false);
         }
-        if (_c.UseSystemResourceKeys)
-            blobs.RemoveAll(b => _c.OmitsResource(module, b.Name));
+        // Application ILLink removals are independent of the framework SR switch.
+        blobs.RemoveAll(b => _c.OmitsResource(module, b.Name));
         if (blobs.Count == 0)
             return ("nullptr", 0, false);
         bool dropped = _c.DropsManifestResources(module);
@@ -10657,6 +10668,8 @@ internal sealed partial class CppEmitter
     };
 
     private StringBuilder? _staticFixups;
+    private StringBuilder? _staticArrayStorage;
+    private int _staticArrayCount;
     private Dictionary<InitialObject, string>? _initialObjectOwners;
 
     private static void EmitNumericFields(StringBuilder sb, string prefix, Dictionary<FieldInfo, ConstValue> fields)
@@ -10739,14 +10752,25 @@ internal sealed partial class CppEmitter
             sb.AppendLine("    }");
             return;
         }
-        // The compiler knows the data, the target compiler knows integer and
-        // pointer widths and byte order. Copy into normal mutable GC storage.
+        // The evaluator only admits arrays with no GC reference slots. Keep
+        // writable storage in the image, using the target's layout and alignment.
         string storage = array.Element.Kind == TypeKind.Pointer ? "uintptr_t" : CppTypes.StorageOf(array.Element);
-        string alloc = CppTypes.ArrayRepOf(array.Element) == ArrRep.I4
-            ? $"dn2cpp_newarr_i4_t({array.Bits.Length}, {array.TypeInfo})"
-            : $"dn2cpp_newarr_n_atomic_t({array.Bits.Length}, (int32_t)sizeof({storage}), {array.TypeInfo})";
+        string shape = CppTypes.ArrayRepOf(array.Element) switch
+        {
+            ArrRep.Ref when array.Bits.Length == 0 => "Dn2CppArrayRef",
+            ArrRep.Ref => throw new InvalidOperationException("A static array cannot contain managed references"),
+            ArrRep.I4 => "Dn2CppArrayI4",
+            _ => "Dn2CppArrayN",
+        };
+        string slot = $"staticArray{_staticArrayCount++}";
+        (_staticArrayStorage ??= new()).AppendLine(
+            $"    alignas({shape}) static unsigned char {slot}[sizeof({shape}) + {array.Bits.Length} * sizeof({storage})];");
         sb.AppendLine("    {");
-        sb.AppendLine($"        auto* array = {alloc};");
+        sb.AppendLine($"        auto* array = ::new ((void*){slot}) {shape}{{}};");
+        sb.AppendLine($"        array->type = {array.TypeInfo};");
+        sb.AppendLine($"        array->length = static_cast<Dn2CppLength>({array.Bits.Length});");
+        if (shape == "Dn2CppArrayN")
+            sb.AppendLine($"        array->elemSize = (int32_t)sizeof({storage});");
         if (array.Structs is { } structs)
         {
             foreach (var (index, item) in structs)

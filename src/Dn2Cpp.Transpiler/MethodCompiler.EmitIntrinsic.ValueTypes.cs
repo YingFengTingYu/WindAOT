@@ -2866,7 +2866,7 @@ internal sealed partial class MethodCompiler
         {
             // On Linux OpenCore is exactly call + throw. Its caller has a
             // Windows-style constructor after that call which cannot execute.
-            var il = body.Module.PE.GetMethodBody(body.Rva);
+            var il = body.GetBody();
             if (il.ExceptionRegions.Length != 0 || ILDecoder.Decode(il.GetILBytes()!.ToImmutableArrayCompat())
                     is not [{ OpCode: ILOpCode.Call }, { OpCode: ILOpCode.Throw }])
                 throw new NotSupportedException("Expected the throwing Linux MemoryMappedFile.OpenCore body.");

@@ -13,6 +13,7 @@ internal readonly record struct FoldedBranch(bool Taken, bool PopCondition);
 /// the live IL offsets by walking edges from the entry point and taking only the live side of
 /// a folded branch. The recognized shapes are:
 ///  - `call folded-getter; brtrue/brfalse` (<see cref="CoreIntrinsics.ConstFoldedGetter"/>);
+///  - application ILLink method or static field constants feeding a boolean or equality test;
 ///  - a verified CoreCLR binder telemetry-only arm, on a runtime without binder tracing;
 ///  - ILC type equality, IsValueType and IsEnum tests over statically decidable types.
 /// Reachability, shared-body validation and emission consume the same per-method
@@ -116,6 +117,29 @@ internal sealed partial class BranchLiveness
         {
             var br = insns[branch].OpCode;
             bool isTrue = br is ILOpCode.Brtrue or ILOpCode.Brtrue_s;
+            if (method.Module.Substitutions is { } substitutions)
+            {
+                if (branch >= 2 && br is ILOpCode.Beq or ILOpCode.Beq_s or ILOpCode.Bne_un or ILOpCode.Bne_un_s)
+                {
+                    var a = insns[branch - 2];
+                    var b = insns[branch - 1];
+                    int? left = substitutions.ConstantAt(a), right = substitutions.ConstantAt(b);
+                    if ((left.HasValue || right.HasValue)
+                        && (left ?? ILDecoder.Int32Constant(a)) is int x
+                        && (right ?? ILDecoder.Int32Constant(b)) is int y)
+                    {
+                        bool equal = br is ILOpCode.Beq or ILOpCode.Beq_s;
+                        Fold(branch - 2, branch, new FoldedBranch(equal == (x == y), PopCondition: true));
+                    }
+                    continue;
+                }
+                if ((isTrue || br is ILOpCode.Brfalse or ILOpCode.Brfalse_s)
+                    && substitutions.ConstantAt(insns[branch - 1]) is int number)
+                {
+                    Fold(branch - 1, branch, new FoldedBranch(isTrue == (number != 0), PopCondition: true));
+                    continue;
+                }
+            }
             if (!isTrue && br is not (ILOpCode.Brfalse or ILOpCode.Brfalse_s))
                 continue;
             int call = branch - 1;
@@ -221,18 +245,23 @@ internal sealed partial class BranchLiveness
 
         // MethodCompiler opens a try after the live-instruction check,
         // but closes it before that check. Never remove its opening. Keep all
-        // filter/finally/catch instructions and async resume bookkeeping.
+        // filters, catches and async resume bookkeeping. Inside a synchronous
+        // finally the emitter dispatches normal and exceptional leaves at
+        // endfinally. A dead inner arm is safe if both entry and every such
+        // dispatch survive. Nested protected regions are checked separately.
         foreach (var region in regions)
         {
             if (!live.Contains(region.TryOffset))
                 return null;
             int start = region.Kind == ExceptionRegionKind.Filter ? region.FilterOffset : region.HandlerOffset;
+            bool finallyBody = region.Kind == ExceptionRegionKind.Finally && !method.IsRuntimeAsync
+                && live.Contains(region.HandlerOffset);
             foreach (var insn in insns)
             {
                 int o = insn.Offset;
                 if ((o >= start && o < region.HandlerOffset + region.HandlerLength
                      || method.IsRuntimeAsync && o >= region.TryOffset && o < region.TryOffset + region.TryLength)
-                    && !live.Contains(o))
+                    && !live.Contains(o) && !(finallyBody && insn.OpCode != ILOpCode.Endfinally))
                     return null;
             }
         }

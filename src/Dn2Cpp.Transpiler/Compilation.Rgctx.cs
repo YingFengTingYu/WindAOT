@@ -1987,7 +1987,7 @@ internal sealed partial class Compilation
             return false;
         // A headerless class argument and a managed reference use different cells.
         // Forwarding an address is safe; canonical ldind.ref/stind.ref cannot choose.
-        return ILDecoder.Decode(method.Module.PE.GetMethodBody(method.Rva).GetILBytes()!.ToImmutableArrayCompat())
+        return ILDecoder.Decode(method.GetBody().GetILBytes()!.ToImmutableArrayCompat())
             .Any(instruction => instruction.OpCode is ILOpCode.Ldind_ref or ILOpCode.Stind_ref);
     }
 
@@ -2023,7 +2023,7 @@ internal sealed partial class Compilation
         }
         if (!visiting.Add(m))
             return true;
-        foreach (var insn in ILDecoder.Decode(m.Module.PE.GetMethodBody(m.Rva).GetILBytes()!.ToImmutableArrayCompat()))
+        foreach (var insn in ILDecoder.Decode(m.GetBody().GetILBytes()!.ToImmutableArrayCompat()))
         {
             // An instance field is placeholder-free (RuntimeTemplateShapeEligible).
             if (insn.Token == 0 || insn.OpCode is ILOpCode.Ldstr or ILOpCode.Ldfld or ILOpCode.Stfld or ILOpCode.Ldflda)
@@ -2515,6 +2515,10 @@ internal sealed partial class Compilation
             case RgctxSlotKind.CctorEnsureFn:
             {
                 var (cls, _) = RgctxResolveField(module, handle, ctx, scope);
+                // Other instantiations sharing this body may still have a
+                // lazy .cctor. This slot only describes the current instance.
+                if (cls.PreinitializedFields is not null)
+                    return "nullptr";
                 var cc = cls.EnsureMembers().DeclaredStaticCctor   // its .cctor is a member
                     ?? throw new NotSupportedException($"rgctx: {cls.FullName} has no static constructor");
                 NoteForceEmit(cls);
@@ -2848,7 +2852,7 @@ internal sealed partial class Compilation
         var symbols = new HashSet<string>(StringComparer.Ordinal);
         if (method.Rva == 0)
             return symbols;
-        var body = method.Module.PE.GetMethodBody(method.Rva);
+        var body = method.GetBody();
         var instructions = ILDecoder.Decode(body.GetILBytes()!.ToImmutableArrayCompat());
         var liveness = GetBranchLiveness(method, instructions, body);
         foreach (var instruction in instructions)

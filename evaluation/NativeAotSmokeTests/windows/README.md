@@ -37,8 +37,10 @@ For the latest Windows work see the focused reports on
 [dynamic generics](dynamic-generics.md), [method dispatch and ordering](dispatch.md),
 [reflection metadata](metadata.md), [preinitialization](preinit.md),
 [native marshalling](pinvoke.md), [threading](threading.md),
-[startup hooks](startup-hook.md), [native hosts](custom-main.md) and
-[Windows resources](win32resources.md).
+[exception events](exceptions.md), [startup hooks](startup-hook.md),
+[native hosts](custom-main.md), [shared libraries](shared-library.md),
+[conditional exports](conditional-exports.md), [Windows resources](win32resources.md),
+[descriptors](descriptors.md) and [linker substitutions](substitutions.md).
 
 ## Native export selection
 

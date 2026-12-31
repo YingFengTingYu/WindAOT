@@ -461,6 +461,7 @@ internal sealed class MethodInfo
     public required MethodDefinitionHandle Handle;
     public Module Module = null!; // owning assembly (for token resolution)
     public bool? FeatureGuardValue => Handle.IsNil ? null : Module.FeatureGuardValue(Handle);
+    internal MethodBodyBlock GetBody() => Module.GetBody(Handle, Rva);
 
     /// <summary>The decoded parameter and return types — decoded on the first read, not at
     /// construction. Decoding a signature is the most expensive thing the model does, and it
@@ -829,7 +830,7 @@ internal sealed class MethodInfo
         // EmitCctorEnsures declares .cctor separately. EH bodies need an out-of-line handler frame.
         if (Rva == 0 || Module is null || Name == ".cctor")
             return MethodInlining.Default;
-        var body = Module.PE.GetMethodBody(Rva);
+        var body = GetBody();
         if (body.ExceptionRegions.Length != 0)
             return MethodInlining.Default;
         int ilBytes = body.GetILReader().Length;

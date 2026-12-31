@@ -11,7 +11,7 @@ It does not infer NativeAOT's optimization defaults or map unrelated ILC switche
   distinguishes static data, eager constructors and lazy constructors.
   [TypePreinit](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs)
   interprets IL with a budget and can reject an entire attempt. WindAOT reuses its bounded constant
-  evaluator for non-generic application types on the console backend. It never loads the application into
+  evaluator for supported application types on the console backend. It never loads the application into
   the compiler process. Unsupported instructions, finally regions, thread-static accesses, writes to
   another type and annotated fields leave the complete initializer on the normal lazy path.
 * Integer computation, same-type static helpers, direct finite floating-point stores and interned string
@@ -215,3 +215,64 @@ The WindAOT diagnostic still reports an unknown alternative for the parameter. T
 private constructor and its call both worked. CoreCLR, SDK NativeAOT, WindAOT x64 with the
 switch on and off, and WindAOT x86 with it on all returned 100. Both WindAOT CPU modes agreed.
 The unchanged application returned to its previous first failure at line 1129 in both x64 runs.
+
+## Writable image arrays
+
+[RhGetGeneration](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/Runtime/GCHelpers.cpp)
+consults [GCHeap::WhichGeneration](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/gc/interface.cpp#L894)
+for the frozen-object distinction. WindAOT now places eligible arrays with no managed element
+references in aligned writable image storage. Constants are written in the target layout before
+managed startup. Each image registers a sorted table of its exact array object addresses. The
+generation query and atomic clone allocation consult these tables. Ordinary allocation does
+no table lookup. Heap objects still use the collector's single generation.
+
+The first MSVC build caught an implicit conversion to the runtime's `Dn2CppLength` enum. The
+emitter now uses the same explicit conversion as the existing array allocators. The probe checks
+generation on packed, integer and struct arrays, independent heap cloning, pinning, fixed-address
+writes, locking and weak references through two collections.
+
+The probe returned 100 on CoreCLR, SDK NativeAOT and WindAOT x64 with the switch on and off.
+With the switch enabled, x64 and x86 returned 100 in all four combinations of incremental GC
+on or off and CPU features detected or masked. An initial incremental x86 link had reused an
+older runtime object. After checking both source digests and rebuilding the affected objects,
+the x86 PE machine was 0x14c. The upstream first failure was still line 1129 in both x64 runs.
+
+A separate `--custom-native-main shared` x64 probe used an image array containing 100 and 42.
+Each `__managed__Main` entry checked generation, clone, alignment, identity and locking across
+a collection, then returned the old first element while incrementing it. Loading two DLL copies
+and the first DLL again in one process gave 100, 100, 101, 102, 101, 103 in both GC modes.
+This exercised repeated entry and independent images. Unloading a live image was not tested.
+
+## Closed generic statics on direct call paths
+
+The NativeAOT preinitialization manager distinguishes concrete types from definitions and
+canonical sharing forms. In WindAOT a concrete metadata row can also come from reflection
+analysis. A closed generic `beforefieldinit` type with ordinary reference arguments now needs a
+static field access on a chain of direct static IL calls from the entry point to be eligible.
+Open types, template arguments, constructors already reached for runtime execution and failed
+evaluations keep their ordinary behavior. Self-references through a generic field token require
+a unique matching field on the exact instantiation. Empty reference arrays have zero GC slots.
+
+A shared body reads its initializer guard from the per-instantiation dictionary. A null guard
+indicates that this instantiation is already initialized. Other instantiations retain their own
+lazy initialization guards. The probe compares direct access, reflected fields and invoked generic
+methods, including element types, object identity, independent mutable statics and a constructor
+with a real side effect. CoreCLR, SDK NativeAOT, WindAOT x64 with the option on and off and x86 with
+it on all returned 100. The enabled runs passed with both CPU masks and both incremental GC modes.
+The original passed `TestSharedCode` and stopped at `TestSpan.StackAlloc` line 1196 (0xC0000409)
+in both x64 configurations.
+
+## Local spans
+
+The evaluator models a primitive `Span<T>` as a bounded view over an array or a stack allocation.
+The [TypePreinit stack limit](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs#L707)
+is 8192 bytes. Stack memory can be bound once, reads require an earlier store and addresses
+cannot escape. Local copies and nested slices retain their aliasing. Loads and stores share
+the array evaluator's width and signedness checks.
+
+The probe checks stack writes through a slice, a nested slice updating the original character
+array and a range error after an earlier static write. The range error retains the complete
+initializer and produces `TypeInitializationException` at first use. CoreCLR, SDK NativeAOT,
+WindAOT x64 with the switch on and off and WindAOT x86 with it on returned 100. The CPU mask
+did not change the results. Both upstream x64 runs passed `TestSpan` and stopped at
+`TestReadOnlySpan.SimpleReadOnlySpanAccess` line 1269 (0xC0000409).

@@ -47,6 +47,9 @@ internal sealed partial class Compilation
         public TypeDesc[]? Tuple;
         public TemplateLookup? Lookup;
         public REntity? Metadata;
+        // A definition inferred without a constructor contract can identify a
+        // closed type without making its method table safe to allocate.
+        public bool IndirectDefinition;
         /// <summary>A closed base whose members a template's clone inherits: an owner for
         /// lookups, never the constructed type.</summary>
         public bool Inherited;
@@ -199,6 +202,7 @@ internal sealed partial class Compilation
             if (a is null || b is null)
                 return false;
             return a.Kind == b.Kind && a.Number == b.Number && a.Inherited == b.Inherited
+                && a.IndirectDefinition == b.IndirectDefinition
                 && a.InheritedMember == b.InheritedMember && a.PublicAccessors == b.PublicAccessors
                 && a.Definition == b.Definition && a.Member == b.Member
                 && ReferenceEquals(a.Owner, b.Owner) && ReferenceEquals(a.Method, b.Method)
@@ -587,6 +591,29 @@ internal sealed partial class Compilation
     private bool SharesListedDefinition(MethodInfo method) =>
         _listedGenericOwnerMethods.Contains((method.Module, method.Handle));
 
+    // The generic method dictionary refers to a MethodDef. As in NativeAOT's
+    // LimitedMethodMetadata, that makes the name and signature visible on
+    // every instantiation, without granting an invoker or parameter details.
+    private readonly HashSet<(Module, MethodDefinitionHandle)> _genericLayoutMethods = new();
+    private readonly List<(int Module, int Token)> _pendingLayoutMethods = new();
+    private int _layoutMethodCursor;
+
+    private void NoteGenericLayoutMethod(MethodInfo method)
+    {
+        if (ReflectionMembers == ReflectionMemberPolicy.Default || method.Context.MethodArgs.Length == 0
+            || method.Handle.IsNil || method.IsSynthetic || !IsUserModule(method.Module))
+            return;
+        if (_genericLayoutMethods.Add((method.Module, method.Handle)) && ReflectionMembers == ReflectionMemberPolicy.Usage)
+            _pendingLayoutMethods.Add((method.Module.Index, SRME.GetToken(method.Handle)));
+    }
+
+    internal bool HasLayoutMethodDefinition(MethodInfo method) =>
+        method.Context.MethodArgs.Length == 0 && _genericLayoutMethods.Contains((method.Module, method.Handle));
+
+    internal bool HasLimitedMethodMetadata(Module module, MethodDefinitionHandle method) =>
+        ReflectionMembers == ReflectionMemberPolicy.Roots && _genericLayoutMethods.Contains((module, method))
+        && !_listedGenericOwnerMethods.Contains((module, method));
+
     // A shared body can have a canonical owner with no metadata of its
     // own. Its trace still uses the retained MethodDef parameter names.
     internal bool KeepsTraceParameters(MethodInfo method) =>
@@ -667,6 +694,23 @@ internal sealed partial class Compilation
             t.Kind == TypeKind.Primitive && !t.IsCanonPlaceholder && t.Primitive != PrimitiveTypeCode.TypedReference;
     }
 
+    // A mutable field is not a promise about a lookup's receiver. Apply the
+    // same rule when the result flows into a subsequent reflection API. Keep
+    // annotated fields and explicit typeof alternatives at a control-flow join.
+    private RResolved DirectLookupOwners(ReflectionApplication app, RValue receiver, RResolved owners)
+    {
+        if (ReflectionMembers == ReflectionMemberPolicy.Roots && receiver.Unknown >= 0
+            && app.Summary.Unknowns[receiver.Unknown] is { Reason: UnknownReason.StaticField, MultipleOrigins: false } field
+            && !IsAnnotatedFieldRead(app.Method.Module, field) && receiver.Alternatives is { } alternatives)
+        {
+            var direct = alternatives.Where(id => app.Summary.Terms[id] is not
+                { Kind: TermKind.TypeToken, Number: ReflectionSummary.MutableFieldType }).ToArray();
+            if (direct.Length != alternatives.Length)
+                return Resolve(app, new RValue(direct, receiver.Unknown, receiver.TypeParameters, receiver.MemberParameters));
+        }
+        return owners;
+    }
+
     /// <summary>Lists the method and constructor rows a lookup or enumeration site reads on
     /// its known owners, however its result is consumed.</summary>
     private void NoteListedSiteRows(ReflectionApplication app, RSite site, RResolved owners)
@@ -695,21 +739,7 @@ internal sealed partial class Compilation
             && (runtimeName || api.Kind == ReflectionOpKind.Enumerate || api.Op == ReflectionOp.GetConstructor))
             return;
         if (api.Op is ReflectionOp.GetMethod or ReflectionOp.GetMethods && ReflectionMembers != ReflectionMemberPolicy.Default)
-        {
-            // A mutable field's initializer may guide a subsequent Invoke, but
-            // only its contract guarantees metadata at an opaque field read.
-            // Retain explicit typeof alternatives even when the paths merge.
-            var receiver = site.Receiver;
-            if (ReflectionMembers == ReflectionMemberPolicy.Roots && receiver.Unknown >= 0
-                && app.Summary.Unknowns[receiver.Unknown] is { Reason: UnknownReason.StaticField, MultipleOrigins: false } field
-                && !IsAnnotatedFieldRead(app.Method.Module, field) && receiver.Alternatives is { } alternatives)
-            {
-                var direct = alternatives.Where(id => app.Summary.Terms[id] is not
-                    { Kind: TermKind.TypeToken, Number: ReflectionSummary.MutableFieldType }).ToArray();
-                if (direct.Length != alternatives.Length)
-                    owners = Resolve(app, new RValue(direct, receiver.Unknown, receiver.TypeParameters, receiver.MemberParameters));
-            }
-        }
+            owners = DirectLookupOwners(app, site.Receiver, owners);
         int? memberTypes = api.Op == ReflectionOp.GetMember && api.MemberTypes >= 0
             ? MemberTypesMask(Operand(app, site, api.MemberTypes)) : null;
         bool flagsKnown = true;
@@ -1030,6 +1060,9 @@ internal sealed partial class Compilation
         NoteServiceTypeArgument(app, callee, argument);
     }
 
+    private const AccessedMembers ConstructorMembers =
+        AccessedMembers.PublicConstructors | AccessedMembers.NonPublicConstructors;
+
     private void ApplyAccessedValue(ReflectionApplication app, RValue value, AccessedMembers members)
     {
         if (members == AccessedMembers.None)
@@ -1045,7 +1078,7 @@ internal sealed partial class Compilation
             }
             var type = entity.Kind == REntityKind.Template ? ExactTemplateType(entity)
                 : entity.Kind == REntityKind.Type ? entity.Type : null;
-            ReachAccessedType(type, members);
+            ReachAccessedType(type, entity.IndirectDefinition ? members & ~ConstructorMembers : members);
         }
     }
 
@@ -1852,9 +1885,12 @@ internal sealed partial class Compilation
                 foreach (var e in allocated.Items)
                     if (e.Kind == REntityKind.Template)
                         unknown ??= "a runtime-instantiated generic type";
-                foreach (var cls in ClassesOf(allocated))
+                    else if (e.IndirectDefinition)
+                        unknown ??= "a generic type definition returned without a constructor contract";
+                foreach (var e in allocated.Items)
                 {
-                    if (ContainsCanonPlaceholder(cls) || ContainsGenericVar(cls))
+                    if (e is not { Kind: REntityKind.Type, Type: { Kind: TypeKind.Class, Class: { } cls }, IndirectDefinition: false }
+                        || ContainsCanonPlaceholder(cls) || ContainsGenericVar(cls))
                         continue;
                     _reflectionSelectionCount++;
                     if (EnsureShape(cls).IsValueType)
@@ -2868,6 +2904,7 @@ internal sealed partial class Compilation
                             result.Add(new REntity
                             {
                                 Kind = REntityKind.Template, Assembly = module, Definition = e.Definition, Tuple = tuple,
+                                IndirectDefinition = e.IndirectDefinition,
                             });
                             if (ClosedTemplateBase(module, e.Definition, tuple, noteContracts: true) is { } inherited)
                             {
@@ -2913,7 +2950,7 @@ internal sealed partial class Compilation
                     else
                     {
                         NoteTypeIdentityClosure(type);
-                        result.Add(TypeEntity(type));
+                        result.Add(new REntity { Kind = REntityKind.Type, Type = type, IndirectDefinition = e.IndirectDefinition });
                     }
                 }
             }
@@ -3721,7 +3758,7 @@ internal sealed partial class Compilation
             mentions |= p;
         if ((mentions & TemplateAbiProbe.Value) != 0)
             return false;
-        foreach (var insn in ILDecoder.Decode(m.PE.GetMethodBody(md.RelativeVirtualAddress).GetILBytes()!.ToImmutableArrayCompat()))
+        foreach (var insn in ILDecoder.Decode(m.GetBody(h, md.RelativeVirtualAddress).GetILBytes()!.ToImmutableArrayCompat()))
         {
             if ((mentions & TemplateAbiProbe.ReferenceToBare) != 0 && insn.OpCode is ILOpCode.Ldind_ref or ILOpCode.Stind_ref)
                 return false;
@@ -3758,7 +3795,7 @@ internal sealed partial class Compilation
     {
         if (!m.ReflectionSummaries.TryGetValue(h, out var summary))
         {
-            var body = m.PE.GetMethodBody(md.RelativeVirtualAddress);
+            var body = m.GetBody(h, md.RelativeVirtualAddress);
             summary = GetReflectionSummarizer(m).Summarize(h, body, ILDecoder.Decode(body.GetILBytes()!.ToImmutableArrayCompat()));
         }
         var reader = m.Reader;
@@ -4036,6 +4073,7 @@ internal sealed partial class Compilation
         if (_pendingReflectionSelections.Count == 0 && _accessedGenericDefinitions.Count == 0 && _accessedGenericMethods.Count == 0)
         {
             _pendingSelectionClassCursor = Classes.Count;
+            _layoutMethodCursor = _pendingLayoutMethods.Count;
             _accessedMethodCursor = _methodInstanceOrder.Count;
             return false;
         }
@@ -4053,10 +4091,22 @@ internal sealed partial class Compilation
                 ReachAccessedMembers(cls, AccessedMembers.All);
                 applied = true;
             }
-            int token = SRME.GetToken(cls.Handle);
+            Reapply(cls.Module.Index, SRME.GetToken(cls.Handle));
+        }
+        while (_layoutMethodCursor < _pendingLayoutMethods.Count)
+        {
+            var (module, token) = _pendingLayoutMethods[_layoutMethodCursor++];
+            Reapply(module, token);
+        }
+        if (applied)
+            DrainReachability();
+        return Reachable.Count != reached;
+
+        void Reapply(int module, int token)
+        {
             foreach (var pending in _pendingReflectionSelections.ToList())
             {
-                if (pending.Module != cls.Module.Index || pending.Definition != token)
+                if (pending.Module != module || pending.Definition != token)
                     continue;
                 var m = pending.Method;
                 if (!m.Module.ReflectionSummaries.TryGetValue(m.Handle, out var summary))
@@ -4076,9 +4126,6 @@ internal sealed partial class Compilation
                 applied = true;
             }
         }
-        if (applied)
-            DrainReachability();
-        return Reachable.Count != reached;
     }
 
     /// <summary>The finite closed argument tuples among a <c>Type[]</c> operand's
@@ -5162,10 +5209,14 @@ internal sealed partial class Compilation
         {
             var unknown = app.Summary.Unknowns[value.Unknown];
             if (unknown is { Reason: UnknownReason.CallResult, MultipleOrigins: false, Token: not 0 }
-                && ReturnedTypeToken(app.Method, unknown.Token, out bool projected) is { } returned)
+                && ReturnedTypeToken(app.Method, unknown.Token, out bool projected, out bool indirectDefinition) is { } returned)
             {
                 result.IndirectValueType = value.Count == 0 && !IsReferenceArg(returned);
-                AddType(result, returned, app);
+                if (indirectDefinition && returned.TemplateModule is { } module)
+                    result.Add(new REntity { Kind = REntityKind.Definition, Assembly = module,
+                        Definition = returned.TemplateHandle, IndirectDefinition = true });
+                else
+                    AddType(result, returned, app);
                 // Keep any unresolved alternative alongside a projected input.
                 if (!projected) return result;
             }
@@ -5184,9 +5235,11 @@ internal sealed partial class Compilation
     // A static helper returning typeof(T) is a type source even when it cannot
     // be inlined. Decode the token in the producer's module and closed context.
     // Never execute the helper or assume a value from one of several paths.
-    private TypeDesc? ReturnedTypeToken(MethodInfo caller, int token, out bool projected, int depth = 0)
+    private TypeDesc? ReturnedTypeToken(MethodInfo caller, int token, out bool projected, out bool indirectDefinition,
+        int depth = 0)
     {
         projected = false;
+        indirectDefinition = false;
         if (depth >= 4) return null;
         var reader = caller.Module.Reader;
         var operand = SRME.EntityHandle(token);
@@ -5205,14 +5258,14 @@ internal sealed partial class Compilation
             || ResolveCallTarget(caller.Module, operand, caller.Context) is not
                 { IsStatic: true, IsVirtual: false, IsAbstract: false, Rva: not 0 } producer)
             return null;
-        var body = producer.Module.PE.GetMethodBody(producer.Rva);
+        var body = producer.GetBody();
         if (!body.ExceptionRegions.IsEmpty || body.GetILReader().Length > 32
             || ILDecoder.TryDecode(body.GetILContent()) is not { } code)
             return null;
         code.RemoveAll(static insn => insn.OpCode == ILOpCode.Nop);
         if (code is [{ OpCode: ILOpCode.Call } forward, { OpCode: ILOpCode.Ret }])
         {
-            var target = ReturnedTypeToken(producer, forward.Token, out _, depth + 1);
+            var target = ReturnedTypeToken(producer, forward.Token, out _, out indirectDefinition, depth + 1);
             projected = true;
             return target;
         }
@@ -5223,7 +5276,12 @@ internal sealed partial class Compilation
         if (handle.Kind is not (HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification))
             return null;
         if (code.Count == 3)
-            return ResolveTypeTokenForScan(producer.Module, handle, producer.Context);
+        {
+            var typeToken = ResolveTypeTokenForScan(producer.Module, handle, producer.Context);
+            indirectDefinition = ReflectionMembers != ReflectionMemberPolicy.Default && typeToken?.Kind == TypeKind.Template
+                && (GetReflectionSummarizer(producer.Module).ReturnMembers(producer.Handle) & ConstructorMembers) == 0;
+            return typeToken;
+        }
         // typeof(T).GetGenericArguments()[constant] in the helper's closed
         // context. Do not manufacture a Type from an open or invalid slot.
         if (code is not [_, _, { OpCode: ILOpCode.Callvirt or ILOpCode.Call } getArgs, var slot,
@@ -5250,6 +5308,33 @@ internal sealed partial class Compilation
         foreach (var receiver in receivers.Items)
             if (receiver.Kind == REntityKind.Template && ExactTemplateType(receiver)?.Class is { } closed)
                 classes.Add(closed);
+        // An opaque lookup can still supply an exact method name. Under
+        // reflection-from-usage, project only a MethodDef already required by
+        // an actual generic instantiation. Keep the unknown alternative.
+        if (ReflectionMembers == ReflectionMemberPolicy.Usage && sources.UnknownMemberKind == "method"
+            && sources.UnknownMembers is { } names)
+            foreach (var receiver in classes)
+                foreach (var level in BaseChain(receiver))
+                {
+                    if (level.GenericArity == 0 || !IsUserModule(level.Module)
+                        || ContainsCanonPlaceholder(level) || ContainsGenericVar(level))
+                        continue;
+                    var reader = level.Module.Reader;
+                    foreach (var handle in reader.GetTypeDefinition(level.Handle).GetMethods())
+                    {
+                        var definition = reader.GetMethodDefinition(handle);
+                        if (definition.GetGenericParameters().Count == 0 || !names.Contains(reader.GetString(definition.Name)))
+                            continue;
+                        if (!_genericLayoutMethods.Contains((level.Module, handle)))
+                        {
+                            NoteGrowingSelection(app, level.Module.Index, SRME.GetToken(handle));
+                            continue;
+                        }
+                        NoteReflectionMetadataOwner(level);
+                        result.Add(new REntity { Kind = REntityKind.Method, Owner = level,
+                            Method = GenericMethodDefinition(level, handle) });
+                    }
+                }
         foreach (var item in sources.Items)
         {
             var source = item.Metadata ?? item;
@@ -6290,6 +6375,9 @@ internal sealed partial class Compilation
     {
         var op = (ReflectionOp)t.Number;
         var owners = knownOwners ?? Child(app, t, ReflectionSummary.LookupOwner);
+        if (knownOwners is null && op is ReflectionOp.GetMethod or ReflectionOp.GetMethods
+            && t.Children.Length > ReflectionSummary.LookupOwner)
+            owners = DirectLookupOwners(app, app.Summary.ValueOf(t.Children[ReflectionSummary.LookupOwner]), owners);
         var nameValue = t.Children.Length > ReflectionSummary.LookupName && t.Children[ReflectionSummary.LookupName] >= 0
             ? Child(app, t, ReflectionSummary.LookupName) : null;
         var flagSet = FlagAlternatives(Child(app, t, ReflectionSummary.LookupFlags), ReflectionApis.DefaultLookup,

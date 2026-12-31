@@ -346,7 +346,7 @@ internal sealed partial class CppEmitter
             || cls.Context.TypeArgs.Any(Compilation.ContainsCanonAny)
             || m.Rva == 0 || HasReplacedBody(cls, m))
             return null;
-        var code = ILDecoder.Decode(m.Module.PE.GetMethodBody(m.Rva).GetILBytes()!.ToImmutableArrayCompat());
+        var code = ILDecoder.Decode(m.GetBody().GetILBytes()!.ToImmutableArrayCompat());
         HashSet<int>? checks = null;
         bool afterReadonly = false;
         for (int i = 0; i < code.Count; i++)
@@ -394,7 +394,7 @@ internal sealed partial class CppEmitter
         bool classLookups = !cls.IsValueType && m.Context.MethodArgs.Length == 0;
         var module = m.Module;
         var reader = module.Reader;
-        var code = ILDecoder.Decode(module.PE.GetMethodBody(m.Rva).GetILBytes()!.ToImmutableArrayCompat());
+        var code = ILDecoder.Decode(m.GetBody().GetILBytes()!.ToImmutableArrayCompat());
         List<MethodInfo>? callees = null;
         List<int>? loads = null;
         List<int>? instanceCalls = null;

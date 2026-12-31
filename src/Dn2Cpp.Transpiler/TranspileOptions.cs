@@ -131,6 +131,9 @@ public sealed record TranspileOptions
     /// <summary>Explicit runtime directives, including closed generic reflection roots.</summary>
     public IReadOnlyList<RuntimeDirectiveFile> RuntimeDirectives { get; init; } = Array.Empty<RuntimeDirectiveFile>();
 
+    /// <summary>Application ILLink substitutions, applied in command-line order after embedded XML.</summary>
+    public IReadOnlyList<SubstitutionFile> Substitutions { get; init; } = Array.Empty<SubstitutionFile>();
+
     /// <summary>Optional explicit method layout for Windows COFF output.</summary>
     public MethodOrderFile? MethodOrder { get; init; }
 

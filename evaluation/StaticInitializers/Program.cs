@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics.X86;
+using System.Runtime.InteropServices;
 
 static class Numbers
 {
@@ -391,8 +392,89 @@ static class Partial
     }
 }
 
+sealed class DirectItem { }
+sealed class ReflectedItem { }
+sealed class InvokedItem { }
+
+static class Cache<T>
+{
+    public static int Count = 7;
+    public static T[] Items = new T[0];
+}
+
+static class DelayedCache<T>
+{
+    public static T[] Items = new T[0];
+    public static int Count = ++External.Effects;
+}
+
+static class SpanValues
+{
+    public static int StackSum;
+    public static char[] Text;
+    public static char Letter;
+
+    static SpanValues()
+    {
+        Span<int> stack = stackalloc int[5];
+        Span<int> slice = stack.Slice(1, 3);
+        slice[0] = -5;
+        slice[slice.Length - 1] = 73;
+        StackSum = stack[1] + stack[3];
+
+        var data = new char[6];
+        Span<char> all = data;
+        Span<char> inner = all.Slice(2, 3);
+        inner.Slice(1, 1)[0] = 'Z';
+        Text = data;
+        Letter = all[3];
+    }
+}
+
+static class InvalidSlice
+{
+    public static int Value;
+    static InvalidSlice()
+    {
+        Value = 17;
+        Span<byte> bytes = stackalloc byte[3];
+        Value = bytes.Slice(2, 2).Length;
+    }
+}
+
 static class Program
 {
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static object ReadCache<T>() => Cache<T>.Items;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static Type FieldItem() => typeof(ReflectedItem);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static Type MethodItem() => typeof(InvokedItem);
+
+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050")]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool CheckCaches(bool lazy)
+    {
+        var items = (DirectItem[])ReadCache<DirectItem>();
+        if ((GC.GetGeneration(items) == int.MaxValue) == lazy || items.Length != 0
+            || !ReferenceEquals(items, Cache<DirectItem>.Items) || Cache<DirectItem>.Count++ != 7)
+            return false;
+        var type = typeof(Cache<>).MakeGenericType(FieldItem());
+        var field = type.GetField("Items");
+        var reflected = field.GetValue(null);
+        var method = typeof(Program).GetMethod(nameof(ReadCache)).MakeGenericMethod(MethodItem());
+        var invoked = method.Invoke(null, null);
+        return GC.GetGeneration(reflected) != int.MaxValue && GC.GetGeneration(invoked) != int.MaxValue
+            && reflected.GetType().GetElementType() == FieldItem() && invoked.GetType().GetElementType() == MethodItem()
+            && ReferenceEquals(reflected, field.GetValue(null)) && ReferenceEquals(invoked, method.Invoke(null, null))
+            && (int)type.GetField("Count").GetValue(null) == 7 && Cache<DirectItem>.Count == 8
+            && GC.GetGeneration(items.Clone()) != int.MaxValue
+            && GC.GetGeneration(DelayedCache<DirectItem>.Items) != int.MaxValue
+            && DelayedCache<DirectItem>.Count == 10 && External.Effects == 10;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Read(IReading reading) => reading.Read();
 
@@ -512,6 +594,44 @@ static class Program
             if (Series.Data[i] != i * i + 1) return 40;
         if (!HasConstructor(typeof(DelayedSeries)) || External.Effects != 8
             || DelayedSeries.Data[1] != 9 || External.Effects != 9) return 41;
+        var deltas = Tables.Deltas;
+        if ((GC.GetGeneration(deltas) == int.MaxValue) == lazy
+            || (GC.GetGeneration(Buffers.Left) == int.MaxValue) == lazy
+            || (GC.GetGeneration(Tables.Pairs) == int.MaxValue) == lazy) return 42;
+        var copy = (short[])deltas.Clone();
+        if (ReferenceEquals(copy, deltas) || GC.GetGeneration(copy) == int.MaxValue
+            || copy[0] != -500 || copy[4] != 300) return 43;
+        var weak = new WeakReference(deltas);
+        var pin = GCHandle.Alloc(deltas, GCHandleType.Pinned);
+        try
+        {
+            lock (deltas)
+            {
+                fixed (short* data = deltas)
+                {
+                    if ((IntPtr)data != pin.AddrOfPinnedObject()) return 44;
+                    data[0] = 37;
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    if (!ReferenceEquals(weak.Target, deltas) || (GC.GetGeneration(weak) == int.MaxValue) == lazy
+                        || Tables.Deltas[0] != 37 || copy[0] != -500 || (IntPtr)data != pin.AddrOfPinnedObject())
+                        return 45;
+                }
+            }
+        }
+        finally { pin.Free(); }
+        if (!CheckCaches(lazy)) return 46;
+        if (HasConstructor(typeof(SpanValues)) != lazy || SpanValues.StackSum != 68
+            || SpanValues.Letter != 'Z' || SpanValues.Text[3] != 'Z' || SpanValues.Text[2] != 0)
+            return 49;
+        if (!HasConstructor(typeof(InvalidSlice))) return 50;
+        try
+        {
+            _ = InvalidSlice.Value;
+            return 51;
+        }
+        catch (TypeInitializationException) { }
         return 100;
     }
 }

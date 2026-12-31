@@ -184,6 +184,18 @@ internal static class ReportJson
         json.WriteString("reflectionTrimLevel", options.ReflectionPolicy.ToString().ToLowerInvariant());
         json.WriteString("reflectionDiscovery", options.DiscoverRetainedMembers ? "retained" : "strict");
         json.WriteString("reflectionMembers", options.ReflectionMembers.ToString().ToLowerInvariant());
+        if (options.Substitutions.Count != 0)
+        {
+            json.WriteStartArray("substitutions");
+            foreach (var file in options.Substitutions)
+            {
+                json.WriteStartObject();
+                json.WriteString("name", file.FileName);
+                json.WriteString("sha256", file.Sha256);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+        }
         json.WriteBoolean("preinitializeStatics", options.PreinitializeStatics);
         json.WriteBoolean("compactConsole", options.CompactConsole);
         json.WriteBoolean("compactTypeof", options.CompactTypeof);

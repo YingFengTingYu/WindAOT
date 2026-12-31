@@ -490,7 +490,7 @@ internal sealed partial class AssemblyDiet : IDisposable
                         || IsUnmanagedEntryPointSeed(method)
                         || HasAttribute(method, "Dn2Cpp.Runtime.NativeImplementationAttribute")
                         || assembly.Index == 0 && app.EntryPoint is null && PublicType(type)
-                            && (_maps is null || !HasAttribute(method, "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute"))
+                            && (!HasExplicitExportPolicy || !HasAttribute(method, "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute"))
                             && !_suppressDefaultSeeds.Contains(type) && (method.IsPublic || IsRuntimeCtor(method)))
                         MarkMethod(method);
             }

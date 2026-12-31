@@ -7058,7 +7058,7 @@ internal sealed partial class Compilation
         bool trimUserSite = _godotClassTrim is not null && m.Module != _trimRegistryModule;
         var module = m.Module;
         var reader = module.Reader;
-        var body = module.PE.GetMethodBody(m.Rva);
+        var body = m.GetBody();
         // Both IL decode and edge resolution can surface unsupported constructs;
         // report them with the offending method and its predecessor (reachability)
         // chain so a failure deep in the BCL points back at the app call site.
@@ -7552,6 +7552,8 @@ internal sealed partial class Compilation
                         }
                         if (t is not null)
                         {
+                            if (_preinitializeStatics && insn.OpCode == ILOpCode.Call && constrained is null)
+                                NoteDirectStaticCall(m, t);
                             if (insn.OpCode == ILOpCode.Call
                                 || insn.OpCode == ILOpCode.Ldftn && IsReflectedTemplateInstanceTarget(m, t))
                                 ReachCallFromReflectedTemplateBody(m, t);
@@ -7945,6 +7947,8 @@ internal sealed partial class Compilation
                         bool isStatic = insn.OpCode is ILOpCode.Ldsfld or ILOpCode.Ldsflda or ILOpCode.Stsfld;
                         if (ResolveFieldClass(m, handle) is { } fc)
                         {
+                            if (_preinitializeStatics && isStatic)
+                                NoteDirectGenericStatic(m, fc);
                             string name = handle.Kind == HandleKind.MemberReference
                                 ? reader.GetString(reader.GetMemberReference((MemberReferenceHandle)handle).Name)
                                 : reader.GetString(reader.GetFieldDefinition((FieldDefinitionHandle)handle).Name);
