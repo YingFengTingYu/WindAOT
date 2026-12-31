@@ -54,12 +54,11 @@ struct Dn2CppPalTimeSpec
 static_assert(sizeof(Dn2CppPalTimeSpec) == 16, "managed TimeSpec is 16 bytes");
 static_assert(offsetof(Dn2CppPalTimeSpec, tv_nsec) == 8, "TvNsec at 8");
 
-// Interop.libc.AttrList widens Darwin's two leading shorts to int32 fields.
-// The Darwin bridge repacks them before passing the list to libc.
+// Interop.libc.AttrList is sequential. Its first two fields are UInt16.
 struct Dn2CppLibcAttrList
 {
-    int32_t bitmapCount;
-    int32_t reserved;
+    uint16_t bitmapCount;
+    uint16_t reserved;
     uint32_t commonAttr;
     uint32_t volAttr;
     uint32_t dirAttr;
