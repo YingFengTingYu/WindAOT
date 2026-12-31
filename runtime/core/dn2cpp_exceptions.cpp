@@ -257,7 +257,9 @@ static constexpr int32_t kExcTraceMax = 64;
 // every platform anyway.
 static constexpr int32_t kShadowStackCap = 1024;
 
+#ifndef DN2CPP_PTHREAD_TLS
 DN2CPP_CONSTINIT thread_local Dn2CppShadowStack* dn2cpp_shadow_tls = nullptr;
+#endif
 
 namespace
 {
@@ -276,7 +278,7 @@ struct Dn2CppShadowStackOwner
 
 Dn2CppShadowStack* dn2cpp_shadow_stack_acquire()
 {
-    static thread_local Dn2CppShadowStackOwner owner;
+    DN2CPP_LOCAL_THREAD_VALUE(Dn2CppShadowStackOwner, owner);
     Dn2CppShadowStack* st = &owner.st;
     if (dn2cpp_shadow_tls == nullptr)
     {

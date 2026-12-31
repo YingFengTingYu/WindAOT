@@ -70,13 +70,13 @@ struct Dn2CppISBPool
     Dn2CppISBBuffer* spare;
     int32_t count;
 };
-DN2CPP_CONSTINIT static thread_local Dn2CppISBPool t_isb_pool{};
+DN2CPP_THREAD_SLOT(Dn2CppISBPool, t_isb_pool)
 
 void dn2cpp_isb_pool_release()
 {
-    if (t_isb_pool.spare != nullptr)
-        dn2cpp_free_pinned(t_isb_pool.spare);
-    t_isb_pool = {};
+    if (t_isb_pool().spare != nullptr)
+        dn2cpp_free_pinned(t_isb_pool().spare);
+    t_isb_pool() = {};
 }
 
 // Grow the ISB buffer to hold at least `needed` more char16_t units.
@@ -99,7 +99,7 @@ static void dn2cpp_isb_ensure(Dn2CppISB* h, int32_t needed)
 Dn2CppISBBuffer dn2cpp_isb_rent(int32_t literalLength, int32_t formattedCount)
 {
     const int32_t cap = std::max(literalLength + formattedCount * 11, 64); // heuristic from .NET
-    Dn2CppISBPool& pool = t_isb_pool;
+    Dn2CppISBPool& pool = t_isb_pool();
     if (pool.count > 0)
     {
         // One that is too small makes room for the larger one that replaces it.
@@ -117,7 +117,7 @@ Dn2CppString* dn2cpp_isb_to_string(Dn2CppISB* h)
     Dn2CppString* s = dn2cpp_isb_copy_to_string(h);
     if (h->buf != nullptr && h->capacity <= Dn2CppISBPool::MaxCapacity)
     {
-        Dn2CppISBPool& pool = t_isb_pool;
+        Dn2CppISBPool& pool = t_isb_pool();
         if (pool.spare == nullptr)
             pool.spare = static_cast<Dn2CppISBBuffer*>(dn2cpp_alloc_pinned(Dn2CppISBPool::Depth * sizeof(Dn2CppISBBuffer)));
         if (pool.count < Dn2CppISBPool::Depth)

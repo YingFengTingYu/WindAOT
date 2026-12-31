@@ -91,7 +91,8 @@ endif()
 function(_dn2cpp_runtime_headers out core)
     set(key "")
     # The CPU feature mask is shared by generated ISA checks and the detector.
-    foreach(header IN ITEMS dn2cpp_core.h dn2cpp_metadata.h dn2cpp_cpu_features.h)
+    # Generated fields and the runtime must also agree on the TLS slot layout.
+    foreach(header IN ITEMS dn2cpp_core.h dn2cpp_metadata.h dn2cpp_cpu_features.h dn2cpp_thread_local.h)
         set(path "${core}/${header}")
         if(ARGV2 STREQUAL "LEGACY" AND NOT EXISTS "${path}")
             continue()

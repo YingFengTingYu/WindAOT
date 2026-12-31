@@ -39,3 +39,28 @@ python3 -B evaluation/Apple/check_legacy.py --tool "$tool" --external "$pack" \
 ```
 
 [脚本](check_legacy.py) 从 SDK 元数据读取版本并显式传给 `--apple-sdk`，随后将 `-DCMAKE_OSX_SYSROOT="$sysroot"` 传给 Ninja 生成器。它检查外部包、指针宽度、UIKit 入口、CPU、设备平台、部署版本、实际链接的 SDK、Info.plist 及 IPA 内容。运行结束删除本次导出与编译目录。检查不触发签名、安装或设备启动。
+
+## 线程存储
+
+[Clang 的 Darwin 目标](https://github.com/llvm/llvm-project/blob/main/clang/lib/Basic/Targets/OSTargets.h) 按系统、架构和设备类型分别决定是否支持原生线程局部变量。CMake 使用实际选定的 CPU、部署版本和 SDK 编译、链接一个 `thread_local` 探针。支持时沿用编译器提供的存储。缺少支持时，自带 GC 选择 pthread 接口，运行时与生成的标量 `[ThreadStatic]` 共用[每个映像一个 pthread 键的实现](../../runtime/core/dn2cpp_thread_local.h)。
+
+每个线程的存储独立。退出时先按逆序析构有清理逻辑的对象，期间保留标量槽，便于外部线程注销和释放固定根。包含托管引用的 `[ThreadStatic]` 仍保存在由 GC 扫描的块中。Apple 动态库首次进入托管代码前保持对映像的引用，避免宿主关闭句柄后仍有线程引用已卸载的析构函数。
+
+在支持原生线程存储的 Mac 上，可用以下命令单独覆盖 pthread 路径。`modern` 指向包含本机 RID 的现代锁定包。库宿主会反复从新建的原生线程进入托管代码，检查 GC 后的标量与托管对象，随后验证线程退出后的隔离性。
+
+```sh
+python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
+  --rid osx-arm64 --run --libraries --pthread-tls
+```
+
+## 本轮记录
+
+使用自建 portable CoreLib、外部历史 PAL、iPhoneOS 9.3 SDK 和 Apple Clang 21，C++11 头文件来自本机较新的 iPhoneOS SDK。以下均为设备切片。
+
+| 架构 | 最低系统 | 编译和链接 | 镜像与包 | 实际执行 |
+| --- | --- | --- | --- | --- |
+| ARMv7 | 7.0 | 通过 | `LC_VERSION_MIN_IPHONEOS`、pthread、IPA 完整性通过 | 未运行 |
+| ARM64 | 7.0 | 通过 | 同上，另验证模拟器拒绝该镜像 | 未运行 |
+| ARMv7 | 9.0 | 通过 | 原生线程存储、IPA 完整性通过 | 未运行 |
+
+另在 macOS ARM64 上选择 pthread 存储执行仓库的 [SharedThreadStatics](../SharedThreadStatics/Program.cs)，两种 GC 模式均通过。此项检查了泛型共享、静态初始化、线程本地标量、托管引用和 GC 后的值。它不能代替在旧版 iOS 上运行。

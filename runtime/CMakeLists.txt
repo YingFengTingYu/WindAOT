@@ -645,6 +645,13 @@ if(DN2CPP_RUNTIME_EXPORT)
         set_property(TARGET CURL::win32_winsock PROPERTY INTERFACE_LINK_LIBRARIES ws2_32)
     endif()
 else()
+    if(APPLE)
+        # Probe the compiler with the real CPU and deployment target. The
+        # same SDK can have TLV support on ARM64 but not on ARMv7.
+        include(CheckCXXSourceCompiles)
+        check_cxx_source_compiles("static thread_local int value;
+            int main() { return ++value; }" DN2CPP_HAS_APPLE_THREAD_LOCAL)
+    endif()
     # The vendored Highway headers do not recognize every Linux compiler
     # target. Let those targets use the existing scalar vector implementation.
     if(DN2CPP_USE_HIGHWAY AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -745,8 +752,10 @@ else()
                     target_compile_definitions(dn2cpp_gc PRIVATE HAVE_BUILTIN_UNWIND_INIT)
                 endif()
             endif()
-            if(NOT WIN32)
-                # Apple and Android would get a pthread key instead, whose destructor
+            if(APPLE AND NOT DN2CPP_HAS_APPLE_THREAD_LOCAL)
+                target_compile_definitions(dn2cpp_gc PRIVATE USE_PTHREAD_SPECIFIC)
+            elseif(NOT WIN32)
+                # Modern Apple and Android would get a pthread key instead, whose destructor
                 # outlives an unloaded library. Windows compilers select their own kind.
                 target_compile_definitions(dn2cpp_gc PRIVATE USE_COMPILER_TLS)
             endif()
@@ -1246,6 +1255,9 @@ else()
         # semantics apply unchanged: the ~180 KB of anchors is pulled in only because
         # dn2cpp_http2_stream.cpp's object references the symbol.
         ${DN2CPP_CA_BUNDLE_SRC})
+    if(APPLE AND NOT DN2CPP_HAS_APPLE_THREAD_LOCAL)
+        target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_PTHREAD_TLS)
+    endif()
     if(DN2CPP_JAVA_MARSHAL)
         if(NOT DN2CPP_USE_GC)
             message(FATAL_ERROR "Java reference tracking requires the GC.")

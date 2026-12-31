@@ -427,13 +427,14 @@ static Dn2CppMonitorTable& g_lock_table = dn2cpp_never_destroyed<Dn2CppLockTable
 // one stays right. Their objects are not listed here: where the collector scans
 // thread-local storage, that would keep them alive. No destructor: foreign threads outlive
 // an unloaded library.
-static thread_local Dn2CppMonitor* t_recent_monitors[8];
+using Dn2CppRecentMonitors = Dn2CppMonitor*[8];
+DN2CPP_THREAD_SLOT(Dn2CppRecentMonitors, t_recent_monitors)
 
 // The calling thread as an owner. Like a std::thread::id, it can come back in a thread
 // that starts after this one has ended.
 static uintptr_t dn2cpp_monitor_self()
 {
-    return reinterpret_cast<uintptr_t>(t_recent_monitors);
+    return reinterpret_cast<uintptr_t>(t_recent_monitors());
 }
 
 DN2CPP_NOINLINE static Dn2CppMonitor* dn2cpp_monitor_lookup(void* o, Dn2CppMonitorTable& table, bool create)
@@ -449,7 +450,7 @@ DN2CPP_NOINLINE static Dn2CppMonitor* dn2cpp_monitor_lookup(void* o, Dn2CppMonit
 // The object's monitor. Without `create`, null when nothing ever entered it.
 static Dn2CppMonitor* dn2cpp_monitor_for(void* o, Dn2CppMonitorTable& table, bool create)
 {
-    Dn2CppMonitor*& recent = t_recent_monitors[(reinterpret_cast<uintptr_t>(o) >> 4) % 8];
+    Dn2CppMonitor*& recent = t_recent_monitors()[(reinterpret_cast<uintptr_t>(o) >> 4) % 8];
     if (recent == nullptr || recent->object != o || recent->table != &table)
         recent = dn2cpp_monitor_lookup(o, table, create);
     return recent;

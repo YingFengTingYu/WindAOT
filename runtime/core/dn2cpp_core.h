@@ -25,6 +25,7 @@
 #include "dn2cpp_metadata.h"
 #include "dn2cpp_wide_product.h"
 #include "dn2cpp_process_architecture.h"
+#include "dn2cpp_thread_local.h"
 
 template<class T, size_t N>
 constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
@@ -5169,7 +5170,16 @@ struct Dn2CppShadowStack
     int32_t cap;          // allocated capacity (0 if allocation failed: count-only mode)
     Dn2CppShadowEntry* frames; // never GC-scanned, malloc-managed
 };
+#ifdef DN2CPP_PTHREAD_TLS
+inline Dn2CppShadowStack*& dn2cpp_shadow_slot()
+{
+    DN2CPP_LOCAL_THREAD_VALUE(Dn2CppShadowStack*, slot);
+    return slot;
+}
+#define dn2cpp_shadow_tls (dn2cpp_shadow_slot())
+#else
 DN2CPP_CONSTINIT extern thread_local Dn2CppShadowStack* dn2cpp_shadow_tls;
+#endif
 Dn2CppShadowStack* dn2cpp_shadow_stack_acquire();
 
 // Whether this image was transpiled with --shadow-stack. The runtime library is

@@ -144,7 +144,7 @@ struct Pending
     Dn2CppGCHandle handle;
     ~Pending() { if (handle.cell) dn2cpp_gchandle_free(&handle); }
 };
-static thread_local Pending pending{};
+DN2CPP_THREAD_SLOT(Pending, pending)
 }
 
 int32_t dn2cpp_objc_initialize(intptr_t beginEnd, intptr_t referenced, intptr_t finalizing)
@@ -180,14 +180,14 @@ intptr_t dn2cpp_objc_get_message_send(int32_t kind)
 
 void dn2cpp_objc_set_pending_exception(Dn2CppObject* exception)
 {
-    auto& handle = dn2cpp_objc::pending.handle;
+    auto& handle = dn2cpp_objc::pending().handle;
     if (handle.cell) dn2cpp_gchandle_free(&handle);
     if (exception) handle = dn2cpp_gchandle_alloc(exception, nullptr, 2);
 }
 
 void dn2cpp_objc_throw_pending()
 {
-    auto& handle = dn2cpp_objc::pending.handle;
+    auto& handle = dn2cpp_objc::pending().handle;
     if (!handle.cell) return;
     auto* exception = dn2cpp_gchandle_target(handle);
     dn2cpp_gchandle_free(&handle);

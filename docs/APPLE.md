@@ -174,6 +174,8 @@ artifacts/native-host
 
 历史目标只用于移植实验。macOS `--target x86` 对应 `osx-x86` 和 i386，iOS 设备 `--target armv7` 或 `arm32` 对应 `ios-arm`，`--target armv6` 对应 `ios-armv6`。已构建各自的 32 位 CoreLib IL 并检查 Mach-O 对象。完整应用需要相应年代的编译器、SDK、系统库和外部 PAL。目前不随锁定包提供这些历史目标的原生 PAL。使用[独立的 iPhoneOS SDK](../evaluation/Apple/LEGACY.md) 时，在导出时显式选择 `--apple-sdk` 版本，在 CMake 配置时指定 `-DCMAKE_OSX_SYSROOT` 绝对路径。CMake 按 SDK 自身的元数据校验平台和版本。
 
+在 iPhoneOS 9.3 SDK 上，用另行提供的历史 PAL 将普通 `net11.0` 探针编译、链接成了最低 iOS 7.0 的 ARMv7 和 ARM64 应用。此时 Clang 不支持原生 `thread_local`，CMake 自动为运行时、生成代码和 GC 选择 pthread 存储。两份 IPA 均未签名、未实机运行。旧包只验证了探针所需的 PAL 子集，其他应用仍须核对依赖。
+
 ## 代码与验证入口
 
 [目标配置](../src/WindAOT.IL/Targets/TargetProfile.cs) 处理 CPU、RID、SDK 和 Mach-O 平台。[应用模型](../src/WindAOT/AppleExport.cs) 决定可执行形式、入口、控制台和 IPA 能力。[Apple CMake](../src/WindAOT/templates/apple/Apple.cmake) 在启用编译器之前确定 SDK，复用公共 C++11 构建和运行时。[原生 PAL 导入](../runtime/cmake/dn2cpp_apple_pal.cmake) 依据实际调用选择静态库和系统依赖。tvOS、visionOS、watchOS 未启用，接入时需要分别声明 ABI、应用模型、包依赖与验证范围。

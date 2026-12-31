@@ -431,16 +431,17 @@ void dn2cpp_eventsource_ctor(Dn2CppObject* src, Dn2CppString* name, int32_t sett
 // SynchronizationContext slot next door it needs no GC-visible storage — which is the
 // whole reason this surface is answerable at all: .NET's own setter, with no listener
 // attached, does nothing but write this slot and hand back what it held.
-static thread_local uint8_t t_activityId[16] = {};
+using Dn2CppActivityId = uint8_t[16];
+DN2CPP_THREAD_SLOT(Dn2CppActivityId, t_activityId)
 
 void dn2cpp_eventsource_get_activity_id(void* out16)
 {
-    std::memcpy(out16, t_activityId, 16);
+    std::memcpy(out16, t_activityId(), 16);
 }
 
 void dn2cpp_eventsource_set_activity_id(const void* in16, void* prev16)
 {
     if (prev16 != nullptr)
-        std::memcpy(prev16, t_activityId, 16);
-    std::memcpy(t_activityId, in16, 16);
+        std::memcpy(prev16, t_activityId(), 16);
+    std::memcpy(t_activityId(), in16, 16);
 }

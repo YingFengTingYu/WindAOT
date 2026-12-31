@@ -1067,7 +1067,7 @@ void dn2cpp_pinvoke_sb_from_buffer(Dn2CppStringBuilder* sb, void* buf, int32_t u
 // Only a SetLastError P/Invoke writes the slot — the transpiler does not emit a
 // capture for plain P/Invokes — so Marshal.GetLastWin32Error reflects the most
 // recent one.
-static thread_local int32_t g_dn2cpp_last_pinvoke_error = 0;
+DN2CPP_THREAD_SLOT(int32_t, g_dn2cpp_last_pinvoke_error)
 
 void dn2cpp_pinvoke_clear_last_error(void)
 {
@@ -1086,15 +1086,18 @@ void dn2cpp_pinvoke_clear_last_error(void)
 void dn2cpp_pinvoke_capture_last_error(void)
 {
 #ifdef _WIN32
-    g_dn2cpp_last_pinvoke_error = static_cast<int32_t>(::GetLastError());
+    const int32_t captured = static_cast<int32_t>(::GetLastError());
 #else
-    g_dn2cpp_last_pinvoke_error = static_cast<int32_t>(errno);
+    const int32_t captured = static_cast<int32_t>(errno);
 #endif
+    // Resolving a slot can allocate on first access. Read the OS error first,
+    // independently of the evaluation order of assignment operands in C++11.
+    g_dn2cpp_last_pinvoke_error() = captured;
 }
 
-void dn2cpp_pinvoke_set_last_error(int32_t e) { g_dn2cpp_last_pinvoke_error = e; }
+void dn2cpp_pinvoke_set_last_error(int32_t e) { g_dn2cpp_last_pinvoke_error() = e; }
 
-int32_t dn2cpp_marshal_get_last_error(void) { return g_dn2cpp_last_pinvoke_error; }
+int32_t dn2cpp_marshal_get_last_error(void) { return g_dn2cpp_last_pinvoke_error(); }
 
 // See the header: the real GetProcAddress/dlsym behind NativeLibrary.GetSymbol's
 // QCall. Export/symbol names are always ASCII, so the UTF-8 narrowing of the

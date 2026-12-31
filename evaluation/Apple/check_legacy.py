@@ -55,6 +55,13 @@ def check(opt, root):
     arch = run("xcrun", "lipo", "-archs", binary).stdout.strip()
     require(arch == opt.target, f"Unexpected Mach-O architecture: {arch}")
     commands = run("xcrun", "otool", "-l", binary).stdout
+    imports = run("xcrun", "nm", "-u", binary).stdout.splitlines()
+    require("_UIApplicationMain" in imports, "Missing UIKit entry point")
+    rules = (build / "build.ninja").read_text()
+    if "-DDN2CPP_PTHREAD_TLS" in rules:
+        require("-DUSE_PTHREAD_SPECIFIC" in rules and "sectname __thread" not in commands and
+                all(name in imports for name in ("_pthread_key_create", "_pthread_setspecific",
+                                                 "_pthread_getspecific")), "Unexpected thread storage")
     match = re.search(r"cmd LC_VERSION_MIN_IPHONEOS\s+cmdsize \d+\s+version ([\d.]+)\s+sdk ([\d.]+)", commands)
     if not match:
         match = re.search(r"cmd LC_BUILD_VERSION\s+cmdsize \d+\s+platform (?:IOS|2)\s+minos ([\d.]+)\s+sdk ([\d.]+)", commands)
@@ -70,7 +77,8 @@ def check(opt, root):
                 "Invalid or provisioned IPA")
         for item in (binary, app / "Info.plist"):
             require(archive.read("Payload/BclAbi.app/" + item.name) == item.read_bytes(), "IPA payload changed")
-    print(f"PASS {rid}, iOS {opt.min_os}, SDK {sdk_version}, compiled and linked, unsigned IPA only")
+    storage = "pthread" if "-DDN2CPP_PTHREAD_TLS" in rules else "native"
+    print(f"PASS {rid}, iOS {opt.min_os}, SDK {sdk_version}, {storage} thread storage, unsigned IPA only")
 
 
 if __name__ == "__main__":

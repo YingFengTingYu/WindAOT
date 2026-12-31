@@ -6837,7 +6837,7 @@ struct Dn2CppReflectiveSlot
     const Dn2CppReflectiveSlot* outer;
 };
 
-static thread_local const Dn2CppReflectiveSlot* t_reflective_slot = nullptr;
+DN2CPP_THREAD_SLOT(const Dn2CppReflectiveSlot*, t_reflective_slot)
 
 namespace {
 struct Dn2CppReflectiveSlotScope
@@ -6846,11 +6846,11 @@ struct Dn2CppReflectiveSlotScope
 
     Dn2CppReflectiveSlotScope(const void* fn, const Dn2CppTypeInfo* receiver,
         Dn2CppMetadataHandle<Dn2CppMethodInfo> method)
-        : slot{ fn, receiver, method, t_reflective_slot }
+        : slot{ fn, receiver, method, t_reflective_slot() }
     {
-        t_reflective_slot = &slot;
+        t_reflective_slot() = &slot;
     }
-    ~Dn2CppReflectiveSlotScope() { t_reflective_slot = slot.outer; }
+    ~Dn2CppReflectiveSlotScope() { t_reflective_slot() = slot.outer; }
     Dn2CppReflectiveSlotScope(const Dn2CppReflectiveSlotScope&) = delete;
     Dn2CppReflectiveSlotScope& operator=(const Dn2CppReflectiveSlotScope&) = delete;
 };
@@ -6862,7 +6862,7 @@ static const Dn2CppTypeInfo* dn2cpp_recorded_receiver(const Dn2CppTypeInfo* rece
 
 void dn2cpp_reflective_slot_check(const void* slotFn, const Dn2CppTypeInfo* receiver)
 {
-    const Dn2CppReflectiveSlot* entered = t_reflective_slot;
+    const Dn2CppReflectiveSlot* entered = t_reflective_slot();
     if (entered == nullptr || entered->fn != slotFn
         || (receiver != nullptr && entered->receiver != receiver))
         return;
@@ -7526,12 +7526,12 @@ Dn2CppObject* dn2cpp_methodref_invoke(Dn2CppMethodRef* m, Dn2CppObject* obj, Dn2
 // The bind node's header tag (identity only — never surfaced as a managed Type).
 const Dn2CppTypeInfo dn2cpp_reflbind_type = { "<ReflectionDelegateBind>", nullptr, nullptr, nullptr, nullptr, 0, 0, 0, 0, 0, 0, (int32_t)sizeof(Dn2CppReflBind), 0, 0, 0, 0, 0, nullptr };
 
-static thread_local const Dn2CppTypeInfo* t_null_receiver_context_type = nullptr;
+DN2CPP_THREAD_SLOT(const Dn2CppTypeInfo*, t_null_receiver_context_type)
 
 const void* const* dn2cpp_null_receiver_rgctx(const Dn2CppTypeInfo* genericDef, const Dn2CppTypeInfo* source)
 {
-    const Dn2CppTypeInfo* type = t_null_receiver_context_type;
-    t_null_receiver_context_type = nullptr;
+    const Dn2CppTypeInfo* type = t_null_receiver_context_type();
+    t_null_receiver_context_type() = nullptr;
     if (type == nullptr)
         dn2cpp_throw_null_reference();
     const void* const* context = source != nullptr
@@ -7546,14 +7546,14 @@ struct Dn2CppNullReceiverContextScope
     const Dn2CppTypeInfo* previous;
 
     explicit Dn2CppNullReceiverContextScope(const Dn2CppTypeInfo* type)
-        : previous(t_null_receiver_context_type)
+        : previous(t_null_receiver_context_type())
     {
-        t_null_receiver_context_type = type;
+        t_null_receiver_context_type() = type;
     }
 
     ~Dn2CppNullReceiverContextScope()
     {
-        t_null_receiver_context_type = previous;
+        t_null_receiver_context_type() = previous;
     }
 };
 
@@ -7674,8 +7674,8 @@ Dn2CppObject* dn2cpp_delegate_dynamic_invoke(Dn2CppObject* d, Dn2CppArrayRef* ar
 {
     if (d == nullptr)
         dn2cpp_throw_null_reference();
-    static thread_local const Dn2CppTypeInfo* lastType = nullptr;
-    static thread_local Dn2CppMetadataHandle<Dn2CppMethodInfo> lastRow;
+    DN2CPP_LOCAL_THREAD_VALUE(const Dn2CppTypeInfo*, lastType);
+    DN2CPP_LOCAL_THREAD_VALUE(Dn2CppMetadataHandle<Dn2CppMethodInfo>, lastRow);
     if (lastType != d->type)
     {
         lastRow = dn2cpp_delegate_invoke_row(d->type);

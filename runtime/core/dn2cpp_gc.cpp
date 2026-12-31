@@ -65,8 +65,6 @@ extern "C" int32_t dn2cpp_apple_load_icu();
 
 #include "dn2cpp_runtime_internal.h" // cross-TU internals of the split runtime unit
 
-thread_local bool Dn2CppGCThread::active = false;
-
 // Boehm GC is vendored under third_party/bdwgc and compiled into the runtime
 // (see gates/_common.sh::_cache_gc_obj). DN2CPP_USE_BOEHM_GC is defined by
 // default; build with DN2CPP_NO_GC=1 to opt out to the calloc fallback.
@@ -374,13 +372,13 @@ void dn2cpp_native_callback_prologue()
 }
 
 #ifdef GC_WIND_COOPERATIVE
-static thread_local bool t_gc_callback_idle = false;
+DN2CPP_THREAD_SLOT(bool, t_gc_callback_idle)
 
 static bool dn2cpp_gc_resume_callback()
 {
-    if (!t_gc_callback_idle) return false;
+    if (!t_gc_callback_idle()) return false;
     GC_wind_set_callback_idle(0);
-    t_gc_callback_idle = false;
+    t_gc_callback_idle() = false;
     return true;
 }
 
@@ -416,7 +414,7 @@ void dn2cpp_gc_blocking_call(void (*fn)(void*), void* state)
 static bool dn2cpp_gc_enter_thread()
 {
 #if defined(DN2CPP_USE_BOEHM_GC) && defined(GC_THREADS)
-    thread_local bool t_registered = false;
+    DN2CPP_LOCAL_THREAD_VALUE(bool, t_registered);
 #ifdef GC_WIND_COOPERATIVE
     if (dn2cpp_gc_resume_callback()) return true;
 #endif
@@ -447,7 +445,8 @@ static bool dn2cpp_gc_enter_thread()
                     GC_unregister_my_thread();
                 }
             };
-            thread_local ForeignThreadGuard guard;
+            DN2CPP_LOCAL_THREAD_VALUE(ForeignThreadGuard, guard);
+            (void)guard;
             t_registered = true;
             return true;
         }
@@ -471,7 +470,7 @@ Dn2CppGcCallbackScope::~Dn2CppGcCallbackScope()
 {
     if (!outermost) return;
     GC_wind_set_callback_idle(1);
-    t_gc_callback_idle = true;
+    t_gc_callback_idle() = true;
 }
 #endif
 
@@ -870,13 +869,13 @@ void dn2cpp_apple_shutdown_process()
 // code funnels those fields through this block instead: uncollectable => scanned as
 // a GC root, zero-filled => a fresh thread sees default(T), which matches .NET
 // ([ThreadStatic] initializers run only on the initializing thread).
-static thread_local void* t_threadstatic_block = nullptr;
+DN2CPP_THREAD_SLOT(void*, t_threadstatic_block)
 
 void* dn2cpp_threadstatic_block(int32_t size)
 {
-    if (t_threadstatic_block == nullptr)
-        t_threadstatic_block = dn2cpp_alloc_pinned((size_t)size);
-    return t_threadstatic_block;
+    if (t_threadstatic_block() == nullptr)
+        t_threadstatic_block() = dn2cpp_alloc_pinned((size_t)size);
+    return t_threadstatic_block();
 }
 
 // Thread exit: .NET drops a dead thread's thread-static values, so free the
@@ -885,10 +884,10 @@ void* dn2cpp_threadstatic_block(int32_t size)
 // this block while the thread is still registered.
 void dn2cpp_threadstatic_release()
 {
-    if (t_threadstatic_block != nullptr)
+    if (t_threadstatic_block() != nullptr)
     {
-        dn2cpp_free_pinned(t_threadstatic_block);
-        t_threadstatic_block = nullptr;
+        dn2cpp_free_pinned(t_threadstatic_block());
+        t_threadstatic_block() = nullptr;
     }
 }
 
@@ -897,31 +896,31 @@ void dn2cpp_threadstatic_release()
 // GC-visible pinned storage — the t_threadstatic_block rationale above: raw C++
 // thread_local is not scanned on every platform. The thread_local here only
 // caches the slot's address. Reads before any install stay allocation-free.
-static thread_local Dn2CppObject** t_sync_ctx_slot = nullptr;
-static thread_local Dn2CppSyncContextPost t_sync_ctx_post{}; // image data and code, not GC references
+DN2CPP_THREAD_SLOT(Dn2CppObject**, t_sync_ctx_slot)
+DN2CPP_THREAD_SLOT(Dn2CppSyncContextPost, t_sync_ctx_post) // image data and code, not GC references
 
 Dn2CppObject* dn2cpp_sync_ctx_get()
 {
-    return t_sync_ctx_slot != nullptr ? *t_sync_ctx_slot : nullptr;
+    return t_sync_ctx_slot() != nullptr ? *t_sync_ctx_slot() : nullptr;
 }
 
 Dn2CppSyncContextPost dn2cpp_sync_ctx_get_post()
 {
-    return t_sync_ctx_post;
+    return t_sync_ctx_post();
 }
 
 void dn2cpp_sync_ctx_set(Dn2CppObject* ctx, const Dn2CppTypeInfo* baseType,
     const Dn2CppTypeInfo* callbackType, int32_t postSlot)
 {
-    if (t_sync_ctx_slot == nullptr)
+    if (t_sync_ctx_slot() == nullptr)
     {
         if (ctx == nullptr)
             return; // clearing an never-installed slot: nothing to store
-        t_sync_ctx_slot = static_cast<Dn2CppObject**>(dn2cpp_alloc_pinned(sizeof(Dn2CppObject*)));
+        t_sync_ctx_slot() = static_cast<Dn2CppObject**>(dn2cpp_alloc_pinned(sizeof(Dn2CppObject*)));
     }
-    dn2cpp_gc_store_ref(t_sync_ctx_slot, ctx);
+    dn2cpp_gc_store_ref(t_sync_ctx_slot(), ctx);
     // Native hosts that own their own pump install only Current.
-    t_sync_ctx_post = ctx != nullptr && baseType != nullptr && ctx->type != baseType
+    t_sync_ctx_post() = ctx != nullptr && baseType != nullptr && ctx->type != baseType
         ? Dn2CppSyncContextPost{ctx->type->vtable[postSlot], callbackType}
         : Dn2CppSyncContextPost{};
 }
@@ -929,18 +928,18 @@ void dn2cpp_sync_ctx_set(Dn2CppObject* ctx, const Dn2CppTypeInfo* baseType,
 void dn2cpp_sync_ctx_restore(Dn2CppObject* context, Dn2CppSyncContextPost post)
 {
     dn2cpp_sync_ctx_set(context);
-    t_sync_ctx_post = post;
+    t_sync_ctx_post() = post;
 }
 
 // Thread exit: drop the slot with the thread, like the thread-static block —
 // .NET's Thread._synchronizationContext dies with its thread too.
 void dn2cpp_sync_ctx_release()
 {
-    if (t_sync_ctx_slot != nullptr)
+    if (t_sync_ctx_slot() != nullptr)
     {
-        dn2cpp_free_pinned(t_sync_ctx_slot);
-        t_sync_ctx_slot = nullptr;
-        t_sync_ctx_post = {};
+        dn2cpp_free_pinned(t_sync_ctx_slot());
+        t_sync_ctx_slot() = nullptr;
+        t_sync_ctx_post() = {};
     }
 }
 
@@ -1200,7 +1199,7 @@ void dn2cpp_cctor_run_startup(void (*ensure)(), const char* type, bool propagate
 // bytes (no granule rounding), pinned blocks included — slightly above real .NET.
 // A collector with THREAD_LOCAL_ALLOC counts the two hot allocators itself, in the
 // record it looks up anyway: a second thread-local access shows in every small object.
-static thread_local uint64_t t_gc_bytes_allocated;
+DN2CPP_THREAD_SLOT(uint64_t, t_gc_bytes_allocated)
 #ifndef DN2CPP_USE_BOEHM_GC
 // Process total for GC.GetTotalAllocatedBytes when Boehm's own lifetime counter
 // (GC_get_total_bytes) is not there to answer.
@@ -1209,7 +1208,7 @@ static std::atomic<uint64_t> g_gc_total_bytes_fallback;
 
 static inline void gc_account_alloc(size_t size)
 {
-    t_gc_bytes_allocated += size;
+    t_gc_bytes_allocated() += size;
 #ifndef DN2CPP_USE_BOEHM_GC
     g_gc_total_bytes_fallback.fetch_add(size, std::memory_order_relaxed);
 #endif
@@ -1719,7 +1718,7 @@ std::atomic<uint64_t> g_finalizer_tail{0}; // count drained by the finalizer thr
 // from a Finalize() body would otherwise wait on its own not-yet-published tail
 // forever; real .NET returns immediately on the finalizer thread (a finalizer
 // calling GC.WaitForPendingFinalizers completes normally).
-thread_local bool t_on_finalizer_thread = false;
+DN2CPP_THREAD_SLOT(bool, t_on_finalizer_thread)
 // Serializes manual-mode drains across OS threads. The tail counter has a
 // single writer per drain pass, but manual mode lets *any* managed thread
 // drain (per-frame hook, GC.WaitForPendingFinalizers from a worker): two
@@ -1733,7 +1732,7 @@ std::mutex& g_finalizer_drain_mtx = dn2cpp_never_destroyed<std::mutex>();
 // dequeue, not at callback entry, so shutdown can also join that publication gap.
 // Ordinary callers can still dispatch concurrently, preserving Wait's snapshot.
 std::atomic<uint64_t> g_finalizer_dispatch_active{0};
-thread_local bool t_dispatching_finalizers = false;
+DN2CPP_THREAD_SLOT(bool, t_dispatching_finalizers)
 
 // Overflow spill for the ring (real .NET's f-reachable queue is unbounded): one
 // collection wave can make far more objects finalizable than the ring holds, and in
@@ -2347,7 +2346,7 @@ std::atomic<int> g_finalizer_exited{0};
 void dn2cpp_finalizer_thread_main()
 {
     Dn2CppGCThread guard; // Finalize() bodies run managed code -> must be GC-registered
-    t_on_finalizer_thread = true;
+    t_on_finalizer_thread() = true;
     // Resume from the global drain cursor, not 0: a restarted thread (after a
     // quiesce) must keep consuming where its predecessor stopped, or its ring
     // position would fall out of step with the producers'.
@@ -2664,19 +2663,19 @@ static void dn2cpp_gc_publish_finalizers()
             GC_invoke_finalizers();
         return;
     }
-    if (t_dispatching_finalizers || !GC_should_invoke_finalizers())
+    if (t_dispatching_finalizers() || !GC_should_invoke_finalizers())
         return;
     struct DispatchGuard
     {
         DispatchGuard()
         {
-            t_dispatching_finalizers = true;
+            t_dispatching_finalizers() = true;
             g_finalizer_dispatch_active.fetch_add(1, std::memory_order_acq_rel);
         }
         ~DispatchGuard()
         {
             g_finalizer_dispatch_active.fetch_sub(1, std::memory_order_release);
-            t_dispatching_finalizers = false;
+            t_dispatching_finalizers() = false;
         }
     } dispatchGuard;
     while (GC_should_invoke_finalizers())
@@ -2767,7 +2766,7 @@ static void dn2cpp_gc_drain_finalizers_impl(bool shutdown)
         return;
     // A collector callback must only publish, never wait for a consumer that
     // may itself be joining this dispatch scope at shutdown.
-    if (t_dispatching_finalizers)
+    if (t_dispatching_finalizers())
         return;
 
     // Reentrancy guard: a Finalize() body that itself collects + drains (directly
@@ -2776,11 +2775,11 @@ static void dn2cpp_gc_drain_finalizers_impl(bool shutdown)
     // outer loop's head snapshot bounds this drain, and anything a finalizer body
     // queues is picked up by the next top-level drain (matching real
     // WaitForPendingFinalizers' "pending as of now" contract).
-    static thread_local bool draining = false;
+    DN2CPP_LOCAL_THREAD_VALUE(bool, draining);
     if (draining)
         return;
     draining = true;
-    struct DrainGuard { ~DrainGuard() { draining = false; } } drainGuard;
+    struct DrainGuard { bool& flag; ~DrainGuard() { flag = false; } } drainGuard{draining};
 
     // Cross-thread exclusion (the thread_local guard above only stops the
     // same thread re-entering): manual mode lets any managed thread drain, and
@@ -2899,7 +2898,7 @@ void dn2cpp_gc_wait_for_pending_finalizers()
     // in-flight item's tail is only published after its body returns, so
     // waiting here would deadlock the finalizer thread against itself and
     // stall all finalization for the rest of the process.
-    if (t_on_finalizer_thread)
+    if (t_on_finalizer_thread())
         return;
     // Wait until the finalizer thread has drained everything queued as of
     // this call (a snapshot of head plus the overflow-spill count — anything
@@ -2936,7 +2935,7 @@ int64_t dn2cpp_gc_get_total_memory(int32_t forceFullCollection)
 
 int64_t dn2cpp_gc_allocated_bytes_current_thread()
 {
-    uint64_t bytes = t_gc_bytes_allocated;
+    uint64_t bytes = t_gc_bytes_allocated();
 #ifdef THREAD_LOCAL_ALLOC
     bytes += GC_get_thread_requested_bytes();
 #endif
@@ -3525,9 +3524,12 @@ int32_t dn2cpp_current_processor_id()
 #else
     static const uint32_t ncpu = std::max(1u, std::thread::hardware_concurrency());
 #endif
-    thread_local const int32_t id =
-        static_cast<int32_t>(next.fetch_add(1, std::memory_order_relaxed) % ncpu);
-    return id;
+    struct ProcessorId
+    {
+        int32_t value = static_cast<int32_t>(next.fetch_add(1, std::memory_order_relaxed) % ncpu);
+    };
+    DN2CPP_LOCAL_THREAD_VALUE(ProcessorId, id);
+    return id.value;
 }
 
 // GCHandle's public struct model (see the Dn2CppGCHandle header note): every allocated
@@ -3552,8 +3554,8 @@ namespace
 Dn2CppGCHandleCell* g_gchandle_cell_pool = nullptr;
 std::mutex& g_gchandle_pool_mtx = dn2cpp_never_destroyed<std::mutex>();
 
-thread_local Dn2CppNativeTaskScope* t_native_submission;
-thread_local void* t_native_callback;
+DN2CPP_THREAD_SLOT(Dn2CppNativeTaskScope*, t_native_submission)
+DN2CPP_THREAD_SLOT(void*, t_native_callback)
 } // namespace
 
 // The cell is stable, but the pool can issue it again before the registering
@@ -3588,27 +3590,27 @@ struct Dn2CppNativeTaskClaim : Dn2CppObject
 };
 
 Dn2CppNativeCallbackScope::Dn2CppNativeCallbackScope(void* callback)
-    : submission(t_native_submission), previous(t_native_callback)
+    : submission(t_native_submission()), previous(t_native_callback())
 {
     // A synchronous callback must not add its own roots to the issuer.
-    t_native_submission = nullptr;
-    t_native_callback = callback;
+    t_native_submission() = nullptr;
+    t_native_callback() = callback;
 }
 
 Dn2CppNativeCallbackScope::~Dn2CppNativeCallbackScope()
 {
-    t_native_callback = previous;
-    t_native_submission = submission;
+    t_native_callback() = previous;
+    t_native_submission() = submission;
 }
 
-Dn2CppNativeTaskScope::Dn2CppNativeTaskScope() : previous(t_native_submission)
+Dn2CppNativeTaskScope::Dn2CppNativeTaskScope() : previous(t_native_submission())
 {
-    t_native_submission = this;
+    t_native_submission() = this;
 }
 
 Dn2CppNativeTaskScope::~Dn2CppNativeTaskScope()
 {
-    t_native_submission = previous;
+    t_native_submission() = previous;
     if (!handles) return;
     std::lock_guard<std::mutex> lock(g_gchandle_pool_mtx);
     while (handles)
@@ -3623,7 +3625,7 @@ Dn2CppNativeTaskScope::~Dn2CppNativeTaskScope()
 
 void dn2cpp_native_task_submit(void* callback)
 {
-    auto* scope = t_native_submission;
+    auto* scope = t_native_submission();
     if (!scope || !callback || scope->address != callback) return;
     // Publication precedes even a synchronous reverse P/Invoke. The callback
     // may also run on a foreign thread before the import has returned.
@@ -3777,15 +3779,15 @@ Dn2CppGCHandle dn2cpp_gchandle_alloc(Dn2CppObject* target, void* dataAddr, int32
         cell->dataAddr = dataAddr;
     }
     cell->kind = kind;
-    if (t_native_submission && target && kind == Dn2CppHandleKind::Normal)
+    if (t_native_submission() && target && kind == Dn2CppHandleKind::Normal)
     {
         // No count yet: ordinary roots, weak handles and pinned buffers do
         // not represent work. The cell has not been published to anyone.
         auto* p = new (dn2cpp_alloc(sizeof(Dn2CppNativeTaskClaim))) Dn2CppNativeTaskClaim();
         p->type = &dn2cpp_object_type;
         p->cell = cell;
-        dn2cpp_gc_store_ref(&p->next, t_native_submission->handles);
-        t_native_submission->handles = p;
+        dn2cpp_gc_store_ref(&p->next, t_native_submission()->handles);
+        t_native_submission()->handles = p;
         // A settlement racing the previous use of this pooled slot can
         // still compare its claim with the new one.
         std::lock_guard<std::mutex> lock(g_gchandle_pool_mtx);
@@ -3816,14 +3818,14 @@ Dn2CppObject* dn2cpp_gchandle_target(Dn2CppGCHandle h)
     if (cell->kind == Dn2CppHandleKind::CrossReference)
         return dn2cpp_java_target(reinterpret_cast<intptr_t>(cell));
 #endif
-    if (t_native_callback)
+    if (t_native_callback())
     {
         // The managed entry is already registered. Drop this callback's own
         // count before it can itself park, even if Free comes after the wait.
         bool leave = false;
         {
             std::lock_guard<std::mutex> lock(g_gchandle_pool_mtx);
-            if (cell->claim && cell->claim->callback == t_native_callback)
+            if (cell->claim && cell->claim->callback == t_native_callback())
                 leave = cell->claim->detach();
         }
         if (leave) dn2cpp_native_task_leave();
@@ -3903,8 +3905,8 @@ intptr_t dn2cpp_gchandle_to_intptr(Dn2CppGCHandle h)
 intptr_t dn2cpp_gchandle_export(Dn2CppGCHandle h)
 {
     // Equality and hashing also read the token, without exporting it.
-    if (t_native_submission)
-        for (auto* p = t_native_submission->handles; p; p = p->next)
+    if (t_native_submission())
+        for (auto* p = t_native_submission()->handles; p; p = p->next)
             if (p->cell == h.cell) p->exported = true;
     return dn2cpp_gchandle_to_intptr(h);
 }

@@ -125,14 +125,13 @@ extern "C" void objc_autoreleasePoolPop(void* pool);
 // (a socket recv, an ioctl) belongs on this list.
 namespace
 {
-thread_local uint8_t* g_bounce = nullptr;
-thread_local size_t g_bounce_cap = 0;
-
 // Per-thread, grow-only, never freed (process-lifetime, like the runtime's other
 // pools — and raw realloc rather than a container, so no thread_local destructor
 // has to survive the runtime's _Exit-without-unwinding shutdown).
 uint8_t* bounce_scratch(size_t n)
 {
+    DN2CPP_LOCAL_THREAD_VALUE(uint8_t*, g_bounce);
+    DN2CPP_LOCAL_THREAD_VALUE(size_t, g_bounce_cap);
     if (g_bounce_cap < n)
     {
         auto* p = static_cast<uint8_t*>(std::realloc(g_bounce, n));

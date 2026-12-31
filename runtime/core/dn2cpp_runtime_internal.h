@@ -138,13 +138,13 @@ public:
 // stays, so std::thread's ctor throws at runtime — an intended loud degrade.
 struct Dn2CppGCThread
 {
-    static thread_local bool active; // runtime-spawned, including dedicated timers and finalizers
+    DN2CPP_THREAD_SLOT(bool, active) // runtime-spawned, including dedicated timers and finalizers
 #if defined(DN2CPP_USE_BOEHM_GC) && defined(GC_THREADS)
     bool registered = false;
 #endif
     Dn2CppGCThread()
     {
-        active = true;
+        active() = true;
 #if defined(DN2CPP_USE_BOEHM_GC) && defined(GC_THREADS)
         struct GC_stack_base sb;
         if (GC_get_stack_base(&sb) == GC_SUCCESS)
@@ -165,7 +165,7 @@ struct Dn2CppGCThread
         dn2cpp_threadstatic_release();
         dn2cpp_sync_ctx_release();
         dn2cpp_isb_pool_release();
-        active = false;
+        active() = false;
 #if defined(DN2CPP_USE_BOEHM_GC) && defined(GC_THREADS)
         if (registered)
             GC_unregister_my_thread();

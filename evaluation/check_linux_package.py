@@ -61,12 +61,13 @@ APPLE_RUNTIME_FILES = (
 JAVA_MARSHAL_FILES = ("runtime/core/dn2cpp_java_marshal.h", "runtime/core/dn2cpp_java_marshal.cpp")
 BUILD_MODULES = ("runtime/cmake/WindConfiguration.cmake", "runtime/cmake/WindSymbols.cmake")
 SPARC_FILES = ("third_party/bdwgc/sparc_mach_dep.S", "third_party/bdwgc-upstream/sparc_mach_dep.S")
-POSIX_HEADERS = {
+RUNTIME_HEADERS = {
+    "runtime/core/dn2cpp_core.h": "runtime/core/dn2cpp_thread_local.h",
     "runtime/core/platform/posix/dn2cpp_system_native.cpp": "runtime/core/platform/posix/dn2cpp_futex_linux.h",
     "runtime/core/dn2cpp_marshal.cpp": "runtime/core/platform/posix/dn2cpp_library_names.h",
 }
 RUNTIME_FILES = (RUNTIME_CMAKE, *JAVA_MARSHAL_FILES, *APPLE_RUNTIME_FILES, *BUILD_MODULES, *SPARC_FILES,
-                 *POSIX_HEADERS, *POSIX_HEADERS.values())
+                 *RUNTIME_HEADERS, *RUNTIME_HEADERS.values())
 LIBRARY_FILES = (
     "templates/build-android-library.md", "templates/android-library/BUILD.md",
     "templates/android-library/gradle.properties", "templates/android-library/settings.gradle",
@@ -187,7 +188,7 @@ def check_sdk(actual, native, android_host, cmake=b"", *, runtime=None):
         for assembly in SPARC_FILES:
             if assembly.encode() in build or Path(assembly).parent.as_posix().encode() + b'"' in build:
                 check_runtime(assembly)
-    for source, header in POSIX_HEADERS.items():
+    for source, header in RUNTIME_HEADERS.items():
         if header in runtime or Path(header).name.encode() in runtime.get(source, b""):
             check_runtime(source, header)
 

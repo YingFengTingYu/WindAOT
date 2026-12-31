@@ -11011,8 +11011,26 @@ internal sealed partial class CppEmitter
             // GC-visible block above); non-GC statics stay unmarked so they waste no
             // scanned bytes.
             string root = !f.IsThreadStatic && f.Type.ContainsGcReferences() ? "DN2CPP_GC_STATIC_ROOT " : "";
+            var data = o.BeginDataBlock();
+            bool appleThreadLocal = f.IsThreadStatic && TargetsApple;
+            if (appleThreadLocal)
+            {
+                // Older Darwin deployment targets lack native TLVs. An external
+                // inline accessor gives all TUs the same slot identity, with an
+                // addressable lvalue for ldsflda and by-ref interop.
+                o.Header.AppendLine("#ifdef DN2CPP_PTHREAD_TLS");
+                o.Header.AppendLine($"inline {t}& tls_{f.CppStaticName}() {{ using T = {t}; DN2CPP_LOCAL_THREAD_VALUE(T, value); return value; }}");
+                o.Header.AppendLine($"#define {f.CppStaticName} (tls_{f.CppStaticName}())");
+                o.Header.AppendLine("#else");
+                data.AppendLine("#ifndef DN2CPP_PTHREAD_TLS");
+            }
             o.Header.AppendLine($"{storage}extern {t} {f.CppStaticName};");
-            o.BeginDataBlock().AppendLine($"{root}DN2CPP_MAYBE_UNUSED {storage}{t} {f.CppStaticName} = {StaticInitialValue(f, t)};");
+            data.AppendLine($"{root}DN2CPP_MAYBE_UNUSED {storage}{t} {f.CppStaticName} = {StaticInitialValue(f, t)};");
+            if (appleThreadLocal)
+            {
+                o.Header.AppendLine("#endif");
+                data.AppendLine("#endif");
+            }
         }
         if (gcThreadStatics.Count > 0)
         {

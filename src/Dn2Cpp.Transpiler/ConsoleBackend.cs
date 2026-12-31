@@ -182,9 +182,9 @@ internal sealed class ConsoleBackend : IEmitBackend
             static void dn2cpp_initialize_host()
             {
                 // A module initializer can call back into the same image.
-                static thread_local bool starting = false;
+                DN2CPP_LOCAL_THREAD_VALUE(bool, starting);
                 if (starting) return;
-                static const bool ready = []() {
+                static const bool ready = [&]() {
                     starting = true;
                     try {
                         dn2cpp_initialize_image();

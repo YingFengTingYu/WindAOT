@@ -63,14 +63,14 @@ static void dn2cpp_sb_reserve_chunks(Dn2CppStringBuilder* sb, int32_t extra = 1)
     sb->previousSlots = slots;
 }
 
-static thread_local Dn2CppSbFormatScope* t_sb_format_scope = nullptr;
+DN2CPP_THREAD_SLOT(Dn2CppSbFormatScope*, t_sb_format_scope)
 
 char16_t* Dn2CppSbFormatScope::borrow(Dn2CppStringBuilder* sb)
 {
     if (builder == nullptr)
     {
-        previous = t_sb_format_scope;
-        t_sb_format_scope = this;
+        previous = t_sb_format_scope();
+        t_sb_format_scope() = this;
     }
     builder = sb;
     buffer = sb->buf;
@@ -93,7 +93,7 @@ void Dn2CppSbFormatScope::commit(Dn2CppStringBuilder* sb, int32_t newLength)
 Dn2CppSbFormatScope::~Dn2CppSbFormatScope()
 {
     if (builder != nullptr)
-        t_sb_format_scope = previous;
+        t_sb_format_scope() = previous;
 }
 
 static char16_t* dn2cpp_sb_buffer(int32_t capacity, int32_t length = 0)
@@ -164,7 +164,7 @@ static void dn2cpp_sb_ensure(Dn2CppStringBuilder* sb, int32_t needed,
         sb->previousChunks[sb->previousCount++] = {oldEnd, oldSize};
     // The CLR fills the old chunk before linking a new one. A formatter
     // holding the old span can still read and write those characters.
-    for (auto* scope = t_sb_format_scope; scope != nullptr; scope = scope->previous)
+    for (auto* scope = t_sb_format_scope(); scope != nullptr; scope = scope->previous)
     {
         if (scope->builder != sb || scope->buffer != oldBuffer)
             continue;

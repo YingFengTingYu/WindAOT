@@ -73,7 +73,7 @@ python3 -B "$runner" --archive "$archive" --tool "$tool" --runtime-pack "$pack" 
 
 - [BCL 构建与锁定](../../tools/Bcl/README.md)覆盖 40 个源码配置和 14 个官方配置。`BclAbi --check` 对其中 37 个源码配置和全部官方配置通过。现代 Apple 目标验证了自建 portable CoreLib、官方实现和外部封包三条路径。
 - [重建 Apple PAL](../../tools/Bcl/Apple/) 用同一份 .NET 源码生成五个目标的原生归档，逐成员核对 CPU、平台和最低版本。macOS 12.0 部署目标的两种 CPU 和 iOS 15.0 的三种 ABI 均通过原生编译与链接。
-- `osx-x86`、`ios-arm`（v7）、`ios-armv6` 已生成 32 位 CoreLib，并用 Clang 构造并校验旧版目标文件和归档。它们缺少完整的历史原生 PAL 和匹配的系统库，无法通过完整可达性检查，不计入现代目标。
+- `osx-x86`、`ios-arm`（v7）、`ios-armv6` 已生成 32 位 CoreLib，并用 Clang 构造并校验旧版目标文件和归档。内置包不含这三种历史目标的原生 PAL。另用[独立 SDK 和外部 PAL](LEGACY.md) 将 `BclAbi` 编译、链接为 ARMv7 和 ARM64 的 iOS 7.0 设备应用并生成未签名 IPA。i386 和 ARMv6 尚无可用的完整工具链，未链接应用。
 - [PAL 测试](../ApplePal/README.md)记录文件、线程、GC、P/Invoke、异常、反射、证书和 TLS 的实际结果。x64 的 GSS 归档有非对齐指针警告，启用 `-Wl,-fatal_warnings` 后该路径链接失败。文件监听的事件时序、TLS 1.3 默认提供程序及服务端 SNI 的限制也单独记录。
 - macOS ARM64 与 iOS 模拟器 ARM64 均运行 HttpCallback 和 HttpLoopback，额外使用 `--portable-http` 通过回环测试。UnixHttpCallback 在 macOS 通过，iOS 的 .NET 套接字实现未启用 AF_UNIX，不能据此声明 iOS 支持 Unix 域套接字。
 
