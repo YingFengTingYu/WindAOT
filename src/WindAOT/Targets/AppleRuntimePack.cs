@@ -38,12 +38,14 @@ internal sealed partial class RuntimePack
         if (!profile.IsApple || Rid != profile.ImplementationIdentifier)
             throw new InvalidDataException($"Expected a matching Apple target for {Rid}.");
         CheckAppleDeployment(profile);
+        var linked = new HashSet<string>(StringComparer.Ordinal);
         void Require(string library, string symbol)
         {
             if (!_applePal.TryGetValue(library, out var pal))
                 throw new InvalidDataException($"The selected {Rid} pack lacks {library} required by {symbol}.");
             if (!pal.Symbols.Contains(symbol))
                 throw new InvalidDataException($"Missing Apple PAL export '{symbol}' in {Rid}/{library}.");
+            linked.Add(library);
         }
 
         // The native runtime also uses these without an IL call site.
@@ -56,5 +58,13 @@ internal sealed partial class RuntimePack
                 throw new InvalidDataException($"Malformed Apple PAL import '{line}'.");
             Require(library + ".a", symbol);
         }
+        // A custom PAL may include minipal in the same archive. Otherwise
+        // the link must supply the referenced functions and TLS variables.
+        if (_applePal.ContainsKey("libaotminipal.a")) linked.Add("libaotminipal.a");
+        foreach (string name in linked)
+            foreach (string symbol in _applePal[name].MinipalImports)
+                if (!linked.Any(file => _applePal[file].Symbols.Contains(symbol)))
+                    throw new InvalidDataException($"The {Rid} PAL {name} requires '{symbol}'. " +
+                        "Supply a matching libaotminipal.a or a self-contained PAL.");
     }
 }

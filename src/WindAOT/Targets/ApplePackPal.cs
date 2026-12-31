@@ -8,7 +8,7 @@ namespace WindAOT;
 // Each PAL must be a single-slice BSD ar archive. A CPU match cannot distinguish
 // arm64 macOS, iOS and the simulator. Check each object, including members
 // without symbols, and read actual definitions rather than scanning strings.
-internal sealed record ApplePackPal(Version Minimum, HashSet<string> Symbols)
+internal sealed record ApplePackPal(Version Minimum, HashSet<string> Symbols, HashSet<string> MinipalImports)
 {
     private static (string Capability, string Prefix) Describe(string archive) => archive switch
     {
@@ -26,6 +26,7 @@ internal sealed record ApplePackPal(Version Minimum, HashSet<string> Symbols)
         var target = profile.Apple ?? throw new ArgumentException("Expected an Apple target.");
         string prefix = Describe(Path.GetFileName(file)).Prefix;
         var symbols = new HashSet<string>(StringComparer.Ordinal);
+        var imports = new HashSet<string>(StringComparer.Ordinal);
         uint minimum = 0;
         InvalidDataException Invalid() => new($"Apple PAL archive or Mach-O ABI mismatch for {profile.ImplementationIdentifier}: {file}");
         if (!data.StartsWith("!<arch>\n"u8)) throw Invalid();
@@ -52,18 +53,20 @@ internal sealed record ApplePackPal(Version Minimum, HashSet<string> Symbols)
                 continue;
             }
             first = false;
-            uint version = InspectObject(member, profile.Cpu, target.MachPlatform, symbols);
+            uint version = InspectObject(member, profile.Cpu, target.MachPlatform, symbols, imports);
             if (version == 0) throw Invalid();
             minimum = Math.Max(version, minimum);
         }
         if (minimum == 0 || !symbols.Any(s => s.StartsWith(prefix, StringComparison.Ordinal))) throw Invalid();
-        return new(new Version((int)(minimum >> 16), (int)(minimum >> 8 & 255), (int)(minimum & 255)), symbols);
+        imports.ExceptWith(symbols);
+        return new(new Version((int)(minimum >> 16), (int)(minimum >> 8 & 255), (int)(minimum & 255)), symbols, imports);
     }
 
     private static uint U32(ReadOnlySpan<byte> bytes, int offset) =>
         BinaryPrimitives.ReadUInt32LittleEndian(bytes[offset..]);
 
-    private static uint InspectObject(ReadOnlySpan<byte> member, TargetCpu cpu, int platform, HashSet<string> symbols)
+    private static uint InspectObject(ReadOnlySpan<byte> member, TargetCpu cpu, int platform,
+        HashSet<string> symbols, HashSet<string> imports)
     {
         (int type, int subtype) = cpu switch
         {
@@ -102,14 +105,15 @@ internal sealed record ApplePackPal(Version Minimum, HashSet<string> Symbols)
                     if (minimum == 0) return 0;
                     break;
                 case 2: // LC_SYMTAB
-                    if (length != 24 || !ReadSymbols(member, command, wide, symbols)) return 0;
+                    if (length != 24 || !ReadSymbols(member, command, wide, symbols, imports)) return 0;
                     break;
             }
         }
         return commands.IsEmpty ? minimum : 0;
     }
 
-    private static bool ReadSymbols(ReadOnlySpan<byte> member, ReadOnlySpan<byte> command, bool wide, HashSet<string> symbols)
+    private static bool ReadSymbols(ReadOnlySpan<byte> member, ReadOnlySpan<byte> command, bool wide,
+        HashSet<string> symbols, HashSet<string> imports)
     {
         uint table = U32(command, 8), count = U32(command, 12), names = U32(command, 16), size = U32(command, 20);
         int stride = wide ? 16 : 12;
@@ -119,15 +123,22 @@ internal sealed record ApplePackPal(Version Minimum, HashSet<string> Symbols)
         for (int i = 0; i < count; i++)
         {
             int index = (int)table + stride * i;
-            // A private external definition is also linkable from this image.
-            // Exclude debug, undefined, local and indirect symbols.
-            if ((member[index + 4] & 0xef) != 0x0f || member[index + 5] == 0) continue;
+            // Keep external definitions (including private externs) separate
+            // from strong undefined references. Ignore weak imports, common
+            // symbols, debug records, local symbols and indirect aliases.
+            int type = member[index + 4] & 0xef;
+            bool defined = type == 0x0f && member[index + 5] != 0;
+            bool required = type == 1 && member[index + 5] == 0 && (member[index + 6] & 0x40) == 0 &&
+                U32(member, index + 8) == 0 && (!wide || U32(member, index + 12) == 0);
+            if (!defined && !required) continue;
             uint offset = U32(member, index);
             if (offset >= size) return false;
             var name = strings[(int)offset..];
             int end = name.IndexOf((byte)0);
             if (end < 0) return false;
-            if (end > 1 && name[0] == '_') symbols.Add(Encoding.ASCII.GetString(name[1..end]));
+            if (end <= 1 || name[0] != '_') continue;
+            if (defined) symbols.Add(Encoding.ASCII.GetString(name[1..end]));
+            else if (name[..end].StartsWith("_minipal_"u8)) imports.Add(Encoding.ASCII.GetString(name[1..end]));
         }
         return true;
     }

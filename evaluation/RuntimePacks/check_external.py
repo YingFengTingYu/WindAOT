@@ -113,6 +113,23 @@ def main():
                 file.write_bytes(data)
                 catalogue.write_bytes(saved)
         run(label + "-apple-restored", verify)
+    # A declared and correctly hashed System.Native archive can still depend
+    # on minipal. A vendor omitting it must supply a self-contained archive.
+    companion = root / "targets/ios-arm64/native/libaotminipal.a"
+    saved = manifest.read_bytes()
+    content = companion.read_bytes()
+    try:
+        changed = json.loads(saved)
+        entry = changed["targets"]["ios-arm64"]
+        companion.unlink()
+        del entry["native"][companion.name]
+        entry["capabilities"].remove("minipal")
+        manifest.write_text(json.dumps(changed), encoding="utf-8")
+        run("missing-apple-minipal", [*command, *flags("ios-arm64"), "--external-runtime-pack", root],
+            "Supply a matching libaotminipal.a")
+    finally:
+        companion.write_bytes(content)
+        manifest.write_bytes(saved)
     if args.openssl_pal:
         selected = convert("vendor-openssl", "linux-x64", raw, ("--crypto-backend", "openssl"))
         require(selected["openSslLibrarySha256"] == digest(dynamic), "Wrong dynamic provider identity")
