@@ -26,6 +26,23 @@ python3 evaluation/AppleSdk/check.py device --pack artifacts/apple-bcl
 
 默认只构建。设置 `CMAKE_BUILD_PARALLEL_LEVEL=1` 可串行编译。使用 `--run` 时，AppKit 窗口会在收到按钮回调后关闭。`--simulator` 只接受唯一已启动的 iOS 模拟器的 UDID，不会启动或关闭模拟器。如果同一标识的应用已经存在，脚本会在安装前停止。脚本最后移除自己安装的测试应用和临时构建目录。设备路径仅检查未签名 IPA 及其资源，真机运行需要有效的签名和描述文件。
 
+## iOS HTTP 处理器
+
+[Http](Http/) 通过普通 `HttpClient` 异步读取本机回环服务器的 UTF-8 响应。一次沿用 macios 的默认 `NSUrlSessionHandler`，另一次设置 `UseNativeHttpHandler=false` 使用 `SocketsHttpHandler`。脚本同时确认与 SDK 冲突的 `--feature` 会被拒绝，`Trim="false"` 的自定义开关只在运行时通过 `AppContext` 读取。
+
+`Microsoft.NET.ILLink.targets` 从需要裁剪的配置取得 `_TrimmerFeatureSettings`，`Microsoft.NETCore.Native.targets` 把这组布尔值传给原生编译器。已裁剪的绑定和自建 portable BCL 必须按同一组开关解析功能分支，否则可能引用绑定中已删除的方法。HTTP 的默认值和实现选择由 [macios](https://github.com/dotnet/macios/blob/34b3b25d471c22f2a62c36ec0971b021d0a0e000/dotnet/targets/Xamarin.Shared.Sdk.targets) 决定。
+
+```sh
+python3 -B evaluation/AppleSdk/check_http.py --tool artifacts/tool/windaot \
+  --pack artifacts/apple-source-bcl --simulator "$UDID"
+```
+
+省略 `--simulator` 时只导出、编译、链接并校验清单和签名。指定 UDID 时在唯一启动的 ARM64 模拟器上先运行 UIKit 程序，再用 `simctl spawn` 运行同一映像的无界面入口。服务只监听 `127.0.0.1` 的临时端口，每次运行必须恰好请求一次 `/probe`。
+
+macios 在调用 `Main` 之前安装 UIKit 同步上下文。窗口应用让 `UIApplication.Main` 运行事件循环，网络请求完成后用 `NSThread.IsMain` 和托管线程身份检查界面更新。无界面的 SDK 入口不启动主循环，库方法用 `ConfigureAwait(false)` 继续执行，避免挂起的主线程等待需要它自己执行的回调。
+
+在 iOS 17.0 ARM64 模拟器上，两种处理器的窗口和无界面入口均通过。额外将服务端响应延迟 1.1 秒，分别以 STW 和增量 GC 各执行一轮，八次请求全部通过。作为对照，用 `async Main` 在启动事件循环前直接等待会捕获 UIKit 上下文。官方 NativeAOT 与 WindAOT 的这组对照都收到 HTTP 200，却无法完成入口。官方构建两次均超时，WindAOT 原生处理器报等待无法完成，托管处理器超时。
+
 ## 未修改的上游程序
 
 `check_upstream.py` 通过 `git cat-file` 从本地可信仓库的固定提交提取项目和所需文件，在临时目录内构建。脚本不会切换上游分支或修改源文件。省略 `--run` 和 `--simulator` 只检查编译、链接、签名和资源。默认用 Ninja，可选 `--xcode` 直接构建导出的 Xcode 工程。

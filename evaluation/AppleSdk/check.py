@@ -21,9 +21,9 @@ def call(*args):
     subprocess.run(args, check=True)
 
 
-def launch(command, logfile, stop=None, marker=MARKER):
+def launch(command, logfile, stop=None, marker=MARKER, env=None):
     with logfile.open("wb") as log:
-        child = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+        child = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)
         try:
             deadline = time.monotonic() + 30
             while child.poll() is None and time.monotonic() < deadline:
@@ -52,7 +52,7 @@ def require_booted(udid):
         raise RuntimeError("Select the UDID of the only booted iOS simulator.")
 
 
-def simulator(udid, bundle, identifier, log, marker=MARKER):
+def simulator(udid, bundle, identifier, log, marker=MARKER, env=None):
     command = ["xcrun", "simctl"]
     require_booted(udid)
     present = subprocess.run([*command, "get_app_container", udid, identifier],
@@ -62,7 +62,7 @@ def simulator(udid, bundle, identifier, log, marker=MARKER):
     call(*command, "install", udid, bundle)
     try:
         launch([*command, "launch", "--console-pty", udid, identifier], log,
-               [*command, "terminate", udid, identifier], marker)
+               [*command, "terminate", udid, identifier], marker, env)
     finally:
         call(*command, "uninstall", udid, identifier)
 
