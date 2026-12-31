@@ -1334,7 +1334,11 @@ internal sealed class ClassInfo
         }
     }
 
-    /// <summary>The class's loader-selected static constructor — the last valid
+    // A successful interpretation replaces the first-use trigger, leaving the
+    // original MethodDef available for independent reflection or direct calls.
+    internal Dictionary<FieldInfo, InitialFieldValue>? PreinitializedFields;
+
+    /// <summary>The class's loader-selected runtime static constructor — the last valid
     /// <c>RTSpecialName</c> bare static <c>void ()</c> <c>.cctor</c> row when it has an IL
     /// body and no invalid <c>.cctor</c> was declared — or null. Reads
     /// <see cref="Methods"/>, so on a specialization the first ask decodes members.</summary>
@@ -1343,7 +1347,8 @@ internal sealed class ClassInfo
         get
         {
             ScanStaticCctor();
-            return _invalidStaticCctor is null && _declaredStaticCctor is { Rva: not 0 } c ? c : null;
+            return PreinitializedFields is null && _invalidStaticCctor is null
+                && _declaredStaticCctor is { Rva: not 0 } c ? c : null;
         }
     }
 
@@ -1358,13 +1363,13 @@ internal sealed class ClassInfo
         }
     }
 
-    /// <summary>The class's invalid, bodied, or bodiless declared <c>.cctor</c>, or null.</summary>
+    /// <summary>The class's invalid, bodied, or bodiless runtime <c>.cctor</c>, or null.</summary>
     public MethodInfo? DeclaredStaticCctor
     {
         get
         {
             ScanStaticCctor();
-            return _invalidStaticCctor ?? _declaredStaticCctor;
+            return PreinitializedFields is null ? _invalidStaticCctor ?? _declaredStaticCctor : null;
         }
     }
 

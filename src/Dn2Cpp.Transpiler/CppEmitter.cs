@@ -3867,6 +3867,8 @@ internal sealed partial class CppEmitter
             sb.AppendLine("    dn2cpp_install_aot_generic_ranges(aotGenericRanges);");
         }
         sb.AppendLine("    dn2cpp_init_strings();");
+        if (_staticFixups is not null)
+            sb.Append(_staticFixups);
         if (CommandLineSlot is { } commandLineSlot)
         {
             // NativeAOT publishes argv before module initializers. Main gets a
@@ -10527,6 +10529,24 @@ internal sealed partial class CppEmitter
         _ => 0,
     };
 
+    private StringBuilder? _staticFixups;
+
+    private string StaticInitialValue(FieldInfo field, string storageType)
+    {
+        if (field.DeclaringClass.PreinitializedFields?.TryGetValue(field, out var value) == true)
+        {
+            if (value.Capability is { } isa)
+                (_staticFixups ??= new()).AppendLine($"    {field.CppStaticName} = ({storageType}){CoreIntrinsics.IsaSupportedToken(isa)};");
+            else if (value.Floating is { } number)
+                return $"({storageType}){CppTypes.FloatLiteral(number)}";
+            else if (value.Scalar.Kind != StackKind.Ref)
+                return $"({storageType})UINT64_C(0x{value.Scalar.Unsigned:X})";
+            else if (value.Scalar.Text is { } literal)
+                (_staticFixups ??= new()).AppendLine($"    dn2cpp_gc_store_ref(&{field.CppStaticName}, {_literals.GetOrAdd(literal)});");
+        }
+        return CppTypes.ZeroInit(storageType);
+    }
+
     private void EmitStaticFields(CppOutput o)
     {
         var statics = EmittedClasses
@@ -10573,7 +10593,7 @@ internal sealed partial class CppEmitter
             // scanned bytes.
             string root = !f.IsThreadStatic && f.Type.ContainsGcReferences() ? "DN2CPP_GC_STATIC_ROOT " : "";
             o.Header.AppendLine($"{storage}extern {t} {f.CppStaticName};");
-            o.BeginDataBlock().AppendLine($"{root}DN2CPP_MAYBE_UNUSED {storage}{t} {f.CppStaticName} = {CppTypes.ZeroInit(t)};");
+            o.BeginDataBlock().AppendLine($"{root}DN2CPP_MAYBE_UNUSED {storage}{t} {f.CppStaticName} = {StaticInitialValue(f, t)};");
         }
         if (gcThreadStatics.Count > 0)
         {

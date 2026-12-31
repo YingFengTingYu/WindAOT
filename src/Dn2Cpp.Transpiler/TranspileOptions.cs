@@ -235,6 +235,9 @@ public sealed record TranspileOptions
 
     public ReflectionMemberPolicy ReflectionMembers { get; init; }
 
+    /// <summary>Interpret supported application type initializers at compile time.</summary>
+    public bool PreinitializeStatics { get; init; }
+
     /// <summary>Types whose reflection metadata is kept when trimming is enabled
     /// (<c>--reflection-root</c>, repeatable). A root
     /// matching no loaded type is a hard error.</summary>

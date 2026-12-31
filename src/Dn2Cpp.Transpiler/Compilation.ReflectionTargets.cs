@@ -1423,7 +1423,16 @@ internal sealed partial class Compilation
             case ReflectionOp.RunClassConstructor:
                 foreach (var cls in ClassesOf(target))
                     if (!ContainsCanonPlaceholder(cls) && !ContainsGenericVar(cls))
+                    {
                         ReachCctor(cls);
+                        // NativeAOT ReflectionMarker.MarkStaticConstructor roots
+                        // the declaration even when there is no lazy body left.
+                        if (cls.PreinitializedFields is not null)
+                        {
+                            NoteReflectionMetadataOwner(cls);
+                            ListReflectionRow(cls.Methods.Single(m => m.Name == ".cctor"));
+                        }
+                    }
                 if (target.Unknown is not null)
                     RecordReflectionDiagnostic(app, site, ReflectionDiagnosticKind.Execution,
                         "Type comes from " + target.Unknown + " — no type initializer retained",

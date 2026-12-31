@@ -1166,7 +1166,7 @@ internal sealed partial class Compilation
         // An elided initializer is never compiled (ElidesInitializer).
         if (ElidesInitializer(c))
             return;
-        if (c.StaticCctor is { } cctor)
+        if (c.StaticCctor is { } cctor && !TryPreinitialize(cctor))
             Reach(cctor);
     }
 
@@ -1176,7 +1176,7 @@ internal sealed partial class Compilation
     /// absent network surfaces. RunClassConstructor treats such an initializer as run; only
     /// a declared initializer outside this set and left unreached is unretained.</summary>
     internal bool ElidesInitializer(ClassInfo c) =>
-        c.IntrinsicCppName is not null || c.IsIntrinsicType || c.PlatformIsa is not null
+        c.PreinitializedFields is not null || c.IntrinsicCppName is not null || c.IsIntrinsicType || c.PlatformIsa is not null
         || IsBoundedMethod(c.FullName, ".cctor")
         || IsDynamicCodegenMember(c, ".cctor") || IsAbsentNetworkPalMember(c, ".cctor");
 
@@ -7395,7 +7395,7 @@ internal sealed partial class Compilation
                         if (t is { Name: "RunClassConstructor", DeclaringClass.FullName: "System.Runtime.CompilerServices.RuntimeHelpers" })
                         {
                             if (lastLdtokenType is { Kind: TypeKind.Class, Class: { } lcc }
-                                && lcc.EnsureMembers().StaticCctor is { } lccc)
+                                && lcc.EnsureMembers().StaticCctor is { } lccc && !TryPreinitialize(lccc))
                                 Reach(lccc);
                             constrained = null;
                             continue;

@@ -17,7 +17,7 @@ internal sealed partial class Compilation
             _platformIsaHeaders.Add(helperHeader);
     }
 
-    internal bool UsesPlatformIsa => _usesPlatformIsa;
+    internal bool UsesPlatformIsa => _usesPlatformIsa || _preinitializedIsa;
 
     internal IEnumerable<string> PlatformIsaHeaders =>
         _platformIsaHeaders.OrderBy(h => h, StringComparer.Ordinal);
