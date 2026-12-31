@@ -1,0 +1,144 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "test": "src/tests/nativeaot/StartupHook/StartupHook.csproj",
+  "original_source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "StartupHook.cs": "4d0a8d1e67f488464109520fe7a37ec356ee0c7cd3f5daa6ae7c6a28327a75f7",
+    "StartupHook.csproj": "de71ff15c35ca19819493981cbde68c3c081c91554c60f061621d1d88f35532f"
+  },
+  "adapter_props_sha256": "9ab4807ab2605acc8506e35175dc51e339a78420b10ef7c3b0deadcc9d02a404",
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "expected_exit": 100,
+  "original_test_environment": {
+    "DOTNET_STARTUP_HOOKS": "StartupHook"
+  },
+  "original_startup_hook_support_property": true,
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 4.1
+    },
+    "managed-build": {
+      "exit": 0,
+      "seconds": 7.48
+    },
+    "coreclr-original-environment": {
+      "exit": 100,
+      "seconds": 0.07
+    },
+    "export": {
+      "exit": 0,
+      "seconds": 28.8
+    },
+    "configure": {
+      "exit": 0,
+      "seconds": 2.17
+    },
+    "compile": {
+      "exit": 0,
+      "seconds": 67.72
+    },
+    "native-0": {
+      "exit": 0,
+      "seconds": 0.02
+    },
+    "native-1": {
+      "exit": 0,
+      "seconds": 0.02
+    }
+  },
+  "managed_sha256": "b6b0fbf7b7ac3b15d25a66640d0b913aa2ef156bc104ca6d44cfa53abfd91ad0",
+  "runtimeconfig": {
+    "runtimeOptions": {
+      "tfm": "net11.0",
+      "framework": {
+        "name": "Microsoft.NETCore.App",
+        "version": "11.0.0"
+      },
+      "configProperties": {
+        "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+        "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false,
+        "System.StartupHookProvider.IsSupported": true
+      }
+    }
+  },
+  "coreclr_matches_expected": true,
+  "implementation_version": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "runtime_pack": {
+    "rid": "linux-x64",
+    "version": "11.0.1-windaot.coreclr.linux-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+    "contract": "windaot-v1",
+    "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+    "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+      "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+    }
+  },
+  "target_profile": {
+    "abi": "sysv-amd64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "glibc",
+    "minOS": null,
+    "experimental": false
+  },
+  "runtime_export_sha256": "9c05fbbf1bbb7887ea70a800cbfa2e3e4ac238ae378f07ae9bd8bb4d74c1301a",
+  "native_sha256": "c3d1055b4c1bc82a519ca49d899b3d48eb5c011cad795176b1307370885ad20b",
+  "native_bytes": 3466864,
+  "native_matches_expected": false,
+  "classification": "native-startup-hook-contract-not-satisfied",
+  "original_sources_unchanged": true,
+  "execution_output": {
+    "coreclr-original-environment": {
+      "log": {
+        "sha256": "a88e163ff8b820930f1e3145445dcc4abb947772cddd6baf4ddf5c062f6bf296",
+        "text": "Running startup hook\n"
+      },
+      "err": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      }
+    },
+    "native-0": {
+      "log": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      "err": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      }
+    },
+    "native-1": {
+      "log": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      "err": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      }
+    }
+  }
+}
