@@ -304,3 +304,26 @@ TestMethodsNeededFromNativeLayout, TestActivationWithoutConstructor,
 TestNestedMakeGeneric and TestCreateDelegate in both GC modes. Both
 stopped in TestGetUninitializedObject. The final change to mutable field
 consumers left both original C++ exports byte-identical.
+
+## Uninitialized allocation from a necessary type handle
+
+The SDK's [RuntimeHelpers.GetUninitializedObject](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Runtime/CompilerServices/RuntimeHelpers.NativeAot.cs#L282-L358)
+requests constructor retention and checks the method table before
+allocating. [RuntimeAugments.EnsureMethodTableSafeToAllocate](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/Internal/Runtime/Augments/RuntimeAugments.cs#L74-L87)
+rejects a method table retained solely for identity and casting.
+
+WindAOT now carries the origin of a generic definition inferred from a
+helper without a constructor contract. MakeGenericType can retain the
+closed identity. This path alone cannot request constructors or allocation
+for GetUninitializedObject, so the existing allocation guard applies.
+Separate construction sites still enable allocation.
+
+[NecessaryAllocation](../../NecessaryAllocation/Program.cs) failed on
+the old compiler because it allocated through the necessary type handle.
+It now returns 100 under both SDK profiles and all four WindAOT profile
+and GC combinations. The positive cases include virtual dispatch on an
+uninitialized nullable payload and an independently constructed type.
+Both original executables passed TestGetUninitializedObject and subsequent
+reflection invocation cases through TestCovariantReturnInvoke. They next
+stopped at TypeConstructionTest. Narrowing the contract check to
+constructor flags left the original exported sources unchanged.

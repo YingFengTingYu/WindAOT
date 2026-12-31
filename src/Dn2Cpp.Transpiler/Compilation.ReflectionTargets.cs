@@ -47,6 +47,9 @@ internal sealed partial class Compilation
         public TypeDesc[]? Tuple;
         public TemplateLookup? Lookup;
         public REntity? Metadata;
+        // A definition inferred without a constructor contract can identify a
+        // closed type without making its method table safe to allocate.
+        public bool IndirectDefinition;
         /// <summary>A closed base whose members a template's clone inherits: an owner for
         /// lookups, never the constructed type.</summary>
         public bool Inherited;
@@ -199,6 +202,7 @@ internal sealed partial class Compilation
             if (a is null || b is null)
                 return false;
             return a.Kind == b.Kind && a.Number == b.Number && a.Inherited == b.Inherited
+                && a.IndirectDefinition == b.IndirectDefinition
                 && a.InheritedMember == b.InheritedMember && a.PublicAccessors == b.PublicAccessors
                 && a.Definition == b.Definition && a.Member == b.Member
                 && ReferenceEquals(a.Owner, b.Owner) && ReferenceEquals(a.Method, b.Method)
@@ -1056,6 +1060,9 @@ internal sealed partial class Compilation
         NoteServiceTypeArgument(app, callee, argument);
     }
 
+    private const AccessedMembers ConstructorMembers =
+        AccessedMembers.PublicConstructors | AccessedMembers.NonPublicConstructors;
+
     private void ApplyAccessedValue(ReflectionApplication app, RValue value, AccessedMembers members)
     {
         if (members == AccessedMembers.None)
@@ -1071,7 +1078,7 @@ internal sealed partial class Compilation
             }
             var type = entity.Kind == REntityKind.Template ? ExactTemplateType(entity)
                 : entity.Kind == REntityKind.Type ? entity.Type : null;
-            ReachAccessedType(type, members);
+            ReachAccessedType(type, entity.IndirectDefinition ? members & ~ConstructorMembers : members);
         }
     }
 
@@ -1878,9 +1885,12 @@ internal sealed partial class Compilation
                 foreach (var e in allocated.Items)
                     if (e.Kind == REntityKind.Template)
                         unknown ??= "a runtime-instantiated generic type";
-                foreach (var cls in ClassesOf(allocated))
+                    else if (e.IndirectDefinition)
+                        unknown ??= "a generic type definition returned without a constructor contract";
+                foreach (var e in allocated.Items)
                 {
-                    if (ContainsCanonPlaceholder(cls) || ContainsGenericVar(cls))
+                    if (e is not { Kind: REntityKind.Type, Type: { Kind: TypeKind.Class, Class: { } cls }, IndirectDefinition: false }
+                        || ContainsCanonPlaceholder(cls) || ContainsGenericVar(cls))
                         continue;
                     _reflectionSelectionCount++;
                     if (EnsureShape(cls).IsValueType)
@@ -2894,6 +2904,7 @@ internal sealed partial class Compilation
                             result.Add(new REntity
                             {
                                 Kind = REntityKind.Template, Assembly = module, Definition = e.Definition, Tuple = tuple,
+                                IndirectDefinition = e.IndirectDefinition,
                             });
                             if (ClosedTemplateBase(module, e.Definition, tuple, noteContracts: true) is { } inherited)
                             {
@@ -2939,7 +2950,7 @@ internal sealed partial class Compilation
                     else
                     {
                         NoteTypeIdentityClosure(type);
-                        result.Add(TypeEntity(type));
+                        result.Add(new REntity { Kind = REntityKind.Type, Type = type, IndirectDefinition = e.IndirectDefinition });
                     }
                 }
             }
@@ -5198,10 +5209,14 @@ internal sealed partial class Compilation
         {
             var unknown = app.Summary.Unknowns[value.Unknown];
             if (unknown is { Reason: UnknownReason.CallResult, MultipleOrigins: false, Token: not 0 }
-                && ReturnedTypeToken(app.Method, unknown.Token, out bool projected) is { } returned)
+                && ReturnedTypeToken(app.Method, unknown.Token, out bool projected, out bool indirectDefinition) is { } returned)
             {
                 result.IndirectValueType = value.Count == 0 && !IsReferenceArg(returned);
-                AddType(result, returned, app);
+                if (indirectDefinition && returned.TemplateModule is { } module)
+                    result.Add(new REntity { Kind = REntityKind.Definition, Assembly = module,
+                        Definition = returned.TemplateHandle, IndirectDefinition = true });
+                else
+                    AddType(result, returned, app);
                 // Keep any unresolved alternative alongside a projected input.
                 if (!projected) return result;
             }
@@ -5220,9 +5235,11 @@ internal sealed partial class Compilation
     // A static helper returning typeof(T) is a type source even when it cannot
     // be inlined. Decode the token in the producer's module and closed context.
     // Never execute the helper or assume a value from one of several paths.
-    private TypeDesc? ReturnedTypeToken(MethodInfo caller, int token, out bool projected, int depth = 0)
+    private TypeDesc? ReturnedTypeToken(MethodInfo caller, int token, out bool projected, out bool indirectDefinition,
+        int depth = 0)
     {
         projected = false;
+        indirectDefinition = false;
         if (depth >= 4) return null;
         var reader = caller.Module.Reader;
         var operand = SRME.EntityHandle(token);
@@ -5248,7 +5265,7 @@ internal sealed partial class Compilation
         code.RemoveAll(static insn => insn.OpCode == ILOpCode.Nop);
         if (code is [{ OpCode: ILOpCode.Call } forward, { OpCode: ILOpCode.Ret }])
         {
-            var target = ReturnedTypeToken(producer, forward.Token, out _, depth + 1);
+            var target = ReturnedTypeToken(producer, forward.Token, out _, out indirectDefinition, depth + 1);
             projected = true;
             return target;
         }
@@ -5259,7 +5276,12 @@ internal sealed partial class Compilation
         if (handle.Kind is not (HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification))
             return null;
         if (code.Count == 3)
-            return ResolveTypeTokenForScan(producer.Module, handle, producer.Context);
+        {
+            var typeToken = ResolveTypeTokenForScan(producer.Module, handle, producer.Context);
+            indirectDefinition = ReflectionMembers != ReflectionMemberPolicy.Default && typeToken?.Kind == TypeKind.Template
+                && (GetReflectionSummarizer(producer.Module).ReturnMembers(producer.Handle) & ConstructorMembers) == 0;
+            return typeToken;
+        }
         // typeof(T).GetGenericArguments()[constant] in the helper's closed
         // context. Do not manufacture a Type from an open or invalid slot.
         if (code is not [_, _, { OpCode: ILOpCode.Callvirt or ILOpCode.Call } getArgs, var slot,
