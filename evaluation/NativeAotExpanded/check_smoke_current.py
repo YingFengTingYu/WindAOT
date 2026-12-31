@@ -93,6 +93,7 @@ def main():
     if x.gc_both:
         for mode,v in [('stw','0'),('incremental','1')]:step('native-gc-'+mode,[exe],180,dict(wind,DN2CPP_GC_INCREMENTAL=v,DN2CPP_GC_STATS='1'))
     if x.project=='Exceptions/Exceptions' and code==42:return finish('native-server-gc-prerequisite-unavailable')
+    if '--preinitstatics' in items['IlcArg'] and code!=EXPECTED_EXIT:return finish('native-preinitialization-contract-not-satisfied')
     if x.project.startswith('HardwareIntrinsics/') and code!=EXPECTED_EXIT:return finish('native-isa-policy-contrast-or-execution-failed')
     return finish('pass' if code==EXPECTED_EXIT else 'native-execution-failed')
 if __name__=='__main__':
