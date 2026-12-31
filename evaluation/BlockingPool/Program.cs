@@ -127,9 +127,12 @@ internal static class Program
         return started && completed && timeouts == 0;
     }
 
-    private static int Main()
+    private static int Main(string[] args)
     {
-        int count = Math.Min(Environment.ProcessorCount, 32);
+        int processors = Environment.ProcessorCount;
+        if (args.Length != 0 && processors != int.Parse(args[0]))
+            throw new Exception($"Expected {args[0]} processors, saw {processors}");
+        int count = Math.Min(processors, 32);
         if (count > 1 && !MixedWaiters(count)) return 3;
         if (!BlockWorkers(count, false) || !BlockWorkers(count, true)) return 1;
         if (!WaitHandleWorkers(count) || !WaitHandleWorkers(count)) return 4;
