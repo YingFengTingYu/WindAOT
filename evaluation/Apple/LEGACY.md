@@ -1,12 +1,39 @@
-# 使用独立的 iPhoneOS SDK
+# 历史 Apple SDK 与 32 位移植
 
-普通 `net11.0` 输入可以使用工作负载未覆盖的设备 SDK。这里用 [BclAbi](../BclAbi/Program.cs) 验证历史 ABI 到最终 IPA 的路径。SDK、C++ 标准库头文件、原生 PAL 均由本地工具链提供。仓库不附带 Apple SDK、第三方历史二进制库或签名材料。
+普通 `net11.0` 输入可以使用工作负载未覆盖的 SDK。这里用 [BclAbi](../BclAbi/Program.cs) 验证历史 ABI 到最终 IPA 的路径，用[跨平台原生库夹具](../WindowsNativeLibrary/) 验证静态归档和 C++ 宿主。仓库不附带 Apple SDK、第三方历史二进制库或签名材料。
 
 ## 准备外部包
 
-先按 [portable BCL 文档](../../tools/Bcl/README.md#apple-平台与-portable-bcl) 生成包含 `ios-arm` 和 `ios-arm64` 的源码包。锁定的 `ios-arm` 提供托管实现，启用程序实际调用的原生功能还需要同一 ABI 的 PAL。不要把高版本 ARM64 库留在旧目标中。
+先按 [portable BCL 文档](../../tools/Bcl/README.md#apple-平台与-portable-bcl) 构建所需 RID 的源码包，令 `bundle` 指向该目录。`ios-armv6`、`ios-arm` 和 `osx-x86` 提供托管实现，启用程序实际调用的原生功能还需要同一 ABI 的 PAL。设备 SDK 的路径用 `sysroot` 指定，`archive` 为同一提交的 [.NET 源码归档](../../tools/Bcl/Apple/README.md#输入)。
 
-下例使用 Bash 或 zsh。`bundle` 指向上述源码包，`pal` 下的 `arm/` 和 `arm64/` 分别含对应版本的 `libSystem.Native.a` 和 `libaotminipal.a`。运行前按实际路径设置变量。脚本只替换新建暂存目录中的原生文件。
+### 从固定源码构建基础 PAL
+
+`--minimal` 生成独立的外部包，包含内存、errno、随机数及自动释放池接口。它适用于依赖较少的程序和原生库，需要 `--invariant-globalization true`。例如 macOS 上的 `Console.WriteLine` 还需要文件和终端接口，缺少符号时导出器会指出具体依赖。完整的全球化、文件、网络和加密功能请选用相应部署目标的[五库 PAL](../../tools/Bcl/Apple/) 或自备外部包。
+
+`minimal.py` 在单独的构建目录编译 .NET 的四个 System.Native 源文件和 minipal 的随机数实现。早期 SDK 没有 CommonRandom，临时源码改用 Security 的 [SecRandomCopyBytes](https://developer.apple.com/documentation/security/secrandomcopybytes(_:_:_:))。失败时仍返回上游的失败码。最终链接和静态库的 `.rsp` 均保留相应的 Framework 依赖。
+
+`tool` 指向编译好的 WindAOT 命令行程序。下面的命令要求所选的五个 RID 都在 `bundle` 中。只验证其中一种时可以仅准备对应 RID 并执行相应命令。
+
+```sh
+set -e
+export CMAKE_BUILD_PARALLEL_LEVEL=1
+dotnet build tools/Bcl/External -c Release -o artifacts/legacy-producer
+producer="$PWD/artifacts/legacy-producer/External.dll"
+work=$(mktemp -d)
+build_pal() {
+  python3 -B tools/Bcl/Apple/build.py --minimal --archive "$archive" \
+    --bundle "$bundle" --producer "$producer" "$@"
+}
+build_pal --target ios-arm --target ios-arm64 --min-os 7.0 --sysroot "$sysroot" --out "$work/ios7"
+build_pal --target ios-armv6 --min-os 4.2 --sysroot "$sysroot" --out "$work/ios4"
+build_pal --target osx-x86 --min-os 10.9 --out "$work/i386"
+build_pal --target osx-arm64 --min-os 12.0 --out "$work/mac"
+pack="$work/ios7"
+```
+
+### 使用现有的原生 PAL
+
+如果已有配套实现，可改用以下命令封装。`pal` 下的 `arm/` 和 `arm64/` 分别含对应版本的 `libSystem.Native.a` 和 `libaotminipal.a`。运行前按实际路径设置变量。脚本只替换新建暂存目录中的原生文件。
 
 ```sh
 set -e
@@ -34,11 +61,28 @@ dotnet "$producer" verify "$pack"
 ```sh
 export CMAKE_BUILD_PARALLEL_LEVEL=1
 headers="$(xcrun --sdk iphoneos --show-sdk-path)/usr/include/c++/v1"
-python3 -B evaluation/Apple/check_legacy.py --tool "$tool" --external "$pack" \
-  --sysroot "$sysroot" --libcxx "$headers" --target armv7 --min-os 9.0
+for cpu in armv7 arm64; do
+  python3 -B evaluation/Apple/check_legacy.py --tool "$tool" --external "$pack" \
+    --sysroot "$sysroot" --libcxx "$headers" --target "$cpu" --min-os 7.0
+done
 ```
 
 [脚本](check_legacy.py) 从 SDK 元数据读取版本并显式传给 `--apple-sdk`，随后将 `-DCMAKE_OSX_SYSROOT="$sysroot"` 传给 Ninja 生成器。它检查外部包、指针宽度、UIKit 入口、CPU、设备平台、部署版本、实际链接的 SDK、Info.plist 及 IPA 内容。运行结束删除本次导出与编译目录。检查不触发签名、安装或设备启动。
+
+如果当前 SDK 只有可用的头文件，`--archive-only` 指定 `--apple-output static` 和 `-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`，逐个检查归档内的 Mach-O 对象、平台、版本及所需符号。选择这一模式不会放宽对最终链接产物的检查。`--run-host` 则使用可执行的本机架构，以 `.a` 和 `.rsp` 直接链接独立 C++ 宿主，在两种 GC 模式下从原生线程调用托管导出。
+
+```sh
+macsdk="$(xcrun --sdk macosx --show-sdk-path)"
+check_legacy() {
+  python3 -B evaluation/Apple/check_legacy.py --tool "$tool" "$@"
+}
+check_legacy --archive-only --external "$work/ios4" --sysroot "$sysroot" \
+  --target armv6 --min-os 4.2 --libcxx "$headers"
+check_legacy --archive-only --external "$work/i386" --sysroot "$macsdk" \
+  --target i386 --min-os 10.9
+check_legacy --run-host --external "$work/mac" --sysroot "$macsdk" \
+  --target arm64 --min-os 12.0
+```
 
 如果只有 SDK 和编译器，可以单独检查两个 Objective-C 入口。下例对 ARMv6 生成目标文件，并检查 Mach-O 版本、CPU、入口和导入。该模式不需要 PAL，也不编译 C++ 运行时或链接应用。
 
@@ -47,7 +91,7 @@ python3 -B evaluation/Apple/check_legacy.py --hosts-only --sysroot "$sysroot" \
   --target armv6 --min-os 3.1
 ```
 
-UIKit 控制台把两个阻塞读取器和托管入口分配给独立的 `NSThread`，通过主线程更新界面。部署版本早于 iOS 4 时直接把控制器的视图挂载到窗口上。使用 iPhoneOS 9.3 SDK 并启用 `-Werror=unguarded-availability`，ARMv6 的 iOS 2.0、3.1、4.2 两种入口均通过目标文件检查。缺少 ARMv6 的匹配 PAL 与链接库，尚未验证完整应用。
+UIKit 控制台把两个阻塞读取器和托管入口分配给独立的 `NSThread`，通过主线程更新界面。部署版本早于 iOS 4 时直接把控制器的视图挂载到窗口上。使用 iPhoneOS 9.3 SDK 并启用 `-Werror=unguarded-availability`，ARMv6 的 iOS 2.0、3.1、4.2 两种入口均通过目标文件检查。基础 PAL 需要 `posix_memalign`，最低 iOS 3.0。该 SDK 缺少 ARMv6 链接库。
 
 ## 线程存储
 
@@ -64,12 +108,22 @@ python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
 
 ## 本轮记录
 
-使用自建 portable CoreLib、外部历史 PAL、iPhoneOS 9.3 SDK 和 Apple Clang 21，C++11 头文件来自本机较新的 iPhoneOS SDK。以下均为设备切片。
+首先使用固定的 .NET 11.0.1 源码、各目标自建的 portable CoreLib 和 `--minimal` 生成外部包。iOS 测试使用 iPhoneOS 9.3 SDK，C++11 头文件来自较新的 iPhoneOS SDK。macOS 测试使用 SDK 27.3。编译器为 Apple Clang 21。
+
+| CPU 与最低系统 | 编译和归档 | 最终链接 | 实际执行 |
+| --- | --- | --- | --- |
+| ARMv6，iOS 4.2 | 123 个对象通过 | 未链接，SDK 没有对应的系统库，还需要兼容的原子操作实现 | 未运行 |
+| i386，macOS 10.9 | 124 个对象通过 | 未链接，当前 SDK 缺少该架构的库 | 未运行 |
+| ARMv7，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
+| ARM64，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
+| ARM64，macOS 12.0 | 124 个对象通过 | 仅用导出的 `.a` 和 `.rsp` 链接通过 | macOS 27.2 上原生宿主，两种 GC 均通过 |
+
+另用现有的历史 System.Native 与 minipal 归档进行设备构建。下表为这些外部实现的结果。
 
 | 架构 | 最低系统 | 编译和链接 | 镜像与包 | 实际执行 |
 | --- | --- | --- | --- | --- |
 | ARMv7 | 7.0 | 通过 | `LC_VERSION_MIN_IPHONEOS`、pthread、IPA 完整性通过 | 未运行 |
-| ARM64 | 7.0 | 通过 | 同上，另验证模拟器拒绝该镜像 | 未运行 |
+| ARM64 | 7.0 | 通过 | 同上，另验证 Mach-O 检查能拒绝把该镜像当作模拟器程序 | 未运行 |
 | ARMv7 | 9.0 | 通过 | 原生线程存储、IPA 完整性通过 | 未运行 |
 
 另在 macOS ARM64 上选择 pthread 存储执行仓库的 [SharedThreadStatics](../SharedThreadStatics/Program.cs)，两种 GC 模式均通过。此项检查了泛型共享、静态初始化、线程本地标量、托管引用和 GC 后的值。它不能代替在旧版 iOS 上运行。

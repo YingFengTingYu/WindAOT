@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect iPhoneOS host objects or an unsigned IPA built with a standalone SDK."""
+"""Inspect Apple host objects, an unlinked native library or an unsigned IPA."""
 import argparse
 import json
 from pathlib import Path
@@ -11,7 +11,8 @@ import zipfile
 
 from check import HERE, JOBS, require, run, version
 
-TARGETS = {"armv6": ("ios-armv6", 32), "armv7": ("ios-arm", 32), "arm64": ("ios-arm64", 64)}
+IOS = {"armv6": ("ios-armv6", 32), "armv7": ("ios-arm", 32), "arm64": ("ios-arm64", 64)}
+MAC = {"i386": ("osx-x86", 32), "arm64": ("osx-arm64", 64), "x86_64": ("osx-x64", 64)}
 
 
 def hosts(opt, root, sdk, sdk_version):
@@ -33,38 +34,87 @@ def hosts(opt, root, sdk, sdk_version):
     print(f"PASS {opt.target}, iOS {opt.min_os}, SDK {sdk_version}, both entry objects only")
 
 
+def check_archive(opt, build, rid, sdk_version):
+    library = build / "bin/libWindowsNativeLibrary.a"
+    require(run("xcrun", "lipo", "-archs", library).stdout.strip() == opt.target, "Wrong archive CPU")
+    exports = set(run("xcrun", "nm", "-gjU", library).stdout.splitlines())
+    require({"_Visit", "_VisitCount", "_Echo", "_GC_init", "_SystemNative_CreateAutoreleasePool",
+             "_SystemNative_GetCryptographicallySecureRandomBytes"} <= exports, "Incomplete archive")
+    imports = set(run("xcrun", "nm", "-uj", library).stdout.splitlines()) - exports
+    require("_SystemNative_UninitializeTerminal" not in imports, "Unresolved terminal dependency")
+    if "_SecRandomCopyBytes" in imports:
+        require("-framework Security" in library.with_suffix(".rsp").read_text().splitlines(),
+                "Missing framework for the legacy random provider")
+    commands = run("xcrun", "otool", "-l", library).stdout
+    objects = commands.count("Load command 0\n")
+    mac = rid.startswith("osx-")
+    system, names = ("MACOSX", {"1", "MACOS"}) if mac else ("IPHONEOS", {"2", "IOS"})
+    platforms = re.findall(r"^ +platform (\S+)$", commands, re.MULTILINE)
+    require(objects and commands.count(f"cmd LC_VERSION_MIN_{system}\n") + len(platforms) == objects
+            and all(p in names for p in platforms), "Wrong archive platform")
+    for key, expected in (("(?:version|minos)", opt.min_os), ("sdk", sdk_version)):
+        values = re.findall(rf"^ +{key} (\S+)$", commands, re.MULTILINE)
+        require(len(values) == objects and all(version(x) == version(expected) for x in values),
+                f"Incorrect {key} in the archive")
+    state = "unlinked archive only"
+    if opt.run_host:
+        host = build / "native-host"
+        run("xcrun", "--sdk", "macosx", "clang++", "-std=c++11", "-arch", opt.target,
+            "-isysroot", opt.sysroot.resolve(), f"-mmacosx-version-min={opt.min_os}",
+            HERE / "NativeHost.cpp", library, "@" + str(library.with_suffix(".rsp")), "-o", host)
+        for gc in ("0", "1"):
+            result = run("env", "DN2CPP_GC_INCREMENTAL=" + gc, host, timeout=60)
+            require("PASS Apple native library" in result.stdout, "Native host failed")
+        state = "linked, native host ran with both GC modes"
+    print(f"PASS {rid}, {opt.min_os}, SDK {sdk_version}, {objects} objects, {state}")
+
+
 def check(opt, root):
     sdk = opt.sysroot.resolve(strict=True)
     settings = sdk / "SDKSettings.json"
     metadata = (json.loads(settings.read_text()) if settings.is_file()
                 else plistlib.loads((sdk / "SDKSettings.plist").read_bytes()))
     sdk_version = metadata["Version"]
-    require(metadata["CanonicalName"] == "iphoneos" + sdk_version, "Expected a device SDK")
+    mac = metadata["CanonicalName"] == "macosx" + sdk_version
+    name = "macosx" if mac else "iphoneos"
+    targets = MAC if mac else IOS
+    require(metadata["CanonicalName"] == name + sdk_version and opt.target in targets,
+            f"Unsupported SDK or architecture: {metadata['CanonicalName']} / {opt.target}")
+    library = opt.archive_only or opt.run_host
+    require(not mac or library, "macOS requires --archive-only or --run-host")
+    require(mac or not opt.run_host, "--run-host requires a macOS SDK")
     if opt.hosts_only:
         return hosts(opt, root, sdk, sdk_version)
     managed, src, build = root / "managed", root / "project", root / "build"
-    run("dotnet", "build", HERE.parent / "BclAbi", "-c", "Release", "-o", managed,
+    project = "WindowsNativeLibrary" if library else "BclAbi"
+    run("dotnet", "build", HERE.parent / project, "-c", "Release", "-o", managed,
         "-m:1", "-nr:false", "--artifacts-path", root / "msbuild", "-p:NuGetAudit=false")
-    run(opt.tool.resolve(strict=True), managed / "BclAbi.dll", "--platform", "ios",
-        "--target", opt.target, "--abi", "device", "--apple-sdk", sdk_version,
+    run(opt.tool.resolve(strict=True), managed / (project + ".dll"), "--platform", "macos" if mac else "ios",
+        "--target", opt.target, "--abi", "macos" if mac else "device", "--apple-sdk", sdk_version,
+        "--apple-output", "static" if library else "app",
         "--min-os", opt.min_os, "--external-runtime-pack", opt.external.resolve(strict=True),
         "--invariant-globalization", "true", "--apple-sign", "off", "--jobs", JOBS, "-o", src)
     manifest = json.loads((src / "windaot.json").read_text())
     profile = manifest["targetProfile"]
-    rid, bits = TARGETS[opt.target]
+    rid, bits = targets[opt.target]
     require(profile["runtimeIdentifier"] == rid == manifest["runtimePack"]["rid"]
             and manifest["runtimePack"]["origin"] == "external" and profile["pointerBits"] == bits
-            and profile["nativeArchitecture"] == opt.target and profile["machPlatform"] == 2
-            and profile["sdk"] == "iphoneos" + sdk_version and not profile["simulator"],
-            f"Wrong device ABI: {profile}")
+            and profile["nativeArchitecture"] == opt.target and profile["machPlatform"] == (1 if mac else 2)
+            and profile["sdk"] == name + sdk_version and not profile["simulator"],
+            f"Wrong Apple ABI: {profile}")
     flags = []
     if opt.libcxx:
         headers = opt.libcxx.resolve(strict=True)
         require((headers / "thread").is_file(), "Expected the libc++ include directory")
         cpp = "-nostdinc++ -isystem " + shlex.quote(str(headers))
         flags = [f"-DCMAKE_{lang}_FLAGS={cpp}" for lang in ("CXX", "OBJCXX")]
+    if opt.archive_only:
+        flags.append("-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY")
     run("cmake", "-S", src, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_OSX_SYSROOT=" + str(sdk), *flags)
+    if library:
+        run("cmake", "--build", build, "--target", "app", "--parallel", JOBS)
+        return check_archive(opt, build, rid, sdk_version)
     run("cmake", "--build", build, "--target", "ipa", "--parallel", JOBS)
     app = build / "bin/BclAbi.app"
     plist = plistlib.loads((app / "Info.plist").read_bytes())
@@ -104,15 +154,18 @@ def check(opt, root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--hosts-only", action="store_true", help="Compile the two Objective-C entries without linking.")
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument("--hosts-only", action="store_true", help="Compile the two Objective-C entries without linking.")
+    kind.add_argument("--archive-only", action="store_true", help="Build a static library without a final link.")
+    kind.add_argument("--run-host", action="store_true", help="Link and run the static library on this Mac.")
     parser.add_argument("--tool", type=Path)
     parser.add_argument("--external", type=Path)
     parser.add_argument("--sysroot", type=Path, required=True)
     parser.add_argument("--libcxx", type=Path, help="Override missing C++ headers, keeping the SDK's own libraries")
-    parser.add_argument("--target", choices=TARGETS, required=True)
+    parser.add_argument("--target", choices=IOS.keys() | MAC.keys(), required=True)
     parser.add_argument("--min-os", required=True)
     args = parser.parse_args()
     if not args.hosts_only and not (args.tool and args.external):
-        parser.error("IPA validation requires --tool and --external")
+        parser.error("Building an IPA or archive requires --tool and --external")
     with tempfile.TemporaryDirectory(prefix="wind-apple-legacy-") as tmp:
         check(args, Path(tmp).resolve())

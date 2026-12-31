@@ -30,6 +30,12 @@ x64 上的 `gss_OID_desc` 结构在偏移 4 处存放指针。[上游的 GSS 实
 
 脚本调用 [External](../External/Program.cs) 的 `stage`、`seal` 和 `verify`，保留经过校验的托管程序集和许可证，替换五个原生静态库。打包前还会核对每个对象的 SDK 与部署版本，检查目标架构、设备或模拟器平台以及 PAL 符号。全部通过后才移出临时目录。新包具有独立的来源标识和文件摘要，使用时需要显式指定外部包。更换 Xcode、SDK 或头文件后应重新封装和验证。
 
+## 历史 SDK 的基础接口
+
+要移植到旧 SDK，`--minimal` 可单独重建内存、errno、随机数和自动释放池接口。结果包只有 `libSystem.Native.a` 与 `libaotminipal.a` 两个原生归档，来源标识包括 `minimal-security-random`。用 `--sysroot` 指定独立 SDK，或用 `--sdk` 选择已安装的 SDK。两个参数并用时必须匹配。只有这一模式允许使用 `ios-armv6`、`ios-arm` 和 `osx-x86`。旧版目标需要在输入包中先生成各自的 portable CoreLib。
+
+请参阅[基础 PAL 的构建与验证命令](../../../evaluation/Apple/LEGACY.md#从固定源码构建基础-pal)。此模式不生成全球化、终端、完整的文件、网络或加密模块，不能替代需要这些导入的完整包。SDK 未声明目标 CPU 或部署版本时，构建脚本允许尝试编译归档并发出提示。最终链接仍需兼容的系统库。
+
 ## 用同一份应用 IL 验证
 
 ```sh
@@ -49,7 +55,7 @@ python3 -B evaluation/RuntimePacks/check_native.py --project artifacts/mac12-cpp
 
 ## 本地验证范围
 
-开发机是 macOS 27.2 ARM64，Xcode 27.3，Apple Clang 21，CMake 3.31.10，macOS 使用 ICU4C 68 头文件。SDK 27.3 的 `SDKSettings.json` 对 macOS 和 iOS 分别规定 12.0 与 15.0 的部署下限。上游源码可单独编译出带 macOS 11.0 标记的 ARM64 对象。重建脚本和 WindAOT 导出工程均按 SDK 声明拒绝低于部署下限的请求。
+开发机是 macOS 27.2 ARM64，Xcode 27.3，Apple Clang 21，CMake 3.31.10，macOS 使用 ICU4C 68 头文件。SDK 27.3 的 `SDKSettings.json` 对 macOS 和 iOS 分别规定 12.0 与 15.0 的部署下限。上游源码可单独编译出带 macOS 11.0 标记的 ARM64 对象。完整五库重建和应用链接均按 SDK 声明拒绝低于部署下限的请求。
 
 | RID | 部署版本 | 五库对象与外部包 | BclAbi 编译和链接 | 执行 |
 | --- | --- | --- | --- | --- |

@@ -186,9 +186,11 @@ artifacts/native-host
 
 11.0.1 锁定包中 macOS 原生 PAL 要求 14.0，iOS 设备和 x64 模拟器要求 13.0，ARM64 模拟器要求 14.0。实际部署还要满足所选 SDK 和项目的要求。本次 Xcode 27.3 的 SDK 声明下限为 macOS 12.0、iOS 15.0。需要较早 macOS 时，可按[重建 PAL](../tools/Bcl/Apple/README.md)用固定的 .NET 源码重建五个原生库，再和 portable BCL 封成外部包。示例中的 `--external-runtime-pack artifacts/pal-mac12 --min-os 12.0` 已完成两种 CPU 的编译和链接。相同 ARM64 程序在 macOS 27.2 和 [Monterey 12.5.1](../evaluation/Apple/README.md#macos-monterey) 上通过了两种 GC 模式的命令行、应用包、窗口和本地 HTTPS 测试。
 
-历史目标只用于移植实验。macOS `--target x86` 对应 `osx-x86` 和 i386，iOS 设备 `--target armv7` 或 `arm32` 对应 `ios-arm`，`--target armv6` 对应 `ios-armv6`。已构建各自的 32 位 CoreLib IL 并检查 Mach-O 对象。完整应用需要相应年代的编译器、SDK、系统库和外部 PAL。目前不随锁定包提供这些历史目标的原生 PAL。使用[独立的 iPhoneOS SDK](../evaluation/Apple/LEGACY.md) 时，在导出时显式选择 `--apple-sdk` 版本，在 CMake 配置时指定 `-DCMAKE_OSX_SYSROOT` 绝对路径。CMake 按 SDK 自身的元数据校验平台和版本。
+历史目标用于移植实验。macOS `--target x86` 对应 `osx-x86` 和 i386，iOS 设备 `--target armv7` 或 `arm32` 对应 `ios-arm`，`--target armv6` 对应 `ios-armv6`。这些 RID 的源码包提供 32 位 CoreLib IL。可以从同一份 .NET 源码构建[基础 PAL](../evaluation/Apple/LEGACY.md#从固定源码构建基础-pal)，只包含内存、errno、随机数和自动释放池接口。更大的应用仍需与其导入匹配的外部 PAL。使用独立 SDK 时，在导出时显式选择 `--apple-sdk` 版本，在 CMake 配置时指定 `-DCMAKE_OSX_SYSROOT` 绝对路径。CMake 按 SDK 自身的元数据校验平台和版本。
 
-在 iPhoneOS 9.3 SDK 上，用另行提供的历史 PAL 将普通 `net11.0` 探针编译、链接成了最低 iOS 7.0 的 ARMv7 和 ARM64 应用。此时 Clang 不支持原生 `thread_local`，CMake 自动为运行时、生成代码和 GC 选择 pthread 存储。两份 IPA 均未签名、未实机运行。旧包只验证了探针所需的 PAL 子集，其他应用仍须核对依赖。
+在 iPhoneOS 9.3 SDK 上，使用基础 PAL 和另一组现有历史 PAL 分别将普通 `net11.0` 探针编译、链接成最低 iOS 7.0 的 ARMv7 和 ARM64 应用。此时 Clang 不支持原生 `thread_local`，CMake 自动为运行时、生成代码和 GC 选择 pthread 存储。IPA 均未签名、未实机运行。
+
+对缺少兼容系统库的工具链，`--apple-output static` 与 `-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY` 可以组合使用，明确限定为编译归档。已检查 iOS 4.2 ARMv6 和 macOS 10.9 i386 静态库中的每个对象，两者均未完成最终链接或执行。
 
 ## 代码与验证入口
 

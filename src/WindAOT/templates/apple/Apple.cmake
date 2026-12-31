@@ -60,7 +60,13 @@ if(EXISTS "${_wind_sdk_path}/SDKSettings.json")
     string(JSON _wind_floor ERROR_VARIABLE _missing GET "${_wind_settings}"
         SupportedTargets "${_wind_sdkName}" MinimumDeploymentTarget)
     if(NOT _missing AND _wind_minOS VERSION_LESS _wind_floor)
-        message(FATAL_ERROR "${_wind_sdk} requires deployment >= ${_wind_floor}. Select an older compatible Xcode/SDK or re-export.")
+        if(_wind_product STREQUAL "static" AND CMAKE_TRY_COMPILE_TARGET_TYPE STREQUAL "STATIC_LIBRARY")
+            # A cross toolchain can supply headers for an older ABI without
+            # shipping a linker or the corresponding system library slice.
+            message(WARNING "Compiling an unlinked archive below ${_wind_sdk}'s deployment floor (${_wind_floor}). Verify the final link and API availability with a compatible SDK.")
+        else()
+            message(FATAL_ERROR "${_wind_sdk} requires deployment >= ${_wind_floor}. Select an older compatible Xcode/SDK or re-export.")
+        endif()
     endif()
 endif()
 if(CMAKE_OSX_SYSROOT)

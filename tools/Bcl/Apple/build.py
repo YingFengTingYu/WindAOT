@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import re
 import shutil
 import subprocess
@@ -15,6 +16,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from pack import APPLE, FORMAT, HEADER, LOCK as LOCK_PATH, NOTICES, read, require
+import minimal
 
 LOCK = read(LOCK_PATH)
 ARCHIVE = read(HERE.parent / "CoreLib/toolchain.json")["archive"]
@@ -24,6 +26,12 @@ TARGETS = {
     "ios-arm64": ("iphoneos", "arm64", "7.0"),
     "iossimulator-arm64": ("iphonesimulator", "arm64", "14.0"),
     "iossimulator-x64": ("iphonesimulator", "x86_64", "7.0"),
+}
+# Keep archive-only targets separate from the full .NET CMake platform list.
+HISTORICAL = {
+    "ios-armv6": ("iphoneos", "armv6", "3.0"),
+    "ios-arm": ("iphoneos", "armv7", "3.0"),
+    "osx-x86": ("macosx", "i386", "10.7"),
 }
 LIBS = tuple(name[3:-2] for name in APPLE if name != "libaotminipal.a")
 
@@ -37,17 +45,31 @@ def xcrun(sdk, *command):
     return subprocess.check_output(["xcrun", "--sdk", sdk, *command], text=True).strip()
 
 
-def sdk_info(rid, requested, minimum):
-    name, arch, floor = TARGETS[rid]
-    sdk = name + requested
-    actual = xcrun(sdk, "--show-sdk-version")
-    root = Path(xcrun(sdk, "--show-sdk-path"))
-    require(not requested or version(requested) == version(actual), f"{sdk} resolved to SDK {actual}")
+def sdk_info(rid, options):
+    name, arch, floor = (TARGETS | HISTORICAL)[rid]
+    sdk = name + options.sdk
+    minimum = options.min_os
+    root = (options.sysroot.resolve(strict=True) if options.sysroot else Path(xcrun(sdk, "--show-sdk-path")))
     settings = root / "SDKSettings.json"
-    if settings.is_file():
-        target = json.loads(settings.read_bytes())["SupportedTargets"][name]
-        require(arch in target.get("Archs", [arch]), f"{sdk} does not support {arch}")
-        floor = max(floor, target.get("MinimumDeploymentTarget", floor), key=version)
+    metadata = (json.loads(settings.read_bytes()) if settings.is_file() else
+                plistlib.loads((root / "SDKSettings.plist").read_bytes()))
+    actual = metadata["Version"]
+    require(metadata["CanonicalName"] == name + actual, f"Expected a {name} SDK at {root}")
+    require(not options.sdk or version(options.sdk) == version(actual), f"{sdk} resolved to SDK {actual}")
+    target = metadata.get("SupportedTargets", {}).get(name, {})
+    supported = arch in target.get("Archs", [arch])
+    sdk_floor = target.get("MinimumDeploymentTarget", floor)
+    if options.minimal:
+        # SecRandomCopyBytes requires macOS 10.7, posix_memalign needs iOS 3.
+        floor = max(floor, "10.7" if name == "macosx" else "3.0", key=version)
+        limit = {"ios-armv6": "5.0", "ios-arm": "11.0", "osx-x86": "10.15"}.get(rid)
+        require(not limit or version(minimum) < version(limit), f"Unsupported {rid} deployment {minimum}")
+        if not supported or version(minimum) < version(sdk_floor):
+            print(f"Warning: {root.name} does not advertise {arch} at {minimum}. "
+                  "Only compiling archives, a compatible SDK is required to link.", flush=True)
+    else:
+        require(supported, f"{sdk} does not support {arch}")
+        floor = max(floor, sdk_floor, key=version)
     require(version(floor) <= version(minimum) <= version(actual),
             f"{rid} with {name}{actual} requires --min-os between {floor} and {actual}")
     return root, actual
@@ -92,10 +114,9 @@ def check_versions(sdk, path, minimum, actual):
     print(f"PASS {path.name} ({objects} objects, minimum {minimum}, SDK {actual})", flush=True)
 
 
-def build(rid, options, source, target, root, actual):
+def build_full(rid, options, source, work, root):
     name, arch, _ = TARGETS[rid]
     sdk = name + options.sdk
-    work = source.parent / rid
     env = dict(os.environ, TARGET_BUILD_ARCH=rid.split("-")[1],
                __CMakeBinDir=str(work / "install"), CMAKE_BUILD_PARALLEL_LEVEL="1")
     command = ["cmake", "-S", HERE, "-B", work, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
@@ -114,10 +135,27 @@ def build(rid, options, source, target, root, actual):
     subprocess.run(command, env=env, check=True)
     subprocess.run(["cmake", "--build", work, "--parallel", "1", "--target", "aotminipal",
                     *(lib + "-Static" for lib in LIBS)], env=env, check=True)
-    archives = [work / "minipal/libaotminipal.a", *(work / "libs" / lib / f"lib{lib}.a" for lib in LIBS)]
+    return [work / "minipal/libaotminipal.a", *(work / "libs" / lib / f"lib{lib}.a" for lib in LIBS)]
+
+
+def build(rid, options, source, target, root, actual):
+    platform_info = (TARGETS | HISTORICAL)[rid]
+    sdk, arch, _ = platform_info
+    work = source.parent / rid
     native = target / "native"
-    require({p.name for p in native.iterdir()} == {p.name for p in archives},
-            f"Unexpected PAL set in {rid} bundle")
+    if options.minimal:
+        have_buf = sdk == "macosx" or version(options.min_os) >= version("4.3")
+        archives = minimal.build(source, work, root, platform_info, options.min_os, have_buf)
+        # Only the temporary External stage may be changed. Do not leave
+        # stock libraries built for a higher deployment in the new pack.
+        native.mkdir(exist_ok=True)
+        for path in native.iterdir():
+            require(path.name in APPLE and path.is_file(), f"Unexpected staged PAL {path}")
+            path.unlink()
+    else:
+        archives = build_full(rid, options, source, work, root)
+        require({p.name for p in native.iterdir()} == {p.name for p in archives},
+                f"Unexpected PAL set in {rid} bundle")
     for path in archives:
         check_versions(sdk, path, options.min_os, actual)
         if arch == "x86_64" and path.name == "libSystem.Net.Security.Native.a":
@@ -135,15 +173,23 @@ def main():
     parser.add_argument("--archive", required=True, type=Path, help="Pinned dotnet/runtime .tar.gz")
     parser.add_argument("--bundle", required=True, type=Path, help="Locked WindAOT BCL")
     parser.add_argument("--producer", required=True, type=Path, help="tools/Bcl/External External.dll")
-    parser.add_argument("--target", action="append", choices=TARGETS, required=True)
+    parser.add_argument("--target", action="append", choices=TARGETS | HISTORICAL, required=True)
     parser.add_argument("--min-os", required=True, help="Deployment target such as 12.0")
     parser.add_argument("--sdk", default="", help="Installed SDK version, defaults to Xcode's current SDK")
+    parser.add_argument("--minimal", action="store_true",
+                        help="Only build the System.Native memory, errno, random and autorelease pool APIs")
+    parser.add_argument("--sysroot", type=Path, help="Standalone SDK root for --minimal")
     parser.add_argument("--icu-include", type=Path, action="append", help="macOS ICU header root, repeatable")
     parser.add_argument("--out", required=True, type=Path, help="New external pack directory")
     args = parser.parse_args()
     require(sys.platform == "darwin", "Run this tool on macOS with Xcode")
     require(not os.path.lexists(args.out), f"Output already exists: {args.out}")
     require(len(set(args.target)) == len(args.target), "Duplicate target")
+    if not args.minimal:
+        require(not args.sysroot and not set(args.target).intersection(HISTORICAL),
+                "Historical targets and --sysroot require --minimal")
+    else:
+        require(not args.icu_include, "--minimal does not include globalization")
     version(args.min_os)
     if args.sdk:
         version(args.sdk)
@@ -156,7 +202,7 @@ def main():
             "Use a locked WindAOT BCL matching the pinned runtime")
     for rid in args.target:
         require(rid in bundle["targets"], f"Missing {rid} in the input BCL")
-    sdks = {rid: sdk_info(rid, args.sdk, args.min_os) for rid in args.target}
+    sdks = {rid: sdk_info(rid, args) for rid in args.target}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".apple-pal-", dir=args.out.parent.resolve()) as directory:
         source, pack = Path(directory) / "runtime", Path(directory) / "pack"
@@ -166,7 +212,9 @@ def main():
         for rid in args.target:
             build(rid, args, source, pack / "targets" / rid, *sdks[rid])
         publisher = f"local-dotnet-runtime-{LOCK['runtimeCommit']}-apple-min-{args.min_os}"
-        if any(TARGETS[rid][1] == "x86_64" for rid in args.target):
+        if args.minimal:
+            publisher += "-minimal-security-random"
+        elif any(TARGETS[rid][1] == "x86_64" for rid in args.target):
             publisher += "-system-gss-oid"
         subprocess.run([*producer, "seal", pack, publisher, LOCK["version"]], check=True)
         subprocess.run([*producer, "verify", pack], check=True)

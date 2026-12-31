@@ -102,7 +102,9 @@ dotnet artifacts/tool/windaot.dll artifacts/input/BclAbi.dll --runtime-pack "$bu
 
 需要部署到 macOS 12 等早于官方 PAL 下限的系统时，可用[Apple PAL 重建脚本](Apple/README.md)从同一份固定的 .NET 源码生成五个静态库，搭配 portable BCL 封装成外部包。部署版本须在所选 SDK 支持范围内。脚本也可独立重建 iOS 真机或模拟器的五个静态库。
 
-历史目标 `osx-x86`、`ios-arm`（Armv7）、`ios-armv6` 可作为附加的 `--target` 生成源码包。它们只有 IL 和许可证。用 `External stage` 提取后，在 `seal` 前补齐匹配的 32 位 PAL。未补齐时 `--check` 会报告缺少 `libSystem.Native.a`，矩阵脚本将其单列为 `missingPal`。在具有 Apple Clang 和 ar 的 Mac 上，运行 `dotnet run --project evaluation/RuntimePacks -c Release -- --apple-objects` 可检查旧版 Mach-O 对象和存档。该探针不链接系统库。完整应用仍需兼容这些架构的历史 SDK、编译器和设备。
+历史目标 `osx-x86`、`ios-arm`（ARMv7）、`ios-armv6` 可作为附加的 `--target` 生成源码包。它们只有 IL 和许可证。可用 `tools/Bcl/Apple/build.py --minimal` 编译并封装[基础 PAL](../../evaluation/Apple/LEGACY.md#从固定源码构建基础-pal)，或用 `External stage` 提取后，在 `seal` 前补齐匹配的 32 位 PAL。基础版本只提供内存、errno、随机数和自动释放池，导出仍会检查每个导入。未补齐时 `--check` 会报告缺少相应库或符号，矩阵脚本将缺少 `libSystem.Native.a` 的目标单列为 `missingPal`。
+
+在具有 Apple Clang 和 ar 的 Mac 上，运行 `dotnet run --project evaluation/RuntimePacks -c Release -- --apple-objects` 可检查旧版 Mach-O 对象和存档。该探针不链接系统库。完整应用仍需兼容这些架构的历史 SDK、编译器和设备。
 
 ### 本地工具包验证
 

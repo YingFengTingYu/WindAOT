@@ -39,6 +39,7 @@ function(dn2cpp_apple_pal target)
     set(_modules libSystem.Native libSystem.Globalization.Native
         libSystem.Security.Cryptography.Native.Apple libSystem.Net.Security.Native)
     set(_needed libSystem.Native)
+    set(_security_random OFF)
     set(_symbols_libSystem.Native SystemNative_GetCryptographicallySecureRandomBytes
         SystemNative_CreateAutoreleasePool SystemNative_DrainAutoreleasePool)
     file(STRINGS "${_imports}" _lines ENCODING UTF-8)
@@ -90,6 +91,16 @@ function(dn2cpp_apple_pal target)
                 endif()
             endforeach()
         endif()
+        # A PAL for an older SDK can use SecRandomCopyBytes instead of
+        # CommonRandom even when managed crypto is unreachable. Carry its
+        # dependency through to static-library consumers as well.
+        if(_module STREQUAL "libSystem.Native" OR _module STREQUAL "libaotminipal")
+            execute_process(COMMAND "${CMAKE_NM}" -uj "${_archive}"
+                OUTPUT_VARIABLE _undefined COMMAND_ERROR_IS_FATAL ANY)
+            if(_undefined MATCHES "(^|\n)_SecRandomCopyBytes(\n|$)")
+                set(_security_random ON)
+            endif()
+        endif()
         target_link_libraries(${target} PRIVATE "${_archive}")
     endforeach()
     if("libSystem.Globalization.Native" IN_LIST _needed)
@@ -99,6 +110,9 @@ function(dn2cpp_apple_pal target)
     if("libSystem.Net.Security.Native" IN_LIST _needed)
         target_link_libraries(${target} PRIVATE "-framework GSS")
     endif()
+    if(_security_random OR "libSystem.Security.Cryptography.Native.Apple" IN_LIST _needed)
+        target_link_libraries(${target} PRIVATE "-framework Security")
+    endif()
     if("libSystem.Security.Cryptography.Native.Apple" IN_LIST _needed)
         # The .NET Apple PAL uses Security, Network.framework and Swift
         # CryptoKit bindings. clang++ does not add the SDK Swift library path.
@@ -107,7 +121,6 @@ function(dn2cpp_apple_pal target)
             execute_process(COMMAND xcrun --sdk "${_sdk}" --show-sdk-path
                 OUTPUT_VARIABLE _sdk OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
         endif()
-        target_link_libraries(${target} PRIVATE "-framework Security")
         if(EXISTS "${_sdk}/System/Library/Frameworks/Network.framework")
             target_link_libraries(${target} PRIVATE "-framework Network")
         endif()
