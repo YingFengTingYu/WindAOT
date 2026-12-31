@@ -249,6 +249,18 @@ internal sealed partial class MethodCompiler
         // even with different marshallers (an array and a ref to its element).
         List<string>? writebacks = null;
         void WriteBack(string line) => (writebacks ??= new()).Add(line);
+        // Keep native allocations local to this invocation, even in a loop.
+        // Every normal path drains writebacks and C++ exceptions unwind the
+        // same block. Hoisted result temporaries survive beyond the block.
+        bool bufferScope = false;
+        string NativeBuffer(int index)
+        {
+            if (!bufferScope) Emit("{");
+            bufferScope = true;
+            string buffer = $"pinvoke_buffer_{index}";
+            Emit($"Dn2CppPInvokeBuffer {buffer};");
+            return buffer;
+        }
         List<HandleArgument>? handles = null;
         var args = new string[pts.Length + (!pinv.PreserveSig && !ret.IsVoid ? 1 : 0)];
         var values = new StackEntry[pts.Length];
@@ -500,30 +512,17 @@ internal sealed partial class MethodCompiler
             }
             else if (pts[i].Kind == TypeKind.ByRef && pts[i].Element!.IsString)
             {
-                // out string / ref string -> the native takes &tmp (a void*) and writes
-                // the allocated string through it. Spill the ByRef slot
-                // (Dn2CppString**) to a temp, seed the in-buffer (null for [Out]; the
-                // marshalled current value for ref), pass &tmp, and decode it back after
-                // the call. Out vs ref is told apart by the [Out] parameter attribute.
-                var strEnc = CppTypes.StringMarshalEncoding(ma, charUnicode);
-                string toHelper = strEnc switch
-                {
-                    CppTypes.PInvokeStrEnc.Unicode => "dn2cpp_pinvoke_str_to_utf16",
-                    CppTypes.PInvokeStrEnc.Utf8 => "dn2cpp_pinvoke_str_to_utf8",
-                    _ => "dn2cpp_pinvoke_str_to_ansi",
-                };
+                var (input, output) = PInvokeParamInOut(callee, i);
+                int enc = (int)CppTypes.StringMarshalEncoding(ma, charUnicode);
                 string slot = NewTemp("Dn2CppString**");
-                Emit($"{slot} = {Cast(e, "Dn2CppString**")};");
-                string inbuf = NewTemp("void*");
-                if (IsByRefOutParam(callee, i))
-                    Emit($"{inbuf} = nullptr;");
-                else
-                    Emit($"{inbuf} = (void*)({toHelper}(*{slot}));");
-                string tmp = NewTemp("void*");
-                Emit($"{tmp} = {inbuf};");
-                args[i] = $"(void**)&{tmp}";
-                WriteBack($"dn2cpp_store_release({slot}, dn2cpp_pinvoke_byref_str_result({tmp}, {inbuf}, {(int)strEnc})); "
-                    + $"dn2cpp_gc_write_barrier_if_heap((void*)({slot}));");
+                Emit($"{slot} = dn2cpp_null_check((Dn2CppString**)({SlotAddressForAccess(e, "Dn2CppString*")}));");
+                string buffer = NativeBuffer(i);
+                if (input || !output)
+                    Emit($"{buffer}.from_string((Dn2CppString*)dn2cpp_byref_load_ref({slot}), {enc});");
+                args[i] = $"&{buffer}.data";
+                if (output || !input)
+                    WriteBack($"dn2cpp_store_release({slot}, {buffer}.to_string({enc})); "
+                        + $"dn2cpp_gc_write_barrier_if_heap({slot});");
             }
             else if (pts[i].Kind == TypeKind.ByRef
                 && CppTypes.PInvokeByRefNativeType(pts[i].Element!) is { } brt)
@@ -569,6 +568,7 @@ internal sealed partial class MethodCompiler
                 args[i] = Cast(e, CppTypes.NativeAbiType(pts[i])!);
         }
 
+        if (bufferScope) WriteBack("}");
         string? swappedResult = null;
         if (!pinv.PreserveSig)
         {
@@ -703,32 +703,6 @@ internal sealed partial class MethodCompiler
         .Replace("\"", "\\\"", StringComparison.Ordinal)
         .Replace("\r", "\\r", StringComparison.Ordinal)
         .Replace("\n", "\\n", StringComparison.Ordinal);
-
-    /// <summary>True when the <paramref name="paramIndex"/>-th parameter of a P/Invoke
-    /// is `out` (<c>[Out]</c> set, <c>[In]</c> not) rather than `ref` (<c>[In,Out]</c> /
-    /// no marshal attribute) — read from the method's Parameter table by sequence number
-    /// (1-based; 0 is the return). Out byref strings take no input buffer;
-    /// a metadata shape we cannot read defaults to ref ([In,Out]).</summary>
-    private bool IsByRefOutParam(MethodInfo callee, int paramIndex)
-    {
-        try
-        {
-            var reader = callee.Module.Reader;
-            var md = reader.GetMethodDefinition(callee.Handle);
-            foreach (var ph in md.GetParameters())
-            {
-                var p = reader.GetParameter(ph);
-                if (p.SequenceNumber == paramIndex + 1)
-                    return (p.Attributes & System.Reflection.ParameterAttributes.Out) != 0
-                        && (p.Attributes & System.Reflection.ParameterAttributes.In) == 0;
-            }
-        }
-        catch (Exception e) when (!Compilation.IsMustEscape(e))
-        {
-            // A metadata shape we can't read: fall back to ref semantics.
-        }
-        return false;
-    }
 
     /// <summary>The <c>[In]</c>/<c>[Out]</c> directional attributes on the
     /// <paramref name="paramIndex"/>-th P/Invoke parameter, read from the Parameter

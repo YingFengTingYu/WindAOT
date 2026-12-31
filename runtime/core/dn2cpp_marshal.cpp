@@ -635,9 +635,9 @@ char* dn2cpp_pinvoke_str_to_utf8(Dn2CppString* s)
     return buf;
 }
 
-// Native string results use the platform's interop allocator. Managed
-// input buffers are GC-owned and must never reach this path.
-static void dn2cpp_free_marshaled_string(void* result)
+// The interop allocator owns native results and replaceable ref buffers.
+// By-value string inputs remain GC-owned.
+static void dn2cpp_free_marshaled_buffer(void* result)
 {
 #ifdef _WIN32
     ::CoTaskMemFree(result);
@@ -646,12 +646,52 @@ static void dn2cpp_free_marshaled_string(void* result)
 #endif
 }
 
+Dn2CppPInvokeBuffer::~Dn2CppPInvokeBuffer()
+{
+    if (data) dn2cpp_free_marshaled_buffer(data);
+}
+
+void Dn2CppPInvokeBuffer::allocate(size_t bytes)
+{
+    // A non-null zero-length input must remain distinct from null.
+    if (!bytes) bytes = 1;
+#ifdef _WIN32
+    data = ::CoTaskMemAlloc(bytes);
+#else
+    data = std::malloc(bytes);
+#endif
+    if (!data) dn2cpp_throw_out_of_memory();
+}
+
+void Dn2CppPInvokeBuffer::from_string(Dn2CppString* value, int32_t enc)
+{
+    if (!value) return;
+    if (enc == DN2CPP_STRENC_UNICODE)
+    {
+        size_t length = static_cast<size_t>(value->length);
+        if (length >= SIZE_MAX / sizeof(char16_t)) dn2cpp_overflow();
+        allocate((length + 1) * sizeof(char16_t));
+        std::memcpy(data, value->chars, length * sizeof(char16_t));
+        static_cast<char16_t*>(data)[length] = u'\0';
+        return;
+    }
+    bool utf8 = enc == DN2CPP_STRENC_UTF8;
+    int32_t length = utf8 ? dn2cpp_string_to_utf8(value, nullptr, 0)
+                          : dn2cpp_string_to_ansi(value, nullptr, 0, 1);
+    if (length < 0) dn2cpp_overflow();
+    allocate(static_cast<size_t>(length) + 1);
+    auto* bytes = static_cast<char*>(data);
+    if (utf8) dn2cpp_string_to_utf8(value, bytes, length);
+    else dn2cpp_string_to_ansi(value, bytes, length, 1);
+    bytes[length] = '\0';
+}
+
 Dn2CppString* dn2cpp_pinvoke_str_from_utf8(char* p)
 {
     if (p == nullptr)
         return nullptr;
     Dn2CppString* s = dn2cpp_string_from_utf8(p, static_cast<int32_t>(std::strlen(p)));
-    dn2cpp_free_marshaled_string(p);
+    dn2cpp_free_marshaled_buffer(p);
     return s;
 }
 
@@ -677,7 +717,7 @@ Dn2CppString* dn2cpp_pinvoke_str_from_ansi(char* p)
     if (p == nullptr)
         return nullptr;
     Dn2CppString* s = dn2cpp_string_from_ansi(p, static_cast<int32_t>(std::strlen(p)));
-    dn2cpp_free_marshaled_string(p);
+    dn2cpp_free_marshaled_buffer(p);
     return s;
 }
 
@@ -701,16 +741,11 @@ Dn2CppString* dn2cpp_pinvoke_str_from_utf16(char16_t* p)
     if (p == nullptr)
         return nullptr;
     Dn2CppString* s = dn2cpp_string_from_wcs(p);
-    dn2cpp_free_marshaled_string(p);
+    dn2cpp_free_marshaled_buffer(p);
     return s;
 }
 
-// P/Invoke byref/[Out] string result. Decode the post-call pointer
-// into a managed string, then free it iff the native replaced our [In] buffer — so a
-// GC-allocated [In] buffer (ref with the current value seeded in, never replaced) is
-// never passed to free(), while a native-allocated buffer (out, or ref the native
-// overwrote) is freed like .NET's CoTaskMemFree. result == inbuf means "unchanged".
-Dn2CppString* dn2cpp_pinvoke_byref_str_result(void* result, void* inbuf, int32_t enc)
+static Dn2CppString* dn2cpp_decode_marshaled_string(void* result, int32_t enc)
 {
     Dn2CppString* s;
     if (result == nullptr)
@@ -731,9 +766,19 @@ Dn2CppString* dn2cpp_pinvoke_byref_str_result(void* result, void* inbuf, int32_t
             ? dn2cpp_string_from_utf8(p, len)
             : dn2cpp_string_from_ansi(p, len);
     }
-    if (result != inbuf && result != nullptr)
-        dn2cpp_free_marshaled_string(result);
     return s;
+}
+
+Dn2CppString* Dn2CppPInvokeBuffer::to_string(int32_t enc) const
+{
+    return dn2cpp_decode_marshaled_string(data, enc);
+}
+
+Dn2CppString* dn2cpp_pinvoke_byref_str_result(void* result, void* inbuf, int32_t enc)
+{
+    Dn2CppPInvokeBuffer cleanup;
+    if (result != inbuf) cleanup.data = result;
+    return dn2cpp_decode_marshaled_string(result, enc);
 }
 
 // P/Invoke scalar char marshalling under the default/Ansi CharSet: the host default
@@ -927,7 +972,7 @@ static void dn2cpp_pinvoke_strarr_from_native(Dn2CppArrayRef* arr, void** buf, v
         const int32_t len = static_cast<int32_t>(std::char_traits<Char>::length(p));
         dn2cpp_gc_store_ref(&arr->data[i], reinterpret_cast<Dn2CppObject*>(Decode(p, len)));
         if (inbuf == nullptr || p != inbuf[i])
-            dn2cpp_free_marshaled_string(p);
+            dn2cpp_free_marshaled_buffer(p);
     }
 }
 

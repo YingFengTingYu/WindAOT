@@ -6100,16 +6100,6 @@ Dn2CppString* dn2cpp_pinvoke_str_from_ansi(char* p);
 char16_t* dn2cpp_pinvoke_str_to_utf16(Dn2CppString* s);
 Dn2CppString* dn2cpp_pinvoke_str_from_utf16(char16_t* p);
 
-// P/Invoke byref/[Out] string marshalling. An `out string` /
-// `ref string` passes a pointer-to-pointer the native fills: dn2cpp hands it an
-// intermediate void* temp by &tmp (seeded null for [Out], or with the [In] buffer
-// for ref), then calls this to turn the post-call pointer into a managed string.
-// `result` is what the native left in the temp; `inbuf` is the [In] buffer we seeded
-// (null for [Out]). `enc` selects the decode: DN2CPP_STRENC_ANSI (system code page),
-// DN2CPP_STRENC_UNICODE (UTF-16), or DN2CPP_STRENC_UTF8. Release the pointer
-// through the platform interop allocator only when result != inbuf. The
-// [In] buffer is GC memory and must not be freed. null -> null.
-//
 // The P/Invoke string-encoding selector, shared by the transpiler and the flag-taking
 // marshalling helpers. Values are stable (the transpiler emits the literal ints):
 // Ansi = the host default narrow encoding, Unicode = UTF-16, Utf8 = explicit LPUTF8Str.
@@ -6119,6 +6109,22 @@ enum Dn2CppStrEnc
     DN2CPP_STRENC_UNICODE = 1,
     DN2CPP_STRENC_UTF8 = 2,
 };
+// A native callee can free or reallocate an incoming ref buffer. It owns
+// the old address on replacement. The call scope owns the final address,
+// including when argument conversion or managed write-back throws.
+struct Dn2CppPInvokeBuffer
+{
+    void* data = nullptr;
+    Dn2CppPInvokeBuffer() = default;
+    Dn2CppPInvokeBuffer(const Dn2CppPInvokeBuffer&) = delete;
+    Dn2CppPInvokeBuffer& operator=(const Dn2CppPInvokeBuffer&) = delete;
+    ~Dn2CppPInvokeBuffer();
+    void allocate(size_t bytes);
+    void from_string(Dn2CppString* value, int32_t enc);
+    Dn2CppString* to_string(int32_t enc) const;
+};
+// Struct fields retain their original GC-backed input buffer. Only free
+// an independently allocated result when the native pointer changed.
 Dn2CppString* dn2cpp_pinvoke_byref_str_result(void* result, void* inbuf, int32_t enc);
 
 // P/Invoke scalar char marshalling under the default/Ansi CharSet. On Unix that
