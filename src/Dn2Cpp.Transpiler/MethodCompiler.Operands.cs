@@ -180,6 +180,15 @@ internal sealed partial class MethodCompiler
         && fld.DeclaringClass == cls && !fld.IsStatic && fld.Name == "_firstChar"
         && fld.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char };
 
+    private void EmitStaticStorageAddress(FieldInfo field)
+    {
+        EnsureCctorBefore(field.DeclaringClass);
+        _c.NoteForceEmit(field.DeclaringClass);
+        string storage = CppTypes.FieldOf(field);
+        Push(StackKind.Ptr, storage + "*", $"&{field.CppStaticAccess}");
+        Top = Top with { DirectStorage = storage };
+    }
+
     private void EmitLayoutFieldAddress(ClassInfo cls, FieldInfo fld)
     {
         if (IsExceptionBaseField(cls))

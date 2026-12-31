@@ -2118,10 +2118,19 @@ internal sealed partial class MethodCompiler : IEvalStack
             if (accessor.Field is { } field)
                 return SynthesizeWrapperBody(ReceiverCppType(_method.DeclaringClass), () =>
                 {
-                    CheckArgument(0, TypeDesc.MakeClass(field.DeclaringClass));
-                    EmitLayoutFieldAddress(field.DeclaringClass, field);
+                    if (field.IsStatic)
+                    {
+                        Pop(); // The static owner marker is ignored, even when null.
+                        if (!TryTaskSchedulerIdStorage(field, ILOpCode.Ldsflda))
+                            EmitStaticStorageAddress(ReflectionStaticFieldAlias(field));
+                    }
+                    else
+                    {
+                        CheckArgument(0, TypeDesc.MakeClass(field.DeclaringClass));
+                        EmitLayoutFieldAddress(field.DeclaringClass, field);
+                    }
                     return true;
-                }, "UnsafeAccessor instance field");
+                }, "UnsafeAccessor field");
             var target = accessor.Method!;
             return SynthesizeWrapperBody(ReceiverCppType(_method.DeclaringClass), () =>
             {
@@ -4048,11 +4057,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                         Top = Top with { DirectStorage = CppTypes.FieldOf(fld) };
                     break;
                 }
-                EnsureCctorBefore(fld.DeclaringClass);
-                _c.NoteForceEmit(fld.DeclaringClass);
-                string storage = CppTypes.FieldOf(fld);
-                Push(StackKind.Ptr, storage + "*", $"&{fld.CppStaticAccess}");
-                Top = Top with { DirectStorage = storage };
+                EmitStaticStorageAddress(fld);
                 break;
             }
             case ILOpCode.Ldsfld:
