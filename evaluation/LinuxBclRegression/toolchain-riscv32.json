@@ -1,0 +1,20 @@
+{
+  "classification": "C/glibc ABI preflight; not actual WindAOT execution",
+  "implementationBaseline": "f002ff30072c489cecad6f9305c4bf7b8669a321",
+  "target": "linux-riscv32",
+  "toolchain": "Bootlin riscv32-ilp32d--glibc--stable-2024.05-1",
+  "publisher": "https://toolchains.bootlin.com/releases_riscv32-ilp32d.html",
+  "archive": "riscv32-ilp32d--glibc--stable-2024.05-1.tar.xz",
+  "archiveSha256": "00112418e6d4b0733019a673b682a39f1ce6300b9448cd840f1194aa4b064192",
+  "compiler": "GCC 13.3.0",
+  "emulator": "QEMU 10.0.13 rv32",
+  "elf": {
+    "bits": 32,
+    "byteOrder": "little",
+    "machine": "RISC-V",
+    "flags": "0x4 double-float ABI"
+  },
+  "stdout": "ptr=4 long=4 little=1 glibc=2.39",
+  "exitCode": 0,
+  "success": true
+}

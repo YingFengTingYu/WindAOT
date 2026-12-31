@@ -13,7 +13,7 @@ from check_linux import digest, require
 from check_linux_targets import TARGETS
 
 
-CANDIDATES = ("x64", *TARGETS)
+CANDIDATES = tuple(TARGETS)
 
 
 def main():

@@ -1,0 +1,24 @@
+{
+  "implementationBaseline": "f002ff30072c489cecad6f9305c4bf7b8669a321",
+  "target": "riscv64",
+  "probe": "BclAbi",
+  "caseStatus": "native-link-failed",
+  "baselinePassed": false,
+  "toolchain": "Bootlin riscv64-lp64d GCC 12.3.0/glibc 2.39",
+  "inputDllSha256": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+  "coreclrOutputSha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+  "compileLogSha256": "3283697fa32aa19ed642eb98402b436bd080c60a3cf4b7d45606466fd6f26ace",
+  "failure": [
+    "undefined reference to __atomic_fetch_or_1",
+    "undefined reference to __atomic_exchange_1"
+  ],
+  "diagnostic": {
+    "scope": "Repeat only generated linker command with -latomic appended, diagnostic separate binary (no baseline pass)",
+    "linkExit": 0,
+    "runExit": 0,
+    "diagnosticImageSha256": "0cac0e9d5ae12bed635982d119edc8aa7926f9965ea570e5f5443d01f1834996",
+    "diagnosticOutputSha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+    "expectedOutputSha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+    "stdoutMatchesExpected": true
+  }
+}

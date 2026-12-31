@@ -1,0 +1,357 @@
+{
+  "implementationBaseline": "f002ff30072c489cecad6f9305c4bf7b8669a321",
+  "adapter": {
+    "commit": "db45faca2267ec2887146e8939d1aedef2d64cf9",
+    "sha256": "28c026e5557553158278e6813f9ace572b190e139452639ebd0c97f31252cab9"
+  },
+  "compiler": {
+    "windaot.dll": {
+      "sha256": "dd626e911951bd3f8cd348242f072d582f2b99f91df0d78995938440eff75372"
+    },
+    "WindAOT.IL.dll": {
+      "sha256": "b44780b526f9ecf2ddb5a0a3ca5e44cefcd461683c956d8d592e70af28c89034"
+    },
+    "Dn2Cpp.Transpiler.dll": {
+      "sha256": "c4cf540debd7aeeabca6dba0d8f96a71c97850dd376a7054d1d47aa7e20928d2"
+    },
+    "ILDiet.Core.dll": {
+      "sha256": "ed384df9357908f122042fa460d8011ddd8d248aea561bf2de38498c93a2363a"
+    }
+  },
+  "sdk": "11.0.101",
+  "coreclr": "11.0.1",
+  "host": "Linux x86_64 Debian 13 glibc 2.41",
+  "target": "arm64",
+  "executionMode": "qemu-user",
+  "compilerToolchain": {
+    "cc": {
+      "name": "aarch64-buildroot-linux-gnu-gcc",
+      "sha256": "96aa78a924dfc71171e264f33bf3259af2e62a7b88d0baebd8fa44b6dd63af86",
+      "version": "aarch64-buildroot-linux-gnu-gcc.br_real (Buildroot 2021.11-11272-ge2962af) 12.3.0",
+      "triplet": "aarch64-buildroot-linux-gnu",
+      "realBinarySha256": "88eb88514bd0755be928d91694b508a624f8f187ebf3767dbb11a06e27fff0a9"
+    },
+    "cxx": {
+      "name": "aarch64-buildroot-linux-gnu-g++",
+      "sha256": "96aa78a924dfc71171e264f33bf3259af2e62a7b88d0baebd8fa44b6dd63af86",
+      "version": "aarch64-buildroot-linux-gnu-g++.br_real (Buildroot 2021.11-11272-ge2962af) 12.3.0",
+      "realBinarySha256": "531417ac688ff7bf6ceb6c41c3165262c7d76f2553e403a4452f973d86a35362"
+    },
+    "libc": {
+      "name": "libc.so.6",
+      "sha256": "de7d5dc2c7a8d090ac811c208eea78c70fb09476dc8bc7a3234df5262aa080f6"
+    },
+    "loader": {
+      "name": "ld-linux-aarch64.so.1",
+      "sha256": "b94c52ec1de4397c790919c45b6aa930f5e1f64e2126e494d0dc127c0f17cac8"
+    },
+    "sysrootFingerprintMethod": "actual libc and ELF-declared interpreter when resolvable",
+    "publisherArchiveSha256": "30a7a7e8f1c7165ca0c6ad6a11403e94ea65144a3c0181c2fa1f619ab972f26f"
+  },
+  "emulator": {
+    "name": "qemu-aarch64",
+    "cpu": "max",
+    "sha256": "73cc2584f119f9e74c85c0a8549dbb6fd104ae3897a06a7500797f9e5b4d0943",
+    "version": "qemu-aarch64 version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)"
+  },
+  "runtimePack": {
+    "rid": "linux-arm64",
+    "version": "11.0.1-windaot.coreclr.linux-arm64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "D555AA346EC9FD02AF65B3FD0496493E53AB59DD030007C07E99F368C448A6B9",
+    "contract": "windaot-v1",
+    "managedSha256": "ba129c4454a10597c06aa9689a03978d4a1ded8471542c7f95efc3159297b508",
+    "coreLibSha256": "7A05949033C6F1DC98B73E9FE2CD5C8CBF48D8D9B2F984D6F4BD0868142606B3",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "395384031371a9d8da453917ffcca8e31db33c9e438606b2e0ab599746132ec0",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "0452ddfc707369d40ae450b87e824f458116b59e9609a56016945d885416e05f",
+      "libSystem.Native.a": "9f261d22296a6c5d70f471f66c5225fa6d77dd3bc655980140114eaa7aaf0a92",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "b440d75e3cfdb703440bb65b70ad945b6436d698191ed9f3ec0fa85b238f2f42"
+    }
+  },
+  "profile": {
+    "abi": "aapcs64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 3,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-arm64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "armv8-a",
+    "baseline": "glibc",
+    "minOS": "2.39",
+    "experimental": false
+  },
+  "inputDlls": {
+    "BclAbi": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+    "RuntimePlatform": "4e77de5ed64533fbb8a36097d06e76ad593109c481c45a24b6f51cad9be8b253",
+    "Portability": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
+    "LinuxFileTime64": "7e1b2097fcf64bf9cb8e7c9c2ff7bacf5ce081a03b8849d7dfd80242175e51a4"
+  },
+  "passCount": 4,
+  "totalProbes": 4,
+  "complete": true,
+  "probes": [
+    {
+      "name": "BclAbi",
+      "input": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+      "inputFiles": {
+        "BclAbi.deps.json": "4c5837f97573ccbc9ec9f41e59b7ac877e04b1cae643452136dc42f9bdd46c42",
+        "BclAbi.dll": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+        "BclAbi.runtimeconfig.json": "20e76d2e2065b43853a5f71d57a873d338c0fa4cce1949b62d854208b5f29ff9"
+      },
+      "image": "af8b40257715a1ce16198443e177f4a8e96a8be352831cc01f9ac07d1ec2d03c",
+      "elf": {
+        "bits": 64,
+        "byteOrder": "little",
+        "machine": 183,
+        "flags": 0,
+        "stack": "RW",
+        "needed": [
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "debug": null
+      },
+      "coreclr": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+      "expected": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+      "stdout": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+      "manifest": "d32fc3fabc1e08d5908c775e3143e0ae8f2aade779abbad41f476066f8573caf",
+      "runtimePack": {
+        "rid": "linux-arm64",
+        "version": "11.0.1-windaot.coreclr.linux-arm64",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "D555AA346EC9FD02AF65B3FD0496493E53AB59DD030007C07E99F368C448A6B9",
+        "contract": "windaot-v1",
+        "managedSha256": "ba129c4454a10597c06aa9689a03978d4a1ded8471542c7f95efc3159297b508",
+        "coreLibSha256": "7A05949033C6F1DC98B73E9FE2CD5C8CBF48D8D9B2F984D6F4BD0868142606B3",
+        "palMode": "bundled",
+        "openSslLibrarySha256": "395384031371a9d8da453917ffcca8e31db33c9e438606b2e0ab599746132ec0",
+        "palSha256": {
+          "libSystem.Globalization.Native.a": "0452ddfc707369d40ae450b87e824f458116b59e9609a56016945d885416e05f",
+          "libSystem.Native.a": "9f261d22296a6c5d70f471f66c5225fa6d77dd3bc655980140114eaa7aaf0a92",
+          "libSystem.Security.Cryptography.Native.OpenSsl.a": "b440d75e3cfdb703440bb65b70ad945b6436d698191ed9f3ec0fa85b238f2f42"
+        }
+      },
+      "nativeBytes": 2888384,
+      "directGlibc": "2.38",
+      "gcModes": null,
+      "reachableMethods": 2522,
+      "translationUnits": 8,
+      "repeat": 2,
+      "caseStatus": "pass",
+      "validatedOutput": [
+        "abi ptr=8 long=8 nfloat=8 little=True",
+        "PASS BCL ABI"
+      ]
+    },
+    {
+      "name": "RuntimePlatform",
+      "input": "4e77de5ed64533fbb8a36097d06e76ad593109c481c45a24b6f51cad9be8b253",
+      "inputFiles": {
+        "RuntimePlatform.deps.json": "5828bc4a73c72f5c4d936ea041028508a68286054cf46bc397e2e3085fdb6df9",
+        "RuntimePlatform.dll": "4e77de5ed64533fbb8a36097d06e76ad593109c481c45a24b6f51cad9be8b253",
+        "RuntimePlatform.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+      },
+      "image": "77d4882cb900f697abbac06241b835b354ba0778d5345aa8bff0d08374c6a124",
+      "elf": {
+        "bits": 64,
+        "byteOrder": "little",
+        "machine": 183,
+        "flags": 0,
+        "stack": "RW",
+        "needed": [
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "debug": null
+      },
+      "coreclr": "0628b99e1a3679dc32c09e8f9c2ad1cc7b9b07228ec4d87ade581cc645f9b3ec",
+      "expected": "e5bdbb4bef72da23578d1d87f20bb2da8c2a1ed04d763312746d9fdc84465637",
+      "stdout": "e5bdbb4bef72da23578d1d87f20bb2da8c2a1ed04d763312746d9fdc84465637",
+      "manifest": "d0b19892ab5be2530b1f313ed51256a0dcce0d4ce48e3580a73cbb1a7d9844f0",
+      "runtimePack": {
+        "rid": "linux-arm64",
+        "version": "11.0.1-windaot.coreclr.linux-arm64",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "D555AA346EC9FD02AF65B3FD0496493E53AB59DD030007C07E99F368C448A6B9",
+        "contract": "windaot-v1",
+        "managedSha256": "ba129c4454a10597c06aa9689a03978d4a1ded8471542c7f95efc3159297b508",
+        "coreLibSha256": "7A05949033C6F1DC98B73E9FE2CD5C8CBF48D8D9B2F984D6F4BD0868142606B3",
+        "palMode": "bundled",
+        "openSslLibrarySha256": "395384031371a9d8da453917ffcca8e31db33c9e438606b2e0ab599746132ec0",
+        "palSha256": {
+          "libSystem.Globalization.Native.a": "0452ddfc707369d40ae450b87e824f458116b59e9609a56016945d885416e05f",
+          "libSystem.Native.a": "9f261d22296a6c5d70f471f66c5225fa6d77dd3bc655980140114eaa7aaf0a92",
+          "libSystem.Security.Cryptography.Native.OpenSsl.a": "b440d75e3cfdb703440bb65b70ad945b6436d698191ed9f3ec0fa85b238f2f42"
+        }
+      },
+      "nativeBytes": 3310136,
+      "directGlibc": "2.38",
+      "gcModes": null,
+      "reachableMethods": 2503,
+      "translationUnits": 9,
+      "repeat": 2,
+      "caseStatus": "pass",
+      "validatedOutput": [
+        "process=Arm64",
+        "os=Arm64",
+        "process64=True",
+        "system64=True",
+        "ridData=linux-arm64",
+        "rid=linux-arm64",
+        "width=8",
+        "target=linux"
+      ]
+    },
+    {
+      "name": "Portability",
+      "input": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
+      "inputFiles": {
+        "Portability.deps.json": "5539476923d27b3baf9728d41b3f74bf2cc4961b57253587c57e6266de4d4fc4",
+        "Portability.dll": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
+        "Portability.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+      },
+      "image": "ebe8bc5127fc204798f16d2e85e4c7081f95982530e6c13a3e5453a574927f11",
+      "elf": {
+        "bits": 64,
+        "byteOrder": "little",
+        "machine": 183,
+        "flags": 0,
+        "stack": "RW",
+        "needed": [
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "debug": null
+      },
+      "coreclr": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+      "expected": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+      "stdout": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+      "manifest": "99bbf355a90185ee186ab9c50eb96d4ab559c4963fa5f3a6f6341bfa37a7d8ee",
+      "runtimePack": {
+        "rid": "linux-arm64",
+        "version": "11.0.1-windaot.coreclr.linux-arm64",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "D555AA346EC9FD02AF65B3FD0496493E53AB59DD030007C07E99F368C448A6B9",
+        "contract": "windaot-v1",
+        "managedSha256": "ba129c4454a10597c06aa9689a03978d4a1ded8471542c7f95efc3159297b508",
+        "coreLibSha256": "7A05949033C6F1DC98B73E9FE2CD5C8CBF48D8D9B2F984D6F4BD0868142606B3",
+        "palMode": "bundled",
+        "openSslLibrarySha256": "395384031371a9d8da453917ffcca8e31db33c9e438606b2e0ab599746132ec0",
+        "palSha256": {
+          "libSystem.Globalization.Native.a": "0452ddfc707369d40ae450b87e824f458116b59e9609a56016945d885416e05f",
+          "libSystem.Native.a": "9f261d22296a6c5d70f471f66c5225fa6d77dd3bc655980140114eaa7aaf0a92",
+          "libSystem.Security.Cryptography.Native.OpenSsl.a": "b440d75e3cfdb703440bb65b70ad945b6436d698191ed9f3ec0fa85b238f2f42"
+        }
+      },
+      "nativeBytes": 2943488,
+      "directGlibc": "2.38",
+      "gcModes": [
+        {
+          "mode": "stop-the-world",
+          "version": "7.7.0",
+          "collections": 6
+        },
+        {
+          "mode": "incremental",
+          "version": "7.7.0",
+          "collections": 6
+        }
+      ],
+      "reachableMethods": 2676,
+      "translationUnits": 8,
+      "repeat": 2,
+      "caseStatus": "pass"
+    },
+    {
+      "name": "LinuxFileTime64",
+      "input": "7e1b2097fcf64bf9cb8e7c9c2ff7bacf5ce081a03b8849d7dfd80242175e51a4",
+      "inputFiles": {
+        "LinuxFileTime64.deps.json": "567706ff9b03a33353ee309f776c71ca225e68928920bc011f72e3fe25b391a5",
+        "LinuxFileTime64.dll": "7e1b2097fcf64bf9cb8e7c9c2ff7bacf5ce081a03b8849d7dfd80242175e51a4",
+        "LinuxFileTime64.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+      },
+      "image": "7fe370d366c5e9706481bb8d2ff773970243255deb74d53eb1fcc75dd8dc47bc",
+      "elf": {
+        "bits": 64,
+        "byteOrder": "little",
+        "machine": 183,
+        "flags": 0,
+        "stack": "RW",
+        "needed": [
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "debug": null
+      },
+      "coreclr": "409a4928908f6e62eb941dc6e0fe3045f4df7e66907175789b30a999e637d21d",
+      "expected": "409a4928908f6e62eb941dc6e0fe3045f4df7e66907175789b30a999e637d21d",
+      "stdout": "409a4928908f6e62eb941dc6e0fe3045f4df7e66907175789b30a999e637d21d",
+      "manifest": "52351a9b2473afcb76a62ace01ba28b9d03d2ef240d9d789ef82c77956ffa3a4",
+      "runtimePack": {
+        "rid": "linux-arm64",
+        "version": "11.0.1-windaot.coreclr.linux-arm64",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "D555AA346EC9FD02AF65B3FD0496493E53AB59DD030007C07E99F368C448A6B9",
+        "contract": "windaot-v1",
+        "managedSha256": "ba129c4454a10597c06aa9689a03978d4a1ded8471542c7f95efc3159297b508",
+        "coreLibSha256": "7A05949033C6F1DC98B73E9FE2CD5C8CBF48D8D9B2F984D6F4BD0868142606B3",
+        "palMode": "bundled",
+        "openSslLibrarySha256": "395384031371a9d8da453917ffcca8e31db33c9e438606b2e0ab599746132ec0",
+        "palSha256": {
+          "libSystem.Globalization.Native.a": "0452ddfc707369d40ae450b87e824f458116b59e9609a56016945d885416e05f",
+          "libSystem.Native.a": "9f261d22296a6c5d70f471f66c5225fa6d77dd3bc655980140114eaa7aaf0a92",
+          "libSystem.Security.Cryptography.Native.OpenSsl.a": "b440d75e3cfdb703440bb65b70ad945b6436d698191ed9f3ec0fa85b238f2f42"
+        }
+      },
+      "nativeBytes": 3097936,
+      "directGlibc": "2.38",
+      "gcModes": null,
+      "reachableMethods": 3056,
+      "translationUnits": 9,
+      "repeat": 2,
+      "caseStatus": "pass"
+    }
+  ]
+}

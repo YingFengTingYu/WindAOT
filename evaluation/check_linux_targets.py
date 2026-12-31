@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""Cross-build and run Linux ABI, text, collection and socket probes on x64 Linux.
+r"""Build and run Linux ABI, text, collection and socket probes on x64 Linux.
 
 The CMake toolchain selects the cross compiler. Pass the guest root containing
 lib/ and the dynamic loader to QEMU. For Ubuntu cross packages, run
@@ -40,6 +40,7 @@ OPTIONAL_CASES = ("ArchiveFiles", "CancellationEvents", "SocketEvents", "Accesso
 # ELF width, byte order, e_machine, .NET Architecture display name, RID suffix.
 # -1 denotes an ISA without a corresponding .NET 11 Architecture member.
 TARGETS = {
+    "x64": (64, "little", 62, "X64", "x64"),
     "x86": (32, "little", 3, "X86", "x86"),
     "arm32": (32, "little", 40, "Arm", "arm"),
     "arm64": (64, "little", 183, "Arm64", "arm64"),
@@ -60,7 +61,7 @@ TARGETS = {
     "sh4": (32, "little", 42, "-1", "sh4"),
     "sparc64": (64, "big", 43, "-1", "sparc64"),
 }
-ABIS = {"x86": "sysv-i386", "arm32": "aapcs32", "arm64": "aapcs64", "ppc64": "ppc64", "ppc64le": "ppc64le"}
+ABIS = {"x64": "sysv-amd64", "x86": "sysv-i386", "arm32": "aapcs32", "arm64": "aapcs64", "ppc64": "ppc64", "ppc64le": "ppc64le"}
 EXPERIMENTAL = {"armv5": ("aapcs32-soft", "armv5te"), "armv6": ("aapcs32-soft", "armv6"), "riscv32": ("ilp32d", "riscv32"), "riscv64": ("lp64d", "riscv64"),
                 "ppc32": ("ppc32", "powerpc"), "mips32": ("o32", "mips32"), "mips32le": ("o32", "mips32"),
                 "mips64": ("n64", "mips64"), "mips64le": ("n64", "mips64"),
@@ -171,7 +172,8 @@ def inspect_elf(directory, image, target, emulator, readelf, symbols):
         require(".debug_info" in (directory / "symbols.log").read_text(), f"Missing debug data in {debug}")
     needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", info)
     if needed:
-        trace = check_run(directory, "loader", [*emulator, "-E", "LD_TRACE_LOADED_OBJECTS=1", image])
+        loader = [*emulator, "LD_TRACE_LOADED_OBJECTS=1", image] if target == "x64" else [*emulator, "-E", "LD_TRACE_LOADED_OBJECTS=1", image]
+        trace = check_run(directory, "loader", loader)
         require(b"not found" not in trace and all(lib.encode() in trace for lib in needed),
                 f"Unresolved dynamic dependencies in {directory}")
         info += trace.decode()
@@ -275,7 +277,7 @@ def probe(options, name, runtime):
     pack = ["--runtime-pack", options.runtime_pack] if options.runtime_pack else []
     globalization = ["--invariant-globalization", "true"] if options.invariant_globalization else []
     run(directory, "export", [*tool, app, "--platform", "linux", "--target", options.target,
-                              *minimum, *pack, *globalization, "--jobs", str(options.jobs), "-o", project])
+                              *minimum, *pack, *globalization, "--jobs", str(options.jobs), "-o", project], timeout=options.export_timeout)
     manifest = json.loads((project / "windaot.json").read_text(encoding="utf-8"))
     bits, order, _, _, suffix = TARGETS[options.target]
     profile = manifest["targetProfile"]
@@ -292,19 +294,28 @@ def probe(options, name, runtime):
             and manifest["standard"] == "c++11" and manifest["ilDiet"] and not manifest["interpreter"]
             and len(manifest["assemblies"]) == 1 and manifest["assemblies"][0]["Sha256"].lower() == before,
             f"Unexpected export at {project}")
+    if options.runtime_pack:
+        catalogue = json.loads((options.runtime_pack / "windaot-runtime.json").read_text(encoding="utf-8"))
+        selected = catalogue["targets"]["linux-" + suffix]
+        actual_pack = manifest["runtimePack"]
+        require(bytes.fromhex(actual_pack["manifestSha256"]) == bytes.fromhex(digest(options.runtime_pack / "windaot-runtime.json"))
+                and actual_pack["origin"] == selected["origin"]
+                and bytes.fromhex(actual_pack["coreLibSha256"]) == bytes.fromhex(selected["coreLib"]),
+                f"Unexpected CoreLib provenance: {actual_pack}")
     require(digest(app) == before and (project / "CMakeLists.txt").is_file()
             and (project / "generated/generated.cpp").is_file(), f"Incomplete export for {name}")
     info = {"name": name, "input": before, "inputFiles": files,
             "tool": manifest["version"], "framework": manifest["framework"],
             "manifest": digest(project / "SHA256SUMS"), "profile": profile,
-            "coreclr": digest(directory / "CoreCLR.out"), "expected": digest(directory / "expected.out")}
+            "coreclr": digest(directory / "CoreCLR.out"), "expected": digest(directory / "expected.out"), "runtimePack": manifest["runtimePack"]}
     if options.export_only:
         print("EXPORTED", options.target, name, before, flush=True)
         return None, info
     build = directory / "native"
     flags = ["-DCMAKE_BUILD_TYPE=Release", "-DDN2CPP_PORTABLE_WIDE=ON",
-             f"-DDN2CPP_GC_BACKEND={options.gc_backend}", f"-DWINDAOT_SYMBOLS={options.symbols}",
-             f"-DCMAKE_TOOLCHAIN_FILE={options.toolchain_file}"]
+             f"-DDN2CPP_GC_BACKEND={options.gc_backend}", f"-DWINDAOT_SYMBOLS={options.symbols}"]
+    if options.target != "x64":
+        flags.append(f"-DCMAKE_TOOLCHAIN_FILE={options.toolchain_file}")
     if options.compiler_sysroot:
         flags.append(f"-DCMAKE_SYSROOT={options.compiler_sysroot}")
     if runtime:
@@ -312,12 +323,12 @@ def probe(options, name, runtime):
     elif options.gc_backend == "upstream":
         require((project / "native/third_party/bdwgc-upstream/extra/gc.c").is_file(),
                 "This export does not bundle upstream GC. Use a matching development --runtime-export.")
-    run(directory, "configure", ["cmake", "-S", project, "-B", build, "-G", "Ninja", *flags])
+    run(directory, "configure", ["cmake", "-S", project, "-B", build, "-G", "Ninja", *flags], timeout=options.configure_timeout)
     runtime = runtime or (build / "dn2cpp-targets.cmake").resolve(strict=True)
     check_runtime(runtime, options.gc_backend)
     cache = dict(re.findall(r"^(CMAKE_\w+):\w+=(.+)$", (build / "CMakeCache.txt").read_text(), re.M))
     run(directory, "compile", ["cmake", "--build", build, "--target", "app", "--parallel", str(options.jobs)],
-        timeout=1800)
+        timeout=options.compile_timeout)
     if options.min_os:
         # Use the export's deployment check, including nonnumeric GLIBC_ABI_DT_RELR.
         result = re.search(r"WindAOT ELF: Linux (\w+), highest direct requirement GLIBC_([\d.]+), requested ([\d.]+)",
@@ -326,8 +337,11 @@ def probe(options, name, runtime):
                 "No matching glibc deployment check in compile.log")
         info["directGlibc"] = result[2]
     image = build / "bin" / name
-    emulator = [options.emulator, "-L", options.sysroot, "-U", "LD_LIBRARY_PATH", "-U", "DOTNET_ROOT",
+    emulator = ["/usr/bin/env", "-u", "LD_LIBRARY_PATH", "-u", "DOTNET_ROOT", "PATH=/nonexistent"] if options.target == "x64" else [options.emulator, "-L", options.sysroot, "-U", "LD_LIBRARY_PATH", "-U", "DOTNET_ROOT",
                 "-E", "PATH=/nonexistent"]
+    if options.guest_library_path:
+        emulator += ["-E", "LD_LIBRARY_PATH=" + options.guest_library_path]
+        info["guestLibraryPath"] = options.guest_library_path
     if options.cpu:
         emulator += ["-cpu", options.cpu]
     readelf = cache.get("CMAKE_READELF", "readelf")
@@ -358,6 +372,7 @@ def main():
     parser.add_argument("--compiler-sysroot", type=Path, help="CMAKE_SYSROOT for an unpacked cross toolchain")
     parser.add_argument("--emulator", help="QEMU user-mode binary on PATH or absolute path")
     parser.add_argument("--sysroot", type=Path, help="Guest loader prefix for qemu -L")
+    parser.add_argument("--guest-library-path", help="Explicit colon-separated guest absolute library paths for cross sysroots with nonstandard layout")
     parser.add_argument("--gc-backend", choices=("unity", "upstream"), default="unity")
     parser.add_argument("--symbols", choices=("strip", "keep", "separate"), default="strip")
     parser.add_argument("--runtime-export", type=Path, help="Matching Release runtime for this target and tool")
@@ -369,7 +384,11 @@ def main():
                         help="Build jobs (1 to 16, default 2)")
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65), metavar="N",
                         help="Runs per image (1 to 64, default 3)")
+    parser.add_argument("--export-timeout", type=int, default=600, metavar="SECONDS", help="Maximum export duration for each probe")
+    parser.add_argument("--configure-timeout", type=int, default=600, metavar="SECONDS", help="Maximum CMake configure duration for each probe")
+    parser.add_argument("--compile-timeout", type=int, default=1800, metavar="SECONDS", help="Maximum native compile duration for each probe")
     options = parser.parse_args()
+    require(min(options.export_timeout, options.configure_timeout, options.compile_timeout) > 0, "Stage timeouts must be positive")
     require(len(set(options.cases)) == len(options.cases), "Duplicate test case")
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     runtime = None
@@ -378,6 +397,12 @@ def main():
         options.runtime_pack = options.runtime_pack.resolve(strict=True)
     if options.export_only:
         require(not options.runtime_export, "--runtime-export needs a native build")
+    elif options.target == "x64":
+        if options.emulator or options.sysroot or options.cpu or options.compiler_sysroot:
+            parser.error("x64 runs directly; omit emulator, CPU and sysroot options")
+        if options.runtime_export:
+            runtime = options.runtime_export.resolve(strict=True)
+            check_runtime(runtime, options.gc_backend)
     else:
         if not options.emulator or not options.sysroot:
             parser.error("--emulator and --sysroot are required unless --export-only is set")
@@ -397,6 +422,9 @@ def main():
         if options.runtime_export:
             runtime = options.runtime_export.resolve(strict=True)
             check_runtime(runtime, options.gc_backend)
+    if options.guest_library_path:
+        require(options.target != "x64" and not options.export_only and all(p.startswith("/") and ".." not in p.split("/") for p in options.guest_library_path.split(":")),
+                "Guest library paths require cross execution and absolute guest directories")
     require(not options.out.is_symlink(), "Use a fresh output directory")
     options.out = options.out.resolve()
     if options.inputs:
@@ -414,13 +442,15 @@ def main():
             require(input_files(options.inputs / name / "input") == info["inputFiles"]
                     == input_files(options.out / name / "input"), f"Frozen inputs changed for {name}")
         results.append(info)
+        # Preserve each completed probe when a later probe fails or the host restarts.
+        (options.out / name / "result.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     require(len({(r["tool"], r["framework"]) for r in results}) == 1, "Tool or framework changed during test")
     report = {"target": options.target, "tool": digest(options.tool), "exportOnly": options.export_only,
               "inputsFrom": str(options.inputs) if options.inputs else None, "minOS": options.min_os, "results": results}
     if not options.export_only:
-        report.update(toolchain=digest(options.toolchain_file), runtimeExport=digest(runtime),
+        report.update(toolchain=digest(options.toolchain_file) if options.target != "x64" else None, runtimeExport=digest(runtime),
                       externalRuntime=bool(options.runtime_export), gcBackend=options.gc_backend, symbols=options.symbols,
-                      emulator=digest(options.emulator), cpu=options.cpu, repeat=options.repeat)
+                      emulator=digest(options.emulator) if options.emulator else None, cpu=options.cpu, repeat=options.repeat, direct=options.target == "x64")
     (options.out / "targets.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
