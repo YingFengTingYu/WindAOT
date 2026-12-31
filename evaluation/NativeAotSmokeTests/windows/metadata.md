@@ -211,3 +211,19 @@ and a computed method name. With the field and name changes,
 Reflection_FromUsage passed TestILScanner, TestVTableOfNullableUnderlyingTypes,
 TestInterfaceLists, TestMethodConsistency and TestGenericMethodOnGenericType.
 It stopped in TestIsValueTypeWithoutTypeHandle at the nested enum.
+
+After the forwarded enumeration change, MetadataVisibility passed in roots
+and usage and NamedInvocation passed in roots with both GC modes.
+The original Reflection passed TestSimpleDelegateTargets and
+TestNotReflectedIsNotReflectable, then reported NullReferenceException in
+TestGenericInstantiationsAreEquallyReflectable.
+
+## Enum identities
+
+The enum emitter has a separate activation record. It now applies the
+same public handle eligibility check as other application types.
+AttributeTypeExpressions passed nine checks in roots and usage on SDK
+NativeAOT and both WindAOT GC modes, including the nested enum and a
+value-constrained generic parameter. Reflection_FromUsage passed
+TestIsValueTypeWithoutTypeHandle through TestCompilerGeneratedCode. Its
+next stop was a missing closed instantiation in Test105034Regression.
