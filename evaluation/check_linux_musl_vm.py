@@ -122,7 +122,7 @@ def init_script(cases, repeat, stack_probe):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--target", choices=("arm32", "armv5", "armv6", "x86", "mips32le"), required=True)
+    ap.add_argument("--target", choices=("arm32", "armv5", "armv6", "x86", "mips32le", "mips32"), required=True)
     ap.add_argument("--sysroot", type=Path, required=True, help="Verified guest root; Alpine or a minimal static-shell root with exact target musl DSOs")
     ap.add_argument("--kernel", type=Path, required=True)
     ap.add_argument("--qemu", type=Path, required=True)
