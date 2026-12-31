@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <ProjectReference Include="Facade/Facade.csproj" />
+    <EmbeddedResource Include="embedded.xml" LogicalName="ILLink.Descriptors.xml" />
+    <TrimmerRootDescriptor Include="roots.xml" />
+    <TrimmerRootDescriptor Include="forwarder.xml" />
+  </ItemGroup>
+</Project>

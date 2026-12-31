@@ -34,7 +34,8 @@ internal static class ILDietProtocol
         {
             if (child.Name is not ("root" or "reflectionRoot" or "rewriteAssembly" or "skipAssembly" or "typeRoot"
                 or "methodRoot" or "unmanagedEntryPointAssembly" or "conditionalMembers" or "suppressDefaultSeeds"
-                or "registrationAttribute" or "constructorRegistry" or "cut" or "feature" or "featureSwitch"))
+                or "registrationAttribute" or "constructorRegistry" or "cut" or "feature" or "featureSwitch"
+                or "trimmerRootDescriptor"))
                 continue;
             var clause = new StableHash();
             clause.AddText(child.Name);

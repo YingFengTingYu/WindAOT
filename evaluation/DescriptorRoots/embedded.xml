@@ -1,0 +1,9 @@
+<linker>
+  <type fullname="Catalog">
+    <method name="Embedded" />
+    <field name="Number" />
+    <property signature="System.Int32 Index" />
+    <event signature="System.EventHandler Changed" />
+  </type>
+  <type fullname="Catalog/Kept" />
+</linker>

@@ -18,6 +18,8 @@ internal sealed partial class AssemblyDiet
         var sourceFiles = _assemblies.Select(a => PhysicalPath(a.Path)).ToHashSet(PathComparer);
         foreach (string descriptor in PreservationReader.FindLinkFiles(_request.ProjectRoots).Concat(_request.LinkXml))
             sourceFiles.Add(PhysicalPath(descriptor));
+        foreach (var descriptor in _request.TrimmerRootDescriptors)
+            sourceFiles.Add(PhysicalPath(descriptor.Origin));
         if (_request.RequestFile is not null) sourceFiles.Add(PhysicalPath(_request.RequestFile));
         foreach (string input in sourceFiles)
             if (PathContains(physicalOutput, input))

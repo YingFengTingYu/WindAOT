@@ -110,6 +110,7 @@ internal static class Program
                 JavaMarshalEnabled = options.Sdk != null,
                 RootAssemblies = options.Sdk?.RootAssemblies ?? options.WindowsApp?.Source?.RootAssemblies ?? [],
                 LinkXmlFiles = options.WindowsApp?.Source?.Descriptors ?? [],
+                TrimmerRootDescriptors = options.TrimmerRootDescriptors,
                 UseFrameworkHttp = options.FrameworkHttp,
                 ShowILDietOutputPath = false,
                 ILDietTokenMap = tokenMap,

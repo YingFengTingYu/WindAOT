@@ -645,6 +645,7 @@ internal sealed partial class Compilation
         ConfigureReflectionMetadata(options.ReflectionMetadataFormats);
         _projectRoots = options.ProjectRoots;
         _linkXmlFiles = options.LinkXmlFiles;
+        _trimmerRootDescriptors = options.TrimmerRootDescriptors;
         _hasEffectiveILDietPreservation = options.ILDietAssemblyModes.Count != 0;
         _cutMethodsValidated = options.CutMethodsValidated;
         _linkFeatures = new HashSet<string>(options.LinkFeatures, StringComparer.Ordinal);
