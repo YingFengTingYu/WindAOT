@@ -1,0 +1,79 @@
+{
+  "Microsoft.Bcl.Memory.Tests": {
+    "reference": {
+      "counts": {
+        "name": "Microsoft.Bcl.Memory.Tests.dll",
+        "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+        "test-framework": "xUnit.net 2.9.3.0",
+        "run-date": "2027-01-01",
+        "run-time": "08:15:13",
+        "total": "550",
+        "passed": "550",
+        "failed": "0",
+        "skipped": "0",
+        "time": "21.623",
+        "errors": "0"
+      },
+      "sha256": "64cde5ee9725cf19a33f1a47f0246c584dbe2280b2137f6cf0685a89424ed4f9"
+    },
+    "native": {
+      "counts": {
+        "name": "Microsoft.Bcl.Memory.Tests.dll",
+        "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+        "test-framework": "xUnit.net 2.9.3.0",
+        "run-date": "2027-01-01",
+        "run-time": "08:35:32",
+        "total": "550",
+        "passed": "550",
+        "failed": "0",
+        "skipped": "0",
+        "time": "28.345",
+        "errors": "0"
+      },
+      "sha256": "03f0e8f7f52ff556d4a51013df53d29853a908e67d3773ea499bc3b8944eef76"
+    },
+    "exact_test_identity_status_match": true,
+    "input_sha256": "ef7e2c7ca15960a3d139dd180d068e2bef30699b150472d87ca2119c97957977",
+    "native_exit": 0,
+    "test_harness_native_helper": "Official .NET 11.0.1 libSystem.Native.so, test-only LD_LIBRARY_PATH; initial 154 DllNotFoundException failures resolved without product changes.",
+    "test_helper_sha256": "4a8c535eb6cfbfb407dee3e1e0e54f2b94a0354bea045ccbe34805719825db2e  /workspace/scratch/b2aa4140656f/bcl-matrix/official-batches/3c9cb2b49d57-Microsoft.Bcl.Memory.Tests/test-native-support/libSystem.Native.so\n",
+    "native_executable_sha256": "b1346cf0b695d560c76d676665188c47dced20b42ffb7316e962814cc894777f"
+  },
+  "Microsoft.Extensions.Caching.Abstractions.Tests": {
+    "reference": {
+      "counts": {
+        "name": "Microsoft.Extensions.Caching.Abstractions.Tests.dll",
+        "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+        "test-framework": "xUnit.net 2.9.3.0",
+        "run-date": "2027-01-01",
+        "run-time": "08:27:28",
+        "total": "15",
+        "passed": "15",
+        "failed": "0",
+        "skipped": "0",
+        "time": "0.205",
+        "errors": "0"
+      },
+      "sha256": "847fa448785920887cf1191c80ca2d1cee8fa1c0543e8d5fa845833b45b79abf"
+    },
+    "native": {
+      "counts": {
+        "name": "Microsoft.Extensions.Caching.Abstractions.Tests.dll",
+        "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+        "test-framework": "xUnit.net 2.9.3.0",
+        "run-date": "2027-01-01",
+        "run-time": "08:35:37",
+        "total": "15",
+        "passed": "15",
+        "failed": "0",
+        "skipped": "0",
+        "time": "0.014",
+        "errors": "0"
+      },
+      "sha256": "2566ab42324a36fe456a395f13ef9577726effb25fad0097bdf6eaab578c15ed"
+    },
+    "exact_test_identity_status_match": true,
+    "input_sha256": "4ef37f9c28d8026e08145106d8d9c27d385797ea728bfcfa498ba285dbcc6037",
+    "native_exit": 0
+  }
+}
