@@ -193,6 +193,27 @@ void* SystemNative_MMap(void* address, uint64_t length, int32_t protection, int3
     return result == MAP_FAILED ? nullptr : result;
 }
 
+// Apply the fixed managed PAL protection flags to an existing mapped range.
+// Used by the official BCL bounded-memory tests as well as explicit native imports.
+int32_t SystemNative_MProtect(void* address, uint64_t length, int32_t protection)
+{
+    if (length > SIZE_MAX)
+    {
+        errno = ERANGE;
+        return -1;
+    }
+    if (protection & ~7)
+    {
+        errno = EINVAL;
+        return -1;
+    }
+    int prot = PROT_NONE;
+    if (protection & 1) prot |= PROT_READ;
+    if (protection & 2) prot |= PROT_WRITE;
+    if (protection & 4) prot |= PROT_EXEC;
+    return ::mprotect(address, static_cast<size_t>(length), prot);
+}
+
 int32_t SystemNative_LockFileRegion(intptr_t fd, int64_t offset, int64_t length, int16_t kind)
 {
     if (offset < 0 || length < 0)
