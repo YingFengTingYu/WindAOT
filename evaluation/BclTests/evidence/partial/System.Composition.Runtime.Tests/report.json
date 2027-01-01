@@ -1,0 +1,267 @@
+{
+  "project": "src/libraries/System.Composition.Runtime/tests/System.Composition.Runtime.Tests.csproj",
+  "assembly": "System.Composition.Runtime.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_differences",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 3.39,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 8.05,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.52,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 133.31,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime": {
+      "exit": 0,
+      "elapsed": 2.5,
+      "log": "configure-shared-runtime.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 154.52,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 1,
+      "elapsed": 0.06,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "b60406b3948f1d68fa12d0e884c1a7cf07c58c8c9854273c524c1110bf27c883",
+  "input_path": "official-runtime/artifacts/bin/System.Composition.Runtime.Tests/Release/net11.0/publish/System.Composition.Runtime.Tests.dll",
+  "reference": {
+    "assembly": {
+      "name": "System.Composition.Runtime.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "12:40:26",
+      "total": "67",
+      "passed": "67",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.220",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Composition.Runtime.Tests.ExportFactoryTMetadataTests.CreateExport_ValidCreator_ReturnsExpected": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.ExportFactoryTMetadataTests.Ctor_NullExport_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.ExportFactoryTMetadataTests.CreateExport_MultipleTimes_ReturnsDifferentExports": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.ExportFactoryTests.CreateExport_MultipleTimes_ReturnsDifferentExports": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.ExportFactoryTests.Ctor_NullExport_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.ExportFactoryTests.CreateExport_ValidCreator_ReturnsExpected": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.ToString_NullValueInDictionary_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.Ctor_NullContractType_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.Ctor_ContractType_ContractName": {
+        "Pass": 2
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.TryUnwrapMetadataConstraint_IncorrectConstraintNameType_ReturnsFalse": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.TryUnwrapMetadataConstraint_UnwrapAllConstraints_ReturnsTrue": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.ToString_Get_ReturnsExpected": {
+        "Pass": 4
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.Equals_Object_ReturnsExpected": {
+        "Pass": 25
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.TryUnwrapMetadataConstraint_NullConstraints_ReturnsFalse": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.ToString_NullTypeInGenericTypeArguments_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.ChangeType_NullNewContractType_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.Ctor_ContractType": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.TryUnwrapMetadataConstraint_NullContractName_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.Ctor_ContractType_MetadataConstraints": {
+        "Pass": 2
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.TryUnwrapMetadataConstraint_NoSuchConstraintName_ReturnsFalse": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.Ctor_EmptyMetadataConstraints_ThrowsArgumentOutOfRangeException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.ChangeType_ValidType_Success": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionFailedExceptionTests.Ctor_Message": {
+        "Pass": 2
+      },
+      "System.Composition.Runtime.Tests.CompositionFailedExceptionTests.Ctor_Message_InnerException": {
+        "Pass": 2
+      },
+      "System.Composition.Runtime.Tests.CompositionFailedExceptionTests.Ctor_Default": {
+        "Pass": 1
+      },
+      "System.Compostition.Runtime.Tests.ExportTests.Ctor_Value_Action": {
+        "Pass": 1
+      },
+      "System.Compostition.Runtime.Tests.ExportTests.Dispose_MultipleTimes_InvokesDisposeAction": {
+        "Pass": 1
+      },
+      "System.Compostition.Runtime.Tests.ExportTests.Dispose_NullAction_Nop": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContextTests.GetExport_Invoke_ReturnsExpected": {
+        "Pass": 4
+      },
+      "System.Composition.Runtime.Tests.CompositionContextTests.GetExports_Invoke_ReturnsExpected": {
+        "Pass": 4
+      }
+    }
+  },
+  "elf_sha256": "82dcfb0585742f98b21f100f6988068abdaef36145c755f86857412dc5a7cbdf",
+  "native": {
+    "assembly": {
+      "name": "System.Composition.Runtime.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "12:45:17",
+      "total": "67",
+      "passed": "66",
+      "failed": "1",
+      "skipped": "0",
+      "time": "0.020",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Composition.Runtime.Tests.CompositionContractTests.ToString_NullValueInDictionary_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.Ctor_NullContractType_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.Ctor_ContractType_ContractName": {
+        "Pass": 2
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.TryUnwrapMetadataConstraint_IncorrectConstraintNameType_ReturnsFalse": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.TryUnwrapMetadataConstraint_UnwrapAllConstraints_ReturnsTrue": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.ToString_Get_ReturnsExpected": {
+        "Pass": 4
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.Equals_Object_ReturnsExpected": {
+        "Pass": 25
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.TryUnwrapMetadataConstraint_NullConstraints_ReturnsFalse": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.ToString_NullTypeInGenericTypeArguments_ThrowsArgumentNullException": {
+        "Fail": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.ChangeType_NullNewContractType_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.Ctor_ContractType": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.TryUnwrapMetadataConstraint_NullContractName_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.Ctor_ContractType_MetadataConstraints": {
+        "Pass": 2
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.TryUnwrapMetadataConstraint_NoSuchConstraintName_ReturnsFalse": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.Ctor_EmptyMetadataConstraints_ThrowsArgumentOutOfRangeException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContractTests.ChangeType_ValidType_Success": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionContextTests.GetExport_Invoke_ReturnsExpected": {
+        "Pass": 4
+      },
+      "System.Composition.Runtime.Tests.CompositionContextTests.GetExports_Invoke_ReturnsExpected": {
+        "Pass": 4
+      },
+      "System.Composition.Runtime.Tests.ExportFactoryTests.CreateExport_MultipleTimes_ReturnsDifferentExports": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.ExportFactoryTests.Ctor_NullExport_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.ExportFactoryTests.CreateExport_ValidCreator_ReturnsExpected": {
+        "Pass": 1
+      },
+      "System.Compostition.Runtime.Tests.ExportTests.Ctor_Value_Action": {
+        "Pass": 1
+      },
+      "System.Compostition.Runtime.Tests.ExportTests.Dispose_MultipleTimes_InvokesDisposeAction": {
+        "Pass": 1
+      },
+      "System.Compostition.Runtime.Tests.ExportTests.Dispose_NullAction_Nop": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.ExportFactoryTMetadataTests.CreateExport_ValidCreator_ReturnsExpected": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.ExportFactoryTMetadataTests.Ctor_NullExport_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.ExportFactoryTMetadataTests.CreateExport_MultipleTimes_ReturnsDifferentExports": {
+        "Pass": 1
+      },
+      "System.Composition.Runtime.Tests.CompositionFailedExceptionTests.Ctor_Message": {
+        "Pass": 2
+      },
+      "System.Composition.Runtime.Tests.CompositionFailedExceptionTests.Ctor_Message_InnerException": {
+        "Pass": 2
+      },
+      "System.Composition.Runtime.Tests.CompositionFailedExceptionTests.Ctor_Default": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": false
+}
