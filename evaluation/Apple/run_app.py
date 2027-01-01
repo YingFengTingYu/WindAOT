@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Execute a built probe or Flipside replay on the Mac or one temporary simulator."""
+import argparse
+from contextlib import contextmanager, nullcontext
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import signal
+import subprocess
+import time
+
+
+SIM = ["xcrun", "simctl"]
+PLATFORMS = {"osx": 1, "maccatalyst": 6, "iossimulator": 7, "tvossimulator": 8,
+             "watchossimulator": 9, "visionossimulator": 12}
+RUNTIMES = {7: "iOS", 8: "tvOS", 9: "watchOS", 12: "xrOS"}
+PROBE = ("PASS ABI and P/Invoke", "PASS exceptions, generics and reflection",
+         "PASS threads, thread statics and GC", "PASS bundle resource and file I/O",
+         "PASS TCP loopback", "PASS WindAOT Apple probe")
+REPLAY = ("[REPLAY] driver=MetalGraphicsDriver", "[REPLAY] draw=title", "[REPLAY] draw=double",
+          "[REPLAY] tick=2500", "[REPLAY] finish=2660 winner=0 score=1331 checksum=239D3D68",
+          "[REPLAY] PASS returned to title")
+
+
+def sim(*args, timeout=60):
+    return subprocess.check_output([*SIM, *args], text=True, timeout=timeout).strip()
+
+
+def active():
+    devices = json.loads(sim("list", "devices", "--json"))["devices"]
+    return [d["udid"] for group in devices.values() for d in group
+            if d["state"] in ("Booted", "Booting", "Shutting Down")]
+
+
+def choose(platform, arch, runtime_id, device_type):
+    family = RUNTIMES[platform]
+    cpu = {"x64": "x86_64", "x86": "i386"}.get(arch, arch)
+    available = json.loads(sim("list", "runtimes", "--json"))["runtimes"]
+    choices = []
+    for runtime in available:
+        if not runtime["isAvailable"] or f".{family}-" not in runtime["identifier"]:
+            continue
+        if runtime_id and runtime["identifier"] != runtime_id:
+            continue
+        if cpu not in runtime.get("supportedArchitectures", [cpu]):
+            continue
+        for model in runtime["supportedDeviceTypes"]:
+            if device_type and model["identifier"] != device_type:
+                continue
+            if platform == 7 and model["productFamily"] != "iPhone" and not device_type:
+                continue
+            version = tuple(int(x) for x in runtime["version"].split("."))
+            choices.append(((version, "1080p" in model["name"]), runtime, model))
+    if not choices:
+        raise RuntimeError(f"No installed {family} runtime and device for {arch}")
+    _, runtime, model = max(choices, key=lambda c: c[0])
+    return runtime, model
+
+
+@contextmanager
+def simulator(platform, arch, runtime_id, device_type):
+    runtime, model = choose(platform, arch, runtime_id, device_type)
+    if active():
+        raise RuntimeError("Close existing simulators first. This test only boots its own standalone device.")
+    print(f'Booting {model["name"]}, {runtime["name"]} ({runtime["buildversion"]})', flush=True)
+    udid = sim("create", "WindAOT-" + str(os.getpid()), model["identifier"], runtime["identifier"])
+    try:
+        sim("boot", udid)
+        sim("bootstatus", udid, timeout=150)
+        if active() != [udid]:
+            raise RuntimeError("Expected exactly one booted simulator")
+        yield udid
+    finally:
+        try:
+            subprocess.run([*SIM, "shutdown", udid], timeout=45, check=False)
+        finally:
+            sim("delete", udid)
+        if udid in active():
+            raise RuntimeError("Failed to stop temporary simulator")
+        print("Shut down and removed temporary simulator.", flush=True)
+
+
+def run(bundle, platform, rid, mode, work, game, udid):
+    contents = bundle if udid else bundle / "Contents"
+    info = plistlib.loads((contents / "Info.plist").read_bytes())
+    identifier = info["CFBundleIdentifier"]
+    image = contents / ("MacOS" if not udid else "") / info["CFBundleExecutable"]
+    env = os.environ.copy()
+    prefix = "SIMCTL_CHILD_" if udid else ""
+    env[prefix + "DN2CPP_GC_STATS"] = "1"
+    env[prefix + "DN2CPP_GC_INCREMENTAL"] = str(mode)
+    markers = REPLAY if game else PROBE
+    label = f"{rid}-{'flipside' if game else 'probe'}-gc{mode}"
+    log = work / (label + ".log")
+    command = [*SIM, "launch", "--console-pty", udid, identifier] if udid else [image]
+    deadline = time.monotonic() + (300 if game else 50)
+    shot = False
+    print("Launching", label, flush=True)
+    with log.open("wb") as output:
+        proc = subprocess.Popen(command, env=env, stdout=output, stderr=subprocess.STDOUT)
+        try:
+            while True:
+                trace = log.read_text(errors="replace")
+                if markers[-1] in trace and (game or not udid or "Main returned 0" in trace):
+                    break
+                if proc.poll() is not None or time.monotonic() > deadline or "FAIL " in trace:
+                    raise RuntimeError(f"Launch failed or timed out, see {log}\n{trace[-1700:]}")
+                if game and udid and not shot and "[REPLAY] tick=750 " in trace:
+                    sim("io", udid, "screenshot", str(work / (label + ".png")))
+                    shot = True
+                time.sleep(0.2)
+        finally:
+            if udid and proc.poll() is None:
+                subprocess.run([*SIM, "terminate", udid, identifier], check=False, timeout=15)
+            elif proc.poll() is None:
+                proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+    for marker in markers:
+        if marker not in trace:
+            raise RuntimeError(f"Missing {marker!r} from {log}")
+    if not game:
+        width = 4 if rid.endswith("-x86") else 8
+        if not re.search(rf"Apple probe {re.escape(rid)} platform={platform} ptr={width} arch=\w+ gc={mode}", trace):
+            raise RuntimeError(f"Unexpected target, ABI or collector in {log}")
+    print(markers[-1], flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("rid")
+    parser.add_argument("bundle", type=Path)
+    parser.add_argument("--work", required=True, type=Path)
+    parser.add_argument("--flipside", action="store_true")
+    parser.add_argument("--runtime", help="Optional simctl runtime identifier")
+    parser.add_argument("--device-type", help="Optional simctl device type identifier")
+    args = parser.parse_args()
+    os_name, arch = args.rid.rsplit("-", 1)
+    if os_name not in PLATFORMS:
+        parser.error("Expected a simulator, osx or maccatalyst RID")
+    platform = PLATFORMS[os_name]
+    bundle = args.bundle.resolve(strict=True)
+    args.work.mkdir(parents=True, exist_ok=True)
+    context = simulator(platform, arch, args.runtime, args.device_type) if platform in RUNTIMES else nullcontext()
+    with context as udid:
+        if udid:
+            sim("install", udid, bundle)
+        for mode in ([1] if args.flipside else [0, 1]):
+            run(bundle, platform, args.rid, mode, args.work, args.flipside, udid)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    main()

@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Build one portable Apple probe, audit the linked product and optionally execute it."""
+import argparse
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+from check import HERE, JOBS, require, run, version
+
+
+# Independent expectations. In particular, the CPU is insufficient to
+# distinguish device, simulator, macOS and Mac Catalyst products.
+SLICES = {
+    "osx": ("macosx", 1, None),
+    "ios": ("iphoneos", 2, [1, 2]),
+    "iossimulator": ("iphonesimulator", 7, [1, 2]),
+    "maccatalyst": ("macosx", 6, [2]),
+    "tvos": ("appletvos", 3, [3]),
+    "tvossimulator": ("appletvsimulator", 8, [3]),
+    "visionos": ("xros", 11, [7]),
+    "visionossimulator": ("xrsimulator", 12, [7]),
+    "watchos": ("watchos", 4, [4]),
+    "watchossimulator": ("watchsimulator", 9, [4]),
+}
+
+
+def inspect_image(image, cpu, platform, minimum, sdk):
+    arch = {"x64": "x86_64", "x86": "i386"}.get(cpu, cpu)
+    require(run("xcrun", "lipo", "-archs", image).stdout.strip() == arch, "Wrong native architecture")
+    output = run("xcrun", "otool", "-l", image).stdout
+    commands = [part for part in output.split("Load command ") if re.search(r"cmd LC_(BUILD_VERSION|VERSION_MIN_)", part)]
+    require(len(commands) == 1, "Expected one Mach-O deployment command")
+    command, = commands
+    if "LC_BUILD_VERSION" in command:
+        require(int(re.search(r"\bplatform\s+(\d+)", command)[1]) == platform, command)
+    else:
+        legacy = {"MACOSX": 1, "IPHONEOS": 2, "TVOS": 3, "WATCHOS": 4}
+        system = legacy[re.search(r"LC_VERSION_MIN_(\w+)", command)[1]]
+        if system != 1 and cpu in ("x86", "x64"):
+            system += 5
+        require(system == platform, command)
+    require(version(re.search(r"\b(?:minos|version)\s+([\d.]+)", command)[1]) == version(minimum)
+            and version(re.search(r"\bsdk\s+([\d.]+)", command)[1]) == version(sdk), command)
+
+
+def inspect_bundle(project, build, rid, root=None):
+    family, cpu = rid.split("-")
+    sdk, platform, devices = SLICES[family]
+    info = json.loads((project / "windaot.json").read_bytes())
+    p = info["targetProfile"]
+    bits = 32 if cpu in ("armv7k", "x86", "arm64_32") else 64
+    require(info["runtimePack"]["rid"] == p["runtimeIdentifier"] == rid and
+            p["machPlatform"] == platform and p["sdkName"] == sdk and
+            p["simulator"] == family.endswith("simulator") and
+            p["pointerBits"] == p["cLongBits"] == p["nFloatBits"] == bits and
+            p["dataModel"] == ("ILP32" if bits == 32 else "LP64"), f"Incorrect profile: {p}")
+    if cpu == "arm64_32":
+        require(p["instructionSet"] == "armv8-a" and p["architectureCode"] == 3, "Expected AArch64 ILP32")
+    minimum = p["minOS"]
+    mac = platform in (1, 6)
+    device = platform in (2, 3, 4, 11)
+    if root is None:
+        root = Path(run("xcrun", "--sdk", p["sdk"], "--show-sdk-path").stdout.strip())
+    settings_file = root / "SDKSettings.json"
+    settings = (json.loads(settings_file.read_bytes()) if settings_file.is_file()
+                else plistlib.loads((root / "SDKSettings.plist").read_bytes()))
+    actual = settings["Version"]
+    require(settings["CanonicalName"] == sdk + actual and
+            (not p.get("sdkVersion") or version(p["sdkVersion"]) == version(actual)), "Wrong selected SDK")
+    sdk_version, plist_min = actual, minimum
+    if platform == 6:
+        maps = settings["VersionMap"]
+        sdk_version = maps["macOS_iOSMac"][actual]
+        plist_min = max((version(k), v) for k, v in maps["iOSMac_macOS"].items()
+                        if version(k) <= version(minimum))[1]
+    bundle, = (build / "bin").rglob("Probe.app")
+    app = bundle / "Contents" if mac else bundle
+    manifest = plistlib.loads((app / "Info.plist").read_bytes())
+    require(manifest["CFBundleIdentifier"] == info["apple"]["bundleIdentifier"] and
+            manifest["CFBundleExecutable"] == "Probe" and manifest.get("UIDeviceFamily") == devices and
+            version(manifest["LSMinimumSystemVersion" if mac else "MinimumOSVersion"]) == version(plist_min),
+            f"Unexpected app metadata: {manifest}")
+    if platform in (4, 9) and version(minimum) < (9, 0, 0):
+        # Ad-hoc signing rewrites the embedded signature of the app image.
+        # Check its architecture separately from the pristine SDK stub.
+        arch = {"x86": "i386", "x64": "x86_64"}.get(cpu, cpu)
+        require(manifest.get("WKWatchKitApp") and (app / "Interface.storyboardc/Interface.plist").is_file()
+                and run("xcrun", "lipo", "-archs", app / "Probe").stdout.strip() == arch
+                and run("xcrun", "lipo", "-archs", app / "_WatchKitStub/WK").stdout.strip() == arch,
+                "Missing or incompatible WatchKit shell")
+        app /= "PlugIns/Probe.appex"
+        extension = plistlib.loads((app / "Info.plist").read_bytes())
+        point = extension["NSExtension"]
+        require(extension["CFBundlePackageType"] == "XPC!" and
+                point["NSExtensionPointIdentifier"] == "com.apple.watchkit" and
+                point["NSExtensionAttributes"]["WKAppBundleIdentifier"] == manifest["CFBundleIdentifier"] and
+                "_NSExtensionMain" in run("xcrun", "nm", "-u", app / "Probe").stdout, "Wrong WatchKit extension")
+    elif platform in (4, 9):
+        require(manifest.get("WKApplication"), "Missing single-target watch app")
+    image = app / ("MacOS/Probe" if mac else "Probe")
+    inspect_image(image, cpu, platform, minimum, sdk_version)
+    resource = app / ("Resources" if mac else "") / "Assets/Probe.txt"
+    require(resource.read_bytes() == (HERE / "Probe/Assets/Probe.txt").read_bytes(), "Resource changed")
+    require(not any(bundle.rglob("*.dll")), "Managed assembly in native bundle")
+    report = dict(rid=rid, machPlatform=platform, bits=bits, sdk=actual, minimum=minimum,
+                  compiled=True, linked=True, ran=False, ipa=False)
+    if device:
+        with zipfile.ZipFile(build / "ipa/Release/Probe.ipa") as archive:
+            files = {n for n in archive.namelist() if not n.endswith("/")}
+            require(archive.testzip() is None and not any(n.endswith("embedded.mobileprovision") for n in files),
+                    "Corrupt IPA or unexpected provisioning profile")
+            for path in bundle.rglob("*"):
+                if path.is_file():
+                    name = "Payload/Probe.app/" + path.relative_to(bundle).as_posix()
+                    require(archive.read(name) == path.read_bytes(), f"IPA changed {name}")
+                    files.remove(name)
+            require(not files, f"Extra IPA files: {files}")
+        report["ipa"] = True
+    else:
+        run("codesign", "--verify", "--strict", "--deep", bundle)
+    return report, bundle
+
+
+def check_probe(args, work):
+    project = work / "export"
+    build = project / "xcode" if args.xcode else work / "build"
+    platform = args.rid.split("-")[0]
+    pack = (args.pack or args.external).resolve(strict=True)
+    tool = args.tool.resolve(strict=True)
+    if args.msbuild:
+        settings = {
+            "Configuration": "Release", "NuGetAudit": "false", "ArtifactsPath": work / "msbuild",
+            "CustomAfterMicrosoftCommonTargets": tool.with_name("WindAOT.targets"),
+            "WindAOTPlatform": platform, "WindAOTAbi": args.rid,
+            "WindAOTXcodeProject" if args.xcode else "WindAOTOutput": project,
+            "WindAOTRuntimePack" if args.pack else "WindAOTExternalRuntimePack": pack,
+            "WindAOTMinOS": args.min_os, "WindAOTAppleSdk": args.sdk,
+            "InvariantGlobalization": "true" if args.invariant else None,
+        }
+        run("dotnet", "msbuild", HERE / "Probe/Probe.csproj", "-restore", "-m:1", "-nr:false",
+            "-t:WindAOT", *[f"-p:{k}={v}" for k, v in settings.items() if v is not None])
+    else:
+        managed = work / "managed"
+        run("dotnet", "build", HERE / "Probe/Probe.csproj", "-c", "Release", "-m:1", "-nr:false",
+            "-o", managed, "--artifacts-path", work / "msbuild", "-p:NuGetAudit=false")
+        flags = ["--runtime-pack" if args.pack else "--external-runtime-pack", pack]
+        if args.sdk:
+            flags += ["--apple-sdk", args.sdk]
+        if args.min_os:
+            flags += ["--min-os", args.min_os]
+        if args.invariant:
+            flags += ["--invariant-globalization", "true"]
+        run(tool, managed / "Probe.dll", "--platform", platform, "--abi", args.rid,
+            "--apple-output", "app", "--apple-native", HERE / "Probe/Native.m", "--content", HERE / "Probe/Assets",
+            *flags, "--xcode-project" if args.xcode else "-o", project)
+    if not args.xcode:
+        extra = ["-DCMAKE_OSX_SYSROOT=" + str(args.sysroot.absolute())] if args.sysroot else []
+        run("cmake", "-S", project, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", *extra)
+    else:
+        require((build / "WindApplication.xcodeproj/project.pbxproj").is_file(), "No Xcode project")
+    device = platform in ("ios", "tvos", "watchos", "visionos")
+    run("cmake", "--build", build, "--config", "Release", "--target", "ipa" if device else "app",
+        "--parallel", JOBS)
+    report, bundle = inspect_bundle(project, build, args.rid, args.sysroot)
+    if args.min_os:
+        require(version(report["minimum"]) == version(args.min_os), "Overridden minimum ignored")
+    if args.sdk:
+        require(version(report["sdk"]) == version(args.sdk), "Overridden SDK ignored")
+    if args.run:
+        subprocess.run([sys.executable, HERE / "run_app.py", args.rid, bundle, "--work", work / "logs"], check=True)
+        report.update(ran=True, gcModes=[0, 1])
+    report.update(generator="Xcode" if args.xcode else "Ninja", msbuild=args.msbuild)
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tool", type=Path, required=True)
+    packs = parser.add_mutually_exclusive_group(required=True)
+    packs.add_argument("--pack", type=Path)
+    packs.add_argument("--external", type=Path)
+    parser.add_argument("--rid", required=True)
+    parser.add_argument("--xcode", action="store_true")
+    parser.add_argument("--msbuild", action="store_true")
+    parser.add_argument("--run", action="store_true", help="Launch on macOS or a new temporary simulator.")
+    parser.add_argument("--invariant", action="store_true", help="Use with the minimal historical PAL.")
+    parser.add_argument("--sdk")
+    parser.add_argument("--min-os")
+    parser.add_argument("--sysroot", type=Path)
+    parser.add_argument("--report", type=Path)
+    args = parser.parse_args()
+    family = args.rid.split("-")[0]
+    if family not in SLICES:
+        parser.error("Unknown Apple RID")
+    if args.run and family in ("ios", "tvos", "visionos", "watchos"):
+        parser.error("Physical devices are build-only")
+    if args.sysroot and (not args.sdk or args.xcode):
+        parser.error("A standalone SDK requires --sdk and the Ninja generator")
+    os.environ.setdefault("DOTNET_PROCESSOR_COUNT", "2")
+    with tempfile.TemporaryDirectory(prefix="WindAOT-Probe-") as tmp:
+        report = check_probe(args, Path(tmp).resolve())
+        text = json.dumps(report, indent=2) + "\n"
+        if args.report:
+            args.report.write_text(text)
+        print(text, end="")
+
+
+if __name__ == "__main__":
+    main()
