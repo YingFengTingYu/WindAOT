@@ -3,15 +3,20 @@ using System.Runtime.InteropServices.ObjectiveC;
 using System.Runtime.Versioning;
 
 [assembly: SupportedOSPlatform("macos")]
+[assembly: SupportedOSPlatform("ios")]
 
 [ObjectiveCTrackedType]
 unsafe class Peer
 {
     public nint* Memory;
     public static int Finished;
+    public static int Released;
     ~Peer()
     {
-        if (Memory != null)
+        if (Memory == null) return;
+        if (Memory[0] == -2)
+            Interlocked.Or(ref Released, (int)Memory[1]);
+        else
             Finished = Memory[0] == -1 && Memory[1] == 3 ? 1 : -1;
     }
 }
@@ -59,6 +64,37 @@ internal static unsafe class Program
             throw new InvalidOperationException("Incorrect tracking handle target.");
     }
 
+    static void Redirect()
+    {
+        // Both native peers report a reference indefinitely. Only the one
+        // currently held by the tracking handle should be promoted.
+        var first = new Derived();
+        handle = ObjectiveCMarshal.CreateReferenceTrackingHandle(first, out var a);
+        fixed (nint* address = a) first.Memory = address;
+        a[0] = -2;
+        a[1] = 1;
+        var next = new Derived();
+        var b = ObjectiveCMarshal.GetOrCreateReferenceTrackingMemory(next);
+        fixed (nint* address = b) next.Memory = address;
+        b[0] = -2;
+        b[1] = 2;
+        handle.Target = null;
+        if (handle.Target != null) throw new InvalidOperationException("Target was not cleared.");
+        handle.Target = next;
+        if (!ReferenceEquals(handle.Target, next)) throw new InvalidOperationException("Target was not updated.");
+        GC.KeepAlive(first);
+    }
+
+    static int CollectPeers()
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        return Volatile.Read(ref Peer.Released);
+    }
+
     static int Main()
     {
         try { ObjectiveCMarshal.GetOrCreateReferenceTrackingMemory(new Peer()); return 1; }
@@ -80,6 +116,13 @@ internal static unsafe class Program
         }
         handle.Free();
         if (Peer.Finished != 1) return 3;
+        worker = new Thread(Redirect);
+        worker.Start();
+        worker.Join();
+        if (CollectPeers() != 1) return 10;
+        handle.Target = null;
+        if (CollectPeers() != 3) return 11;
+        handle.Free();
         Console.WriteLine("Objective-C reference tracking passed");
 
         ObjectiveCMarshal.SetMessageSendCallback(ObjectiveCMarshal.MessageSendFunction.MsgSend, tracker_callback(3));

@@ -26,6 +26,7 @@ struct Peer
     bool strong;
 };
 static Peer* peers;
+static std::atomic<bool> sweepRequested{false};
 
 template<class F> static void locked(F f)
 {
@@ -39,9 +40,36 @@ static Peer* find_locked(Dn2CppObject* target)
     return nullptr;
 }
 
+// The collector clears long links only after finalization and any
+// resurrection. Unlink stale entries under the collector lock, then release
+// their native allocations from a mutator, never from a collection callback.
+static void sweep()
+{
+    if (!sweepRequested.load(std::memory_order_acquire)) return;
+    Peer* retired = nullptr;
+    locked([&] {
+        if (!sweepRequested.exchange(false, std::memory_order_acq_rel)) return;
+        for (Peer** cursor = &peers; *cursor;)
+        {
+            auto* p = *cursor;
+            if (p->hidden || p->handles) { cursor = &p->next; continue; }
+            *cursor = p->next;
+            p->next = retired;
+            retired = p;
+        }
+    });
+    while (retired)
+    {
+        auto* old = retired;
+        retired = old->next;
+        delete old;
+    }
+}
+
 static Peer* get(Dn2CppObject* target)
 {
     if (!target) dn2cpp_throw_argument_null_param("obj");
+    sweep();
     bool initialized = false;
     Peer* result = nullptr;
     locked([&] {
@@ -68,7 +96,6 @@ static Peer* get(Dn2CppObject* target)
     }
     // A concurrent request may have published this identity during allocation.
     // Collector APIs acquiring the allocation lock stay outside the callback.
-    Peer* retired = nullptr;
     locked([&] {
         result = find_locked(target);
         if (!result)
@@ -76,33 +103,29 @@ static Peer* get(Dn2CppObject* target)
             entry->next = peers;
             peers = result = entry;
         }
-        for (Peer** cursor = &peers; *cursor;)
-        {
-            auto* p = *cursor;
-            if (p->hidden || p->handles) { cursor = &p->next; continue; }
-            *cursor = p->next;
-            p->next = retired;
-            retired = p;
-        }
     });
     if (result != entry)
     {
         GC_unregister_long_link(link);
         delete entry;
     }
-    while (retired)
-    {
-        auto* old = retired;
-        retired = old->next;
-        delete old;
-    }
     return result;
 }
 
-static void release(void* tracked)
+// A tracking GCHandle can be cleared and subsequently assigned again.
+// Count the current target's registered identity, just as NativeAOT's
+// IsTrackedReference consults tagged memory on the current object.
+static void retarget(void*& tracked, Dn2CppObject* target)
 {
-    auto* peer = static_cast<Peer*>(tracked);
-    locked([&] { --peer->handles; });
+    locked([&] {
+        auto* previous = static_cast<Peer*>(tracked);
+        auto* next = target ? find_locked(target) : nullptr;
+        if (previous == next) return;
+        if (next) ++next->handles;
+        if (previous && --previous->handles == 0 && !previous->hidden)
+            sweepRequested.store(true, std::memory_order_release);
+        tracked = next;
+    });
 }
 
 static void event_locked(GC_EventType event)
@@ -110,7 +133,9 @@ static void event_locked(GC_EventType event)
     if (!beginEnd) return;
     // macios serializes release of framework peers with a mutex. Take it
     // before suspending mutators, never while a suspended thread may own it.
-    if (event == GC_EVENT_PRE_STOP_WORLD || event == GC_EVENT_POST_START_WORLD)
+    if (event == GC_EVENT_RECLAIM_END && peers)
+        sweepRequested.store(true, std::memory_order_release);
+    else if (event == GC_EVENT_PRE_STOP_WORLD || event == GC_EVENT_POST_START_WORLD)
         beginEnd();
     else if (event == GC_EVENT_POST_STOP_WORLD)
         for (auto* p = peers; p; p = p->next)

@@ -10,6 +10,7 @@ int referenced(void* context)
 {
     if (!collecting) std::abort();
     auto* words = static_cast<intptr_t*>(context);
+    if (words[0] == -2) return 1;
     if (words[0] == 0) return 0;
     --words[0];
     ++words[1];
@@ -19,6 +20,7 @@ int referenced(void* context)
 void queued(void* context)
 {
     auto* words = static_cast<intptr_t*>(context);
+    if (words[0] == -2 && (words[1] == 1 || words[1] == 2)) return;
     if (words[0] != 0 || words[1] != 3) std::abort();
     words[0] = -1;
 }

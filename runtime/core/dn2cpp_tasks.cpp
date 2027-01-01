@@ -5853,7 +5853,8 @@ const Dn2CppType dn2cpp_thread_type_obj = { { &dn2cpp_type_type }, &dn2cpp_threa
 // Native completion signal for a timed Join. Lives on the native heap (so its
 // mutex/condition_variable get real ctors) and is reachable from the GC-allocated
 // Dn2CppThread via a plain pointer. Ordinary threads retain their signal for
-// later Joins. Dedicated pool threads share one completed signal after exit.
+// later Joins. Dedicated pool threads and native attachments switch to one
+// completed signal after exit, while existing joiners retain the live signal.
 struct Dn2CppThreadSync
 {
     explicit Dn2CppThreadSync(bool completed = false) : done(completed) {}
@@ -5866,10 +5867,16 @@ struct Dn2CppThreadSync
 #endif
     Dn2CppThreadSync* nextWaiter = nullptr;
     bool poolWaiter = false;
+    bool nativeAttachment = false;
     std::atomic<unsigned> owners{1};
+    bool sharesCompletion() const { return poolWaiter || nativeAttachment; }
+    void retain()
+    {
+        if (sharesCompletion()) owners.fetch_add(1, std::memory_order_relaxed);
+    }
     void release()
     {
-        if (poolWaiter && owners.fetch_sub(1, std::memory_order_acq_rel) == 1)
+        if (sharesCompletion() && owners.fetch_sub(1, std::memory_order_acq_rel) == 1)
             delete this;
     }
 };
@@ -5997,7 +6004,8 @@ static void dn2cpp_thread_signal_done(Dn2CppThread* t, bool abortPending = false
     auto* s = static_cast<Dn2CppThreadSync*>(t->sync);
     if (s == nullptr)
         return;
-    if (s->poolWaiter)
+    const bool releaseAttachment = s->nativeAttachment;
+    if (s->sharesCompletion())
     {
         // Stop publishing this signal before its owner can reap it. A Join
         // which already acquired the old signal keeps its own reference.
@@ -6009,6 +6017,9 @@ static void dn2cpp_thread_signal_done(Dn2CppThread* t, bool abortPending = false
         s->done = true;
     }
     s->cv.notify_all();
+    // An attachment has no std::thread to reap. Its initial reference belongs
+    // to the exiting thread, whereas a dedicated pool waiter's belongs to the list.
+    if (releaseAttachment) s->release();
     // A fatal managed exception still wakes Join. It must not wake a
     // waiting Main into normal ProcessExit while the fault is reported.
     if (g_foreground_threads && !abortPending)
@@ -6445,8 +6456,7 @@ static Dn2CppJoinSignal dn2cpp_thread_started_sync(Dn2CppThread* t)
     {
         std::lock_guard<std::mutex> lk(g_thread_start_mtx);
         s = static_cast<Dn2CppThreadSync*>(t->sync);
-        if (s && s->poolWaiter)
-            s->owners.fetch_add(1, std::memory_order_relaxed);
+        if (s) s->retain();
     }
     if (s == nullptr)
         dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, DN2CPP_SR_THREAD_NOT_STARTED);
@@ -6550,7 +6560,7 @@ void dn2cpp_thread_join(Dn2CppThread* t)
         std::unique_lock<std::mutex> lk(s->m);
         s->cv.wait(lk, [s] { return s->done; });
     }
-    if (!s->poolWaiter) dn2cpp_thread_reap(s);
+    if (!s->sharesCompletion()) dn2cpp_thread_reap(s);
 }
 
 // Thread.Join(int)/Join(TimeSpan): wait up to ms for the body to finish. Returns 1 if it
@@ -6577,7 +6587,7 @@ int32_t dn2cpp_thread_join_timeout(Dn2CppThread* t, int32_t ms)
     }
     if (!done)
         return 0; // timeout — leave the thread running, do not join
-    if (!s->poolWaiter) dn2cpp_thread_reap(s);
+    if (!s->sharesCompletion()) dn2cpp_thread_reap(s);
     return 1;
 }
 
@@ -6627,8 +6637,8 @@ int32_t dn2cpp_thread_yield()
 // scanned; the g_pending_conts pattern). Not an uncollectable anchor cell: in
 // a dylib-hosted heap (the Godot .NET module) a cell allocated during
 // runtime_init was observed NOT to keep its referent alive across later
-// collections, while a static root does. A known exit with managed wait state
-// removes its root after abandonment so the wait monitor can be finalized.
+// collections, while a static root does. A known exit removes the attachment's
+// root after abandoning any managed waits, even if no waits were ever created.
 struct Dn2CppMaterializedThread
 {
     Dn2CppThread* t;
@@ -6652,26 +6662,35 @@ static void dn2cpp_thread_materialize_current(int32_t managedId, bool background
     t->isThreadPool.store(worker, std::memory_order_relaxed);
     t->life.store(Dn2CppThreadLife::Running, std::memory_order_release);
     // An attached thread has already started. Join can observe a known exit.
-    t->sync = new Dn2CppThreadSync();
+    auto* signal = new Dn2CppThreadSync();
+    signal->nativeAttachment = true;
+    t->sync = signal;
 #if defined(__APPLE__)
     // Attached workers and native callers have no owning std::thread.
     // Invalidate the borrowed pthread under the priority setter's lock
     // before Darwin can recycle it, including threads the host registered
-    // with the GC itself. Attached signals, unlike dedicated pool waiters,
-    // are retained for subsequent joins.
+    // with the GC itself. This destructor can run before or after the thread
+    // publishes completion, so the borrowed handle needs its own reference.
     struct Attachment
     {
         Dn2CppThreadSync* signal = nullptr;
-        ~Attachment()
+        void clear()
         {
             if (!signal) return;
-            std::lock_guard<std::mutex> lock(signal->m);
-            signal->attached = nullptr;
+            {
+                std::lock_guard<std::mutex> lock(signal->m);
+                signal->attached = nullptr;
+            }
+            signal->release();
+            signal = nullptr;
         }
+        ~Attachment() { clear(); }
     };
     DN2CPP_LOCAL_THREAD_VALUE(Attachment, attachment);
-    attachment.signal = static_cast<Dn2CppThreadSync*>(t->sync);
-    attachment.signal->attached = pthread_self();
+    attachment.clear();
+    signal->retain();
+    signal->attached = pthread_self();
+    attachment.signal = signal;
 #endif
     auto* node = static_cast<Dn2CppMaterializedThread*>(dn2cpp_alloc(sizeof(Dn2CppMaterializedThread)));
     dn2cpp_gc_store_ref(&node->t, t);
@@ -6747,10 +6766,9 @@ void dn2cpp_thread_materialized_exit()
         dn2cpp_thread_install_culture(nullptr, true);
         auto* thread = g_current_thread();
         dn2cpp_thread_signal_done(thread);
-        if (__atomic_load_n(&thread->waitInfo, __ATOMIC_SEQ_CST))
         {
-            // Keep the Thread <-> ThreadWaitInfo identity intact if either
-            // object is still reachable outside the native attachment.
+            // Drop only the native attachment. A caller holding Thread can
+            // still Join it, and any Thread <-> ThreadWaitInfo pair stays intact.
             std::lock_guard<std::mutex> lk(g_materialized_mtx);
             Dn2CppMaterializedThread* prev = nullptr;
             for (auto* n = g_materialized_threads; n; prev = n, n = n->next)
@@ -6760,17 +6778,20 @@ void dn2cpp_thread_materialized_exit()
                 else g_materialized_threads = n->next;
                 break;
             }
-            g_current_thread() = nullptr;
         }
+        g_current_thread() = nullptr;
     }
 }
 
 void dn2cpp_thread_finish_waits()
 {
-    // A user thread has already run this callback in its trampoline.
-    if (g_thread_wait_exit.load(std::memory_order_acquire) && !t_on_user_thread()
-        && g_current_thread() && !g_current_thread()->start
-        && __atomic_load_n(&g_current_thread()->waitInfo, __ATOMIC_SEQ_CST))
+    // A user thread has already run this callback in its trampoline. Dedicated
+    // timer and parallel workers exit here even if a callback never waited.
+    // The same guard can also wrap a borrowed OS callback, so its presence
+    // alone does not establish that the thread is exiting.
+    if (!t_on_user_thread() && g_current_thread() && !g_current_thread()->start
+        && (t_on_timer_thread() || (g_thread_wait_exit.load(std::memory_order_acquire)
+            && __atomic_load_n(&g_current_thread()->waitInfo, __ATOMIC_SEQ_CST))))
         dn2cpp_thread_materialized_exit();
 }
 

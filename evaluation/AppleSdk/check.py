@@ -67,10 +67,19 @@ def simulator(udid, bundle, identifier, log, marker=MARKER, env=None):
         call(*command, "uninstall", udid, identifier)
 
 
+def run_tracker(image, udid=None):
+    if udid:
+        require_booted(udid)
+    command = ["xcrun", "simctl", "spawn", udid, image] if udid else [image]
+    variable = ("SIMCTL_CHILD_" if udid else "") + "DN2CPP_GC_INCREMENTAL"
+    for incremental in ("0", "1"):
+        subprocess.run(command, check=True, timeout=30, env={**os.environ, variable: incremental})
+
+
 def check(args, work):
-    tracker = args.target == "tracker"
+    tracker = args.target.startswith("tracker")
     mac = args.target in ("macos", "tracker")
-    sim = args.target == "simulator"
+    sim = args.target.endswith("simulator")
     platform, name = ("macos", "Desk") if mac else ("ios", "Mobile")
     project = work / ("Tracker" if tracker else name)
     tool = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
@@ -80,10 +89,11 @@ def check(args, work):
         managed = work / "managed"
         call("dotnet", "build", HERE / "Tracker/Tracker.csproj", "-m:1", "--artifacts-path", managed, "-c", "Release")
         options = [managed / "bin/Tracker/release/Tracker.dll", "--apple-native", HERE / "Tracker/tracker.cpp", *options]
+        options.extend(["--apple-entry", "managed"])
     else:
         options.extend(["--apple-sdk-project", HERE / name / (name + ".csproj"), "--apple-tfm", "net11.0-" + platform])
     if not mac:
-        options.extend(["--abi", args.target])
+        options.extend(["--abi", "simulator" if sim else "device"])
     if args.pack:
         options.extend(["--runtime-pack", args.pack])
     call(*tool, *options)
@@ -97,11 +107,18 @@ def check(args, work):
     if not args.xcode:
         call("cmake", "-S", project, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release")
     call("cmake", "--build", build, "--config", "Release", "--target",
-         "ipa" if args.target == "device" else "app", "--parallel", JOBS)
+         "app" if mac or sim else "ipa", "--parallel", JOBS)
     product = build / "bin" / ("Release" if args.xcode else "")
     if tracker:
-        if args.run:
-            subprocess.run([product / "Tracker"], check=True, timeout=30)
+        image = product / "Tracker" if mac else product / "Tracker.app/Tracker"
+        if mac or sim:
+            call("codesign", "--verify", "--strict", image if mac else image.parent)
+        else:
+            with zipfile.ZipFile(build / "ipa/Release/Tracker.ipa") as archive:
+                if archive.read("Payload/Tracker.app/Tracker") != image.read_bytes():
+                    raise RuntimeError("Tracker IPA does not contain the linked device image.")
+        if args.run or args.simulator:
+            run_tracker(image, args.simulator)
         return
     bundle = product / (name + ".app")
     contents = bundle / "Contents" if mac else bundle
@@ -126,7 +143,7 @@ def check(args, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=["macos", "simulator", "device", "tracker"])
+    parser.add_argument("target", choices=["macos", "simulator", "device", "tracker", "tracker-simulator", "tracker-device"])
     parser.add_argument("--tool", type=Path, default=ROOT / "src/WindAOT/bin/Release/net11.0/windaot.dll")
     parser.add_argument("--pack", type=Path)
     parser.add_argument("--arch", choices=["arm64", "x64"], default="arm64")
@@ -134,10 +151,10 @@ def main():
     parser.add_argument("--run", action="store_true", help="Launch the AppKit example or the macOS tracker probe.")
     parser.add_argument("--simulator", metavar="UDID", help="Launch in this already booted simulator.")
     args = parser.parse_args()
-    if args.target == "device" and args.arch != "arm64":
+    if args.target.endswith("device") and args.arch != "arm64":
         parser.error("The iOS device ABI is arm64.")
-    if (args.run and args.target not in ("macos", "tracker")) or (args.simulator and args.target != "simulator"):
-        parser.error("Use --run for macos or tracker, or --simulator UDID for simulator.")
+    if (args.run and args.target not in ("macos", "tracker")) or (args.simulator and not args.target.endswith("simulator")):
+        parser.error("Use --run for macOS targets or --simulator UDID for simulator targets.")
     with tempfile.TemporaryDirectory(prefix="WindAOT-SDK-") as temp:
         check(args, Path(temp).resolve())
 

@@ -2376,6 +2376,9 @@ void dn2cpp_finalizer_thread_main()
         Dn2CppObject* obj = slot.load(std::memory_order_acquire);
         if (obj == nullptr)
         {
+#ifdef __APPLE__
+            dn2cpp_objc::sweep();
+#endif
             // Slot not yet published (a producer bumped head but has not
             // release-stored obj here yet, or nothing is queued). Catch up on
             // any overflow spill first — spilled entries only exist because
@@ -2425,6 +2428,7 @@ void dn2cpp_finalizer_thread_main()
         g_finalizer_tail.store(tail, std::memory_order_release);
         dn2cpp_entry_poll_changed();
     }
+    dn2cpp_thread_materialized_exit();
     g_finalizer_exited.store(1, std::memory_order_release);
 }
 
@@ -2675,6 +2679,9 @@ Dn2CppGcCollectionPause::~Dn2CppGcCollectionPause() noexcept
 #ifdef DN2CPP_USE_BOEHM_GC
 static void dn2cpp_gc_publish_finalizers()
 {
+#ifdef __APPLE__
+    dn2cpp_objc::sweep();
+#endif
     if (g_finalizer_manual_drain == 0)
     {
         while (GC_should_invoke_finalizers())
@@ -3076,6 +3083,9 @@ struct Dn2CppGCHandleCell : Dn2CppHandleSlot
     void* dataAddr;    // Pinned data address, or next free slot while pooled
     intptr_t weakCell; // Public weak handle's underlying disappearing-link slot
     Dn2CppNativeTaskClaim* claim; // protected by g_gchandle_pool_mtx
+#if defined(__APPLE__) && defined(DN2CPP_USE_BOEHM_GC)
+    bool objcTracking; // survives Target = null, which clears the peer in dataAddr
+#endif
 };
 namespace
 {
@@ -3125,6 +3135,10 @@ std::mutex& g_internal_handle_mtx = dn2cpp_never_destroyed<std::mutex>();
 Dn2CppObject* dn2cpp_weakcell_read(const Dn2CppHandleSlot* cell)
 {
 #ifdef DN2CPP_USE_BOEHM_GC
+#ifdef __APPLE__
+    if (cell->pooled && static_cast<const Dn2CppGCHandleCell*>(cell)->objcTracking)
+        cell = reinterpret_cast<const Dn2CppHandleSlot*>(static_cast<const Dn2CppGCHandleCell*>(cell)->weakCell);
+#endif
     // Boehm's documented contract for disappearing links (gc.h): a disguised
     // pointer must be accessed under the allocator lock — otherwise the
     // collector can decide the referent is dead between our load of the
@@ -3248,6 +3262,14 @@ static void dn2cpp_handle_slot_set_locked(Dn2CppHandleSlot* cell, Dn2CppObject* 
 {
     if (dn2cpp_handle_is_weak(cell->kind))
     {
+#if defined(__APPLE__) && defined(DN2CPP_USE_BOEHM_GC)
+        if (cell->pooled && static_cast<Dn2CppGCHandleCell*>(cell)->objcTracking)
+        {
+            auto* handle = static_cast<Dn2CppGCHandleCell*>(cell);
+            dn2cpp_objc::retarget(handle->dataAddr, target);
+            cell = reinterpret_cast<Dn2CppHandleSlot*>(handle->weakCell);
+        }
+#endif
         dn2cpp_weakcell_unlink(cell);
         dn2cpp_weakcell_write_and_link(cell, target);
     }
@@ -3737,8 +3759,11 @@ void dn2cpp_gchandle_cell_release(Dn2CppGCHandleCell* cell)
         if (kind == Dn2CppHandleKind::Released)
             return;
 #if defined(__APPLE__) && defined(DN2CPP_USE_BOEHM_GC)
-        if (kind == Dn2CppHandleKind::WeakTrackResurrection && cell->dataAddr)
-            dn2cpp_objc::release(cell->dataAddr);
+        if (cell->objcTracking)
+        {
+            dn2cpp_objc::retarget(cell->dataAddr, nullptr);
+            cell->objcTracking = false;
+        }
 #endif
         weak = cell->weakCell;
         if (cell->claim) leave = cell->claim->detach();
@@ -3819,8 +3844,12 @@ intptr_t dn2cpp_objc_tracking_handle(Dn2CppObject* target)
 {
     auto* peer = dn2cpp_objc::get(target);
     auto handle = dn2cpp_gchandle_alloc(target, nullptr, 1);
+    handle.cell->objcTracking = true;
     handle.cell->dataAddr = peer;
     dn2cpp_objc::locked([&] { ++peer->handles; });
+    // The newly allocated handle is weak. Keep the owner visible until
+    // the collector can see a tracking handle for its tagged memory.
+    dn2cpp_keep_alive(target);
     return dn2cpp_gchandle_to_intptr(handle);
 }
 #endif
@@ -3865,6 +3894,15 @@ void dn2cpp_gchandle_set_target(Dn2CppGCHandle h, Dn2CppObject* value)
 #endif
     if (dn2cpp_handle_is_weak(cell->kind))
     {
+#if defined(__APPLE__) && defined(DN2CPP_USE_BOEHM_GC)
+        // Keep the old and new tracking counts serialized with the weak
+        // slot update, including InternalCompareExchange through the token.
+        if (cell->objcTracking)
+        {
+            dn2cpp_gchandle_internal_set(reinterpret_cast<intptr_t>(static_cast<Dn2CppHandleSlot*>(cell)), value);
+            return;
+        }
+#endif
         dn2cpp_gchandle_internal_set(cell->weakCell, value);
         return;
     }
