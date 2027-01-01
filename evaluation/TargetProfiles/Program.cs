@@ -55,7 +55,8 @@ Require(TargetProfile.Resolve("windows", "x86", null, "6.1").RuntimeIdentifier =
 Require(TargetProfile.Resolve("windows", "arm64", null, "10.0").PointerBits == 64);
 Require(TargetProfile.Resolve("windows", "arm32", null, null) is
     { Experimental: true, RuntimeIdentifier: "win-arm", ArchitectureCode: 2, Abi: "windows-armnt",
-      InstructionSet: "armv7-thumb2-vfpv3-d32-neon", MinOS: "10.0", Endian: ByteOrder.Little,
+      InstructionSet: "armv7-thumb2-vfpv3-d32-neon", MinOS: "6.2", Endian: ByteOrder.Little,
+      Windows: { Model: "desktop", Minimum: "6.2", Subsystem: "6.2" },
       Libc: "windows-crt", DataModel: "ILP32", PointerBits: 32, CLongBits: 32, NFloatBits: 32 });
 Require(TargetProfile.Resolve("linux", "arm32", null, "2.17").RuntimeIdentifier == "linux-arm");
 Require(TargetProfile.Resolve("linux", "ppc64", null, null).Endian == ByteOrder.Big);
@@ -98,7 +99,14 @@ Reject("android", null, "android-x86", null);
 Reject("linux", "mips", null, null);
 Reject("linux", "arm32", null, "24");
 Reject("linux", "x64", null, "2.017");
-Reject("windows", "arm32", null, "6.3");
+foreach (string version in new[] { "6.2", "6.3", "10.0" })
+{
+    var arm = TargetProfile.Resolve("windows", "arm32", null, version);
+    Require(arm is { RuntimeIdentifier: "win-arm", Abi: "windows-armnt", Windows.Model: "desktop" }
+        && arm.MinOS == version && arm.Windows.Minimum == version && arm.Windows.Subsystem == version);
+}
+Reject("windows", "arm32", null, "6.1");
+Reject("windows", "arm64", null, "6.3");
 Reject("windows", "arm32", "armeabi-v7a", "10.0");
 Reject("windows", "arm64", null, "6.1");
 Reject("windows", "x64", null, "5.1");

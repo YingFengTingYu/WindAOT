@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][string] $Tool,
     [Parameter(Mandatory)][string] $Out,
     [Parameter(Mandatory)][string] $SdkArm,
+    [string] $ExternalRuntimePack,
     [switch] $AppContainer,
     [ValidateRange(1,64)][int] $Jobs = 2
 )
@@ -24,13 +25,17 @@ function Invoke-WindArmCheck {
 $native = "$Out/native"
 $project = "$Out/project"
 $managed = "$Out/il/WindowsArm32.dll"
+$export = @($Tool,$managed,'--platform','windows','--target','arm32')
+if ($ExternalRuntimePack) {
+    $export += @('--external-runtime-pack',(Resolve-Path -LiteralPath $ExternalRuntimePack).ProviderPath)
+}
 if ($AppContainer) {
     $store = Join-Path $env:VCToolsInstallDir 'lib/arm/store'
     if (!(Test-Path -LiteralPath "$store/vcruntime.lib")) { throw 'Missing v143 Store CRT.' }
     Invoke-WindArmCheck dotnet @('build',"$PSScriptRoot/WindowsArm32.csproj",'-c','Release',
         '-p:DefineConstants=WIND_ARM_APP','-o',"$Out/il")
-    Invoke-WindArmCheck dotnet @($Tool,$managed,'--platform','windows','--target','arm32',
-        '--tls-provider','disabled','--invariant-globalization','true','-o',$project)
+    Invoke-WindArmCheck dotnet ($export + @('--min-os','10.0','--tls-provider','disabled',
+        '--invariant-globalization','true','-o',$project))
     Invoke-WindArmCheck cmake @('-S',$project,'-B',$native,'-G','Ninja',
         '-DCMAKE_SYSTEM_NAME=WindowsStore','-DCMAKE_SYSTEM_VERSION=10.0',
         '-DCMAKE_BUILD_TYPE=Release','-DDN2CPP_USE_CURL=OFF')
@@ -50,11 +55,11 @@ if ($AppContainer) {
     return
 }
 Invoke-WindArmCheck dotnet @('build',"$PSScriptRoot/WindowsArm32.csproj",'-c','Release','-o',"$Out/il")
-Invoke-WindArmCheck dotnet @($Tool,$managed,'--platform','windows','--target','arm32','-o',$project)
+Invoke-WindArmCheck dotnet ($export + @('-o',$project))
 & "$project/Build.ps1" -Arch arm32 -Configuration Release -BuildDirectory $native -Jobs $Jobs
 Push-Location -LiteralPath "$native/bin"
 try {
-    Invoke-WindArmCheck cl.exe @('/nologo','/EHsc','/LD','/O2','/MT','/D_WIN32_WINNT=0x0A00',
+    Invoke-WindArmCheck cl.exe @('/nologo','/EHsc','/LD','/O2','/MT','/D_WIN32_WINNT=0x0602',
         "$PSScriptRoot/abi.cpp","/Fo$native/abi.obj",'/link','/MACHINE:ARM',
         '/OUT:WindArmProbe.dll',"/IMPLIB:$native/WindArmProbe.lib")
 } finally { Pop-Location }

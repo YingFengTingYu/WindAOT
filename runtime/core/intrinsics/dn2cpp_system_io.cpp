@@ -41,13 +41,8 @@ extern "C" char*** _NSGetEnviron(void);
 #ifdef DN2CPP_LEGACY_WINDOWS
 #include "platform/windows/dn2cpp_legacy_path.h"
 #endif
-// No #pragma comment(lib, "advapi32.lib") here: advapi32 (RegOpenKeyExW /
-// RegQueryValueExW / RegCloseKey, below) IS in CMake's default Windows link set
-// on both arms (Windows-MSVC.cmake and Windows-GNU.cmake alike), so the pragma
-// would be redundant under cl.exe — and inert under MinGW, which reaches this
-// _WIN32 block too but implements no `#pragma comment(lib)` (GCC warns and links
-// nothing). Anything genuinely outside that default set is linked where the link
-// mechanism lives, runtime/CMakeLists.txt's WIN32 arm — see ws2_32 there.
+// The desktop target links advapi32 for the registry calls below.
+// CMake's default MSVC libraries on ARM32 omit it.
 #endif
 
 // The buffer size the getcwd sites hand the PAL. Growing it changes which working

@@ -13,7 +13,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def inspect(file, dll=False, app_container=False):
+def inspect(file, dll=False, app_container=False, minimum=(6, 2)):
     data = file.read_bytes()
 
     def read(fmt, offset):
@@ -36,7 +36,8 @@ def inspect(file, dll=False, app_container=False):
         require(dll and os_version == subsystem_version == (10, 0) and subsystem == 2,
                 "Expected Windows 10 AppContainer DLL")
     elif not dll:
-        require(os_version == subsystem_version == (10, 0) and subsystem == 3, "Expected Windows 10 console")
+        require(os_version == subsystem_version == minimum and subsystem == 3,
+                f"Expected Windows {minimum[0]}.{minimum[1]} console")
     require(characteristics & 0x140 == 0x140, "Missing ASLR or NX compatibility")
 
     sections = []
@@ -196,7 +197,8 @@ def main():
     digest = sha256(args.input.read_bytes()).hexdigest()
     require(meta["assemblies"][0]["Sha256"].lower() == digest, "Managed input mismatch")
     require(meta["target"] == "arm32" and target["runtimeIdentifier"] == pack["rid"] == "win-arm"
-            and target["experimental"] and target["abi"] == "windows-armnt" and target["minOS"] == "10.0"
+            and target["experimental"] and target["abi"] == "windows-armnt"
+            and target["minOS"] in (("10.0",) if store else ("6.2", "6.3", "10.0"))
             and target["dataModel"] == "ILP32" and target["byteOrder"] == "little"
             and target["architectureCode"] == 2 and target["pointerBits"] == target["cLongBits"]
             == target["nFloatBits"] == 32, "Wrong target profile")
@@ -205,7 +207,8 @@ def main():
         require(pack["coreLibSha256"].lower() == lock["coreLibs"]["win-arm"], "CoreLib disagrees with lock")
     app = meta["app"]
     require(app in ("BclAbi", "WindowsArm32"), "Expected the ABI or interop probe")
-    image = inspect(args.build / "bin" / (app + (".dll" if store else ".exe")), store, store)
+    image = inspect(args.build / "bin" / (app + (".dll" if store else ".exe")), store, store,
+                    tuple(map(int, target["minOS"].split("."))))
     policy = meta["cryptoPolicy"]
     require(meta["cryptoBackend"] == "auto" and policy["provider"] == "platform",
             "Expected the Windows cryptography provider")

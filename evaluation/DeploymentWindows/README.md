@@ -15,7 +15,8 @@ the installed template's import table against [Sources.tsv](Sources.tsv) offline
 
 To check an existing executable in PowerShell, pass whole `-D` arguments in quotes.
 Use `x86`, `x64`, `arm32`, `arm64` or `auto` for the target. The experimental
-ARM32 profile checks Windows 10.0, ARMNT, a Thumb entry point and the exception
+ARM32 desktop profile checks the Windows baseline (6.2 by default, also 6.3
+or 10.0), ARMNT, a Thumb entry point and the exception
 directory. Passing this check alone does not establish device or app model support.
 
 ```powershell

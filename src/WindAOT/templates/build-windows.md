@@ -8,7 +8,7 @@
 pwsh -NoProfile -File .\Build.ps1 -Jobs 2
 ```
 
-实验性 `win-arm` 使用 Windows 10.0 ARMNT 小端 ABI。请在 VS 2022 v143 的 x64 到 ARM 开发者环境中使用含 ARM32 库的 SDK（例如 10.0.22621.0），保留编译器的默认 ARMv7 Thumb-2 和 VFPv3 设置。需要匹配的 `um/arm` 和 `ucrt/arm` 库。默认生成的 Win32 程序需要支持 ARM32 和所用 API 的系统，不能通过调整 PE 版本部署到 Windows RT 或 UWP。
+实验性 `win-arm` 使用 ARMNT 小端 ABI。桌面程序默认面向 Windows 8（6.2），可显式指定 `--min-os 6.3` 或 `--min-os 10.0`。请在 VS 2022 v143 的 x64 到 ARM 开发者环境中使用含 ARM32 库的 SDK（例如 10.0.22621.0），保留编译器的默认 ARMv7 Thumb-2 和 VFPv3 设置。需要匹配的 `um/arm` 和 `ucrt/arm` 库。实际运行仍要求系统提供所用 API 并允许该桌面程序启动。Windows RT 会检查桌面程序的签名级别。创建应用包时请使用独立的 `store` 或 `uwp` 模型。
 
 默认使用 Release。显式传入 `-Configuration Debug` 可调试原生代码。
 发布构建使用 `-Symbols keep` 或 `-Symbols separate` 都会让 MSVC 生成独立的 PDB。

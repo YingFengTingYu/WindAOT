@@ -1438,7 +1438,8 @@ else()
                 PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
         endif()
         # Windows-MSVC can supply only kernel32 and user32 on ARM32. The
-        # apartment, STA wait and marshaling helpers call ole32 directly.
+        # registry environment helpers need advapi32. The apartment, STA
+        # wait and marshaling helpers call ole32 directly.
         # System.Net.NameResolution also requires ws2_32 for gethostname.
         # PUBLIC so the app's generated*.cpp — whose lowered P/Invoke call sites
         # reference the platform symbols directly — inherit the link. secur32 supplies
@@ -1456,7 +1457,7 @@ else()
         elseif(WINDOWS_STORE)
             target_link_libraries(dn2cpp_runtime PUBLIC WindowsApp)
         else()
-            target_link_libraries(dn2cpp_runtime PUBLIC ole32 ws2_32 iphlpapi secur32 synchronization)
+            target_link_libraries(dn2cpp_runtime PUBLIC advapi32 ole32 ws2_32 iphlpapi secur32 synchronization)
         endif()
     endif()
     if(DN2CPP_USE_GC)

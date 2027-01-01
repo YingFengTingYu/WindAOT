@@ -58,8 +58,8 @@ foreach(cpu IN ITEMS x86 x64 arm64)
     expect_error("Expected Windows DLL for machine ${cpu}" "${CMAKE_CURRENT_LIST_FILE}"
         "-DARCH=${cpu}" "-DWIDTH=${bytes}" "-DDLL=${PROBE}" "-DEXPECT=${cpu}")
 endforeach()
-expect_error("Windows on Arm requires 10.0" "${check}" "-DWINDAOT_IMAGE=${IMAGE}"
-    "-DWINDAOT_DUMPBIN=${dumpbin}" -DWINDAOT_CPU=arm32 -DWINDAOT_MIN_OS=6.3)
+expect_error("Windows ARM32 desktop requires 6.2" "${check}" "-DWINDAOT_IMAGE=${IMAGE}"
+    "-DWINDAOT_DUMPBIN=${dumpbin}" -DWINDAOT_CPU=arm32 -DWINDAOT_MIN_OS=6.1)
 expect_error("Expected a Windows console or GUI executable" "${check}" "-DWINDAOT_IMAGE=${PROBE}"
     "-DWINDAOT_DUMPBIN=${dumpbin}" -DWINDAOT_CPU=arm32 -DWINDAOT_MIN_OS=10.0)
 expect_error("Expected Windows DLL for machine arm" "${CMAKE_CURRENT_LIST_FILE}"

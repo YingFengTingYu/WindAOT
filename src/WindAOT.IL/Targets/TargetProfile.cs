@@ -283,12 +283,12 @@ internal sealed class TargetProfile
             return new TargetProfile(os, cpu, nativeAbi, isa, deployment.Minimum, windows: deployment);
         if (windows && cpu == TargetCpu.Arm32)
         {
-            // ARMNT denotes an ABI, not a deployment entitlement. The Win32
-            // PAL does not implement the restricted Windows RT app model.
-            minOS ??= "10.0";
+            // ARMNT starts at Windows 8. The target version does not grant
+            // desktop launch rights. Packaged models select their own floor.
+            minOS ??= "6.2";
             deployment = deployment! with { Minimum = minOS, Subsystem = minOS };
-            if (minOS != "10.0")
-                throw new ArgumentException("Experimental win-arm requires --min-os 10.0. Windows RT 8.x needs a separate app model.");
+            if (minOS is not ("6.2" or "6.3" or "10.0"))
+                throw new ArgumentException("Windows ARM32 desktop requires --min-os 6.2, 6.3 or 10.0.");
         }
         if (minOS != null)
         {

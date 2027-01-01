@@ -11,7 +11,9 @@ width and use the eight-byte alignment from the [ARM CoreLib definition](https:/
 
 ## Deployment boundary
 
-The desktop export pins the Windows 10.0 Win32 API baseline. It requires an OS
+The desktop export defaults to Windows 8 (6.2). Explicit `--min-os` values
+are `6.2`, `6.3` and `10.0`. The build checks the linked image against the
+requested version, including its PE headers and known imports. It requires an OS
 that permits the particular ARM32 process, implements its imports and can run
 AArch32 code. Neither the PE version nor the SDK import libraries prove that
 such a configuration exists on a given device. Microsoft's [package architecture guide](https://learn.microsoft.com/en-us/windows/msix/package/device-architecture)
@@ -19,8 +21,9 @@ covers historical Windows 10 ARM UWP packages. [Current Windows on Arm](https://
 has removed AArch32 support on newer systems. Use `win-arm64` on those devices.
 
 [Windows RT 8.1](https://learn.microsoft.com/en-us/lifecycle/products/windows-rt)
-reached end of support on 2023-01-10. The Win32 export rejects 6.2/6.3.
-It does not generate a Windows RT Store package, UWP activation entry
+reached end of support on 2023-01-10. Its desktop signing policy can prevent
+an ARMNT program from starting even when all of its imports are present.
+The desktop export does not generate a Windows RT Store package, UWP activation entry
 or signature. Win32 desktop API availability must be
 checked separately from [UWP APIs](https://learn.microsoft.com/en-us/uwp/win32-and-com/win32-apis).
 For example, building the desktop PAL with `WINAPI_FAMILY_APP` revealed dependencies
@@ -39,6 +42,8 @@ lacks ARM32 libraries. The [SDK lifecycle table](https://learn.microsoft.com/en-
 lists the older 22621 kit as out of support. Keep legacy tools isolated. The
 repository does not redistribute SDK or MSVC components. The build uses the
 installed [locked bundle](../../tools/Bcl/README.md) including `win-arm`.
+For a separate trusted `win-arm` implementation pack, add
+`-ExternalRuntimePack <directory>` to either invocation below.
 
 From the repository root, set `$sdkArm` to the actual ARM import library directory.
 
@@ -86,7 +91,7 @@ The test DLL exports one extra wrapper for the OS thread ID. It avoids a
 runtime lookup of a desktop DLL. Package both libraries, their notices and
 the matching Microsoft VCLibs ARM framework dependency in the host.
 
-* Export explicitly with `--invariant-globalization true --tls-provider disabled`
+* Export explicitly with `--min-os 10.0 --invariant-globalization true --tls-provider disabled`
   and configure `-DDN2CPP_USE_CURL=OFF`. Incompatible settings, prebuilt
   runtimes and external link overrides are rejected. The experiment validates
   neither networking nor non-invariant globalization.
@@ -105,9 +110,9 @@ the matching Microsoft VCLibs ARM framework dependency in the host.
 The static gate checks the AppContainer flag, subsystem, Thumb exports and
 unwind table. It matches each DLL and imported name against the ARM SDK
 and Store CRT import libraries, with SHA-256 receipts. Six rejection tests
-cover mislabelled DLLs, wrong architecture and the 6.3 floor. This leaves
+cover mislabelled DLLs, wrong architecture and the Windows 10 AppContainer floor. This leaves
 dynamic resolution, per-build API availability and package eligibility for
-device testing. No AppX was signed, installed or certified here.
+device testing. The DLL test does not build an AppX.
 
 ## Admission on a compatible device
 
@@ -136,7 +141,9 @@ image hashes. Separately export [BclAbi](../BclAbi) and run
 | Rebuild fixed-source win-arm CoreLib in two independent directories | Identical SHA-256 `aae9c8cc77eab38dc4de51eb2fd4927917fc53a7abd05d6c66c1c8350586aa82` |
 | 32 source profiles / nine raw controls | Pass, including relocation and negative selection |
 | BclAbi on win-arm | Locked, external and no ILDiet static checks. MSVC linked, 115 direct imports, 2,817 unwind entries |
-| WindowsArm32 probe on win-arm | MSVC linked, 117 direct imports, 2,862 unwind entries. Independent DLL has four Thumb exports |
-| WindowsStore ARM32 DLLs | BclAbi linked with 174 imports and 1,960 unwind entries. WindowsArm32 linked with 182 imports and 2,001 unwind entries. Test DLL has five Thumb exports |
+| WindowsArm32 probe on win-arm | MSVC linked for 6.2 with 118 direct imports and 2,882 unwind entries. Independent DLL has four Thumb exports |
+| WindowsStore ARM32 DLLs | BclAbi linked with 174 imports and 1,960 unwind entries. WindowsArm32 linked with 181 imports and 2,015 unwind entries. Test DLL has five Thumb exports |
 | Native controls | Stock .NET x64 passed. WindAOT x64 and x86 passed with GC mode 0 and 1. ARM64 cross-linked |
-| ARM32 Windows runtime, Windows RT and UWP installation | Unverified. No suitable Windows ARM32 device or OS emulator was available |
+| Windows 10 ARM32 build 15035 under QEMU | The default 6.2 desktop ABI probe passed all ten checks with incremental GC both off and on. WindowsFinalizers passed with the default and explicit 6.2, 6.3 and 10.0 targets |
+| Windows RT 8.1 under QEMU | Code Integrity event 3033 blocked both a native ARMNT control and WindAOT desktop probes before entry. Windows RT 8.0 execution remains untested |
+| Packaged activation | Store 8.1 and UWP AppX builds were cross-compiled. Deployment on these guests has not yet reached activation |

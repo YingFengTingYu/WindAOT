@@ -35,7 +35,9 @@ if (Test-Path -LiteralPath $manifest -PathType Leaf) {
     }
 }
 $Arch = $Arch.ToLowerInvariant()
-if (($Arch -eq 'x64' -and $MinOS -eq '5.1') -or ($Arch -in 'arm64','arm32' -and $MinOS -and $MinOS -ne '10.0')) {
+if (($Arch -eq 'x64' -and $MinOS -eq '5.1') -or
+    ($Arch -eq 'arm64' -and $MinOS -and $MinOS -ne '10.0') -or
+    ($Arch -eq 'arm32' -and $MinOS -and $MinOS -notin '6.2','6.3','10.0')) {
     throw "Windows $MinOS does not support $Arch."
 }
 if (!$BuildDirectory) { $BuildDirectory = Join-Path $PSScriptRoot "build-$Arch" }
