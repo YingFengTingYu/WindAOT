@@ -46,6 +46,22 @@ class GuestTests(unittest.TestCase):
         self.assertEqual(run.classify(*args), "unsupported")
         self.assertEqual(run.classify(args[0], "version=" + run.SYSTEMS["win7"], *args[2:]), "failed")
 
+    def test_unicode_control_requires_an_exact_match_and_recorded_code_page(self):
+        text = '中文??/"字=值\nModuleInitializer=PASS\nMain=PASS\n'
+        control = self.root / "control.log"
+        output = self.root / "output.log"
+        control.write_bytes(text.encode("utf-8"))
+        output.write_bytes(text.replace("\n", "\r\n").encode("cp936"))
+        case = "AppContextRuntimeProperties"
+        self.assertTrue(run.same_guest_text(case, control, output, 936))
+        self.assertFalse(run.same_guest_text(case, control, output, None))
+        self.assertFalse(run.same_guest_text(case, control, output, 1252))
+        self.assertFalse(run.same_guest_text("FloatBoundaries", control, output, 936))
+        output.write_bytes(text.replace("值", "?").encode("cp936"))
+        self.assertFalse(run.same_guest_text(case, control, output, 936))
+        output.write_bytes(text.encode("cp936") + b"\x81")
+        self.assertFalse(run.same_guest_text(case, control, output, 936))
+
     def test_incomplete_build_cannot_publish_a_partial_batch(self):
         args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None)
         run.save(self.root / "results.json", {

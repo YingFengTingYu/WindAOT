@@ -58,6 +58,22 @@ def same_text(control, output):
             and control.stat().st_size != 0)
 
 
+def same_guest_text(case, control, output, code_page):
+    if same_text(control, output):
+        return True
+    # The redirected Windows console on XP can use the system ANSI code
+    # page. Only this probe emits non-ASCII text. Require an exact Unicode
+    # match and a recorded guest code page, without replacement characters.
+    if case != "AppContextRuntimeProperties" or not code_page:
+        return False
+    try:
+        expected = control.read_bytes().decode("utf-8").splitlines()
+        actual = output.read_bytes().decode(f"cp{code_page}").splitlines()
+        return bool(expected) and expected == actual
+    except (LookupError, UnicodeError):
+        return False
+
+
 def run(log, command, env=None, timeout=3600):
     with log.open("wb") as f:
         try:
@@ -336,6 +352,8 @@ def guest(args):
                 raise ValueError(f"Unexpected guest for {name}: {system}")
             if system.startswith("version=6.2.") and "version-api=RtlGetVersion" not in text.splitlines():
                 raise ValueError("Ambiguous Windows 8 result. Rebuild Guest.cpp and repeat the run.")
+            cp = re.search(r"^ansi-code-page=([0-9]{1,5})$", text, re.M)
+            code_page = int(cp[1]) if cp else None
             runs = re.findall(r"gc=(\d) exit=(\d+) ms=(\d+)", text)
             codes = [int(code) for mode, code, ms in runs]
             status = "failed"
@@ -343,13 +361,15 @@ def guest(args):
                     all(base.with_suffix(f".{gc}.log").is_file() for gc in (0, 1))):
                 status = classify(name, system, codes, row["expected"], base)
                 if case in COMPARE and (row.get("control") != 0 or not all(
-                        same_text(args.out / case / "control.log", base.with_suffix(f".{gc}.log"))
+                        same_guest_text(case, args.out / case / "control.log", base.with_suffix(f".{gc}.log"), code_page)
                         for gc in (0, 1))):
                     status = "control-mismatch"
             observed[name] = {"status": status, "exit": codes, "ms": [int(r[2]) for r in runs],
                               "system": system, "sha256": row["sha256"]}
             if row.get("companion"):
                 observed[name]["companions"] = {dll: images[dll] for dll in row["companion"]}
+            if code_page:
+                observed[name]["ansi_code_page"] = code_page
     if args.action == "collect":
         save(args.out / ("guest-" + args.label + ".json"), observed)
         return int(not observed or any(r["status"] != "pass" for r in observed.values()))

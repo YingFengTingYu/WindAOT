@@ -135,6 +135,7 @@ static void test(const Path& base, const Path& temp)
     fprintf(report, "version=%lu.%lu.%lu sp=%u arch=%u\nversion-api=RtlGetVersion\n",
             os.dwMajorVersion, os.dwMinorVersion, os.dwBuildNumber, os.wServicePackMajor,
             info.wProcessorArchitecture);
+    fprintf(report, "ansi-code-page=%u\n", GetACP());
     WIN32_FIND_DATAW entry;
     HANDLE find = FindFirstFileW((base + L"\\*.exe").c_str(), &entry);
     Path dir = temp + L"WindAOT-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount());
