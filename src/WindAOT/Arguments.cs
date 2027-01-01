@@ -72,6 +72,7 @@ internal sealed class Arguments
     internal string Platform => Profile.Platform;
     internal Dictionary<string, bool> FeatureSwitches { get; } = new(StringComparer.Ordinal);
     internal List<string> References { get; } = [];
+    internal List<string> DirectPInvokes { get; } = [];
     internal List<string> UnmanagedEntryPointAssemblies { get; } = [];
     internal List<string> Content { get; } = [];
     internal List<string> AndroidArguments { get; } = [];
@@ -161,6 +162,7 @@ internal sealed class Arguments
         --predefined-cultures-only <bool> Override System.Globalization.PredefinedCulturesOnly.
         --feature <name> <bool>           Fold FeatureSwitchDefinition getters. Repeatable. Leaves AppContext unchanged.
         --reflection-root <type>          Keep reflection metadata. Repeatable.
+        --direct-pinvoke <module[!entry]> Bind an exact native import at link time. Repeatable.
         --preinitstatics                  Evaluate supported application static initializers during export.
         --stack-trace-line-numbers        Embed file paths and lines from matching application portable PDBs.
         --rdxml <file>                    Read NativeAOT runtime directives. Repeatable.
@@ -390,6 +392,15 @@ internal sealed class Arguments
                 case "--rdxml":
                     directivePaths.Add(Path.GetFullPath(Next()));
                     result.RuntimeDirectives.Add(new RuntimeDirectiveFile(directivePaths[^1]));
+                    break;
+                case "--direct-pinvoke":
+                    string selector = Next();
+                    if (selector.Contains('\0') || selector.StartsWith('!') || selector.EndsWith('!')
+                        || selector.Count(c => c == '!') > 1)
+                        throw new ArgumentException("Use --direct-pinvoke module or module!entrypoint.");
+                    if (result.DirectPInvokes.Contains(selector))
+                        throw new ArgumentException($"Duplicate --direct-pinvoke '{selector}'.");
+                    result.DirectPInvokes.Add(selector);
                     break;
                 case "--reference" or "-r": result.References.Add(Path.GetFullPath(Next())); break;
                 case "--content": result.Content.Add(Path.GetFullPath(Next())); break;

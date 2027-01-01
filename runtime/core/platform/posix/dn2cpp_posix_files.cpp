@@ -193,6 +193,27 @@ void* SystemNative_MMap(void* address, uint64_t length, int32_t protection, int3
     return result == MAP_FAILED ? nullptr : result;
 }
 
+// Apply the fixed managed PAL protection flags to an existing mapped range.
+// Used by the official BCL bounded-memory tests as well as explicit native imports.
+int32_t SystemNative_MProtect(void* address, uint64_t length, int32_t protection)
+{
+    if (length > SIZE_MAX)
+    {
+        errno = ERANGE;
+        return -1;
+    }
+    if (protection & ~7)
+    {
+        errno = EINVAL;
+        return -1;
+    }
+    int prot = PROT_NONE;
+    if (protection & 1) prot |= PROT_READ;
+    if (protection & 2) prot |= PROT_WRITE;
+    if (protection & 4) prot |= PROT_EXEC;
+    return ::mprotect(address, static_cast<size_t>(length), prot);
+}
+
 int32_t SystemNative_LockFileRegion(intptr_t fd, int64_t offset, int64_t length, int16_t kind)
 {
     if (offset < 0 || length < 0)
@@ -415,6 +436,56 @@ int32_t SystemNative_GetSpaceInfoForMountPoint(const char* name, MountSpace* inf
     info->free = bytes * static_cast<uint64_t>(stats.f_bfree);
     info->total = bytes * static_cast<uint64_t>(stats.f_blocks);
     return 0;
+}
+
+char* SystemNative_RealPath(const char* path)
+{
+    if (!path)
+    {
+        errno = EFAULT;
+        return nullptr;
+    }
+    return ::realpath(path, nullptr);
+}
+
+int32_t SystemNative_GetFileSystemTypeNameForMountPoint(const char* name, char* formatNameBuffer,
+                                                       int32_t bufferLength, int64_t* formatType)
+{
+    if (!name || !formatNameBuffer || !formatType || bufferLength <= 0)
+    {
+        errno = EINVAL;
+        return -1;
+    }
+    formatNameBuffer[0] = '\0';
+    *formatType = -1;
+#if defined(__linux__)
+    struct statfs stats{};
+    if (::statfs(name, &stats) != 0) return -1;
+    *formatType = static_cast<int64_t>(stats.f_type);
+    return 0;
+#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__) || defined(__NetBSD__)
+#if defined(__NetBSD__)
+    struct statvfs stats{};
+    if (::statvfs(name, &stats) != 0) return -1;
+#else
+    struct statfs stats{};
+    if (::statfs(name, &stats) != 0) return -1;
+#endif
+    const size_t len = std::strlen(stats.f_fstypename);
+    if (len >= static_cast<size_t>(bufferLength))
+    {
+        const size_t cap = static_cast<size_t>(bufferLength) - 1;
+        std::memcpy(formatNameBuffer, stats.f_fstypename, cap);
+        formatNameBuffer[cap] = '\0';
+        errno = ERANGE;
+        return -1;
+    }
+    std::memcpy(formatNameBuffer, stats.f_fstypename, len + 1);
+    return 0;
+#else
+    errno = ENOTSUP;
+    return -1;
+#endif
 }
 
 double SystemNative_GetCpuUtilization(ProcessCpuTimes* previous)
