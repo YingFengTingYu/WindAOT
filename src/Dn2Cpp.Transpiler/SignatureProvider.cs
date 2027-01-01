@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Linq;
 using System.Reflection.Metadata;
+using System.Runtime.InteropServices;
 
 namespace Dn2Cpp;
 
@@ -50,7 +51,12 @@ internal sealed class SignatureProvider : ISignatureTypeProvider<TypeDesc, objec
     public TypeDesc GetGenericInstantiation(TypeDesc genericType, ImmutableArray<TypeDesc> typeArguments)
     {
         if (genericType.Kind == TypeKind.Template)
-            return TypeDesc.MakeClass(_compilation.Instantiate(genericType.TemplateModule!, genericType.TemplateHandle, typeArguments.ToArray()));
+        {
+            // Instantiate treats the argument vector as an immutable key,
+            // even on a cache miss. Keep the decoder's backing storage.
+            var args = ImmutableCollectionsMarshal.AsArray(typeArguments)!;
+            return TypeDesc.MakeClass(_compilation.Instantiate(genericType.TemplateModule!, genericType.TemplateHandle, args));
+        }
         // A closed instantiation of a base-image generic type: the hot-update
         // patch converter resolves it to its mangled registry name against the
         // base ABI manifest (or rejects it as absent from the base image). The
