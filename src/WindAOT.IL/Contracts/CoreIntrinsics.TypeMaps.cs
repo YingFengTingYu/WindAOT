@@ -188,7 +188,7 @@ internal static class CoreIntrinsicTypeMaps
 
     internal static bool IsCultureIdentityName(string name) =>
         IsCultureCalendarGetterName(name) || name is "get_Parent" or "get_EnglishName" or "get_UseUserOverride"
-            or "GetCultureInfo" or "get_CachedCulturesByName" or "GetCalendarInstance" or "GetCalendarInstanceRare"
+            or "GetCultureInfo" or "GetCultureInfoByIetfLanguageTag" or "get_CachedCulturesByName" or "GetCalendarInstance" or "GetCalendarInstanceRare"
             or "get_DateTimeFormat" or "set_DateTimeFormat" or "Clone" or "ReadOnly" or "VerifyWritable";
 
     internal static bool IsCultureIdentityMethod(MetadataReader reader, MethodDefinitionHandle handle, string name)
@@ -199,10 +199,11 @@ internal static class CoreIntrinsicTypeMaps
         var owner = method.GetDeclaringType();
         var type = reader.GetTypeDefinition(owner);
         bool lookup = name == "GetCultureInfo";
+        bool ietf = name == "GetCultureInfoByIetfLanguageTag";
         bool cache = name == "get_CachedCulturesByName";
         bool factory = name is "GetCalendarInstance" or "GetCalendarInstanceRare";
         var attributes = MethodAttributes.Public | MethodAttributes.HideBySig |
-            (lookup ? MethodAttributes.Static : MethodAttributes.SpecialName);
+            (lookup || ietf ? MethodAttributes.Static : MethodAttributes.SpecialName);
         if (factory) attributes = MethodAttributes.Assembly | MethodAttributes.HideBySig | MethodAttributes.Static;
         if (cache) attributes = MethodAttributes.Private | MethodAttributes.HideBySig | MethodAttributes.Static | MethodAttributes.SpecialName;
         if (name == "ReadOnly") attributes = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Static;
@@ -218,8 +219,8 @@ internal static class CoreIntrinsicTypeMaps
             || method.GetGenericParameters().Count != 0 || method.ImplAttributes != MethodImplAttributes.IL
             || method.RelativeVirtualAddress == 0) return false;
         var signature = reader.GetBlobReader(method.Signature);
-        if (signature.RemainingBytes < 3 || signature.ReadByte() != (lookup || cache || factory || name == "ReadOnly" ? 0 : 0x20)
-            || signature.ReadByte() != (lookup ? 2 : factory || name is "ReadOnly" or "set_DateTimeFormat" ? 1 : 0)) return false;
+        if (signature.RemainingBytes < 3 || signature.ReadByte() != (lookup || ietf || cache || factory || name == "ReadOnly" ? 0 : 0x20)
+            || signature.ReadByte() != (lookup ? 2 : ietf || factory || name is "ReadOnly" or "set_DateTimeFormat" ? 1 : 0)) return false;
         if (name is "Clone" or "VerifyWritable")
             return signature.RemainingBytes == 1 && signature.ReadByte() ==
                 (byte)(name == "Clone" ? SignatureTypeCode.Object : SignatureTypeCode.Void);
@@ -262,6 +263,7 @@ internal static class CoreIntrinsicTypeMaps
         if (name == "ReadOnly")
             return signature.ReadByte() == (byte)SignatureTypeKind.Class && signature.ReadTypeHandle() == owner
                 && signature.RemainingBytes == 0;
+        if (ietf) return signature.RemainingBytes == 1 && signature.ReadByte() == (byte)SignatureTypeCode.String;
         return lookup ? signature.RemainingBytes == 2 && signature.ReadByte() == (byte)SignatureTypeCode.String
             && (SignatureTypeCode)signature.ReadByte() is SignatureTypeCode.Boolean or SignatureTypeCode.String
             : signature.RemainingBytes == 0;

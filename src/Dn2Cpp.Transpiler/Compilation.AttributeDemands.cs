@@ -342,6 +342,16 @@ internal sealed partial class Compilation
         }
         foreach (var cls in Classes.ToList())
         {
+            // A framework type explicitly retained for reflection is also an
+            // eligible provider for a typed attribute read. Keep only its
+            // admitted type-level rows, not the unrelated framework attributes.
+            if (!cls.Handle.IsNil && !IsUserModule(cls.Module) && IsReflectionRoot(cls)
+                && _boundAttributeProviders.Add((cls.Module.Index, cls.Handle)))
+            {
+                var attributes = cls.Module.Reader.GetTypeDefinition(cls.Handle).GetCustomAttributes();
+                ReachAttributeRows(cls.Module, attributes, _boundAttributeFilters, construct: true);
+                changed = true;
+            }
             if (!(CarriesUnretainedRows(cls) || ReferencedTypes.Contains(cls)
                 || ForceEmittedClasses.Contains(cls) || _reflectionMetadataOwnersSeen.Contains(cls)))
                 continue;

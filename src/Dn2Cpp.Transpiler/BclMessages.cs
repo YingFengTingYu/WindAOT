@@ -324,6 +324,7 @@ internal static class BclMessages
         "Argument_NullCharInPath",
         "System.IO.MemoryMappedFiles:Argument_MapNameEmptyString",
         "System.IO.MemoryMappedFiles:ArgumentOutOfRange_PositiveOrDefaultCapacityRequired",
+        "Argument_InvalidFileModeAndAccessCombo",
         "System.IO.MemoryMappedFiles:Argument_NewMMFAppendModeNotAllowed",
         "System.IO.MemoryMappedFiles:Argument_NewMMFTruncateModeNotAllowed",
         "System.IO.MemoryMappedFiles:Argument_NewMMFWriteAccessNotAllowed",

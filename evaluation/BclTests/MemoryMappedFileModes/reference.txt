@@ -1,0 +1,6 @@
+create-new:4096/91
+exists:4096/91
+create-truncate:1024/0
+open-or-create:1024/19
+empty:<null>/False
+readonly:access/False/Combining FileMode: Create with FileAccess: Read is invalid. (Parameter 'access')
