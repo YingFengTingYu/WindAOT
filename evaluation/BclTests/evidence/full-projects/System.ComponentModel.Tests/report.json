@@ -1,0 +1,111 @@
+{
+  "project": "src/libraries/System.ComponentModel/tests/System.ComponentModel.Tests.csproj",
+  "assembly": "System.ComponentModel.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 4.76,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 8.9,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.32,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 93.23,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime": {
+      "exit": 0,
+      "elapsed": 2.26,
+      "log": "configure-shared-runtime.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 163.84,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.02,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.06,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "c1b1c82302af9d863aafafda6abaab7cfe99e7917ad9d048c08357517e0df6d8",
+  "input_path": "official-runtime/artifacts/bin/System.ComponentModel.Tests/Release/net11.0/publish/System.ComponentModel.Tests.dll",
+  "reference": {
+    "assembly": {
+      "name": "System.ComponentModel.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "12:33:45",
+      "total": "5",
+      "passed": "5",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.098",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.ComponentModel.Tests.ComponentModelTests.SystemComponentModel_Interfaces_LoadedSuccessfully": {
+        "Pass": 1
+      },
+      "System.ComponentModel.Tests.CancelEventArgsTests.Cancel_Set_GetReturnsExpected": {
+        "Pass": 1
+      },
+      "System.ComponentModel.Tests.CancelEventArgsTests.Ctor_Default": {
+        "Pass": 1
+      },
+      "System.ComponentModel.Tests.CancelEventArgsTests.Ctor_Cancel": {
+        "Pass": 2
+      }
+    }
+  },
+  "elf_sha256": "83f34b58bbabf628be5d70a10939cba5ce838d157976401d09b47a80d1967d83",
+  "native": {
+    "assembly": {
+      "name": "System.ComponentModel.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "12:38:05",
+      "total": "5",
+      "passed": "5",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.002",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.ComponentModel.Tests.ComponentModelTests.SystemComponentModel_Interfaces_LoadedSuccessfully": {
+        "Pass": 1
+      },
+      "System.ComponentModel.Tests.CancelEventArgsTests.Cancel_Set_GetReturnsExpected": {
+        "Pass": 1
+      },
+      "System.ComponentModel.Tests.CancelEventArgsTests.Ctor_Default": {
+        "Pass": 1
+      },
+      "System.ComponentModel.Tests.CancelEventArgsTests.Ctor_Cancel": {
+        "Pass": 2
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}

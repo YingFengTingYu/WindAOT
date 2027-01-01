@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<assembly name="System.ComponentModel.Tests.dll" environment="64-bit .NET .NET 11.0 [collection-per-class, non-parallel]" test-framework="xUnit.net 2.9.3.0" run-date="2027-01-01" run-time="12:33:45" total="5" passed="5" failed="0" skipped="0" time="0.098" errors="0">
+  <errors />
+  <collection total="1" passed="1" failed="0" skipped="0" name="Test collection for System.ComponentModel.Tests.ComponentModelTests" time="0.006">
+    <test name="System.ComponentModel.Tests.ComponentModelTests.SystemComponentModel_Interfaces_LoadedSuccessfully" type="System.ComponentModel.Tests.ComponentModelTests" method="SystemComponentModel_Interfaces_LoadedSuccessfully" time="0.0063540999999999996789012968" result="Pass" />
+  </collection>
+  <collection total="4" passed="4" failed="0" skipped="0" name="Test collection for System.ComponentModel.Tests.CancelEventArgsTests" time="0.006">
+    <test name="System.ComponentModel.Tests.CancelEventArgsTests.Cancel_Set_GetReturnsExpected" type="System.ComponentModel.Tests.CancelEventArgsTests" method="Cancel_Set_GetReturnsExpected" time="0.0008115999999999999950373031" result="Pass" />
+    <test name="System.ComponentModel.Tests.CancelEventArgsTests.Ctor_Default" type="System.ComponentModel.Tests.CancelEventArgsTests" method="Ctor_Default" time="0.0000516000000000000006296179" result="Pass" />
+    <test name="System.ComponentModel.Tests.CancelEventArgsTests.Ctor_Cancel(cancel: True)" type="System.ComponentModel.Tests.CancelEventArgsTests" method="Ctor_Cancel" time="0.0039524000000000000104583009" result="Pass" />
+    <test name="System.ComponentModel.Tests.CancelEventArgsTests.Ctor_Cancel(cancel: False)" type="System.ComponentModel.Tests.CancelEventArgsTests" method="Ctor_Cancel" time="0.0007213000000000000227345920" result="Pass" />
+  </collection>
+</assembly>
