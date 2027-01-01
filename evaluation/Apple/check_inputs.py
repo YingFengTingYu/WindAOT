@@ -30,12 +30,22 @@ def check_resources(project, root):
     (source / "obsolete").write_bytes(b"old asset")
     run(*command)
     require((bundle / "obsolete").read_bytes() == b"old asset", "Missing new resource")
+    previous, = root.glob("previous.*")
     (source / "obsolete").rename(source / "新 文件")
+    # Xcode Archive can use the same configuration as a regular Build while
+    # producing its own .app. It must not change the first product's history.
+    archive = root / "staging/test.app"
+    archive.mkdir(parents=True)
+    run("cmake", f"-Dbundle={archive}", *command[2:])
+    require((archive / "新 文件").is_file() and (bundle / "obsolete").is_file(),
+            "Archive touched the original product")
     run(*command)
     require((bundle / "新 文件").read_bytes() == b"old asset" and not (bundle / "obsolete").exists(),
             "Stale file after renaming a resource")
     (source / "新 文件").unlink()
     run(*command)
+    run("cmake", f"-Dbundle={archive}", *command[2:])
+    require(not (archive / "新 文件").exists(), "Archive retained a deleted resource")
     require((bundle / "keep").read_bytes() == b"not a resource" and not (bundle / "新 文件").exists(),
             "Bundle cleanup must only remove previously copied resources")
     changing = source / "entry"
@@ -44,6 +54,15 @@ def check_resources(project, root):
     changing.rename(source / "Entry")
     run(*command)
     require("Entry" in os.listdir(bundle) and "entry" not in os.listdir(bundle), "Case-only rename lost")
+    (source / "Media/Icons").mkdir(parents=True)
+    (source / "Media/Icons/icon").write_bytes(b"data")
+    run(*command)
+    (source / "Media").rename(source / "media")
+    (source / "media/Icons").rename(source / "media/icons")
+    run(*command)
+    require("media" in os.listdir(bundle) and "Media" not in os.listdir(bundle)
+            and "icons" in os.listdir(bundle / "media") and "Icons" not in os.listdir(bundle / "media")
+            and (bundle / "media/icons/icon").read_bytes() == b"data", "Directory case was not updated")
     (source / "Entry").unlink()
     changing.mkdir()
     (changing / "nested").write_bytes(b"nested")

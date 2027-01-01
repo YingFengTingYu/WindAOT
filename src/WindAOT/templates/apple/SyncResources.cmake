@@ -1,12 +1,18 @@
 # *.app already contains the executable and may contain signed frameworks
 # and a profile. Only remove files recorded by a previous build of this
-# configuration. Never mirror or erase the bundle directory.
+# product. A scheme's Build and Archive actions can use the same configuration
+# but separate product directories.
 cmake_minimum_required(VERSION 3.20)
 if(NOT IS_DIRECTORY "${bundle}" OR IS_SYMLINK "${bundle}" OR
-   NOT IS_DIRECTORY "${source}" OR IS_SYMLINK "${source}" OR IS_SYMLINK "${previous}")
+   NOT IS_DIRECTORY "${source}" OR IS_SYMLINK "${source}")
     message(FATAL_ERROR "Unexpected bundle resource path")
 endif()
 file(REAL_PATH "${bundle}" root)
+string(SHA256 product "${root}")
+string(APPEND previous ".${product}")
+if(IS_SYMLINK "${previous}" OR IS_DIRECTORY "${previous}")
+    message(FATAL_ERROR "Unexpected bundle resource path: ${previous}")
+endif()
 set(reserved windresources.sha256)
 if(folder STREQUAL "/Contents/Resources")
     if(IS_SYMLINK "${root}/Contents" OR IS_SYMLINK "${root}${folder}")
@@ -45,9 +51,12 @@ endfunction()
 
 file(GLOB_RECURSE entries LIST_DIRECTORIES true RELATIVE "${source}" "${source}/*")
 set(current "")
+set(directories "")
 foreach(item IN LISTS entries)
     check_path("${item}")
-    if(NOT IS_DIRECTORY "${source}/${item}")
+    if(IS_DIRECTORY "${source}/${item}")
+        list(APPEND directories "${item}")
+    else()
         list(APPEND current "${item}")
     endif()
 endforeach()
@@ -64,10 +73,10 @@ if(EXISTS "${previous}")
         if(EXISTS "${root}/${item}")
             message(FATAL_ERROR "Could not remove obsolete resource: ${item}")
         endif()
-        # A directory can become a file on the next build. Never recurse
-        # into a directory that may have acquired non-exported children.
+        # Match actual directory spellings even on a case-insensitive volume.
+        # rmdir leaves any directory with non-exported children intact.
         get_filename_component(parent "${item}" DIRECTORY)
-        while(NOT parent STREQUAL "" AND NOT IS_DIRECTORY "${source}/${parent}")
+        while(NOT parent STREQUAL "" AND NOT parent IN_LIST directories)
             execute_process(COMMAND /bin/rmdir "${root}/${parent}" RESULT_VARIABLE status ERROR_QUIET)
             if(NOT status EQUAL 0)
                 break()
