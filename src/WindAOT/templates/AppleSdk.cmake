@@ -8,18 +8,7 @@ function(wind_apple_sdk target)
     target_sources(${target} PRIVATE ${_sources})
     set_source_files_properties(${_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fno-objc-arc)
     target_include_directories(${target} PRIVATE "${_root}/native")
-    # A static SDK or binding archive can pull in Swift compatibility objects.
-    # Resolve them in the active toolchain for this SDK, including simulators.
-    execute_process(COMMAND "${_wind_xcrun}" --sdk "${_wind_sdk}" --find swiftc
-        OUTPUT_VARIABLE _swiftc OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
-    get_filename_component(_swift_bin "${_swiftc}" DIRECTORY)
-    # Xcode appends configuration subdirectories to LIBRARY_SEARCH_PATHS.
-    # These toolchain directories contain the archives directly.
-    foreach(_dir IN ITEMS "${_swift_bin}/../lib/swift/${_wind_sdkName}" "${_wind_sdk_path}/usr/lib/swift")
-        if(IS_DIRECTORY "${_dir}")
-            target_link_options(${target} PRIVATE "-L${_dir}")
-        endif()
-    endforeach()
+    _wind_apple_swift(${target})
     file(STRINGS "${_root}/linker-flags.txt" _flags)
     get_target_property(_linked ${target} LINK_LIBRARIES)
     get_target_property(_runtime_links dn2cpp::dn2cpp_runtime INTERFACE_LINK_LIBRARIES)

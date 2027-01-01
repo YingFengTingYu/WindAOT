@@ -42,7 +42,12 @@ internal sealed partial class AppleExport
             if (Entry == "console")
             {
                 var console = Model.ConsoleHost!;
-                files.Add(Path.Combine(templates, console.Source), "apple/ConsoleMain.m");
+                if (console.Source == "WatchConsole.swift")
+                {
+                    Copy(console.Source);
+                    Copy("WatchMain.h");
+                }
+                else files.Add(Path.Combine(templates, console.Source), "apple/ConsoleMain.m");
                 Frameworks.AddRange(console.Frameworks);
             }
             else Copy("ManagedMain.m");

@@ -688,6 +688,15 @@ else()
             set(_dn2cpp_gc_root "${DN2CPP_ROOT}/third_party/bdwgc")
         endif()
         add_library(dn2cpp_gc STATIC "${_dn2cpp_gc_root}/extra/gc.c")
+        if(CMAKE_SYSTEM_NAME STREQUAL "watchOS")
+            # watchOS excludes the Mach thread state/suspend interfaces. Use
+            # the collector's pthread stop protocol, including for simulators.
+            if(NOT DN2CPP_GC_BACKEND STREQUAL "unity")
+                message(FATAL_ERROR "watchOS requires the bundled Unity collector")
+            endif()
+            target_compile_definitions(dn2cpp_gc PUBLIC GC_WIND_WATCHOS
+                PRIVATE SIG_SUSPEND=SIGUSR1 SIG_THR_RESTART=SIGUSR2 GC_EXPLICIT_SIGNALS_UNBLOCK)
+        endif()
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "musl")
             # Older collector ports infer main-image DATASTART from __environ,
             # which in musl resides in libc rather than the executable's crt0.

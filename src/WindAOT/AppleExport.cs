@@ -20,7 +20,8 @@ internal sealed record AppleApplicationModel(string PlatformName, string Minimum
         TargetSystem.TvOS => Mobile(profile, "AppleTVOS", "AppleTVSimulator"),
         TargetSystem.VisionOS => Mobile(profile, "XROS", "XRSimulator"),
         TargetSystem.WatchOS => new(profile.Apple!.Simulator ? "WatchSimulator" : "WatchOS",
-            "MinimumOSVersion", DeviceIpa: !profile.Apple.Simulator),
+            "MinimumOSVersion", ConsoleHost: AppleTarget.VersionNumber(profile.MinOS!, "--min-os").Major >= 9
+                ? new("WatchConsole.swift", ["SwiftUI"]) : null, DeviceIpa: !profile.Apple.Simulator),
         _ => throw new NotSupportedException($"No application model for {profile.Platform}.")
     };
 

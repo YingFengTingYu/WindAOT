@@ -1391,7 +1391,8 @@ GC_INNER size_t GC_page_size = 0;
 # define HAVE_GET_STACK_BASE
 #endif /* THREADS && (HAVE_PTHREAD_ATTR_GET_NP || HAVE_PTHREAD_GETATTR_NP) */
 
-#if defined(GC_DARWIN_THREADS) && !defined(NO_PTHREAD_GET_STACKADDR_NP)
+#if (defined(GC_DARWIN_THREADS) || defined(GC_WIND_WATCHOS)) \
+    && !defined(NO_PTHREAD_GET_STACKADDR_NP)
 # include <pthread.h>
 
   GC_API int GC_CALL GC_get_stack_base(struct GC_stack_base *b)

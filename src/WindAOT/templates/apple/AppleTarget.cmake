@@ -1,5 +1,37 @@
 # Called in the runtime directory, which owns the generated target and its
 # build phases. The same product is built by Ninja and by native Xcode schemes.
+# A static SDK or binding archive and the SwiftUI host can pull in Swift
+# compatibility objects. Resolve them for this SDK, including simulators.
+function(_wind_apple_swift target)
+    execute_process(COMMAND "${_wind_xcrun}" --sdk "${_wind_sdk}" --find swiftc
+        OUTPUT_VARIABLE _swiftc OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    get_filename_component(_swift_bin "${_swiftc}" DIRECTORY)
+    # Xcode appends configuration subdirectories to LIBRARY_SEARCH_PATHS.
+    # These toolchain directories contain the archives directly.
+    foreach(_dir IN ITEMS "${_swift_bin}/../lib/swift/${_wind_sdkName}" "${_wind_sdk_path}/usr/lib/swift")
+        if(IS_DIRECTORY "${_dir}")
+            target_link_options(${target} PRIVATE "-L${_dir}")
+        endif()
+    endforeach()
+    if(_wind_entry STREQUAL "console")
+        # Compile a single Swift object. The C++ application and its PCH
+        # continue to use the same flags and link driver on both generators.
+        set(_triple "${_wind_nativeArchitecture}-apple-watchos${_wind_minOS}")
+        if(_wind_simulator)
+            string(APPEND _triple "-simulator")
+        endif()
+        set(_swift "${_wind_root}/apple/WatchConsole.swift")
+        set(_header "${_wind_root}/apple/WatchMain.h")
+        set(_object "${CMAKE_CURRENT_BINARY_DIR}/WatchConsole-$<CONFIG>.o")
+        add_custom_command(OUTPUT "${_object}"
+            COMMAND "${_swiftc}" -target "${_triple}" -sdk "${_wind_sdk_path}"
+                -swift-version 5 -parse-as-library -whole-module-optimization -O
+                -import-objc-header "${_header}" -emit-object "${_swift}" -o "${_object}"
+            DEPENDS "${_swift}" "${_header}" VERBATIM)
+        target_sources(${target} PRIVATE "${_object}")
+    endif()
+endfunction()
+
 function(_wind_apple_sources target)
     if(CMAKE_CXX_COMPILER_ID MATCHES "^(Apple)?Clang$")
         # IL branch targets and locals can outlive a folded control-flow
@@ -21,6 +53,8 @@ function(_wind_apple_sources target)
     if(_wind_entry STREQUAL "sdk")
         include("${_wind_root}/apple-sdk/AppleSdk.cmake")
         wind_apple_sdk(${target})
+    elseif(_wind_entry STREQUAL "console" AND _wind_cmakeSystem STREQUAL "watchOS")
+        _wind_apple_swift(${target})
     elseif(_wind_entry STREQUAL "console")
         set(_host "${_wind_root}/apple/ConsoleMain.m")
     elseif(_wind_entry STREQUAL "managed")
