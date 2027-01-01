@@ -1,0 +1,4 @@
+<Directives><Application><Assembly Name="System.Private.CoreLib">
+<Type Name="System.Collections.Generic.IDictionary`2[[System.String, System.Private.CoreLib],[System.String[], System.Private.CoreLib]]" Dynamic="Required All"/>
+<Type Name="System.Collections.Generic.Dictionary`2[[System.String, System.Private.CoreLib],[System.String[], System.Private.CoreLib]]" Dynamic="Required All"/>
+</Assembly></Application></Directives>

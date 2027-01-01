@@ -1,0 +1,3 @@
+BIND InitialValue,NewValue
+REFLECT True InitialValue,NewValue
+SET Replacement
