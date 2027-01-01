@@ -2,6 +2,10 @@
 
 Linux libc is a target dimension, not a host preference. Existing `--platform linux` exports use glibc. Choose `--linux-libc musl` (MSBuild: `WindAOTLinuxLibc=musl`) and a CPU for a separate `linux-musl-*` runtime pack. The portable Linux BCL layer is shared only after auditing the signed Microsoft packages' IL, metadata (ignoring MVID), resources and FieldRVA data. The native PAL and CoreLib remain target-specific. `--min-os` describes glibc's symbol-version baseline and cannot be used for musl; the ELF must use the musl dynamic loader and not depend on actual glibc libc versions (the narrow compiler-runtime version alias exception is documented below). This stage does not claim support for static linking or an arbitrary minimum musl version.
 
+## Older musl deployment baseline
+
+The [musl 1.2.0 compatibility experiment](legacy120/README.md) verifies the five original core cases on x64, i686, ARM64 and ARMv7 hard-float against exact upstream 1.2.0 libc with the pinned GCC support-library closure. All twenty configurations passed. The newer baseline for other targets is unchanged; RV32 and LoongArch64 were introduced in musl 1.2.5. This is a per-target verified libc baseline, not certification of an entire historical distribution or all kernel versions.
+
 ## Verified core matrix (current checkpoint)
 
 All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all eighteen introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All eighteen Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
