@@ -16,7 +16,7 @@ $out = "artifacts/bcl-corelib/results"
 python -B tools/Bcl/CoreLib/build.py --runtime-source $archive --dotnet-root $dotnet --illink-dir $linker --out $out --targets android-arm64 android-x86 linux-s390x win-x64
 ```
 
-Use a new output directory for each build. Replace `--targets ...` with `--all` for the 40-target matrix. Targets run sequentially. Use a local filesystem for best performance. An interrupted run preserves every target already audited.
+Use a new output directory for each build. Replace `--targets ...` with `--all` for the 62-target matrix. Targets run sequentially. Use a local filesystem for best performance. An interrupted run preserves every target already audited.
 
 On an ARM64 Mac with the SDK installed at `/usr/local/share/dotnet`, use the following commands to build and verify just the Apple CoreLibs. The managed build itself does not require an Apple SDK.
 
@@ -69,12 +69,15 @@ $reference = "$HOME/.nuget/packages/microsoft.netcore.app.runtime.$rid/11.0.1/ru
 & "$dotnet/dotnet.exe" exec --fx-version 11.0.1 "$out/tools/CoreLibTools.dll" compare "$out/$rid/System.Private.CoreLib.dll" $reference
 ```
 
-Use [verify.py](verify.py) on trusted local build directories. It checks all 40 receipts by default. Use `--targets` to restrict verification to a subset. The optional `--repeat` compares build receipts including both DLL digests and all audit data. The optional `--official` runs the generated comparison helper against matching targets in a verified official pack produced by [pack.py](../pack.py). Review the reported control count.
+Use [verify.py](verify.py) on trusted local build directories. It checks all 62 receipts by default. Use `--targets` to restrict verification to a subset. The optional `--repeat` compares build receipts including both DLL digests and all audit data. The optional `--official` runs the generated comparison helper against matching targets in a verified official pack produced by [pack.py](../pack.py). Review the reported control count.
 
 ```powershell
 python -B tools/Bcl/CoreLib/verify.py --out $out --repeat artifacts/bcl-corelib/repeat --targets android-arm64
-python -B tools/Bcl/CoreLib/verify.py --out $out --dotnet-root $dotnet --official artifacts/bcl/official
+python -B tools/Bcl/CoreLib/verify.py --out $out
+python -B tools/Bcl/CoreLib/verify.py --out $out --dotnet-root $dotnet --official artifacts/bcl/official --targets osx-arm64 osx-x64 ios-arm64 iossimulator-arm64 iossimulator-x64
 ```
+
+With the 11.0.1 lock, all 62 receipts and all five Apple declaration comparisons pass. Omitting `--targets` in the last command compares all 19 same-RID controls. The check reports all failures and exits with an error for `linux-bionic-arm64` and `linux-bionic-x64`. The [Linux Bionic source profiles](../../../evaluation/LinuxBionic/README.md#bcl-input-audit) use Linux project conditions. Microsoft's Bionic CoreLib includes Android time-zone and special-folder declarations. A separate comparison with the corresponding Linux CoreLib matches all 56,911 ARM64 and 57,081 x64 declarations. This comparison does not establish Bionic PAL or ABI compatibility.
 
 When adding a CPU, update `TARGETS`, `ARCH`, byte order and the compiler's target profile together. Check the MSBuild file list and every new symbol against upstream. Only add a CPU to `CORECLR_CPU` after verifying the VM offset tables. An SDK or runtime upgrade also requires reviewing the archive and binaries, product revision, pinned resources, feature switches, descriptors and public identity.
 

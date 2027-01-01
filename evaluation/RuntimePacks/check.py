@@ -12,7 +12,10 @@ def flags(rid):
         abi = rid.removeprefix("windaot-experimental-android-")
         sdk = ["--min-os", "35"] if abi == "riscv64" else ["--ndk-version", "16.1.4479499", "--min-os", "21"]
         return ["--platform", "android", "--abi", abi, *sdk]
-    os_name, cpu = rid.split("-")
+    os_name, cpu = rid.rsplit("-", 1)
+    if os_name in ("linux-musl", "linux-bionic"):
+        return ["--platform", "linux", "--linux-libc", os_name.removeprefix("linux-"),
+                "--target", "arm32" if cpu == "arm" else cpu]
     if os_name in ("ios", "iossimulator"):
         return ["--platform", "ios", "--abi", "simulator" if os_name == "iossimulator" else "device",
                 "--target", "arm32" if cpu == "arm" else cpu]
@@ -64,7 +67,8 @@ def main():
             "Missing, unknown or duplicate target")
     out.mkdir(parents=True)
     command = ["dotnet", tool] if tool.suffix == ".dll" else [tool]
-    common = ["--check", "--invariant-globalization", "true", "--portable-http", "--jobs", "2"]
+    common = ["--check", "--invariant-globalization", "true", "--portable-http",
+              "--jobs", os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or "2"]
     if external or args.runtime_pack:
         common.extend(["--external-runtime-pack" if external else "--runtime-pack", bundle])
     if args.no_ildiet:
@@ -131,6 +135,8 @@ def main():
         require(metrics["runStatus"] == "completed" and metrics["symbolAuditStatus"] == "executed"
                 and metrics["failedBodyCount"] == metrics["recordedGapCount"] == "0", f"Incomplete check for {rid}")
         if rid.startswith("linux-"):
+            libc = rid.split("-")[1] if rid.count("-") == 2 else "glibc"
+            require(profile["libc"] == libc, f"Wrong Linux libc for {rid}")
             dynamic = native.get("libSystem.Security.Cryptography.Native.OpenSsl.so")
             require(pack.get("openSslLibrarySha256") == dynamic, f"Unexpected OpenSSL PAL identity for {rid}")
         results.append({"rid": rid, "profile": profile, "pack": pack, "measurement": report["measurement"]})

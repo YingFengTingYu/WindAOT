@@ -160,7 +160,13 @@ foreach (string cpu in new[] { "x86", "x64", "arm64", "arm32" }) profiles.Add(De
 foreach (string cpu in new[] { "x86", "x64", "arm32", "arm64", "armv6", "ppc64le", "ppc64", "ppc32",
     "s390x", "riscv64", "riscv32", "mips32", "mips32le", "loongarch64", "sparc64",
     "armv5", "mips64", "mips64le", "sh4", "loongarch32" })
+{
     profiles.Add(Desktop("linux", cpu));
+    if (cpu is not ("sparc64" or "loongarch32"))
+        profiles.Add(TargetProfile.Resolve("linux", cpu, null, null, linuxLibc: "musl"));
+    if (cpu is "x86" or "x64" or "arm32" or "arm64")
+        profiles.Add(TargetProfile.Resolve("linux", cpu, null, null, linuxLibc: "bionic"));
+}
 foreach (string abi in new[] { "arm64-v8a", "armeabi-v7a", "x86", "x86_64", "armeabi", "mips", "mips64", "riscv64" })
     profiles.Add(Android(abi));
 foreach (string rid in new[] { "osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64", "iossimulator-x64",
@@ -226,6 +232,12 @@ foreach (string root in args.Select(Path.GetFullPath))
     Reject(() => linuxPack.RequireReference("app", "System.Private.CoreLib", contractVersion, null, false),
         "Framework reference mismatch");
     Reject(() => linuxPack.Selection(Desktop("linux", "arm64")), "cannot be used");
+    foreach (var libc in new[] { "musl", "bionic" })
+    {
+        var other = TargetProfile.Resolve("linux", "x64", null, null, linuxLibc: libc);
+        Reject(() => linuxPack.Selection(other), "cannot be used");
+        Reject(() => Open(other, root).Selection(linux), "cannot be used");
+    }
     Reject(() => Open(win, root).Selection(win, CryptoProvider.MbedTls), "Linux target");
     Require(linuxPack.Selection(linux, CryptoProvider.MbedTls)!.Identity !=
         linuxPack.Selection(linux, CryptoProvider.OpenSsl)!.Identity, "Distinct provider identities");
