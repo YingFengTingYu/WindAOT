@@ -38,6 +38,14 @@ internal static class Program
         int width = IntPtr.Size;
         Console.WriteLine($"Apple probe {rid} platform={id} ptr={width} arch={RuntimeInformation.ProcessArchitecture} gc={WindAppleGC()}");
         Require(rid.StartsWith(os + "-", StringComparison.Ordinal), "RID");
+        string cpu = rid.Substring(os.Length + 1);
+        Architecture expected = cpu switch
+        {
+            "arm64" or "arm64_32" => Architecture.Arm64, "armv7k" => Architecture.Arm,
+            "x64" => Architecture.X64, "x86" => Architecture.X86, _ => throw new Exception("CPU")
+        };
+        Require(RuntimeInformation.ProcessArchitecture == expected &&
+                width == (cpu is "x86" or "armv7k" or "arm64_32" ? 4 : 8), "ISA and pointer width");
         Require(OperatingSystem.IsMacOS() == (id == 1) && OperatingSystem.IsIOS() == (id is 2 or 6 or 7) &&
                 OperatingSystem.IsMacCatalyst() == (id == 6) && OperatingSystem.IsTvOS() == (id is 3 or 8) &&
                 OperatingSystem.IsWatchOS() == (id is 4 or 9), "OperatingSystem guards");

@@ -13,7 +13,9 @@ endif()
 # A static SDK or binding archive and the SwiftUI host can pull in Swift
 # compatibility objects. Resolve them for this SDK, including simulators.
 function(_wind_apple_swift target)
-    execute_process(COMMAND "${_wind_xcrun}" --sdk "${_wind_sdk}" --find swiftc
+    # The selected sysroot may be a standalone SDK that xcrun cannot
+    # resolve by canonical name. Use the same checked path as swiftc -sdk.
+    execute_process(COMMAND "${_wind_xcrun}" --sdk "${_wind_sdk_path}" --find swiftc
         OUTPUT_VARIABLE _swiftc OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
     get_filename_component(_swift_bin "${_swiftc}" DIRECTORY)
     # Xcode appends configuration subdirectories to LIBRARY_SEARCH_PATHS.

@@ -177,7 +177,19 @@ def check(tool, pack, root):
     entitlements = root / "Network Client.plist"
     entitlements.write_bytes(plistlib.dumps({"com.apple.security.network.client": True}))
 
+    for platform in ("visionos", "visionossimulator", "watchos", "watchossimulator"):
+        run(tool, "--apple-sdk-project", HERE.parent / "AppleSdk/AppleUI/AppleUI.csproj", "--platform", platform,
+            "--check", expect_error="portable net11.0 assembly and native host")
     for command, message in (
+            ([*cli, "--platform", "maccatalyst", "--abi", "device"], "no device/simulator ABI"),
+            ([*cli, "--platform", "tvos", "--abi", "ios-arm64"], "Invalid ABI"),
+            ([*cli, "--platform", "tvossimulator", "--abi", "tvos-arm64"], "device or simulator"),
+            ([*cli, "--platform", "visionos", "--abi", "simulator", "--target", "x64"], "Unsupported visionos"),
+            ([*cli, "--platform", "watchossimulator", "--target", "arm64_32"], "Unsupported watchos"),
+            ([*cli, "--platform", "watchos", "--abi", "watchos-arm64_32", "--target", "arm64"],
+             "must select the same CPU"),
+            ([*cli, "--platform", "watchos", "--target", "armv7k", "--apple-team", "ABCDE12345"],
+             "separate signing settings"),
             ([*ios, "--abi", "device", "--target", "x64"], "Unsupported ios target"),
             ([*sim, "--target", "x64"], "must select the same CPU"),
             ([*sim, "--apple-sdk", "14.0", "--min-os", "15.0"], "older than the deployment target"),

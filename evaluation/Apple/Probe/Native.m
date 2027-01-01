@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#include <CoreGraphics/CGBase.h>
 #include <TargetConditionals.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -7,6 +8,14 @@
 // Check the actual native ABI and collector, independently of the requested
 // target in windaot.json and the process environment.
 extern int GC_is_incremental_mode(void);
+
+// Check the SDK types even for a device slice that cannot run on this Mac.
+_Static_assert(sizeof(long) == sizeof(void *), "Unexpected Darwin C long width");
+_Static_assert(sizeof(CGFloat) == sizeof(void *), "Unexpected CGFloat width");
+#if defined(__aarch64__) && defined(__ILP32__)
+_Static_assert(sizeof(void *) == 4 && TARGET_OS_WATCH && !TARGET_OS_SIMULATOR,
+               "Expected the watchOS arm64_32 device ABI");
+#endif
 
 int WindApplePlatform(void)
 {
