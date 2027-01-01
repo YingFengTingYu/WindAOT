@@ -1,0 +1,198 @@
+{
+  "project": "src/libraries/System.Formats.Asn1/tests/System.Formats.Asn1.Tests.csproj",
+  "target": "linux-x64",
+  "input_sha256": "f3a2873630d3de870e6dbce42467511a6533773e1e145104685d5873d2fc6f99",
+  "reference": {
+    "name": "System.Formats.Asn1.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "14:23:10",
+    "total": "5481",
+    "passed": "5481",
+    "failed": "0",
+    "skipped": "0",
+    "time": "1.467",
+    "errors": "0"
+  },
+  "native": {
+    "name": "System.Formats.Asn1.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "14:30:35",
+    "total": "5481",
+    "passed": "5454",
+    "failed": "27",
+    "skipped": "0",
+    "time": "4.393",
+    "errors": "0"
+  },
+  "reference_xml_sha256": "187f4b41d2f1ec55af4b7873fec5be75ba531a4e6d649352ed8918d93494c05a",
+  "native_xml_sha256": "2b713e650f1a78d8c7bf61078a13ccc2426c4082c815f5216cba8638bc70c6a8",
+  "failing_rows": [
+    {
+      "name": "System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteVisibleString_DoesNotAccessOutsideBounds(payloadLength: 15)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Buffers.BoundedMemory+UnixImplementation`1[System.Char]..ctor()\n   at System.Buffers.BoundedMemory.AllocateWithoutDataPopulation()\n   at System.Buffers.BoundedMemory.Allocate()\n   at System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteVisibleString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteVisibleString_DoesNotAccessOutsideBounds(payloadLength: 16)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Buffers.BoundedMemory+UnixImplementation`1[System.Char]..ctor()\n   at System.Buffers.BoundedMemory.AllocateWithoutDataPopulation()\n   at System.Buffers.BoundedMemory.Allocate()\n   at System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteVisibleString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteVisibleString_DoesNotAccessOutsideBounds(payloadLength: 17)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Buffers.BoundedMemory+UnixImplementation`1[System.Char]..ctor()\n   at System.Buffers.BoundedMemory.AllocateWithoutDataPopulation()\n   at System.Buffers.BoundedMemory.Allocate()\n   at System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteVisibleString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteRestrictedAsciiString_DoesNotAccessOutsideBounds(encodingType: NumericString, payloadLength: 15)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Buffers.BoundedMemory+UnixImplementation`1[System.Char]..ctor()\n   at System.Buffers.BoundedMemory.AllocateWithoutDataPopulation()\n   at System.Buffers.BoundedMemory.Allocate()\n   at System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteRestrictedAsciiString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteRestrictedAsciiString_DoesNotAccessOutsideBounds(encodingType: NumericString, payloadLength: 16)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Buffers.BoundedMemory+UnixImplementation`1[System.Char]..ctor()\n   at System.Buffers.BoundedMemory.AllocateWithoutDataPopulation()\n   at System.Buffers.BoundedMemory.Allocate()\n   at System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteRestrictedAsciiString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteRestrictedAsciiString_DoesNotAccessOutsideBounds(encodingType: NumericString, payloadLength: 17)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Buffers.BoundedMemory+UnixImplementation`1[System.Char]..ctor()\n   at System.Buffers.BoundedMemory.AllocateWithoutDataPopulation()\n   at System.Buffers.BoundedMemory.Allocate()\n   at System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteRestrictedAsciiString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteRestrictedAsciiString_DoesNotAccessOutsideBounds(encodingType: PrintableString, payloadLength: 15)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Buffers.BoundedMemory+UnixImplementation`1[System.Char]..ctor()\n   at System.Buffers.BoundedMemory.AllocateWithoutDataPopulation()\n   at System.Buffers.BoundedMemory.Allocate()\n   at System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteRestrictedAsciiString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteRestrictedAsciiString_DoesNotAccessOutsideBounds(encodingType: PrintableString, payloadLength: 16)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Buffers.BoundedMemory+UnixImplementation`1[System.Char]..ctor()\n   at System.Buffers.BoundedMemory.AllocateWithoutDataPopulation()\n   at System.Buffers.BoundedMemory.Allocate()\n   at System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteRestrictedAsciiString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteRestrictedAsciiString_DoesNotAccessOutsideBounds(encodingType: PrintableString, payloadLength: 17)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Buffers.BoundedMemory+UnixImplementation`1[System.Char]..ctor()\n   at System.Buffers.BoundedMemory.AllocateWithoutDataPopulation()\n   at System.Buffers.BoundedMemory.Allocate()\n   at System.Formats.Asn1.Tests.Writer.SimpleWriterTests.WriteRestrictedAsciiString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadVisibleString_DoesNotAccessOutsideBounds(payloadLength: 15)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadVisibleString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadVisibleString_DoesNotAccessOutsideBounds(payloadLength: 16)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadVisibleString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadVisibleString_DoesNotAccessOutsideBounds(payloadLength: 17)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadVisibleString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadRestrictedAsciiString_DoesNotAccessOutsideBounds(encodingType: NumericString, payloadLength: 15)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadRestrictedAsciiString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadRestrictedAsciiString_DoesNotAccessOutsideBounds(encodingType: NumericString, payloadLength: 16)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadRestrictedAsciiString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadRestrictedAsciiString_DoesNotAccessOutsideBounds(encodingType: NumericString, payloadLength: 17)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadRestrictedAsciiString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadRestrictedAsciiString_DoesNotAccessOutsideBounds(encodingType: PrintableString, payloadLength: 15)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadRestrictedAsciiString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadRestrictedAsciiString_DoesNotAccessOutsideBounds(encodingType: PrintableString, payloadLength: 16)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadRestrictedAsciiString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadRestrictedAsciiString_DoesNotAccessOutsideBounds(encodingType: PrintableString, payloadLength: 17)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ComprehensiveReadTests.ReadRestrictedAsciiString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Writer.WriteBMPString.WriteBMPString_DoesNotAccessOutsideBounds(charCount: 7)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Buffers.BoundedMemory+UnixImplementation`1[System.Char]..ctor()\n   at System.Buffers.BoundedMemory.AllocateWithoutDataPopulation()\n   at System.Buffers.BoundedMemory.Allocate()\n   at System.Formats.Asn1.Tests.Writer.WriteBMPString.WriteBMPString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Writer.WriteBMPString.WriteBMPString_DoesNotAccessOutsideBounds(charCount: 8)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Buffers.BoundedMemory+UnixImplementation`1[System.Char]..ctor()\n   at System.Buffers.BoundedMemory.AllocateWithoutDataPopulation()\n   at System.Buffers.BoundedMemory.Allocate()\n   at System.Formats.Asn1.Tests.Writer.WriteBMPString.WriteBMPString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Writer.WriteBMPString.WriteBMPString_DoesNotAccessOutsideBounds(charCount: 9)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Buffers.BoundedMemory+UnixImplementation`1[System.Char]..ctor()\n   at System.Buffers.BoundedMemory.AllocateWithoutDataPopulation()\n   at System.Buffers.BoundedMemory.Allocate()\n   at System.Formats.Asn1.Tests.Writer.WriteBMPString.WriteBMPString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ReadBMPStringAsnReaderTests.ReadBMPString_DoesNotAccessOutsideBounds(charCount: 7)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ReadBMPStringBase.ReadBMPString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ReadBMPStringAsnReaderTests.ReadBMPString_DoesNotAccessOutsideBounds(charCount: 8)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ReadBMPStringBase.ReadBMPString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ReadBMPStringAsnReaderTests.ReadBMPString_DoesNotAccessOutsideBounds(charCount: 9)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ReadBMPStringBase.ReadBMPString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ReadBMPStringValueAsnReaderTests.ReadBMPString_DoesNotAccessOutsideBounds(charCount: 7)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ReadBMPStringBase.ReadBMPString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ReadBMPStringValueAsnReaderTests.ReadBMPString_DoesNotAccessOutsideBounds(charCount: 8)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ReadBMPStringBase.ReadBMPString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    },
+    {
+      "name": "System.Formats.Asn1.Tests.Reader.ReadBMPStringValueAsnReaderTests.ReadBMPString_DoesNotAccessOutsideBounds(charCount: 9)",
+      "result": "Fail",
+      "message": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'.",
+      "stack": "   at System.Buffers.BoundedMemory+MMapHandle.Allocate()\n   at System.Formats.Asn1.Tests.Reader.ReadBMPStringBase.ReadBMPString_DoesNotAccessOutsideBounds()\n   at SingleFileTestRunner.Main()"
+    }
+  ],
+  "row_multiplicity_matches": false
+}
