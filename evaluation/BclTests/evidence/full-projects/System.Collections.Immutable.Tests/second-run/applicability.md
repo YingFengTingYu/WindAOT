@@ -1,0 +1,5 @@
+# Immutable second-run applicability
+
+The 109 fewer discovered rows are entirely accounted for by four official ConditionalTheory families that are intentionally disabled on NativeAOT: DebugView_Tests.TestDebuggerAttributes_Null (53), List (28), Dictionary (24), and ImmutableArrayTest.DebuggerAttributesValid_AdditionalCases (4). xUnit emits one skip for each instead of enumerating all parameter rows. Source: dotnet/runtime `ee358105ac01d75539f3b08a5afd8230664af4ff`, `src/libraries/Common/tests/TestUtilities/System/PlatformDetection.cs` (`IsDebuggerTypeProxyAttributeSupported => !IsNativeAot`), `DebugView.Tests.cs`, and `ImmutableArrayTest.cs`.
+
+23 skip receipts explicitly name that predicate; one skip is `IsReflectionEmitSupported` (UsableWithCollectibleAssemblies). This is an applicability difference from the JIT reference, not undiscovered applicable tests. Nine failures remain: eight trimmed private node reflection surfaces and one unconditional DebuggerProxy NullReferenceException. No whole-project pass claimed.
