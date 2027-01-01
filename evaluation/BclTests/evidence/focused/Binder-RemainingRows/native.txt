@@ -1,0 +1,124 @@
+PASS WithFlagUnset_NoExceptionIsThrownWhenFailingToParseEnumsInADictionaryAndValidItemsArePreserved
+PASS WithFlagSet_AnExceptionIsThrownWhenFailingToParseEnumsInADictionary
+FAIL BindToRecursiveTypesTest System.PlatformNotSupportedException: Reflection over the members of 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderTests+TypeWithRecursionThroughCollections' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderTests+TypeWithRecursionThroughCollections, Microsoft.Extensions.Configuration.Binder.Tests', or transpile with --reflection-trim-level none.
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.GetAllProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderTests.BindToRecursiveTypesTest()
+   at Program.<Main>$()
+FAIL EnsureSuccessfullyBind System.PlatformNotSupportedException: Reflection over the members of 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderTests+DistributedQueueConfig' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderTests+DistributedQueueConfig, Microsoft.Extensions.Configuration.Binder.Tests', or transpile with --reflection-trim-level none.
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.GetAllProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderTests.EnsureSuccessfullyBind()
+   at Program.<Main>$()
+FAIL TestGraphWithUnsupportedMember System.PlatformNotSupportedException: Reflection over the members of 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderTests+GraphWithUnsupportedMember' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderTests+GraphWithUnsupportedMember, Microsoft.Extensions.Configuration.Binder.Tests', or transpile with --reflection-trim-level none.
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.GetAllProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderTests.TestGraphWithUnsupportedMember()
+   at Program.<Main>$()
+PASS TraceSwitchTest
+PASS RecursiveTypeGraphs_IndirectRef
+FAIL TestCollectionWithNullOrEmptyItems Xunit.Sdk.EqualException: Assert.Equal() Failure: Values differ
+Expected: 1
+Actual:   0
+   at Xunit.Assert.Equal()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.TestCollectionWithNullOrEmptyItems()
+   at Program.<Main>$()
+FAIL TestMutatingDictionaryValues Xunit.Sdk.EqualException: Assert.Equal() Failure: Values differ
+Expected: 2
+Actual:   1
+   at Xunit.Assert.Equal()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.TestMutatingDictionaryValues()
+   at Program.<Main>$()
+FAIL CanBindInstantiatedDictionaryOfISet System.PlatformNotSupportedException: Reflection over the members of 'System.Collections.Generic.IDictionary`2[System.String,System.Collections.Generic.HashSet`1[System.String]]' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'System.Collections.Generic.IDictionary`2[[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Collections.Generic.HashSet`1[[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib', or transpile with --reflection-trim-level none. (GetConstructor and Activator.CreateInstance still work on this type.)
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindDictionaryInterface()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperty()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.Get()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.Get()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.CanBindInstantiatedDictionaryOfISet()
+   at Program.<Main>$()
+FAIL ObjectDictionaryWithHardcodedElements System.PlatformNotSupportedException: Reflection over the members of 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+OptionsWithDictionary' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+OptionsWithDictionary, Microsoft.Extensions.Configuration.Binder.Tests', or transpile with --reflection-trim-level none.
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.GetAllProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.ObjectDictionaryWithHardcodedElements()
+   at Program.<Main>$()
+FAIL AlreadyInitializedHashSetDictionaryBinding System.PlatformNotSupportedException: Reflection over the members of 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+OptionsWithDictionary' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+OptionsWithDictionary, Microsoft.Extensions.Configuration.Binder.Tests', or transpile with --reflection-trim-level none.
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.GetAllProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.AlreadyInitializedHashSetDictionaryBinding()
+   at Program.<Main>$()
+FAIL ObjectDictionary System.PlatformNotSupportedException: Reflection over the members of 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+OptionsWithDictionary' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+OptionsWithDictionary, Microsoft.Extensions.Configuration.Binder.Tests', or transpile with --reflection-trim-level none.
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.GetAllProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.ObjectDictionary()
+   at Program.<Main>$()
+FAIL ShouldPreserveExistingKeysInDictionaryWithEnumAsKeyType Xunit.Sdk.EqualException: Assert.Equal() Failure: Values differ
+Expected: 3
+Actual:   1
+   at Xunit.Assert.Equal()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.ShouldPreserveExistingKeysInDictionaryWithEnumAsKeyType()
+   at Program.<Main>$()
+FAIL NestedListsBinding System.PlatformNotSupportedException: Reflection over the members of 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+OptionsWithLists' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+OptionsWithLists, Microsoft.Extensions.Configuration.Binder.Tests', or transpile with --reflection-trim-level none.
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.GetAllProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.NestedListsBinding()
+   at Program.<Main>$()
+PASS CanBindNonInstantiatedSortedSetWithSomeValues
+FAIL ShouldPreserveExistingValuesInArrayWhenItIsDictionaryElement Xunit.Sdk.EqualException: Assert.Equal() Failure: Collections differ
+               ↓ (pos 1)
+Expected: [97, 98]
+Actual:   [97]
+   at Program.<Main>$()
+FAIL CanBindInstantiatedDictionaryOfISetWithSomeExistingValues System.PlatformNotSupportedException: Reflection over the members of 'System.Collections.Generic.IDictionary`2[System.String,System.Collections.Generic.HashSet`1[System.String]]' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'System.Collections.Generic.IDictionary`2[[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Collections.Generic.HashSet`1[[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib', or transpile with --reflection-trim-level none. (GetConstructor and Activator.CreateInstance still work on this type.)
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindDictionaryInterface()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperty()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.Get()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.Get()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.CanBindInstantiatedDictionaryOfISetWithSomeExistingValues()
+   at Program.<Main>$()
+FAIL NonStringKeyDictionaryBinding System.PlatformNotSupportedException: Reflection over the members of 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+OptionsWithDictionary' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+OptionsWithDictionary, Microsoft.Extensions.Configuration.Binder.Tests', or transpile with --reflection-trim-level none.
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.GetAllProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.NonStringKeyDictionaryBinding()
+   at Program.<Main>$()
+FAIL ShouldPreserveExistingKeysInNestedDictionary Xunit.Sdk.EqualException: Assert.Equal() Failure: Values differ
+Expected: 2
+Actual:   1
+   at Xunit.Assert.Equal()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.ShouldPreserveExistingKeysInNestedDictionary()
+   at Program.<Main>$()
+FAIL CanBindInstantiatedDictionaryOfIReadOnlySetWithSomeExistingValues System.PlatformNotSupportedException: Reflection over the members of 'System.Collections.Generic.IDictionary`2[System.String,System.Collections.Generic.IReadOnlySet`1[System.String]]' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'System.Collections.Generic.IDictionary`2[[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Collections.Generic.IReadOnlySet`1[[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib', or transpile with --reflection-trim-level none. (GetConstructor and Activator.CreateInstance still work on this type.)
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindDictionaryInterface()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperty()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.Get()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.Get()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.CanBindInstantiatedDictionaryOfIReadOnlySetWithSomeExistingValues()
+   at Program.<Main>$()
+FAIL CanBindNonInstantiatedDictionaryOfISet Xunit.Sdk.EqualException: Assert.Equal() Failure: Values differ
+Expected: 2
+Actual:   0
+   at Xunit.Assert.Equal()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.CanBindNonInstantiatedDictionaryOfISet()
+   at Program.<Main>$()
+FAIL ISetDictionary System.PlatformNotSupportedException: Reflection over the members of 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+OptionsWithDictionary' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+OptionsWithDictionary, Microsoft.Extensions.Configuration.Binder.Tests', or transpile with --reflection-trim-level none.
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.GetAllProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindProperties()
+   at Microsoft.Extensions.Configuration.ConfigurationBinder.BindInstance()
+   at Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests.ISetDictionary()
+   at Program.<Main>$()

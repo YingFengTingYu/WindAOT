@@ -1,0 +1,27 @@
+using Microsoft.Extensions.Configuration.Binder.Tests;
+(string name, Action run)[] tests = [
+ ("WithFlagUnset_NoExceptionIsThrownWhenFailingToParseEnumsInADictionaryAndValidItemsArePreserved", () => new ConfigurationBinderTests.CollectionsBindingWithErrorOnUnknownConfiguration().WithFlagUnset_NoExceptionIsThrownWhenFailingToParseEnumsInADictionaryAndValidItemsArePreserved()),
+ ("WithFlagSet_AnExceptionIsThrownWhenFailingToParseEnumsInADictionary", () => new ConfigurationBinderTests.CollectionsBindingWithErrorOnUnknownConfiguration().WithFlagSet_AnExceptionIsThrownWhenFailingToParseEnumsInADictionary()),
+ ("BindToRecursiveTypesTest", () => new ConfigurationBinderTests().BindToRecursiveTypesTest()),
+ ("EnsureSuccessfullyBind", () => new ConfigurationBinderTests().EnsureSuccessfullyBind()),
+ ("TestGraphWithUnsupportedMember", () => new ConfigurationBinderTests().TestGraphWithUnsupportedMember()),
+ ("TraceSwitchTest", () => new ConfigurationBinderTests().TraceSwitchTest()),
+ ("RecursiveTypeGraphs_IndirectRef", () => new ConfigurationBinderTests().RecursiveTypeGraphs_IndirectRef()),
+ ("TestCollectionWithNullOrEmptyItems", () => new ConfigurationBinderCollectionTests().TestCollectionWithNullOrEmptyItems()),
+ ("TestMutatingDictionaryValues", () => new ConfigurationBinderCollectionTests().TestMutatingDictionaryValues()),
+ ("CanBindInstantiatedDictionaryOfISet", () => new ConfigurationBinderCollectionTests().CanBindInstantiatedDictionaryOfISet()),
+ ("ObjectDictionaryWithHardcodedElements", () => new ConfigurationBinderCollectionTests().ObjectDictionaryWithHardcodedElements()),
+ ("AlreadyInitializedHashSetDictionaryBinding", () => new ConfigurationBinderCollectionTests().AlreadyInitializedHashSetDictionaryBinding()),
+ ("ObjectDictionary", () => new ConfigurationBinderCollectionTests().ObjectDictionary()),
+ ("ShouldPreserveExistingKeysInDictionaryWithEnumAsKeyType", () => new ConfigurationBinderCollectionTests().ShouldPreserveExistingKeysInDictionaryWithEnumAsKeyType()),
+ ("NestedListsBinding", () => new ConfigurationBinderCollectionTests().NestedListsBinding()),
+ ("CanBindNonInstantiatedSortedSetWithSomeValues", () => new ConfigurationBinderCollectionTests().CanBindNonInstantiatedSortedSetWithSomeValues()),
+ ("ShouldPreserveExistingValuesInArrayWhenItIsDictionaryElement", () => new ConfigurationBinderCollectionTests().ShouldPreserveExistingValuesInArrayWhenItIsDictionaryElement()),
+ ("CanBindInstantiatedDictionaryOfISetWithSomeExistingValues", () => new ConfigurationBinderCollectionTests().CanBindInstantiatedDictionaryOfISetWithSomeExistingValues()),
+ ("NonStringKeyDictionaryBinding", () => new ConfigurationBinderCollectionTests().NonStringKeyDictionaryBinding()),
+ ("ShouldPreserveExistingKeysInNestedDictionary", () => new ConfigurationBinderCollectionTests().ShouldPreserveExistingKeysInNestedDictionary()),
+ ("CanBindInstantiatedDictionaryOfIReadOnlySetWithSomeExistingValues", () => new ConfigurationBinderCollectionTests().CanBindInstantiatedDictionaryOfIReadOnlySetWithSomeExistingValues()),
+ ("CanBindNonInstantiatedDictionaryOfISet", () => new ConfigurationBinderCollectionTests().CanBindNonInstantiatedDictionaryOfISet()),
+ ("ISetDictionary", () => new ConfigurationBinderCollectionTests().ISetDictionary()),
+];
+int fail=0; foreach(var (name,run) in tests) {try {run(); Console.WriteLine("PASS "+name);} catch(Exception ex){fail++; Console.WriteLine("FAIL "+name+" "+ex);} } return fail==0?0:1;
