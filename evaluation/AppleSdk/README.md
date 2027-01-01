@@ -90,15 +90,18 @@ python3 evaluation/AppleSdk/check_upstream.py AppWithOnDemandResources \
 
 ## 多目标项目与静态原生库
 
-`check_references.py` 在临时目录创建一个同时面向 macOS 和 iOS 的项目，通过 `ProjectReference` 引用普通 `net11.0` 类库。它为同一个 C 函数编译三个 ARM64 静态库，用 `xcodebuild -create-xcframework` 合成 XCFramework，再通过项目的 `NativeReference` 引入。脚本逐字节确认 SDK 根据平台和设备类型选择的切片，检查 `ForceLoad`、弱链接及签名设置。它还核对项目声明的 `RdXmlFile` 和 `TrimmerRootDescriptor` 的摘要，运行时通过反射调用保留的方法。macOS 额外链接一个静态 Framework。`--negative` 同时从项目和命令行传入这两份文件，检查去重，并验证工作负载对生成文件的 IL2008 警告豁免不会掩盖用户文件中的类型名错误。
+`check_references.py` 在临时目录创建多目标项目，通过 `ProjectReference` 引用普通 `net11.0` 类库。项目包括 macOS、iOS 和本次指定的额外平台。脚本为同一个 C 函数编译多份 ARM64 静态库，用 `xcodebuild -create-xcframework` 合成 XCFramework，再通过项目的 `NativeReference` 引入。脚本逐字节确认 SDK 根据平台和设备类型选择的切片，检查 `ForceLoad`、弱链接及签名设置。它还核对项目声明的 `RdXmlFile` 和 `TrimmerRootDescriptor` 的摘要，运行时通过反射调用保留的方法。macOS 和 Mac Catalyst 额外链接一个静态 Framework。`--negative` 同时从项目和命令行传入这两份文件，检查去重，并验证工作负载对生成文件的 IL2008 警告豁免不会掩盖用户文件中的类型名错误。
 
 ```sh
 python3 evaluation/AppleSdk/check_references.py macos --pack artifacts/apple-bcl --run --negative
 python3 evaluation/AppleSdk/check_references.py simulator --pack artifacts/apple-bcl --xcode --simulator "$UDID"
 python3 evaluation/AppleSdk/check_references.py device --pack artifacts/apple-bcl
+python3 -B evaluation/AppleSdk/check_references.py maccatalyst --pack artifacts/apple-bcl --run --negative
+python3 -B evaluation/AppleSdk/check_references.py tvos-simulator --pack artifacts/apple-bcl --simulator auto
+python3 -B evaluation/AppleSdk/check_references.py tvos-device --pack artifacts/apple-bcl --xcode
 ```
 
-脚本将二进制权限模板与项目中的布尔、字符串、数组和删除项合并，覆盖包标识，检查 macOS 应用签名和模拟器可执行文件的 XML、DER 权限段。设备版本保留 `$(AppIdentifierPrefix)` 等变量，供 Xcode 签名时展开。执行 macOS 和模拟器程序时，脚本会分别检查原生函数的返回值 53 和 52。设备构建不安装应用。
+脚本将二进制权限模板与项目中的布尔、字符串、数组和删除项合并，覆盖包标识，检查 macOS、Mac Catalyst 应用签名和模拟器可执行文件的 XML、DER 权限段。设备版本保留 `$(AppIdentifierPrefix)` 等变量，供 Xcode 签名时展开。原生函数在 macOS、Mac Catalyst、iOS 模拟器和 tvOS 模拟器上分别返回 53、54、52 和 55。设备构建不安装应用。`--simulator auto` 在产物检查结束后临时启动一台设备，执行结束时立即关闭并删除。
 
 独立 Objective-C 绑定项目、动态 Framework 的资源、相对加载路径、嵌入和签名验证见[动态 Framework](EMBEDDED.md)。
 

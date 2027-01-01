@@ -115,10 +115,12 @@ internal sealed class AppleSdkFramework
             {
                 // The framework plist describes macOS, LC_BUILD_VERSION uses
                 // Catalyst. Invert the same deployment map as Apple.cmake.
+                // Normalize both sides: Version("14.0") sorts below 14.0.0,
+                // even though they are identical deployment targets.
                 using var settings = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(Path.Combine(sdkRoot, "SDKSettings.json")));
                 declared = settings.RootElement.GetProperty("VersionMap").GetProperty("iOSMac_macOS")
-                    .EnumerateObject().Where(map => Version.Parse(map.Value.GetString()!) >= declared)
-                    .Select(map => Version.Parse(map.Name)).Min()
+                    .EnumerateObject().Where(map => AppleTarget.VersionNumber(map.Value.GetString()!, "macOS SDK mapping") >= declared)
+                    .Select(map => AppleTarget.VersionNumber(map.Name, "Mac Catalyst SDK mapping")).Min()
                     ?? throw new InvalidDataException($"No Mac Catalyst target for macOS {floor}: {info}.");
             }
             if (declared > minimum) minimum = declared;

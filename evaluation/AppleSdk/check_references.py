@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify ABI-specific static native references in one multi-target .NET Apple project."""
 import argparse
+from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
@@ -9,52 +10,117 @@ import re
 import subprocess
 import tempfile
 
-from check import JOBS, ROOT, call, require_booted
+from check import JOBS, ROOT, call, destination, require_booted
+
+
+@dataclass(frozen=True)
+class Slice:
+    platform: str
+    sdk: str
+    minimum: str
+    mach: int
+    result: int
+
+    @property
+    def mac(self):
+        return self.mach in (1, 6)
+
+    @property
+    def device(self):
+        return self.mach in (2, 3)
+
+    @property
+    def triple(self):
+        if self.platform == "maccatalyst":
+            return "ios" + self.minimum + "-macabi"
+        return self.platform + self.minimum + ("" if self.device or self.mac else "-simulator")
+
+    @property
+    def options(self):
+        result = ["--platform", self.platform]
+        if not self.mac:
+            result += ["--abi", "device" if self.device else "simulator"]
+        return result
+
 
 # Each slice has the same CPU and symbol, but a different ABI and return value.
 SLICES = {
-    "macos": ("macosx", "macos14.0", 53),
-    "simulator": ("iphonesimulator", "ios15.0-simulator", 52),
-    "device": ("iphoneos", "ios15.0", 51),
+    "macos": Slice("macos", "macosx", "14.0", 1, 53),
+    "simulator": Slice("ios", "iphonesimulator", "15.0", 7, 52),
+    "device": Slice("ios", "iphoneos", "15.0", 2, 51),
+    "maccatalyst": Slice("maccatalyst", "macosx", "17.0", 6, 54),
+    "tvos-simulator": Slice("tvos", "appletvsimulator", "17.0", 8, 55),
+    "tvos-device": Slice("tvos", "appletvos", "17.0", 3, 56),
 }
 IDENTIFIER = "org.windaot.bindings.references"
 EXPORTED_ID = IDENTIFIER + ".exported"
 DOMAINS = ["applinks:*.example.invalid", "webcredentials:example.invalid"]
 
 
+def variants(target):
+    # Existing iOS and macOS checks don't require extra SDKs or workloads.
+    return {key: s for key, s in SLICES.items() if s.platform in ("ios", "macos", SLICES[target].platform)}
+
+
+def app_info(identifier, target):
+    info = {"CFBundleIdentifier": identifier, "CFBundleVersion": "1", "CFBundleShortVersionString": "1.0",
+            "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": False}}
+    platform = SLICES[target].platform
+    info["UIDeviceFamily"] = {"maccatalyst": [2], "tvos": [3]}.get(platform, [1, 2])
+    if platform == "ios":
+        info["UISupportedInterfaceOrientations"] = ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft",
+                                                    "UIInterfaceOrientationLandscapeRight"]
+    return plistlib.dumps(info)
+
+
+def check_result(args, image):
+    selected = SLICES[args.target]
+    with destination(args, selected.platform) as udid:
+        if udid:
+            require_booted(udid, "tvOS" if selected.platform == "tvos" else "iOS")
+        command = ["xcrun", "simctl", "spawn", udid, image] if udid else [image]
+        process = subprocess.run(command, timeout=30)
+        if process.returncode != selected.result:
+            raise RuntimeError(f"Wrong {args.target} result {process.returncode}, expected {selected.result}.")
+        print(f"Verified {args.target} slice {selected.result}.", flush=True)
+
+
+def check_destination(parser, opts):
+    selected = SLICES[opts.target]
+    if (opts.run and not selected.mac) or (opts.simulator and (selected.mac or selected.device)):
+        parser.error("Use --run on macOS or Mac Catalyst, or --simulator auto|UDID on iOS and tvOS simulators.")
+
+
 def archive(output, target, function, value):
-    sdk, triple, _ = SLICES[target]
+    selected = SLICES[target]
     source = output.with_suffix(".c")
     obj = output.with_suffix(".o")
     source.write_text(f"int {function}(void) {{ return {value}; }}\n")
-    call("xcrun", "--sdk", sdk, "clang", "-target", "arm64-apple-" + triple, "-c", source, "-o", obj)
-    call("xcrun", "--sdk", sdk, "ar", "rcs", output, obj)
+    call("xcrun", "--sdk", selected.sdk, "clang", "-target", "arm64-apple-" + selected.triple, "-c", source, "-o", obj)
+    call("xcrun", "--sdk", selected.sdk, "ar", "rcs", output, obj)
     obj.unlink()
     source.unlink()
 
 
-def prepare(work):
+def prepare(work, target):
+    selected = SLICES[target]
     libraries = []
     archives = {}
-    for target, (_, _, result) in SLICES.items():
-        directory = work / target
+    for key, variant in variants(target).items():
+        directory = work / key
         directory.mkdir()
         path = directory / "libFlavor.a"
-        archive(path, target, "get_slice", result)
+        archive(path, key, "get_slice", variant.result)
         libraries.extend(["-library", path])
-        archives[target] = path
+        archives[key] = path
     call("xcodebuild", "-create-xcframework", *libraries, "-output", work / "Flavor.xcframework")
     framework = work / "Accent.framework"
     framework.mkdir()
-    archive(framework / "Accent", "macos", "get_accent", 2)
+    archive(framework / "Accent", target if selected.mac else "macos", "get_accent", 2)
     (framework / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleExecutable": "Accent", "CFBundleIdentifier": IDENTIFIER + ".accent",
         "CFBundlePackageType": "FMWK", "CFBundleVersion": "1"}))
-    (work / "Info.plist").write_bytes(plistlib.dumps({
-        "CFBundleIdentifier": IDENTIFIER, "CFBundleVersion": "1", "CFBundleShortVersionString": "1.0",
-        "UIDeviceFamily": [1, 2], "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": False},
-        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft",
-                                            "UIInterfaceOrientationLandscapeRight"]}))
+    (work / "Info.plist").write_bytes(app_info(IDENTIFIER, target))
     (work / "Entitlements.plist").write_bytes(plistlib.dumps({
         "com.apple.security.network.client": False,
         "com.apple.security.network.server": True,
@@ -91,13 +157,18 @@ def prepare(work):
   </Application>
 </Directives>
 """)
-    (work / "References.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
+    platforms = {s.platform: s.minimum for s in variants(target).values()}
+    tfms = ";".join("net11.0-" + platform for platform in platforms)
+    minimums = "\n".join(
+        f"""    <SupportedOSPlatformVersion Condition="'$(TargetFramework)' == 'net11.0-{platform}'">{version}</SupportedOSPlatformVersion>"""
+        for platform, version in platforms.items())
+    weak = "CoreImage" if selected.platform == "tvos" else "WebKit"
+    (work / "References.csproj").write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net11.0-ios;net11.0-macos</TargetFrameworks>
+    <TargetFrameworks>{tfms}</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <CodesignEntitlements>Entitlements.plist</CodesignEntitlements>
-    <SupportedOSPlatformVersion Condition="'$(TargetFramework)' == 'net11.0-macos'">14.0</SupportedOSPlatformVersion>
-    <SupportedOSPlatformVersion Condition="'$(TargetFramework)' == 'net11.0-ios'">15.0</SupportedOSPlatformVersion>
+{minimums}
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Support/**/*.cs" />
@@ -106,16 +177,16 @@ def prepare(work):
     <TrimmerRootDescriptor Include="reflection roots.xml" />
     <CustomEntitlements Include="com.apple.security.network.server" Type="Remove" />
     <NativeReference Include="Flavor.xcframework" Kind="Static" ForceLoad="true"
-                     Frameworks="CoreMedia" WeakFrameworks="WebKit" LinkerFlags="-ObjC -lz" />
+                     Frameworks="CoreMedia" WeakFrameworks="{weak}" LinkerFlags="-ObjC -lz" />
   </ItemGroup>
-  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-macos'">
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-macos' Or '$(TargetFramework)' == 'net11.0-maccatalyst'">
     <NativeReference Include="Accent.framework" Kind="Framework" ForceLoad="true" />
     <CustomEntitlements Include="com.apple.security.network.client" Type="Boolean" Value="true" />
     <CustomEntitlements Include="application-identifier" Type="Remove" />
     <CustomEntitlements Include="keychain-access-groups" Type="Remove" />
     <CustomEntitlements Include="com.apple.developer.associated-domains" Type="Remove" />
   </ItemGroup>
-  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-ios'">
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-ios' Or '$(TargetFramework)' == 'net11.0-tvos'">
     <CustomEntitlements Include="com.apple.security.network.client" Type="Remove" />
     <CustomEntitlements Include="com.apple.application-identifier" Type="Remove" />
     <CustomEntitlements Include="com.apple.developer.associated-domains" type="StringArray" arrayseparator="|"
@@ -128,29 +199,29 @@ static class Program
 {
     public static int Lookup() => 42;
     [DllImport("__Internal")] static extern int get_slice();
-#if MACOS
+#if MACOS || MACCATALYST
     [DllImport("__Internal")] static extern int get_accent();
 #endif
     static int Main()
     {
         var method = typeof(Program).GetMethod(System.Environment.GetEnvironmentVariable("WIND_LOOKUP") ?? "Lookup");
         if ((int)method.Invoke(null, null) != 42) return 2;
-#if MACOS
+#if MACOS || MACCATALYST
         if (get_accent() != 2) return 1;
 #endif
         return Variant.Report(Foundation.NSBundle.MainBundle.BundleIdentifier, get_slice());
     }
 }
 """)
-    return archives
+    return archives, weak
 
 
 def check_signing(work, bundle, target, expected):
-    mac = target == "macos"
+    mac = SLICES[target].mac
     info = bundle / ("Contents" if mac else "") / "Info.plist"
     if plistlib.loads(info.read_bytes())["CFBundleIdentifier"] != EXPORTED_ID:
         raise RuntimeError("Bundle identifier override was lost.")
-    if target == "device":
+    if SLICES[target].device:
         image = subprocess.check_output(["xcrun", "otool", "-l", bundle / "References"], text=True)
         if (bundle / "embedded.mobileprovision").exists() or (bundle / "_CodeSignature").exists() or \
                 "LC_CODE_SIGNATURE" in image:
@@ -217,13 +288,12 @@ def check_diagnostics(command, work):
 
 
 def check(args, work):
-    if args.simulator:
-        require_booted(args.simulator)
-    mac = args.target == "macos"
-    sources = prepare(work)
+    selected = SLICES[args.target]
+    mac = selected.mac
+    sources, weak = prepare(work, args.target)
     project = work / "export"
     tool = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
-    options = ["--platform", "macos"] if mac else ["--platform", "ios", "--abi", args.target]
+    options = selected.options
     if args.pack:
         options.extend(["--runtime-pack", args.pack])
     command = [*tool, "--apple-sdk-project", work / "References.csproj", *options, "--target", "arm64", "--jobs", JOBS,
@@ -236,7 +306,7 @@ def check(args, work):
     check_roots(target, work)
     if not target["targetProfile"]["sdkVersion"] or not target["apple"]["entitlements"]:
         raise RuntimeError("SDK version or merged entitlement selection failed.")
-    prefix = "$(AppIdentifierPrefix)" if args.target == "device" else ""
+    prefix = "$(AppIdentifierPrefix)" if selected.device else ""
     expected = {"com.apple.security.network.client": True} if mac else {
         "application-identifier": prefix + EXPORTED_ID,
         "keychain-access-groups": [prefix + EXPORTED_ID], "com.apple.developer.associated-domains": DOMAINS}
@@ -245,7 +315,7 @@ def check(args, work):
     sdk = project / "apple-sdk"
     if sources[args.target].read_bytes() not in [f.read_bytes() for f in (sdk / "libraries").glob("force-*.a")]:
         raise RuntimeError("XCFramework variant selection or ForceLoad failed.")
-    if "WebKit" not in (sdk / "weak-frameworks.txt").read_text().splitlines():
+    if weak not in (sdk / "weak-frameworks.txt").read_text().splitlines():
         raise RuntimeError("Missing weak framework.")
     build = project / ("xcode" if args.xcode else "build")
     if not args.xcode:
@@ -269,12 +339,7 @@ def check(args, work):
                 raise RuntimeError("Signing overwrote the entitlement template.")
             check_signing(work, bundle, args.target, permissions)
     if args.run or args.simulator:
-        command = [bundle / "Contents/MacOS/References"] if mac else [
-            "xcrun", "simctl", "spawn", args.simulator, bundle / "References"]
-        process = subprocess.run(command, timeout=30)
-        expected = SLICES[args.target][2]
-        if process.returncode != expected:
-            raise RuntimeError(f"Wrong static slice result {process.returncode}, expected {expected}.")
+        check_result(args, bundle / ("Contents/MacOS/References" if mac else "References"))
 
 
 if __name__ == "__main__":
@@ -284,10 +349,10 @@ if __name__ == "__main__":
     parser.add_argument("--pack", type=Path)
     parser.add_argument("--xcode", action="store_true")
     parser.add_argument("--negative", action="store_true", help="Check root deduplication and missing type diagnostics.")
-    parser.add_argument("--run", action="store_true", help="Launch the macOS application.")
-    parser.add_argument("--simulator", metavar="UDID", help="Run on this already booted simulator.")
+    parser.add_argument("--run", action="store_true", help="Launch the macOS or Mac Catalyst application.")
+    parser.add_argument("--simulator", metavar="auto|UDID", help="Use a temporary simulator or the only booted one.")
+    parser.set_defaults(arch="arm64")
     opts = parser.parse_args()
-    if (opts.run and opts.target != "macos") or (opts.simulator and opts.target != "simulator"):
-        parser.error("Use --run for macos or --simulator UDID for simulator.")
+    check_destination(parser, opts)
     with tempfile.TemporaryDirectory(prefix="WindAOT-References-") as temp:
         check(opts, Path(temp).resolve())
