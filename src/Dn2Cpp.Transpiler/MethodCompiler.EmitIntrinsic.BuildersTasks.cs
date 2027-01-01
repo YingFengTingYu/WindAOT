@@ -1031,6 +1031,10 @@ internal sealed partial class MethodCompiler
                 EmitManagedCall(Comp.ReachIntrinsicStaticMethod("System.Threading.Tasks.Task", "WaitAll",
                     CoreIntrinsics.IsTimedWaitAllBody), false);
                 return true;
+            case ("System.Threading.Tasks.Task", "WaitAll") when CoreIntrinsics.IsEnumerableWaitAll(sig):
+                EmitManagedCall(Comp.ReachIntrinsicStaticMethod("System.Threading.Tasks.Task", "WaitAll",
+                    CoreIntrinsics.IsEnumerableWaitAllBody), false);
+                return true;
             case ("System.Threading.Tasks.Task", "WaitAllCore") when sig.Header.RawValue == 0
                 && sig.ReturnType.Primitive == PrimitiveTypeCode.Boolean
                 && sig.ParameterTypes is [{ Class: { IsValueType: true } span }, { Primitive: PrimitiveTypeCode.Int32 }, var token]

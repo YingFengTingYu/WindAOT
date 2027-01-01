@@ -250,8 +250,21 @@ internal static partial class CoreIntrinsics
         && !method.Handle.IsNil && (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.IL
         && IsTimedWaitAll(method.Signature);
 
+    internal static bool IsEnumerableWaitAll(MethodSignature<TypeDesc> sig) =>
+        sig.Header.RawValue == 0 && sig.ReturnType.IsVoid && sig.ParameterTypes is
+            [{ Class: { } sequence }, var token]
+        && sequence.Module.Owner.GenericDefFullName(sequence) == "System.Collections.Generic.IEnumerable"
+        && sequence.Context.TypeArgs is [{ Class.FullName: "System.Threading.Tasks.Task" }]
+        && MethodCompiler.IsCancellationTokenValue(token);
+
+    internal static bool IsEnumerableWaitAllBody(MethodInfo method) =>
+        method.Name == "WaitAll" && method.DeclaringClass.FullName == "System.Threading.Tasks.Task"
+        && method.Module.AssemblyName == "System.Private.CoreLib" && method.IsStatic && method.Rva != 0
+        && !method.Handle.IsNil && (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.IL
+        && IsEnumerableWaitAll(method.Signature);
+
     internal static bool IsTaskManagedForwarder(MethodInfo method) =>
-        IsTimedWaitAllBody(method) || IsTaskFactoryManagedBody(method) || IsManagedTaskEvent(method) || IsTaskSchedulerId(method)
+        IsTimedWaitAllBody(method) || IsEnumerableWaitAllBody(method) || IsTaskFactoryManagedBody(method) || IsManagedTaskEvent(method) || IsTaskSchedulerId(method)
         || IsTaskSchedulerPoolSlot(method) || IsTaskSchedulerExecute(method) || IsTaskSchedulerContextFactory(method)
         || ClassifyTaskLifecycle(method).IsManagedForwarder;
 
