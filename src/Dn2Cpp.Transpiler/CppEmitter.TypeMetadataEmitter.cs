@@ -2628,6 +2628,21 @@ internal sealed partial class CppEmitter
 
         private void EmitRuntimeObjectDefinitions()
         {
+            // Native-owned handles have no emitted TypeInfo row. Preserve the
+            // selected CoreLib's actual attribute word, including Serializable.
+            // Object and String normalize to primitives and may have no ClassInfo use.
+            var nativeTypes = _c.Classes.ToList();
+            if (_c.CoreLibSystemType("Object") is { } objectType) nativeTypes.Add(objectType);
+            if (_c.CoreLibSystemType("String") is { } stringType) nativeTypes.Add(stringType);
+            foreach (var cls in nativeTypes.Distinct().OrderBy(c => c.FullName, StringComparer.Ordinal))
+            {
+                if (cls.Module.AssemblyName != "System.Private.CoreLib" || cls.Context.TypeArgs.Length != 0
+                    || CoreIntrinsics.RuntimeTypeInfoSymbol(cls) is not { } symbol)
+                    continue;
+                var (attrs, token) = TypeIlMeta(cls);
+                if (token != 0)
+                    _e._runtimeObjectMetadata.Add($"dn2cpp_set_runtime_type_attrs({symbol}, {CppStringLiteral(cls.FullName)}, {attrs});");
+            }
             foreach (var (type, reflection, methods, ctors) in _runtimeObjectDefinitions)
             {
                 var (attrs, token) = TypeIlMeta(type);

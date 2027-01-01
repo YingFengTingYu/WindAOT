@@ -13022,16 +13022,31 @@ Dn2CppString* dn2cpp_reflection_handle_tostring(Dn2CppObject* member)
 #define DN2CPP_TA_ABSTRACT  0x80
 #define DN2CPP_TA_SEALED    0x100
 
+// Native-owned type handles omit many metadata words. At startup the emitter
+// supplies attributes from the selected CoreLib definition, not guessed flags.
+// The registration is name-checked because a few native handles alias Type shapes.
+static std::unordered_map<const Dn2CppTypeInfo*, int32_t>& dn2cpp_runtime_type_attrs()
+{
+    static auto& attrs = dn2cpp_never_destroyed<std::unordered_map<const Dn2CppTypeInfo*, int32_t>>();
+    return attrs;
+}
+
+void dn2cpp_set_runtime_type_attrs(const Dn2CppTypeInfo* ti, const char* name, int32_t attrs)
+{
+    if (ti != nullptr && ti->name != nullptr && std::strcmp(ti->name, name) == 0)
+        dn2cpp_runtime_type_attrs().emplace(ti, attrs);
+}
+
 int32_t dn2cpp_type_il_attrs(const Dn2CppTypeInfo* ti)
 {
     if ((ti->flags & DN2CPP_TF_ARRAY) != 0)
-    {
-        const Dn2CppTypeInfo* element = ti->elementType;
-        while (element != nullptr && (element->flags & DN2CPP_TF_ARRAY) != 0)
-            element = element->elementType;
-        if (dn2cpp_signature_kind(element) != 0)
-            return 0x2101; // CLR arrays: public, sealed, serializable.
-    }
+        return 0x2101; // All CLR array identities: public, sealed, serializable.
+    // Exact CoreLib metadata takes precedence over native hand-written
+    // records, which can carry partial attributes or a synthetic token.
+    const auto& nativeAttrs = dn2cpp_runtime_type_attrs();
+    const auto explicitAttrs = nativeAttrs.find(ti);
+    if (explicitAttrs != nativeAttrs.end())
+        return explicitAttrs->second;
     // Presence test: emitted types always stamp their (nonzero) metadata token,
     // so a genuine all-zero TypeAttributes word (an internal class with a static
     // ctor) is still served exactly rather than falling to the synthesis.
