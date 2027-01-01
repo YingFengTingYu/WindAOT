@@ -1,0 +1,2 @@
+d0abbb86a7ff473f0e34de291fa0bc88d3d96b9bcaa7e7e8d77b5f4b8810bcc1  binder-focused/managed/Focus.dll
+a62d5719d083da3cb473582dc9c97ef131ea62d3128ef95e1fd955f3d710b9ec  binder-focused/build-roots/bin/Focus

@@ -1,0 +1,9 @@
+PASS CanReadAllSupportedTypes/Decimal
+PASS CanReadAllSupportedTypes/DateTime
+PASS CanReadAllSupportedTypes/DateTimeOffset
+PASS CanReadAllSupportedTypes/TimeSpan
+PASS CanReadAllSupportedTypes/Uri
+PASS ConsistentExceptionOnFailedBinding/Decimal
+PASS ConsistentExceptionOnFailedBinding/DateTime
+PASS ConsistentExceptionOnFailedBinding/DateTimeOffset
+PASS ConsistentExceptionOnFailedBinding/TimeSpan
