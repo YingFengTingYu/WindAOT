@@ -216,6 +216,17 @@ internal sealed partial class MethodCompiler
         return !owner.IsNil && Comp.TypeDefinitionOf(Module, owner)?.Module.AssemblyName is "System.Private.CoreLib" or "mscorlib";
     }
 
+    // RuntimeType handles are slotless; ordinary subclasses of System.Type
+    // must use their virtual property slot, including application-defined overrides.
+    private MethodInfo? TypeGenericPropertySlot(string name)
+    {
+        if (Comp.CoreLibSystemType("Type") is not { } type)
+            return null;
+        Comp.EnsureCompleted(type);
+        return type.Methods.FirstOrDefault(m => m.Name == name
+            && CoreIntrinsics.IsTypeGenericProperty(m) && m.VtableSlot >= 0);
+    }
+
     private bool TryEmitReflectionIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
     {
         // Older reference assemblies can encode inherited members on TypeInfo.
@@ -281,8 +292,11 @@ internal sealed partial class MethodCompiler
                     ThrowSharedTaint("type-identity", $"{declType}.{name} on {tk}");
             }
         }
-        if (CoreIntrinsics.IsMemberInfoPropertyName(declType, name)
-            && Comp.FindClassByFullName(declType) is { } memberInfo)
+        // MemberInfo.Name is inherited by Type; old MemberRefs may use Type
+        // as the owner. Retain the managed subclass virtual dispatch in either form.
+        if ((CoreIntrinsics.IsMemberInfoPropertyName(declType, name)
+                || declType == "System.Type" && name == "get_Name")
+            && Comp.FindClassByFullName("System.Reflection.MemberInfo") is { } memberInfo)
         {
             Comp.EnsureCompleted(memberInfo);
             foreach (var method in memberInfo.Methods)
@@ -2066,19 +2080,34 @@ internal sealed partial class MethodCompiler
             case ("System.Type", "get_IsGenericType"):
             {
                 var a = Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_type_is_generic_type(dn2cpp_type_require({Cast(a, "Dn2CppType*")}))");
+                string receiver = NewTemp("Dn2CppObject*");
+                Emit($"{receiver} = dn2cpp_null_check<Dn2CppObject>({Cast(a, "Dn2CppObject*")});");
+                string native = $"dn2cpp_type_is_generic_type(dn2cpp_type_require((Dn2CppType*){receiver}))";
+                var slot = TypeGenericPropertySlot(name);
+                Push(StackKind.I4, "int32_t", slot is null ? native
+                    : $"({receiver}->type->vtable == nullptr ? {native} : ((int32_t (*)(Dn2CppObject*)){receiver}->type->vtable[{ClassSlotOperand(slot)}])({receiver}))");
                 return true;
             }
             case ("System.Type", "get_IsConstructedGenericType"):
             {
                 var a = Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_type_is_constructed_generic(dn2cpp_type_require({Cast(a, "Dn2CppType*")}))");
+                string receiver = NewTemp("Dn2CppObject*");
+                Emit($"{receiver} = dn2cpp_null_check<Dn2CppObject>({Cast(a, "Dn2CppObject*")});");
+                string native = $"dn2cpp_type_is_constructed_generic(dn2cpp_type_require((Dn2CppType*){receiver}))";
+                var slot = TypeGenericPropertySlot(name);
+                Push(StackKind.I4, "int32_t", slot is null ? native
+                    : $"({receiver}->type->vtable == nullptr ? {native} : ((int32_t (*)(Dn2CppObject*)){receiver}->type->vtable[{ClassSlotOperand(slot)}])({receiver}))");
                 return true;
             }
             case ("System.Type", "get_IsGenericTypeDefinition"):
             {
                 var a = Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_type_is_generic_type_definition(dn2cpp_type_require({Cast(a, "Dn2CppType*")}))");
+                string receiver = NewTemp("Dn2CppObject*");
+                Emit($"{receiver} = dn2cpp_null_check<Dn2CppObject>({Cast(a, "Dn2CppObject*")});");
+                string native = $"dn2cpp_type_is_generic_type_definition(dn2cpp_type_require((Dn2CppType*){receiver}))";
+                var slot = TypeGenericPropertySlot(name);
+                Push(StackKind.I4, "int32_t", slot is null ? native
+                    : $"({receiver}->type->vtable == nullptr ? {native} : ((int32_t (*)(Dn2CppObject*)){receiver}->type->vtable[{ClassSlotOperand(slot)}])({receiver}))");
                 return true;
             }
             case ("System.Type", "get_ContainsGenericParameters"):
@@ -2112,6 +2141,13 @@ internal sealed partial class MethodCompiler
                     _ => "dn2cpp_type_is_constructed_generic",
                 };
                 string array = NewTemp("Dn2CppArrayRef*");
+                var slot = name is "get_GenericTypeArguments" or "GetGenericArguments" ? TypeGenericPropertySlot(name) : null;
+                if (slot is not null)
+                {
+                    Emit($"dn2cpp_null_check<Dn2CppObject>((Dn2CppObject*){owner});");
+                    Emit($"if (((Dn2CppObject*){owner})->type->vtable != nullptr) {array} = ((Dn2CppArrayRef* (*)(Dn2CppObject*))((Dn2CppObject*){owner})->type->vtable[{ClassSlotOperand(slot)}])((Dn2CppObject*){owner});");
+                    Emit("else");
+                }
                 Emit($"if ({predicate}(dn2cpp_type_require({owner}))) {{");
                 Emit($"    {array} = dn2cpp_type_get_generic_arguments({owner});");
                 Emit($"    ((Dn2CppObject*){array})->type = {ti};");

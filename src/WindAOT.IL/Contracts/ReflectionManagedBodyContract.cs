@@ -23,6 +23,8 @@ internal static class ReflectionManagedBodyContract
         || owner == "System.Reflection.RuntimeAssembly" && name == "get_IsCollectible"
         || owner == "System.Type" && name is "GetTypeHandle" or "get_IsGenericTypeParameter" or "get_IsGenericMethodParameter"
             or "get_Attributes" or "get_IsAutoLayout" or "get_IsLayoutSequential" or "get_IsExplicitLayout" or "get_IsSerializable"
+            or "get_IsConstructedGenericType" or "get_IsGenericType" or "get_IsGenericTypeDefinition"
+            or "get_GenericTypeArguments" or "GetGenericArguments"
         || owner == "System.Reflection.Module" && name is ".ctor" or "GetCustomAttributesData" or "get_CustomAttributes"
         || owner == "System.Reflection.RuntimeModule" && name == "GetCustomAttributesData"
         || owner == "System.Reflection.CustomAttributeData"
@@ -130,10 +132,16 @@ internal static class ReflectionManagedBodyContract
                     && signature.RemainingBytes >= 5 && signature.ReadByte() == 0 && signature.ReadByte() == 1
                     && ReadClass(reader, ref signature, "System", "RuntimeTypeHandle", 0x11)
                     && signature.RemainingBytes == 1 && signature.ReadByte() == (byte)SignatureTypeCode.Object;
-            if (name is "get_IsGenericTypeParameter" or "get_IsGenericMethodParameter" or "get_IsSerializable")
+            if (name is "get_IsGenericTypeParameter" or "get_IsGenericMethodParameter" or "get_IsSerializable"
+                or "get_IsConstructedGenericType" or "get_IsGenericType" or "get_IsGenericTypeDefinition")
                 return method.Attributes == (newVirtual | MethodAttributes.SpecialName)
                     && signature.RemainingBytes == 3 && signature.ReadByte() == 0x20 && signature.ReadByte() == 0
                     && signature.ReadByte() == (byte)SignatureTypeCode.Boolean;
+            if (name is "get_GenericTypeArguments" or "GetGenericArguments")
+                return method.Attributes == (newVirtual | (name == "get_GenericTypeArguments" ? MethodAttributes.SpecialName : 0))
+                    && signature.RemainingBytes >= 5 && signature.ReadByte() == 0x20 && signature.ReadByte() == 0
+                    && signature.ReadByte() == 0x1d && ReadClass(reader, ref signature, "System", "Type")
+                    && signature.RemainingBytes == 0;
             if (name == "get_Attributes")
                 return method.Attributes == (MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName)
                     && signature.RemainingBytes >= 4 && signature.ReadByte() == 0x20 && signature.ReadByte() == 0

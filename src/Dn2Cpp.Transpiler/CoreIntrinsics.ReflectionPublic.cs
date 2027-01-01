@@ -64,6 +64,13 @@ internal static partial class CoreIntrinsics
             });
     }
 
+    internal static bool IsTypeGenericPropertyName(string? owner, string name) =>
+        owner == "System.Type" && name is "get_IsConstructedGenericType" or "get_IsGenericType"
+            or "get_IsGenericTypeDefinition" or "get_GenericTypeArguments" or "GetGenericArguments";
+
+    internal static bool IsTypeGenericProperty(MethodInfo method) =>
+        IsTypeGenericPropertyName(method.DeclaringClass.FullName, method.Name) && IsReflectionManagedBody(method);
+
     internal static bool IsAbstractTypeQueryName(string? owner, string name) =>
         owner == "System.Type" && name is "GetAttributeFlagsImpl" or "get_GUID";
 
