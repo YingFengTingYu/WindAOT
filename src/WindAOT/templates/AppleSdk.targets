@@ -52,6 +52,13 @@
     <PropertyGroup>
       <_WindHasSigningSettings Condition="'$(_SpecifiedCodesignKey)$(CodesignProvision)$(DevelopmentTeam)$(CodesignTeamIdentifier)$(CodesignKeychain)$(ProvisioningType)' != ''">true</_WindHasSigningSettings>
       <_WindEntitlements>$(CodesignEntitlements)</_WindEntitlements>
+      <!-- Build also schedules Codesign, CreateIpa, _CreateInstaller and
+           Archive after _CreateAppBundle. CreateIpa compiles entitlements
+           even when BuildIpa and EnableCodeSigning are false. This isolated
+           build has no native executable or provisioning profile. -->
+      <CodesignDependsOn />
+      <_CanArchive>false</_CanArchive>
+      <CreatePackage>false</CreatePackage>
     </PropertyGroup>
   </Target>
 </Project>

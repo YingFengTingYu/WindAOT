@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check Apple export contracts without contacting a signing service or booting a device."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -149,7 +150,24 @@ def check_resources(project, root):
     require(previous.is_file(), "Bundle cleanup followed a symlink")
 
 
+def check_portable_roots(tool, pack, root):
+    for name, key, files in (("GenericReflectionCalls", "runtimeDirectives", ["rd.xml"]),
+                             ("DescriptorRoots", "trimmerRootDescriptors", ["roots.xml", "forwarder.xml"])):
+        source = HERE.parent / name
+        output = root / name
+        run("dotnet", "msbuild", source / f"{name}.csproj", "-restore", "-m:1", "-nr:false", "-t:WindAOT",
+            "-p:Configuration=Release", "-p:NuGetAudit=false", f"-p:ArtifactsPath={root / 'msbuild'}",
+            f"-p:CustomAfterMicrosoftCommonTargets={tool.with_name('WindAOT.targets')}",
+            "-p:WindAOTPlatform=ios", "-p:WindAOTAbi=iossimulator-arm64",
+            f"-p:WindAOTRuntimePack={pack}", f"-p:WindAOTOutput={output}")
+        report = json.loads((output / "windaot.json").read_bytes())
+        require([(item["name"], item["sha256"]) for item in report.get(key, [])] ==
+                [(f, hashlib.sha256((source / f).read_bytes()).hexdigest()) for f in files],
+                f"{name} did not retain its reflection inputs")
+
+
 def check(tool, pack, root):
+    check_portable_roots(tool, pack, root)
     managed = root / "managed"
     run("dotnet", "build", HERE.parent / "BclAbi", "-c", "Release", "-o", managed,
         "-m:1", "-nr:false", "--artifacts-path", root / "msbuild", "-p:NuGetAudit=false")

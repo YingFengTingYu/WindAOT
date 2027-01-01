@@ -633,17 +633,22 @@ internal sealed class Arguments
         References.AddRange(source.References);
         foreach (var (name, value) in source.RuntimeProperties)
             RuntimeProperties.Add(name, value);
-        foreach (var path in source.RuntimeDirectivePaths)
-        {
-            var directive = new RuntimeDirectiveFile(path);
-            if (RuntimeDirectives.All(d => d.Sha256 != directive.Sha256))
-                RuntimeDirectives.Add(directive);
-        }
+        AddRuntimeDirectives(source.RuntimeDirectivePaths);
         WindowsApp = new WindowsPackage(Profile.Windows!, Input, request.Package ?? source.Name,
             request.Publisher ?? source.Publisher, request.Version ?? source.Version,
             request.ProductId ?? (request.Package == null && Profile.Windows!.DeviceFamily != "Windows.Desktop"
                 ? source.ProductId : null), request.Winmd, source);
         ReadRuntimeSettings(request.Invariant, request.Predefined);
+    }
+
+    private void AddRuntimeDirectives(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            var directive = new RuntimeDirectiveFile(path);
+            if (RuntimeDirectives.All(d => d.Sha256 != directive.Sha256))
+                RuntimeDirectives.Add(directive);
+        }
     }
 
     private void AddSdkFeature(string key, bool value)
@@ -671,6 +676,10 @@ internal sealed class Arguments
         AppleSdk = source;
         Input = source.Main;
         References.AddRange(source.References);
+        AddRuntimeDirectives(source.RuntimeDirectivePaths);
+        foreach (var descriptor in source.Descriptors)
+            if (TrimmerRootDescriptors.All(d => d.Sha256 != descriptor.Sha256))
+                TrimmerRootDescriptors.Add(descriptor);
         Apple.Identifier ??= source.BundleIdentifier;
         Apple.InfoPlist = source.InfoPlist;
         Apple.Entitlements ??= source.Entitlements;

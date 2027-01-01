@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify ABI-specific static native references in one multi-target .NET Apple project."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import plistlib
@@ -76,6 +77,20 @@ def prepare(work):
     }
 }
 """)
+    (work / "reflection roots.xml").write_text("""<linker>
+  <assembly fullname="References">
+    <type fullname="Program"><method name="Lookup" /></type>
+  </assembly>
+</linker>
+""")
+    (work / "rd.xml").write_text("""<Directives>
+  <Application>
+    <Assembly Name="References">
+      <Type Name="Program"><Method Name="Lookup" /></Type>
+    </Assembly>
+  </Application>
+</Directives>
+""")
     (work / "References.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>net11.0-ios;net11.0-macos</TargetFrameworks>
@@ -87,6 +102,8 @@ def prepare(work):
   <ItemGroup>
     <Compile Remove="Support/**/*.cs" />
     <ProjectReference Include="Support/Support.csproj" />
+    <RdXmlFile Include="rd.xml" />
+    <TrimmerRootDescriptor Include="reflection roots.xml" />
     <CustomEntitlements Include="com.apple.security.network.server" Type="Remove" />
     <NativeReference Include="Flavor.xcframework" Kind="Static" ForceLoad="true"
                      Frameworks="CoreMedia" WeakFrameworks="WebKit" LinkerFlags="-ObjC -lz" />
@@ -109,12 +126,15 @@ def prepare(work):
     (work / "Program.cs").write_text("""using System.Runtime.InteropServices;
 static class Program
 {
+    public static int Lookup() => 42;
     [DllImport("__Internal")] static extern int get_slice();
 #if MACOS
     [DllImport("__Internal")] static extern int get_accent();
 #endif
     static int Main()
     {
+        var method = typeof(Program).GetMethod(System.Environment.GetEnvironmentVariable("WIND_LOOKUP") ?? "Lookup");
+        if ((int)method.Invoke(null, null) != 42) return 2;
 #if MACOS
         if (get_accent() != 2) return 1;
 #endif
@@ -168,6 +188,34 @@ def check_signing(work, bundle, target, expected):
         raise RuntimeError("Simulator XML and DER permissions differ.")
 
 
+def check_roots(report, work):
+    for key, file in [("runtimeDirectives", "rd.xml"), ("trimmerRootDescriptors", "reflection roots.xml")]:
+        digest = hashlib.sha256((work / file).read_bytes()).hexdigest()
+        if [item["name"] for item in report.get(key, []) if item["sha256"] == digest] != [file]:
+            raise RuntimeError(f"Missing or repeated SDK reflection input {file}.")
+
+
+def check_diagnostics(command, work):
+    # The custom linker steps can refer to conditionally removed types. Their
+    # IL2008 exemption must not hide a mistake in the application's own file.
+    roots = work / "reflection roots.xml"
+    original = roots.read_text()
+    report = work / "diagnostics"
+    try:
+        roots.write_text(original.replace("</assembly>", '<type fullname="MissingLookup" required="false" /></assembly>'))
+        result = subprocess.run([*command, "--rdxml", work / "rd.xml", "--descriptor", roots,
+                                 "--check", "--report", report], text=True, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=600)
+        if result.returncode:
+            raise RuntimeError(result.stdout)
+        check_roots(json.loads((report / "summary.json").read_text()), work)
+        warnings = [line for line in result.stdout.splitlines() if line.startswith("warning: ") and ": link.xml: type " in line]
+        if not warnings or any("MissingLookup" not in line or roots.name not in line for line in warnings):
+            raise RuntimeError(f"Unexpected descriptor diagnostics: {warnings}")
+    finally:
+        roots.write_text(original)
+
+
 def check(args, work):
     if args.simulator:
         require_booted(args.simulator)
@@ -178,10 +226,14 @@ def check(args, work):
     options = ["--platform", "macos"] if mac else ["--platform", "ios", "--abi", args.target]
     if args.pack:
         options.extend(["--runtime-pack", args.pack])
-    call(*tool, "--apple-sdk-project", work / "References.csproj", *options, "--target", "arm64", "--jobs", JOBS,
-         "--application-id", EXPORTED_ID, "--xcode-project" if args.xcode else "-o", project)
+    command = [*tool, "--apple-sdk-project", work / "References.csproj", *options, "--target", "arm64", "--jobs", JOBS,
+               "--application-id", EXPORTED_ID]
+    if args.negative:
+        check_diagnostics(command, work)
+    call(*command, "--xcode-project" if args.xcode else "-o", project)
 
     target = json.loads((project / "windaot.json").read_text())
+    check_roots(target, work)
     if not target["targetProfile"]["sdkVersion"] or not target["apple"]["entitlements"]:
         raise RuntimeError("SDK version or merged entitlement selection failed.")
     prefix = "$(AppIdentifierPrefix)" if args.target == "device" else ""
@@ -231,6 +283,7 @@ if __name__ == "__main__":
     parser.add_argument("--tool", type=Path, default=ROOT / "src/WindAOT/bin/Release/net11.0/windaot.dll")
     parser.add_argument("--pack", type=Path)
     parser.add_argument("--xcode", action="store_true")
+    parser.add_argument("--negative", action="store_true", help="Check root deduplication and missing type diagnostics.")
     parser.add_argument("--run", action="store_true", help="Launch the macOS application.")
     parser.add_argument("--simulator", metavar="UDID", help="Run on this already booted simulator.")
     opts = parser.parse_args()

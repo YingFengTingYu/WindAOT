@@ -58,8 +58,9 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
                 "-getResultOutputFile:" + report,
                 "-getProperty:TargetFramework,TargetFrameworkVersion,TargetPlatformIdentifier,RuntimeIdentifier,OutputType," +
                     "_XamarinRuntime,_XamarinNativeLibraryDirectory,_XamarinIncludeDirectory,_MinimumOSVersion,_SdkVersion,_SdkRoot," +
-                    "_AppBundleManifestPath,AppBundleDir,ProjectRuntimeConfigFilePath,_WindHasSigningSettings,_WindEntitlements",
-                "-getItem:IlcReference,IlcCompileInput,RuntimeHostConfigurationOption,_TrimmerFeatureSettings," +
+                    "_AppBundleManifestPath,AppBundleDir,ProjectRuntimeConfigFilePath,_WindHasSigningSettings,_WindEntitlements,NoWarn",
+                "-getItem:IlcReference,IlcCompileInput,RdXmlFile,TrimmerRootDescriptor,_TrimmerRootDescriptorFromCustomLinkerSteps," +
+                    "RuntimeHostConfigurationOption,_TrimmerFeatureSettings," +
                     "DirectPInvoke,_CompileNativeExecutableFile," +
                     "_NativeExecutableFrameworks,_XamarinMainLibraries,_NativeReferences,_MainLinkWith,_BindingLibraryLinkWith," +
                     "_BindingLibraryFrameworks,_AssemblyLinkerFlags,_MainLinkerFlags,LinkerArgument,_DynamicLibraryToPublish,_FrameworkToPublish," +
@@ -386,9 +387,24 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         if (sources.Length == 0 || sources.Any(file => Path.GetExtension(file) is not (".mm" or ".m")))
             throw new InvalidDataException("Expected Apple SDK Objective-C application and registrar sources.");
         string bundle = PathOf("AppBundleDir");
+        // Xamarin.Shared.Sdk.targets adds IL2008 to NoWarn for descriptors
+        // emitted by custom linker steps before conditional types disappear.
+        // Scope that exemption to those items, keeping project diagnostics.
+        bool ignoreMissing = Property("NoWarn").Split([';', ',', ' '], StringSplitOptions.RemoveEmptyEntries)
+            .Contains("IL2008", StringComparer.OrdinalIgnoreCase);
+        var generated = Items("_TrimmerRootDescriptorFromCustomLinkerSteps").Select(FullPath)
+            .ToHashSet(StringComparer.Ordinal);
         return new AppleSdkInput
         {
             Main = input, References = references,
+            // Read the final items, including the descriptors produced by the
+            // managed linker steps, just as Microsoft.NETCore.Native.targets does.
+            RuntimeDirectivePaths = Items("RdXmlFile").Select(FullPath).Distinct(StringComparer.Ordinal).ToArray(),
+            Descriptors = Items("TrimmerRootDescriptor").Select(FullPath).Distinct(StringComparer.Ordinal)
+                .Select(path => new TrimmingDescriptorFile(path)
+                {
+                    SuppressMissingTypeWarnings = ignoreMissing && generated.Contains(path)
+                }).OrderBy(d => d.SuppressMissingTypeWarnings).ToArray(),
             Exports = references.Select(path => Path.GetFileNameWithoutExtension(path)).ToArray(),
             DirectPInvokes = Items("DirectPInvoke").Select(Identity).Append("__Internal").Distinct().ToArray(),
             SdkVersion = sdk, Minimum = minimum, InfoPlist = manifest, BundleIdentifier = identifier,
@@ -407,6 +423,8 @@ internal sealed class AppleSdkInput
 {
     internal required string Main { get; init; }
     internal required string[] References { get; init; }
+    internal required string[] RuntimeDirectivePaths { get; init; }
+    internal required TrimmingDescriptorFile[] Descriptors { get; init; }
     internal required string[] Exports { get; init; }
     internal required string[] DirectPInvokes { get; init; }
     internal required string SdkVersion { get; init; }

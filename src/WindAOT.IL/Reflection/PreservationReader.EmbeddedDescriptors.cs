@@ -150,7 +150,8 @@ internal sealed partial class PreservationReader
         return block.GetReader(offset, (int)size).ReadBytes((int)size);
     }
 
-    private void ApplyDescriptor(PreservationModule? owner, LinkNode root, string origin)
+    private void ApplyDescriptor(PreservationModule? owner, LinkNode root, string origin,
+        bool suppressMissingTypeWarnings = false)
     {
         if (root.Name != "linker" || !DescriptorFeatureEnabled(root, origin))
             return;
@@ -173,15 +174,16 @@ internal sealed partial class PreservationReader
                 Warn(origin, $"assembly '{name}' was not loaded");
                 continue;
             }
-            ApplyDescriptorAssembly(target, assembly, origin);
+            ApplyDescriptorAssembly(target, assembly, origin, suppressMissingTypeWarnings);
         }
         // Only embedded descriptors have an implicit owner for root-level
         // type and namespace selectors.
         if (owner is not null)
-            ApplyDescriptorAssembly(owner, root, origin);
+            ApplyDescriptorAssembly(owner, root, origin, suppressMissingTypeWarnings);
     }
 
-    private void ApplyDescriptorAssembly(PreservationModule module, LinkNode scope, string origin)
+    private void ApplyDescriptorAssembly(PreservationModule module, LinkNode scope, string origin,
+        bool suppressMissingTypeWarnings)
     {
         string? preserve = scope.Attr("preserve");
         if (string.Equals(preserve, "all", StringComparison.OrdinalIgnoreCase)
@@ -196,7 +198,8 @@ internal sealed partial class PreservationReader
         foreach (var selector in scope.Children)
         {
             if (selector.Name == "type" && DescriptorFeatureEnabled(selector, origin))
-                ApplyLinkType(origin, module, EmbeddedType(selector, origin), embedded: true);
+                ApplyLinkType(origin, module, EmbeddedType(selector, origin), embedded: true,
+                    suppressMissingTypeWarnings: suppressMissingTypeWarnings);
             else if (selector.Name == "namespace" && DescriptorFeatureEnabled(selector, origin))
                 ApplyEmbeddedNamespace(module, Required(selector, origin, "fullname"), origin);
         }

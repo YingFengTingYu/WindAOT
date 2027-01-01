@@ -64,10 +64,10 @@ python3 evaluation/AppleSdk/check_upstream.py AppWithOnDemandResources \
 
 ## 多目标项目与静态原生库
 
-`check_references.py` 在临时目录创建一个同时面向 macOS 和 iOS 的项目，通过 `ProjectReference` 引用普通 `net11.0` 类库。它为同一个 C 函数编译三个 ARM64 静态库，用 `xcodebuild -create-xcframework` 合成 XCFramework，再通过项目的 `NativeReference` 引入。脚本逐字节确认 SDK 根据平台和设备类型选择的切片，检查 `ForceLoad`、弱链接及签名设置。macOS 额外链接一个静态 Framework。
+`check_references.py` 在临时目录创建一个同时面向 macOS 和 iOS 的项目，通过 `ProjectReference` 引用普通 `net11.0` 类库。它为同一个 C 函数编译三个 ARM64 静态库，用 `xcodebuild -create-xcframework` 合成 XCFramework，再通过项目的 `NativeReference` 引入。脚本逐字节确认 SDK 根据平台和设备类型选择的切片，检查 `ForceLoad`、弱链接及签名设置。它还核对项目声明的 `RdXmlFile` 和 `TrimmerRootDescriptor` 的摘要，运行时通过反射调用保留的方法。macOS 额外链接一个静态 Framework。`--negative` 同时从项目和命令行传入这两份文件，检查去重，并验证工作负载对生成文件的 IL2008 警告豁免不会掩盖用户文件中的类型名错误。
 
 ```sh
-python3 evaluation/AppleSdk/check_references.py macos --pack artifacts/apple-bcl --run
+python3 evaluation/AppleSdk/check_references.py macos --pack artifacts/apple-bcl --run --negative
 python3 evaluation/AppleSdk/check_references.py simulator --pack artifacts/apple-bcl --xcode --simulator "$UDID"
 python3 evaluation/AppleSdk/check_references.py device --pack artifacts/apple-bcl
 ```

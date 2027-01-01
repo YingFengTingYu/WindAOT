@@ -123,7 +123,11 @@ open artifacts/mac-xcode/WindApplication.xcodeproj
 
 [SDK 交接目标](../src/WindAOT/templates/AppleSdk.targets) 保留工作负载生成的 Objective-C 入口和注册器、托管绑定、静态和动态 Framework、XCFramework 所选切片、强弱 Framework 依赖及原生库。独立绑定项目可用 `ProjectReference` 引入。[动态 Framework](../evaluation/AppleSdk/EMBEDDED.md) 在打包时重建 macOS 版本目录，按 `@rpath` 解析依赖，并在应用签名前分别签名。最终 CoreLib 和平台 BCL 由选定的 WindAOT 包提供。动态反射仍应检查 `generated/reflection-unrecognized.tsv` 和项目裁剪警告。应用扩展有各自的入口与签名，当前不支持。
 
+临时构建完成交接后跳过工作负载原有的签名、IPA、安装器和归档步骤，避免设备项目在没有描述文件时提前展开签名前缀。原项目中的 `BuildIpa`、`CreatePackage` 或 `ArchiveOnBuild` 不会在这次导出中生成发布包。可在导出的工程中配置签名并单独构建 `ipa` 目标。
+
 工作负载已经对平台绑定执行过裁剪。WindAOT 从同一次构建取得 ILLink 的布尔功能开关，在目标 BCL 中应用相同的分支选择。比如 iOS 项目默认使用原生 HTTP 处理器，可在原项目中设置 `<UseNativeHttpHandler>false</UseNativeHttpHandler>` 选择托管处理器。不要用冲突的 `--feature` 试图恢复已经裁掉的成员。仅供 `AppContext` 使用的运行时配置仍单独传递。可在 `windaot.json` 的 `featureSwitches` 中复核实际选择，全球化选项由专用字段记录。
+
+平台项目会传入 NativeAOT 编译阶段实际收到的 `RdXmlFile` 和 `TrimmerRootDescriptor`，包括工作负载生成的描述文件。普通 `net11.0` 项目通过下方的 MSBuild 目标导出到 Apple 时也会传入这两项。直接输入 DLL 时，请用 `--rdxml <文件>` 和 `--descriptor <文件>` 指定，可重复。可在 `windaot.json` 中按文件名和 SHA-256 核对 `runtimeDirectives`、`trimmerRootDescriptors`。需要通过反射访问的代码应在项目裁剪阶段就保留下来。
 
 ### MSBuild
 
@@ -192,7 +196,7 @@ artifacts/native-host
 
 在 iPhoneOS 9.3 SDK 上，使用基础 PAL 和另一组现有历史 PAL 分别将普通 `net11.0` 探针编译、链接成最低 iOS 7.0 的 ARMv7 和 ARM64 应用。此时 Clang 不支持原生 `thread_local`，CMake 自动为运行时、生成代码和 GC 选择 pthread 存储。IPA 均未签名、未实机运行。
 
-对缺少兼容系统库的工具链，可以组合使用 `--apple-output static` 与 `-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`，只编译并检查归档。iOS 4.2 ARMv6 已完成这一步。在 macOS 上另用包含 i386 系统库的 SDK 10.13 和 ld64-305 [链接 32 位原生宿主](../evaluation/Apple/LEGACY.md#在新-mac-上交叉链接-i386)，最低部署版本设为 10.9。该宿主与两个命令行程序已在 [Mojave 10.14.6 模拟环境](../evaluation/Apple/LEGACY.md#macos-i386-实跑)下运行，两种 GC 均通过。
+对缺少兼容系统库的工具链，可以组合使用 `--apple-output static` 与 `-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`，只编译并检查归档。iOS 4.2 ARMv6 已完成这一步。在 macOS 上另用包含 i386 系统库的 SDK 10.13 和 ld64-305 [链接 32 位原生宿主](../evaluation/Apple/LEGACY.md#在新-mac-上交叉链接-i386)，最低部署版本设为 10.9。该宿主和八个命令行程序已在 [Mojave 10.14.6 模拟环境](../evaluation/Apple/LEGACY.md#macos-i386-实跑)下运行，两种 GC 均通过。
 
 ## 代码与验证入口
 

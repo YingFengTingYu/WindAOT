@@ -127,7 +127,7 @@ internal sealed partial class PreservationReader
             ApplyLinkDocument(path, root);
         }
         foreach (var descriptor in TrimmerRootDescriptors)
-            ApplyDescriptor(null, descriptor.Document, descriptor.Origin);
+            ApplyDescriptor(null, descriptor.Document, descriptor.Origin, descriptor.SuppressMissingTypeWarnings);
     }
 
     private static void AddAccessors(PreservePolicy policy, PropertyAccessors accessors)
@@ -408,7 +408,7 @@ internal sealed partial class PreservationReader
     }
 
     private void ApplyLinkType(string path, PreservationModule module, LinkNode type, bool embedded = false,
-        bool effective = false)
+        bool effective = false, bool suppressMissingTypeWarnings = false)
     {
         if (type.Name != "type")
             throw LinkError(path, $"unknown <{type.Name}> under <assembly>");
@@ -451,7 +451,8 @@ internal sealed partial class PreservationReader
             AddForwardedDescriptorTypes(module, MatchesType, matches);
         if (matches.Count == 0)
         {
-            Warn(path, $"type '{pattern}' was not found in assembly '{module.AssemblyName}'");
+            if (!suppressMissingTypeWarnings)
+                Warn(path, $"type '{pattern}' was not found in assembly '{module.AssemblyName}'");
             return;
         }
         foreach (var (target, tdh) in matches)
