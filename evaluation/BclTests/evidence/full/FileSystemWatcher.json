@@ -1,0 +1,68 @@
+{
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_main": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "project": "src/libraries/System.IO.FileSystem.Watcher/tests/System.IO.FileSystem.Watcher.Tests.csproj",
+  "target": "linux-x64",
+  "input_sha256": "08caa638e29abf2adae2bae583dcc8cd22d8bdc263074c21dd04d6a87aed164b",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "selection": {
+    "scope": "Only methods with an observed successful CoreCLR original run are explicit roots; original source and test assembly unchanged; baseline conditional test remains excluded from code rooting, no assertion changes. Any missing discovery stays incomplete.",
+    "baseline_skip": [
+      {
+        "type": "System.IO.Tests.DangerousFileSystemWatcherTests",
+        "method": "FileSystemWatcher_Unix_DoesNotLeak",
+        "result": "Skip"
+      }
+    ],
+    "active_methods": 186
+  },
+  "discovery_roots_added": [
+    "MountHelper preserve=all",
+    "Microsoft.DotNet.RemoteExecutor.RemoteExecutor.get_IsSupported"
+  ],
+  "phases": {
+    "native-build": 0,
+    "native": 0,
+    "export": 0,
+    "configure": 0
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.IO.FileSystem.Watcher.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "14:45:48",
+      "total": "344",
+      "passed": "343",
+      "failed": "0",
+      "skipped": "1",
+      "time": "31.419",
+      "errors": "0"
+    },
+    "sha256": "2a46514fe2b260428ca05396257321c8215b54477a61ecdf7693c5315a1c993b"
+  },
+  "native": {
+    "assembly": {
+      "name": "System.IO.FileSystem.Watcher.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "15:27:40",
+      "total": "344",
+      "passed": "343",
+      "failed": "0",
+      "skipped": "1",
+      "time": "32.358",
+      "errors": "0"
+    },
+    "sha256": "809a6b2e7396082229cb7e8127d31aab526097e4b10c994b53cd1d2e1582d4ca"
+  },
+  "identical_test_name_and_result_multiset": true,
+  "native_skip": [
+    "System.IO.Tests.DangerousFileSystemWatcherTests.FileSystemWatcher_Unix_DoesNotLeak"
+  ],
+  "descriptor_sha256": "85dca2d22bde10345e5ce2eb5c100b32fbbd9855f91990efed6a68fb4a9430ed"
+}

@@ -1,0 +1,264 @@
+<?xml version='1.0' encoding='utf-8'?>
+<linker>
+  <assembly fullname="System.IO.FileSystem.Watcher.Tests" preserve="nothing">
+    <type fullname="System.IO.Tests.DangerousFileSystemWatcherTests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="FileSystemWatcher_CreateManyConcurrentWatches" />
+    </type>
+    <type fullname="System.IO.Tests.Directory_Changed_Tests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="FileSystemWatcher_Directory_Changed_LastWrite" />
+      <method name="FileSystemWatcher_Directory_Changed_Nested" />
+      <method name="FileSystemWatcher_Directory_Changed_SymLink" />
+      <method name="FileSystemWatcher_Directory_Changed_SynchronizingObject" />
+      <method name="FileSystemWatcher_Directory_Changed_WatchedFolder" />
+    </type>
+    <type fullname="System.IO.Tests.Directory_Create_Tests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="FileSystemWatcher_Directory_Create" />
+      <method name="FileSystemWatcher_Directory_Create_DeepDirectoryStructure" />
+      <method name="FileSystemWatcher_Directory_Create_InNestedDirectory" />
+      <method name="FileSystemWatcher_Directory_Create_SymLink" />
+      <method name="FileSystemWatcher_Directory_Create_SynchronizingObject" />
+      <method name="FileSystemWatcher_Directory_EmptyPath" />
+      <method name="FileSystemWatcher_Directory_PathNotExists" />
+    </type>
+    <type fullname="System.IO.Tests.Directory_Delete_Tests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="FileSystemWatcher_Directory_Delete" />
+      <method name="FileSystemWatcher_Directory_Delete_DeepDirectoryStructure" />
+      <method name="FileSystemWatcher_Directory_Delete_InNestedDirectory" />
+      <method name="FileSystemWatcher_Directory_Delete_SymLink" />
+      <method name="FileSystemWatcher_Directory_Delete_SynchronizingObject" />
+      <method name="FileSystemWatcher_WatchedDirectory_Delete" />
+    </type>
+    <type fullname="System.IO.Tests.Directory_Move_Tests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="Directory_Move_From_Unwatched_To_Watched" />
+      <method name="Directory_Move_In_Nested_Directory" />
+      <method name="Directory_Move_Multiple_From_Unatched_To_Watched" />
+      <method name="Directory_Move_Multiple_From_Watched_To_Unwatched" />
+      <method name="Directory_Move_SynchronizingObject" />
+      <method name="Directory_Move_With_Set_NotifyFilter" />
+      <method name="FileSystemWatcher_WatchedDirectory_Move" />
+      <method name="Unix_Directory_Move_To_Different_Watched_Directory" />
+    </type>
+    <type fullname="System.IO.Tests.Directory_NotifyFilter_Tests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="FileSystemWatcher_Directory_NotifyFilter_Attributes" />
+      <method name="FileSystemWatcher_Directory_NotifyFilter_CreationTime" />
+      <method name="FileSystemWatcher_Directory_NotifyFilter_DirectoryName" />
+      <method name="FileSystemWatcher_Directory_NotifyFilter_DirectoryNameDoesntTriggerOnFileEvent" />
+      <method name="FileSystemWatcher_Directory_NotifyFilter_LastAccessTime" />
+      <method name="FileSystemWatcher_Directory_NotifyFilter_LastWriteAndFileName" />
+      <method name="FileSystemWatcher_Directory_NotifyFilter_LastWriteTime" />
+      <method name="FileSystemWatcher_Directory_NotifyFilter_LastWriteTime_TwoFilters" />
+      <method name="FileSystemWatcher_Directory_NotifyFilter_ModifyAndCreate" />
+      <method name="FileSystemWatcher_Directory_NotifyFilter_ModifyAndDelete" />
+    </type>
+    <type fullname="System.IO.Tests.ErrorEventArgsTests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="ErrorEventArgs_ctor" />
+      <method name="ErrorEventArgs_ctor_Null" />
+    </type>
+    <type fullname="System.IO.Tests.FileSystemEventArgsTests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="FileSystemEventArgs_ctor_DirectoryIsAbsolutePath_Unix" />
+      <method name="FileSystemEventArgs_ctor_DirectoryIsRelativePath_Unix" />
+      <method name="FileSystemEventArgs_ctor_EmptyFileName_Unix" />
+      <method name="FileSystemEventArgs_ctor_Invalid" />
+      <method name="FileSystemEventArgs_ctor_NonPathPropertiesAreSetCorrectly" />
+    </type>
+    <type fullname="System.IO.Tests.FileSystemWatcherTests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="AddEmptyStringToFilters" />
+      <method name="AddFilterToFilters" />
+      <method name="AddNullToFilters" />
+      <method name="ClearFilters" />
+      <method name="ContainsEmptyStringFilters" />
+      <method name="ContainsFilters" />
+      <method name="ContainsNullFilters" />
+      <method name="DefaultFiltersValue" />
+      <method name="FileSystemWatcher_Changed" />
+      <method name="FileSystemWatcher_Created" />
+      <method name="FileSystemWatcher_Deleted" />
+      <method name="FileSystemWatcher_Directory_Create_Filter_Ctor" />
+      <method name="FileSystemWatcher_Directory_Create_MultipleFilters" />
+      <method name="FileSystemWatcher_Directory_Delete_MultipleFilters" />
+      <method name="FileSystemWatcher_Disposed" />
+      <method name="FileSystemWatcher_EmptyAction_TriggersNothing" />
+      <method name="FileSystemWatcher_EnableRaisingEvents" />
+      <method name="FileSystemWatcher_Error" />
+      <method name="FileSystemWatcher_FileInfoGetter_TriggersNothing" />
+      <method name="FileSystemWatcher_File_Create_MultipleFilters" />
+      <method name="FileSystemWatcher_File_Delete_MultipleFilters" />
+      <method name="FileSystemWatcher_Filter" />
+      <method name="FileSystemWatcher_IncludeSubdirectories" />
+      <method name="FileSystemWatcher_InternalBufferSize" />
+      <method name="FileSystemWatcher_ModifyFiltersConcurrentWithEvents" />
+      <method name="FileSystemWatcher_NewFileInfoAction_TriggersNothing" />
+      <method name="FileSystemWatcher_NotifyFilter" />
+      <method name="FileSystemWatcher_OnChanged" />
+      <method name="FileSystemWatcher_OnCreated" />
+      <method name="FileSystemWatcher_OnDeleted" />
+      <method name="FileSystemWatcher_OnError" />
+      <method name="FileSystemWatcher_OnRenamed" />
+      <method name="FileSystemWatcher_Path" />
+      <method name="FileSystemWatcher_Renamed" />
+      <method name="FileSystemWatcher_StopCalledOnBackgroundThreadDoesNotDeadlock" />
+      <method name="FileSystemWatcher_WatchingAliasedFolderResolvesToRealPathWhenWatching" />
+      <method name="FileSystemWatcher_ctor" />
+      <method name="FileSystemWatcher_ctor_InvalidStrings" />
+      <method name="FileSystemWatcher_ctor_NullStrings" />
+      <method name="FileSystemWatcher_ctor_path" />
+      <method name="FileSystemWatcher_ctor_path_pattern" />
+      <method name="FiltersCaseSensitive" />
+      <method name="GetFilterAfterFiltersClear" />
+      <method name="GetFiltersAfterFiltersClear" />
+      <method name="GetTypeFilters" />
+      <method name="IndexOfEmptyStringFilters" />
+      <method name="IndexOfFilters" />
+      <method name="IndexOfNullFilters" />
+      <method name="InsertAtZero" />
+      <method name="InsertEmptyStringFilters" />
+      <method name="InsertFilters" />
+      <method name="InsertNullFilters" />
+      <method name="InvalidOperationsOnFilters" />
+      <method name="RemoveAtEmptyFilters" />
+      <method name="RemoveAtFilters" />
+      <method name="RemoveEmptyStringToFilters" />
+      <method name="RemoveFilterFromFilters" />
+      <method name="SetAndGetFilterProperty" />
+      <method name="SetAndGetFiltersProperty" />
+      <method name="SetEmptyStringToFilters" />
+      <method name="SetNullToFilters" />
+    </type>
+    <type fullname="System.IO.Tests.FileSystemWatcherTests_netstandard17" preserve="nothing">
+      <method name=".ctor" />
+      <method name="BeginEndInit_Repeated" />
+      <method name="BeginInit_PausesEnableRaisingEvents" />
+      <method name="DroppedWatcher_Collectible" />
+      <method name="EndInit_DoesNotEnableEventRaisedEvents" />
+      <method name="EndInit_ResumesPausedEnableRaisingEvents" />
+      <method name="EndRaisingEventsDuringPause" />
+      <method name="Site_GetSetRoundtrips" />
+      <method name="Site_NonNullSetEnablesRaisingEvents" />
+      <method name="SynchronizingObject_CalledOnError" />
+      <method name="SynchronizingObject_CalledOnEvent" />
+      <method name="SynchronizingObject_CalledOnRenamed" />
+      <method name="SynchronizingObject_GetSetRoundtrips" />
+    </type>
+    <type fullname="System.IO.Tests.FileSystemWatcher_Multiple_Test" preserve="nothing">
+      <method name=".ctor" />
+      <method name="FileSystemWatcher_File_Changed_NotAffectEachOther" />
+      <method name="FileSystemWatcher_File_Create_ExecutionContextFlowed" />
+      <method name="FileSystemWatcher_File_Create_ForceLoopRestart" />
+      <method name="FileSystemWatcher_File_Create_NotAffectEachOther" />
+      <method name="FileSystemWatcher_File_Create_SuppressedExecutionContextHandled" />
+      <method name="FileSystemWatcher_File_Create_WatchOwnPath" />
+      <method name="FileSystemWatcher_File_Delet_NotAffectEachOther" />
+    </type>
+    <type fullname="System.IO.Tests.File_Changed_Tests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="FileSystemWatcher_File_Changed_DataModification" />
+      <method name="FileSystemWatcher_File_Changed_LastWrite" />
+      <method name="FileSystemWatcher_File_Changed_Nested" />
+      <method name="FileSystemWatcher_File_Changed_SymLink" />
+      <method name="FileSystemWatcher_File_Changed_SynchronizingObject" />
+    </type>
+    <type fullname="System.IO.Tests.File_Create_Tests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="FileSystemWatcher_File_Create" />
+      <method name="FileSystemWatcher_File_Create_DeepDirectoryStructure" />
+      <method name="FileSystemWatcher_File_Create_EnablingDisablingNotAffectRaisingEvent" />
+      <method name="FileSystemWatcher_File_Create_ForcedRestart" />
+      <method name="FileSystemWatcher_File_Create_InNestedDirectory" />
+      <method name="FileSystemWatcher_File_Create_SymLink" />
+      <method name="FileSystemWatcher_File_Create_SynchronizingObject" />
+    </type>
+    <type fullname="System.IO.Tests.File_Delete_Tests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="FileSystemWatcher_File_Delete" />
+      <method name="FileSystemWatcher_File_Delete_DeepDirectoryStructure" />
+      <method name="FileSystemWatcher_File_Delete_ForcedRestart" />
+      <method name="FileSystemWatcher_File_Delete_InNestedDirectory" />
+      <method name="FileSystemWatcher_File_Delete_SymLink" />
+      <method name="FileSystemWatcher_File_Delete_SynchronizingObject" />
+    </type>
+    <type fullname="System.IO.Tests.File_Move_Tests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="File_Move_From_Unwatched_To_Watched" />
+      <method name="File_Move_From_Watched_To_Unwatched" />
+      <method name="File_Move_Multiple_From_Unwatched_To_WatchedMac" />
+      <method name="File_Move_Multiple_From_Watched_To_Unwatched" />
+      <method name="File_Move_SynchronizingObject" />
+      <method name="Linux_File_Move_To_Different_Watched_Directory" />
+      <method name="Unix_File_Move_In_Nested_Directory" />
+      <method name="Unix_File_Move_To_Same_Directory" />
+      <method name="Unix_File_Move_With_Set_NotifyFilter" />
+    </type>
+    <type fullname="System.IO.Tests.File_NotifyFilter_Tests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="FileSystemWatcher_File_NotifyFilter_Attributes" />
+      <method name="FileSystemWatcher_File_NotifyFilter_CreationTime" />
+      <method name="FileSystemWatcher_File_NotifyFilter_DirectoryName" />
+      <method name="FileSystemWatcher_File_NotifyFilter_FileNameDoesntTriggerOnDirectoryEvent" />
+      <method name="FileSystemWatcher_File_NotifyFilter_LastAccessTime" />
+      <method name="FileSystemWatcher_File_NotifyFilter_LastWriteAndFileName" />
+      <method name="FileSystemWatcher_File_NotifyFilter_LastWriteTime" />
+      <method name="FileSystemWatcher_File_NotifyFilter_ModifyAndCreate" />
+      <method name="FileSystemWatcher_File_NotifyFilter_ModifyAndDelete" />
+      <method name="FileSystemWatcher_File_NotifyFilter_Size" />
+      <method name="FileSystemWatcher_File_NotifyFilter_Size_TwoFilters" />
+    </type>
+    <type fullname="System.IO.Tests.InternalBufferOverflowExceptionTests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="DefaultConstructor" />
+      <method name="MessageConstructor" />
+      <method name="MessageInnerExceptionConstructor" />
+    </type>
+    <type fullname="System.IO.Tests.RenamedEventArgsTests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="RenamedEventArgs_ctor_EmptyOldFileName_Unix" />
+      <method name="RenamedEventArgs_ctor_Invalid" />
+      <method name="RenamedEventArgs_ctor_NonPathPropertiesAreSetCorrectly" />
+      <method name="RenamedEventArgs_ctor_OldFullPath_DirectoryIsAnAbsolutePath_Unix" />
+      <method name="RenamedEventArgs_ctor_OldFullPath_DirectoryIsRelativePath_Unix" />
+    </type>
+    <type fullname="System.IO.Tests.SymbolicLink_Changed_Tests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="FileSystemWatcher_FileSymbolicLink_TargetsFile_Fails" />
+      <method name="FileSystemWatcher_SymbolicLink_IncludeSubdirectories_DoNotDereferenceChildLink" />
+      <method name="FileSystemWatcher_SymbolicLink_TargetsDirectory_Create" />
+      <method name="FileSystemWatcher_SymbolicLink_TargetsDirectory_Create_IncludeSubdirectories" />
+    </type>
+    <type fullname="System.IO.Tests.WaitForChangedTests" preserve="nothing">
+      <method name=".ctor" />
+      <method name="Changed_Success" />
+      <method name="CreatedDeleted_Success" />
+      <method name="NonZeroTimeout_NoActivity_TimesOut" />
+      <method name="NonZeroTimeout_NoEvents_TimesOut" />
+      <method name="Renamed_Success" />
+      <method name="TimeSpan_ArgumentValidation" />
+      <method name="WaitForChangedResult_ChangeType_Roundtrip" />
+      <method name="WaitForChangedResult_DefaultValues" />
+      <method name="WaitForChangedResult_Name_Roundtrip" />
+      <method name="WaitForChangedResult_OldName_Roundtrip" />
+      <method name="WaitForChangedResult_TimedOut_Roundtrip" />
+      <method name="ZeroTimeout_TimesOut" />
+    </type>
+    <type fullname="MountHelper" preserve="all" />
+  </assembly>
+  <assembly fullname="xunit.execution.dotnet">
+    <type fullname="Xunit.Sdk.TheoryDiscoverer" preserve="all" />
+  </assembly>
+  <assembly fullname="Microsoft.DotNet.XUnitExtensions" preserve="all" />
+  <assembly fullname="TestUtilities">
+    <type fullname="System.PlatformDetection" preserve="all" />
+  </assembly>
+  <assembly fullname="Microsoft.DotNet.RemoteExecutor" preserve="nothing">
+    <type fullname="Microsoft.DotNet.RemoteExecutor.RemoteExecutor" preserve="nothing">
+      <method name="get_IsSupported" />
+    </type>
+  </assembly>
+</linker>
