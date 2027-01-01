@@ -10,6 +10,10 @@ pwsh -NoProfile -File .\Build.ps1 -Jobs 2
 
 实验性 `win-arm` 使用 ARMNT 小端 ABI。桌面程序默认面向 Windows 8（6.2），可显式指定 `--min-os 6.3` 或 `--min-os 10.0`。请在 VS 2022 v143 的 x64 到 ARM 开发者环境中使用含 ARM32 库的 SDK（例如 10.0.22621.0），保留编译器的默认 ARMv7 Thumb-2 和 VFPv3 设置。需要匹配的 `um/arm` 和 `ucrt/arm` 库。实际运行仍要求系统提供所用 API 并允许该桌面程序启动。Windows RT 会检查桌面程序的签名级别。创建应用包时请使用独立的 `store` 或 `uwp` 模型。
 
+普通桌面程序在 x86 和 x64 上默认面向 Windows 7（6.1），ARM32 默认 6.2，ARM64 默认 10.0。使用 `--min-os` 重新导出可调整版本，例如 `--target x86 --min-os 5.1` 或 `--target x64 --min-os 5.2`。XP 还需要兼容的编译器、运行库和系统 API。脚本和 CMake 会检查导出时选择的版本。
+
+Windows 7 的 x86 和 x64 工程未指定工具集时，如果当前环境为 v145，脚本优先选用已安装的 v143。v145 的静态标准库可能直接导入 Windows 8 才提供的 `GetSystemTimePreciseAsFileTime`。可将 `WINDAOT_V143_ROOT` 指向独立安装的版本目录（包含 `bin`、`include`、`lib`，如 `VC\Tools\MSVC\14.44.35207`）。切换工具集时请使用新的构建目录。显式指定的 `--windows-toolset` 优先。
+
 默认使用 Release。显式传入 `-Configuration Debug` 可调试原生代码。
 发布构建使用 `-Symbols keep` 或 `-Symbols separate` 都会让 MSVC 生成独立的 PDB。
 调试文件位于构建目录内的 `symbols/<配置>`，不进入 `bin`。

@@ -19,6 +19,13 @@ ARM32 desktop profile checks the Windows baseline (6.2 by default, also 6.3
 or 10.0), ARMNT, a Thumb entry point and the exception
 directory. Passing this check alone does not establish device or app model support.
 
+For desktop exports the default is 6.1 on x86 and x64, 6.2 on ARM32 and 10.0 on
+ARM64. Run `dotnet run --project evaluation/TargetProfiles -c Release` to check
+the defaults and overrides, including `--target x86 --min-os 5.1` and
+`--target x64 --min-os 5.2`. The selected version is recorded in
+`windaot.json` and passed through the generated project to the PE checker.
+XP deployment requires a compatible toolchain, CRT and imports.
+
 ```powershell
 cmake "-DWINDAOT_IMAGE=$PWD/app.exe" "-DWINDAOT_MIN_OS=6.1" "-DWINDAOT_CPU=x64" `
     "-DWINDAOT_DUMPBIN=$((Get-Command dumpbin.exe).Source)" -P src/WindAOT/templates/CheckWindows.cmake

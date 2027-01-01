@@ -52,6 +52,18 @@ foreach (string os in new[] { "windows", "linux" })
     Reject(os, "x64", "x86_64", null);
 }
 Require(TargetProfile.Resolve("windows", "x86", null, "6.1").RuntimeIdentifier == "win-x86");
+foreach (var (cpu, defaultOS, oldest) in new[] {
+    ("x86", "6.1", "5.1"), ("x64", "6.1", "5.2"), ("arm32", "6.2", "6.2"), ("arm64", "10.0", "10.0")
+})
+{
+    foreach (string? requested in new string?[] { null, oldest, "10.0" })
+    {
+        var desktop = TargetProfile.Resolve("windows", cpu, null, requested);
+        string expected = requested ?? defaultOS;
+        Require(desktop.MinOS == expected && desktop.Windows is { Model: "desktop", Package: "none" } target
+            && target.Minimum == expected && target.Subsystem == expected);
+    }
+}
 Require(TargetProfile.Resolve("windows", "arm64", null, "10.0").PointerBits == 64);
 Require(TargetProfile.Resolve("windows", "arm32", null, null) is
     { Experimental: true, RuntimeIdentifier: "win-arm", ArchitectureCode: 2, Abi: "windows-armnt",

@@ -99,7 +99,7 @@ internal sealed class Arguments
         --target <architecture>           x64 (Windows/Linux default), x86, arm64, arm32. Linux also accepts ppc64, ppc64le.
                                           Apple defaults to arm64, or x64 for a Mac or simulator on Intel macOS.
                                           Legacy macOS x86 and iOS armv7/armv6 need matching external PAL archives.
-                                          Windows arm32 is experimental (win-arm, desktop 6.2 by default, MSVC v143).
+                                          Windows arm32 is experimental (win-arm, MSVC v143).
                                          Experimental Linux targets include armv5, armv6, riscv32, riscv64, ppc32,
                                          mips32, mips32le, mips64, mips64le, s390x, loongarch32, loongarch64, sparc64 and sh4.
         --platform <os>                   windows, linux, android, macos (osx), ios or iossimulator. Defaults to host.
@@ -139,6 +139,8 @@ internal sealed class Arguments
                                          Experimental riscv64 needs a matching pack, invariant mode and API 35+.
         --min-os <version>                Apple deployment target (macOS 14.0, iOS 15.0), Windows version,
                                           Linux glibc ABI or Android API (default 24, riscv64 35).
+                                          Windows desktop defaults to 6.1 for x86/x64, 6.2 for arm32 and 10.0 for arm64.
+                                          Explicit XP targets are 5.1 for x86 and 5.2 for x64.
         --runtime-pack <directory>        Locked platform runtime pack or multi-target bundle.
         --external-runtime-pack <dir>     Explicitly trust an independent windaot-external-v1 pack and its manifest.
         --android-activity <directory>    Import one supported SDK Activity with its compiled resources and bindings.

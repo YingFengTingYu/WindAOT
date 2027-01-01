@@ -39,6 +39,19 @@ pwsh -NoProfile -File artifacts/MyApp/Build.ps1 -Arch x64 -Jobs 2
 
 Windows GUI 子系统、图标、版本等来自输入程序集。程序内资源和文件系统上的内容分别处理。
 
+普通 Win32 导出按 CPU 选择最低系统版本。省略 `--target` 时默认选择 x64。
+
+| 目标 CPU | 默认最低系统 | 可显式指定的最低值 |
+| --- | --- | --- |
+| x86 | Windows 7（6.1） | XP（5.1） |
+| x64 | Windows 7（6.1） | XP x64（5.2） |
+| arm32 | Windows 8（6.2） | 6.2 |
+| arm64 | Windows 10（10.0） | 10.0 |
+
+Windows 7 的 x86 和 x64 构建建议安装 MSVC v143。生成的 [Build.ps1](../src/WindAOT/templates/build-windows.md) 在 v145 环境中会优先查找 v143，避免 v145 静态标准库的 Windows 8 取时依赖。显式工具集选项优先。
+
+导出时可用 `--min-os` 或 MSBuild 的 `WindAOTMinOS` 选择适用于该架构的版本，例如 `--target x64 --min-os 5.2` 或 `--target arm32 --min-os 6.3`。生成的工程固定该版本，修改时需要重新导出。编译器、CRT、依赖库和实际使用的系统 API 也须兼容目标系统。PE 检查不能证实旧系统可启动。UWP、Store 和 Phone 使用各自的应用模型规则。
+
 ### 选择目标 BCL
 
 主线默认使用工具旁的 `packs/`，也可用 `--runtime-pack` 或 `WindAOTRuntimePack` 指定锁定目录。`--external-runtime-pack` 或 `WindAOTExternalRuntimePack` 显式选用带自有清单的外部实现。这两种选择互斥。`-r` 不能替换 CoreLib 或为缺件的外部包补库。安装和封装步骤见[目标 BCL](../tools/Bcl/README.md)。

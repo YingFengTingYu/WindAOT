@@ -64,6 +64,12 @@ if ($env:VSCMD_ARG_TGT_ARCH -ne $vcArch -or !(Get-Command cl.exe -ErrorAction Si
     $target = if ($Arch -eq 'x64') { 'amd64' } else { $vcArch }
     & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch $target -HostArch amd64 -SkipAutomaticLocation
 }
+# The v145 static STL imports GetSystemTimePreciseAsFileTime (Windows 8).
+# Prefer the v143 downlevel implementation for a Windows 7 desktop export.
+# Keep an explicit toolset and older developer shells authoritative.
+$preferV143 = !$requestedTools -and $MinOS -eq '6.1' -and $Arch -in 'x86','x64' -and
+    $env:VCToolsVersion -match '^14\.5'
+if ($preferV143) { $requestedTools = 'v143' }
 if ($requestedTools) {
     $versionPattern = switch ($requestedTools) {
         'v145' { '^14\.5' }
@@ -78,17 +84,34 @@ if ($requestedTools) {
         if (!(Test-Path -LiteralPath $finder)) {
             $finder = [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFilesX86'), 'Microsoft Visual Studio\Installer\vswhere.exe')
         }
-        $roots = & $finder -all -products '*' -property installationPath
-        $chosen = $roots | ForEach-Object { Get-ChildItem "$_\VC\Tools\MSVC\14.*" -Directory -ErrorAction SilentlyContinue } |
-            Where-Object { $_.Name -match $versionPattern -and (Test-Path -LiteralPath "$($_.FullName)\bin\Hostx64\$vcArch\cl.exe") } |
+        $candidates = @(
+            if ($requestedTools -eq 'v143') {
+                $root = $env:WINDAOT_V143_ROOT
+                if (!$root) { $root = [Environment]::GetEnvironmentVariable('WINDAOT_V143_ROOT', 'User') }
+                if ($root) { Get-Item -LiteralPath $root -ErrorAction SilentlyContinue }
+            }
+            if (Test-Path -LiteralPath $finder) {
+                & $finder -all -products '*' -property installationPath |
+                    ForEach-Object { Get-ChildItem "$_\VC\Tools\MSVC\14.*" -Directory -ErrorAction SilentlyContinue }
+            }
+        )
+        $chosen = $candidates |
+            Where-Object { $_.Name -match $versionPattern -and
+                (Test-Path -LiteralPath "$($_.FullName)\bin\Hostx64\$vcArch\cl.exe") -and
+                (Test-Path -LiteralPath "$($_.FullName)\lib\$vcArch\libcpmt.lib") } |
             Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
-        if (!$chosen) { throw "Use a matching $requestedTools developer shell for $vcArch." }
-        $vc = $chosen.FullName
-        $env:VCToolsVersion = $chosen.Name
-        $env:VCToolsInstallDir = "$vc\"
-        $env:PATH = "$vc\bin\Hostx64\$vcArch;$vc\bin\Hostx64\x64;$env:PATH"
-        $env:INCLUDE = "$vc\include;$env:INCLUDE"
-        $env:LIB = "$vc\lib\$vcArch;$env:LIB"
+        if ($chosen) {
+            $vc = $chosen.FullName
+            $env:VCToolsVersion = $chosen.Name
+            $env:VCToolsInstallDir = "$vc\"
+            $env:PATH = "$vc\bin\Hostx64\$vcArch;$vc\bin\Hostx64\x64;$env:PATH"
+            $env:INCLUDE = "$vc\include;$env:INCLUDE"
+            $env:LIB = "$vc\lib\$vcArch;$env:LIB"
+        } elseif ($preferV143) {
+            Write-Warning 'MSVC v145 may import Windows 8 APIs. Install the v143 x86/x64 tools if the Windows 7 PE check fails.'
+        } else {
+            throw "Use a matching $requestedTools developer shell for $vcArch."
+        }
     }
 }
 $needSdk = !(Get-Command rc.exe -ErrorAction SilentlyContinue) -or

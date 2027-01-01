@@ -47,6 +47,10 @@ $results = foreach ($target in $Targets) {
     }
     $manifest = Get-Content -LiteralPath "$project/windaot.json" -Raw | ConvertFrom-Json
     $pack = $manifest.runtimePack
+    $minimum = if ($cpu -eq 'arm64') { '10.0' } else { '6.1' }
+    if ($manifest.targetProfile.appModel -ne 'desktop' -or $manifest.targetProfile.minOS -ne $minimum) {
+        throw "Expected a Windows $minimum desktop export for $cpu."
+    }
     if ($manifest.assemblies[0].Sha256 -ne $hash -or $manifest.app -cne 'RuntimePlatform' -or
         $manifest.ilDiet -eq [bool]$NoILDiet -or $manifest.target -cne $cpu -or $manifest.platform -cne 'windows' -or
         $pack.rid -cne "win-$cpu" -or $pack.flavor -cne 'CoreCLR' -or $pack.coreLibSha256 -notmatch '^[a-f0-9]{64}$' -or
@@ -60,7 +64,15 @@ $results = foreach ($target in $Targets) {
     Invoke-Step "build-$cpu" "$PSHOME/pwsh.exe" $flags
     $image = "$build/bin/RuntimePlatform.exe"
     $pe = [Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead($image))
-    try { $machine = [int]$pe.PEHeaders.CoffHeader.Machine }
+    try {
+        $machine = [int]$pe.PEHeaders.CoffHeader.Machine
+        $header = $pe.PEHeaders.PEHeader
+        $osVersion = "$($header.MajorOperatingSystemVersion).$($header.MinorOperatingSystemVersion)"
+        $subsystem = "$($header.MajorSubsystemVersion).$($header.MinorSubsystemVersion)"
+        if ($osVersion -ne $minimum -or $subsystem -ne $minimum) {
+            throw "Expected Windows $minimum for $cpu, got OS $osVersion and subsystem $subsystem."
+        }
+    }
     finally { $pe.Dispose() }
     if ($machine -ne @{ x86=0x14c; x64=0x8664; arm64=0xaa64 }[$cpu]) { throw "Wrong PE machine for $cpu." }
 
@@ -79,6 +91,7 @@ $results = foreach ($target in $Targets) {
         Write-Host "PASS $cpu PE and link. Execution skipped on $os."
     }
     [ordered]@{ cpu=$cpu; machine=$machine; image=(Get-FileHash -LiteralPath $image).Hash; executed=$run
+                minOS=$minimum; osVersion=$osVersion; subsystemVersion=$subsystem
                 rid=$pack.rid; coreLib=$pack.coreLibSha256; framework=$pack.baseVersion; origin=$pack.origin }
 }
 if ((Get-FileHash -LiteralPath $dll).Hash -ne $hash) { throw 'Input changed during the test.' }

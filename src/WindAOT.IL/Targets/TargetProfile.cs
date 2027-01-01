@@ -32,7 +32,16 @@ internal sealed record WindowsTarget(string Model, string? Sdk, string? Toolset,
                 throw new ArgumentException("Use a Windows 10 MSVC toolset (v140, v141, v142, v143 or v145).");
             if (sdk != null) WindowsVersion(sdk, "--windows-sdk");
             if (model == "desktop")
+            {
+                minimum ??= cpu switch
+                {
+                    TargetCpu.X86 or TargetCpu.X64 => "6.1",
+                    TargetCpu.Arm32 => "6.2",
+                    TargetCpu.Arm64 => "10.0",
+                    _ => null // No CPU selected yet.
+                };
                 return new(model, sdk, toolset, null, minimum, minimum, null);
+            }
 
             string name = family?.ToLowerInvariant() switch
             {
@@ -281,15 +290,9 @@ internal sealed class TargetProfile
             windowsSdk, windowsToolset, windowsFamily) : null;
         if (deployment is { Packaged: true })
             return new TargetProfile(os, cpu, nativeAbi, isa, deployment.Minimum, windows: deployment);
-        if (windows && cpu == TargetCpu.Arm32)
-        {
-            // ARMNT starts at Windows 8. The target version does not grant
-            // desktop launch rights. Packaged models select their own floor.
-            minOS ??= "6.2";
-            deployment = deployment! with { Minimum = minOS, Subsystem = minOS };
-            if (minOS is not ("6.2" or "6.3" or "10.0"))
-                throw new ArgumentException("Windows ARM32 desktop requires --min-os 6.2, 6.3 or 10.0.");
-        }
+        if (deployment != null) minOS = deployment.Minimum;
+        if (windows && cpu == TargetCpu.Arm32 && minOS is not ("6.2" or "6.3" or "10.0"))
+            throw new ArgumentException("Windows ARM32 desktop requires --min-os 6.2, 6.3 or 10.0.");
         if (minOS != null)
         {
             if (windows)
