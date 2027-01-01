@@ -1,0 +1,488 @@
+{
+  "project": "src/libraries/System.Data.Common/tests/System.Data.DataSetExtensions.Tests/System.Data.DataSetExtensions.Tests.csproj",
+  "assembly": "System.Data.DataSetExtensions.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_differences",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 11.09,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 9.37,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 1,
+      "elapsed": 0.57,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 94.61,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime": {
+      "exit": 1,
+      "elapsed": 2.2,
+      "log": "configure-shared-runtime.log"
+    },
+    "configure": {
+      "exit": 0,
+      "elapsed": 21.31,
+      "log": "configure.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 733.65,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 1,
+      "elapsed": 0.27,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "eaaae7761fadb5e06712dfedf8ac17b5c060f3d8aa7f464598bb120cb9ac3c48",
+  "input_path": "official-runtime/artifacts/bin/System.Data.DataSetExtensions.Tests/Release/net11.0/publish/System.Data.DataSetExtensions.Tests.dll",
+  "reference": {
+    "assembly": {
+      "name": "System.Data.DataSetExtensions.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "12:58:22",
+      "total": "104",
+      "passed": "97",
+      "failed": "7",
+      "skipped": "0",
+      "time": "0.274",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Data.Tests.DataRowExtensionsTests.SetField_ColumnValue_NullColumnThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_NameValue_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_String_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_Column_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_ColumnVersion_NullColumnThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_NameValue_NullColumnNameThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_IndexVersion_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_Column_NullColumnThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_NameVersion_NullColumnNameThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_IndexValue_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_ColumnValue_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_Nullable_Enum": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_ColumnVersion_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_NonNullable_Enum": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_Index_NegativeIndexThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_NameVersion_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_IndexValue_NullColumnThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_String_NullColumnNameThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_IndexValue_NullValueReplacedByDBNull": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_Index_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_NameValue_NullValueReplacedByDBNull": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_IndexVersion_NegativeIndexThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_ColumnValue_NullValueReplacedByDBNull": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.EnumerableRowCollectionTest.ThenBy": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.EnumerableRowCollectionTest.QueryWhere": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.EnumerableRowCollectionTest.QueryWhereSelectOrderBy": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.EnumerableRowCollectionTest.QueryWhereSelect": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.EnumerableRowCollectionTest.QueryWhereSelectOrderByDescending": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.EnumerableRowCollectionTest.ThenByDescending": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.DataTableExtensionsTest.CopyToDataTableNoArgNoRows": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataTableExtensionsTest.CopyToDataTableNoArg": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataTableExtensionsTest.AsEnumerable": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.DataTableExtensionsTest.CopyToDataTableTableArgNoRows": {
+        "Pass": 1
+      },
+      "System.Data.EnumerableRowCollectionExtensionsTests.Where_SuccessfullyFindRow": {
+        "Pass": 1
+      },
+      "System.Data.EnumerableRowCollectionExtensionsTests.ThenByDescending_AddSortExpressionValidation": {
+        "Pass": 1
+      },
+      "System.Data.EnumerableRowCollectionExtensionsTests.ThenBy_AddSortExpressionValidation": {
+        "Pass": 1
+      },
+      "System.Data.EnumerableRowCollectionExtensionsTests.OrderBy_AddSortExpressionValidation": {
+        "Pass": 1
+      },
+      "System.Data.EnumerableRowCollectionExtensionsTests.OrderByDescending_AddSortExpressionValidation": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowComparerTest.Default": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowComparerTest.Equals_Rows_Detached": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowComparerTest.GetHashCode_Row_Null": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowComparerTest.Equals_Rows_Deleted": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowComparerTest.GetHashCodeWithVersions": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowComparerTest.EqualsTest": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.Select_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.OrderBy_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.AsEnumerable_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.Select_ToListOfInts": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.ElementAtOrDefault_InvalidIndex": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.Where_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.ElementAtOrDefault_ValidIndex": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.OrderByDescending_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataTableExtensionsTests.CopyToDataTable_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataTableExtensionsTests.CopyToDataTable_NullTable_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataTableExtensionsTests.AsEnumerable_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.GetHashCode_NullRow_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.Equals_NullStringValueInStringArray_CanBeCompared": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.GetHashCode_HasColumns_ReturnsExpected": {
+        "Pass": 6
+      },
+      "System.Data.Tests.DataRowComparerTests.GetHashCode_DeletedRow_ThrowsInvalidOperationException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.Default_Get_ReturnsNotNull": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.Equals_DeletedRow_ThrowsInvalidOperationException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.Equals_Rows_ReturnsExpected": {
+        "Pass": 34
+      },
+      "System.Data.Tests.DataRowComparerTests.GetHashCode_OneColumn_DoesNotReturnZero": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.GetHashCode_NoColumns_ReturnsZero": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowExtensionsTest.Field_T_DBNullFieldValue_ValueType": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowExtensionsTest.Field_T_DBNullFieldValue": {
+        "Pass": 1
+      }
+    }
+  },
+  "elf_sha256": "1fcbeff258efd3ea8ecb8fd9622939e0a7bf8aea9bb12353419c32045f37dfab",
+  "native": {
+    "assembly": {
+      "name": "System.Data.DataSetExtensions.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "13:12:34",
+      "total": "104",
+      "passed": "97",
+      "failed": "7",
+      "skipped": "0",
+      "time": "0.152",
+      "errors": "0"
+    },
+    "by_method": {
+      "MonoTests.System.Data.DataRowComparerTest.Default": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowComparerTest.Equals_Rows_Detached": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowComparerTest.GetHashCode_Row_Null": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowComparerTest.Equals_Rows_Deleted": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowComparerTest.GetHashCodeWithVersions": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowComparerTest.EqualsTest": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.Select_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.OrderBy_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.AsEnumerable_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.Select_ToListOfInts": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.ElementAtOrDefault_InvalidIndex": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.Where_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.ElementAtOrDefault_ValidIndex": {
+        "Pass": 1
+      },
+      "System.Data.Tests.TypedTableBaseExtensionsTests.OrderByDescending_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataTableExtensionsTest.CopyToDataTableNoArgNoRows": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataTableExtensionsTest.CopyToDataTableNoArg": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataTableExtensionsTest.AsEnumerable": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.DataTableExtensionsTest.CopyToDataTableTableArgNoRows": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowExtensionsTest.Field_T_DBNullFieldValue_ValueType": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.DataRowExtensionsTest.Field_T_DBNullFieldValue": {
+        "Pass": 1
+      },
+      "MonoTests.System.Data.EnumerableRowCollectionTest.ThenBy": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.EnumerableRowCollectionTest.QueryWhere": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.EnumerableRowCollectionTest.QueryWhereSelectOrderBy": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.EnumerableRowCollectionTest.QueryWhereSelect": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.EnumerableRowCollectionTest.QueryWhereSelectOrderByDescending": {
+        "Fail": 1
+      },
+      "MonoTests.System.Data.EnumerableRowCollectionTest.ThenByDescending": {
+        "Fail": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_ColumnValue_NullColumnThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_NameValue_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_String_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_Column_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_ColumnVersion_NullColumnThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_NameValue_NullColumnNameThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_IndexVersion_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_Column_NullColumnThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_NameVersion_NullColumnNameThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_IndexValue_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_ColumnValue_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_Nullable_Enum": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_ColumnVersion_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_NonNullable_Enum": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_Index_NegativeIndexThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_NameVersion_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_IndexValue_NullColumnThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_String_NullColumnNameThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_IndexValue_NullValueReplacedByDBNull": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_Index_NullRowThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_NameValue_NullValueReplacedByDBNull": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.Field_IndexVersion_NegativeIndexThrows": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowExtensionsTests.SetField_ColumnValue_NullValueReplacedByDBNull": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.GetHashCode_NullRow_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.Equals_NullStringValueInStringArray_CanBeCompared": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.GetHashCode_HasColumns_ReturnsExpected": {
+        "Pass": 6
+      },
+      "System.Data.Tests.DataRowComparerTests.GetHashCode_DeletedRow_ThrowsInvalidOperationException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.Default_Get_ReturnsNotNull": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.Equals_DeletedRow_ThrowsInvalidOperationException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.Equals_Rows_ReturnsExpected": {
+        "Pass": 34
+      },
+      "System.Data.Tests.DataRowComparerTests.GetHashCode_OneColumn_DoesNotReturnZero": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataRowComparerTests.GetHashCode_NoColumns_ReturnsZero": {
+        "Pass": 1
+      },
+      "System.Data.EnumerableRowCollectionExtensionsTests.Where_SuccessfullyFindRow": {
+        "Pass": 1
+      },
+      "System.Data.EnumerableRowCollectionExtensionsTests.ThenByDescending_AddSortExpressionValidation": {
+        "Pass": 1
+      },
+      "System.Data.EnumerableRowCollectionExtensionsTests.ThenBy_AddSortExpressionValidation": {
+        "Pass": 1
+      },
+      "System.Data.EnumerableRowCollectionExtensionsTests.OrderBy_AddSortExpressionValidation": {
+        "Pass": 1
+      },
+      "System.Data.EnumerableRowCollectionExtensionsTests.OrderByDescending_AddSortExpressionValidation": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataTableExtensionsTests.CopyToDataTable_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataTableExtensionsTests.CopyToDataTable_NullTable_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Data.Tests.DataTableExtensionsTests.AsEnumerable_NullSource_ThrowsArgumentNullException": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
