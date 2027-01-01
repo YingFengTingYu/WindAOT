@@ -1,0 +1,195 @@
+{
+  "project": "src/libraries/Microsoft.Extensions.Diagnostics.Abstractions/tests/Microsoft.Extensions.Diagnostics.Abstractions.Tests.csproj",
+  "assembly": "Microsoft.Extensions.Diagnostics.Abstractions.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 3.91,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 12.48,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.38,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 70.88,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime": {
+      "exit": 0,
+      "elapsed": 1.95,
+      "log": "configure-shared-runtime.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 282.2,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.09,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.2,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "c37238b48793c9889ded05dcd72472810f609ccc89ed29af508b61bb10f951bd",
+  "input_path": "official-runtime/artifacts/bin/Microsoft.Extensions.Diagnostics.Abstractions.Tests/Release/net11.0/publish/Microsoft.Extensions.Diagnostics.Abstractions.Tests.dll",
+  "reference": {
+    "assembly": {
+      "name": "Microsoft.Extensions.Diagnostics.Abstractions.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "10:14:21",
+      "total": "36",
+      "passed": "36",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.166",
+      "errors": "0"
+    },
+    "by_method": {
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.BuilderDisableMetricsWithAllParamsAddsRule": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.OptionsDisableMetricsAllParamsAddsRule": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.BuilderEnableMetricsWithAllParamsAddsRule": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.OptionsDisableMetricsAddsRule": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.BuilderEnableMetricsAddsRule": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.BuilderDisableMetricsAddsRule": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.OptionsEnableMetricsAddsRule": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.OptionsEnableMetricsAllParamsAddsRule": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Metrics.Tests.InstrumentRuleTests.ScopeRequired": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsListenersTests.CanAddListenersByInstance": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsListenersTests.CanClearListeners": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsListenersTests.CanAddListenersByType": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.TracingBuilderExtensionsRulesTests.EnableTracingUsesTrue": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.TracingBuilderExtensionsRulesTests.BuilderDisableWithAllParamsAddsRule": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.TracingBuilderExtensionsRulesTests.BuilderEnableAddsRule": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.TracingBuilderExtensionsRulesTests.OptionsDisableAllParamsAddsRule": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.TracingBuilderExtensionsRulesTests.OptionsEnableAddsRule": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.TracingBuilderExtensionsRulesTests.DisableTracingUsesFalse": {
+        "Pass": 1
+      }
+    }
+  },
+  "elf_sha256": "68252e46e3ff3840f8614ef58c08a1656c8ee51d50d749f4bb0f9d6d1040d64d",
+  "native": {
+    "assembly": {
+      "name": "Microsoft.Extensions.Diagnostics.Abstractions.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "10:20:16",
+      "total": "36",
+      "passed": "36",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.044",
+      "errors": "0"
+    },
+    "by_method": {
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.BuilderDisableMetricsWithAllParamsAddsRule": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.OptionsDisableMetricsAllParamsAddsRule": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.BuilderEnableMetricsWithAllParamsAddsRule": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.OptionsDisableMetricsAddsRule": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.BuilderEnableMetricsAddsRule": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.BuilderDisableMetricsAddsRule": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.OptionsEnableMetricsAddsRule": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsRulesTests.OptionsEnableMetricsAllParamsAddsRule": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Metrics.Tests.InstrumentRuleTests.ScopeRequired": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsListenersTests.CanAddListenersByInstance": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsListenersTests.CanClearListeners": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.MetricsBuilderExtensionsListenersTests.CanAddListenersByType": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.TracingBuilderExtensionsRulesTests.EnableTracingUsesTrue": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.TracingBuilderExtensionsRulesTests.BuilderDisableWithAllParamsAddsRule": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.TracingBuilderExtensionsRulesTests.BuilderEnableAddsRule": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.TracingBuilderExtensionsRulesTests.OptionsDisableAllParamsAddsRule": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.TracingBuilderExtensionsRulesTests.OptionsEnableAddsRule": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Diagnostics.Tests.TracingBuilderExtensionsRulesTests.DisableTracingUsesFalse": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
