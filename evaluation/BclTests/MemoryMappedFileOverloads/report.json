@@ -1,0 +1,10 @@
+{
+  "target": "linux-x64",
+  "baseline_export_exit": 2,
+  "baseline_error": "error: Program.<Main>$: System.IO.MemoryMappedFiles.MemoryMappedFile::CreateFromFile is not modeled (file-backed MemoryMappedFile subset: CreateFromFile/CreateViewAccessor/Read*/Write*/Capacity/Flush/Dispose + AcquirePointer/ReleasePointer/ByteLength/DangerousGetHandle; named map creation and unsupported view operations are carve-outs)",
+  "patched_native_exit": 0,
+  "reference": "one:42:256\nthree:42\nfour:512\nnamed:PlatformNotSupportedException\n",
+  "native": "one:42:256\nthree:42\nfour:512\nnamed:PlatformNotSupportedException\n",
+  "match": true,
+  "upstream_forwarding": "CreateFromFile overloads 1/3/4 forward to five-argument with FileMode.Open (3), mapName=null, capacity=0, ReadWrite(0) as applicable."
+}
