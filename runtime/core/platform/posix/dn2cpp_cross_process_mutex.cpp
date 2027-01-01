@@ -3,13 +3,15 @@
 // pthread types and alignment, even when the conversion host is different.
 // ABI reference: dotnet/runtime, src/native/libs/System.Native/pal_crossprocessmutex.h.
 #if defined(__linux__) && !defined(__ANDROID__)
+#include <pthread.h>
+// Bionic does not provide the robust process-shared pthread mutex ABI.
+#if !defined(__BIONIC__)
 #include "platform/dn2cpp_unix_errno.h"
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
 #include <dlfcn.h>
 #include <limits>
-#include <pthread.h>
 
 namespace
 {
@@ -123,3 +125,5 @@ void SystemNative_LowLevelCrossProcessMutex_SetAbandoned(SharedMutex* m, uint8_t
 }
 }
 #endif
+
+#endif // Linux non-Android

@@ -76,3 +76,15 @@ Bionic ABI path (`HOST_ANDROID=1` on the GC target only). Both x64/ARM64 GC
 objects compiled after that change. The application remains Linux (no JNI or
 Android host); glibc and musl compiler definitions are unchanged. Full native
 libraries and end-to-end application tests are still in progress.
+
+The first complete runtime archive builds on both targets also exposed the
+Bionic lack of `pthread_setcancelstate` and robust process-shared pthread
+mutexes. Child-process launch now follows its existing no-cancellation path
+on Bionic; the Linux-only robust-mutex implementation is not compiled there.
+The two locked Microsoft Bionic `libSystem.Native.a` archives each supply the
+`SystemNative_LowLevelCrossProcessMutex_*` symbols through
+`pal_crossprocessmutex_unsupported.c.o`, so the original unsupported semantics
+remain available, rather than pretending robust mutex support. No Linux glibc
+or musl implementation is changed. RuntimePlatform and BclAbi have both
+compiled, linked, and matched the frozen output twice on native x64 and on
+ARM64 QEMU Bionic userspace. The remaining regression probes are running.
