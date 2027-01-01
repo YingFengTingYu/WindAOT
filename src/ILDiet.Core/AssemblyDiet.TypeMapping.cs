@@ -93,8 +93,9 @@ internal sealed partial class AssemblyDiet
     private bool IsUnmanagedEntryPointSeed(MethodDefinition method)
     {
         const string name = "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute";
-        if (_maps is null || !HasExplicitExportPolicy) return HasAttribute(method, name);
-        if (!_maps.ExportAssemblies.Contains(method.Module.Assembly.Name.Name) || !method.HasCustomAttributes)
+        bool explicitPolicy = _maps is not null && HasExplicitExportPolicy;
+        if (!method.HasCustomAttributes ||
+            explicitPolicy && !_maps!.ExportAssemblies.Contains(method.Module.Assembly.Name.Name))
             return false;
         foreach (var attribute in method.CustomAttributes)
         {
@@ -108,8 +109,8 @@ internal sealed partial class AssemblyDiet
             }
             // Unnamed callbacks are reached by ldftn, not exports.
             if (!named) return false;
-            if (source is null) return true;
-            _maps.ConditionalExports.Add((method, source));
+            if (source is null || !explicitPolicy) return true;
+            _maps!.ConditionalExports.Add((method, source));
         }
         return false;
     }
