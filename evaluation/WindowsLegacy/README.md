@@ -30,6 +30,30 @@ failure can still have a successful compile. Look in the case directory for
 dumpbin headers and imports, including any imports requiring manual review.
 Only binaries with a completed verification stamp are staged.
 
+## Verify imports against offline DLLs
+
+For an independent check, supply DLLs from the exact OS build and CPU.
+For XP Professional x64 SP2 the [Microsoft service pack CD](https://www.microsoft.com/en-us/download/details.aspx?id=18242)
+contains the signed update package. Verify its signature before extracting
+the native AMD64 files. Use the AMD64 system DLLs, including Ntdll for
+forwarders, and keep the WOW64 payload separate. Record the file versions
+alongside the hashes in the report.
+
+```powershell
+$images = Get-ChildItem "$out/images" -File -Filter *.exe | Select-Object -ExpandProperty FullName
+py -B evaluation/WindowsLegacy/verify_exports.py --arch x64 --reference $systemDlls --out "$out/exports.json" @images
+py -B evaluation/WindowsLegacy/test_exports.py
+```
+
+The checker reads PE tables without loading the images. It checks direct and
+delay imports by exact name or ordinal, follows forwarded exports and never
+searches the host path. Repeat `--reference` for a separate application DLL
+directory if needed. Unavailable DLLs, missing symbols and forwarder cycles
+produce a nonzero exit. An incomplete update or an API set with no file can
+leave a reference unresolved. The check covers the supplied images' static
+dependencies. Loading by name at runtime and actual OS behavior still need
+separate tests.
+
 ## Run on a guest
 
 Use a new, **trusted**, writable test directory shared only with the test VM.
