@@ -49,13 +49,13 @@ def inspect_image(image, cpu, platform, minimum, sdk):
             and version(re.search(r"\bsdk\s+([\d.]+)", command)[1]) == version(sdk), command)
 
 
-def inspect_bundle(project, build, rid, root=None):
+def inspect_product(project, build, rid, name, root=None):
     family, cpu = rid.split("-")
     sdk, platform, devices = SLICES[family]
     info = json.loads((project / "windaot.json").read_bytes())
     p = info["targetProfile"]
     bits = 32 if cpu in ("armv7k", "x86", "arm64_32") else 64
-    require(info["runtimePack"]["rid"] == p["runtimeIdentifier"] == rid and
+    require(info["app"] == name and info["runtimePack"]["rid"] == p["runtimeIdentifier"] == rid and
             p["machPlatform"] == platform and p["sdkName"] == sdk and
             p["simulator"] == family.endswith("simulator") and
             p["pointerBits"] == p["cLongBits"] == p["nFloatBits"] == bits and
@@ -79,11 +79,11 @@ def inspect_bundle(project, build, rid, root=None):
         sdk_version = maps["macOS_iOSMac"][actual]
         plist_min = max((version(k), v) for k, v in maps["iOSMac_macOS"].items()
                         if version(k) <= version(minimum))[1]
-    bundle, = (build / "bin").rglob("Probe.app")
+    bundle, = (build / "bin").rglob(name + ".app")
     app = bundle / "Contents" if mac else bundle
     manifest = plistlib.loads((app / "Info.plist").read_bytes())
     require(manifest["CFBundleIdentifier"] == info["apple"]["bundleIdentifier"] and
-            manifest["CFBundleExecutable"] == "Probe" and manifest.get("UIDeviceFamily") == devices and
+            manifest["CFBundleExecutable"] == name and manifest.get("UIDeviceFamily") == devices and
             version(manifest["LSMinimumSystemVersion" if mac else "MinimumOSVersion"]) == version(plist_min),
             f"Unexpected app metadata: {manifest}")
     if platform in (4, 9) and version(minimum) < (9, 0, 0):
@@ -91,39 +91,46 @@ def inspect_bundle(project, build, rid, root=None):
         # Check its architecture separately from the pristine SDK stub.
         arch = {"x86": "i386", "x64": "x86_64"}.get(cpu, cpu)
         require(manifest.get("WKWatchKitApp") and (app / "Interface.storyboardc/Interface.plist").is_file()
-                and run("xcrun", "lipo", "-archs", app / "Probe").stdout.strip() == arch
+                and run("xcrun", "lipo", "-archs", app / name).stdout.strip() == arch
                 and run("xcrun", "lipo", "-archs", app / "_WatchKitStub/WK").stdout.strip() == arch,
                 "Missing or incompatible WatchKit shell")
-        app /= "PlugIns/Probe.appex"
+        app /= f"PlugIns/{name}.appex"
         extension = plistlib.loads((app / "Info.plist").read_bytes())
         point = extension["NSExtension"]
         require(extension["CFBundlePackageType"] == "XPC!" and
                 point["NSExtensionPointIdentifier"] == "com.apple.watchkit" and
                 point["NSExtensionAttributes"]["WKAppBundleIdentifier"] == manifest["CFBundleIdentifier"] and
-                "_NSExtensionMain" in run("xcrun", "nm", "-u", app / "Probe").stdout, "Wrong WatchKit extension")
+                "_NSExtensionMain" in run("xcrun", "nm", "-u", app / name).stdout, "Wrong WatchKit extension")
     elif platform in (4, 9):
         require(manifest.get("WKApplication"), "Missing single-target watch app")
-    image = app / ("MacOS/Probe" if mac else "Probe")
+    image = app / ("MacOS" if mac else "") / name
     inspect_image(image, cpu, platform, minimum, sdk_version)
-    resource = app / ("Resources" if mac else "") / "Assets/Probe.txt"
-    require(resource.read_bytes() == (HERE / "Probe/Assets/Probe.txt").read_bytes(), "Resource changed")
     require(not any(bundle.rglob("*.dll")), "Managed assembly in native bundle")
     report = dict(rid=rid, machPlatform=platform, bits=bits, sdk=actual, minimum=minimum,
                   compiled=True, linked=True, ran=False, ipa=False)
     if device:
-        with zipfile.ZipFile(build / "ipa/Release/Probe.ipa") as archive:
-            files = {n for n in archive.namelist() if not n.endswith("/")}
+        with zipfile.ZipFile(build / f"ipa/Release/{name}.ipa") as archive:
+            names = [n for n in archive.namelist() if not n.endswith("/")]
+            files = set(names)
+            require(len(names) == len(files), "Duplicate IPA file")
             require(archive.testzip() is None and not any(n.endswith("embedded.mobileprovision") for n in files),
                     "Corrupt IPA or unexpected provisioning profile")
             for path in bundle.rglob("*"):
                 if path.is_file():
-                    name = "Payload/Probe.app/" + path.relative_to(bundle).as_posix()
-                    require(archive.read(name) == path.read_bytes(), f"IPA changed {name}")
-                    files.remove(name)
+                    member = f"Payload/{name}.app/" + path.relative_to(bundle).as_posix()
+                    require(archive.read(member) == path.read_bytes(), f"IPA changed {member}")
+                    files.remove(member)
             require(not files, f"Extra IPA files: {files}")
         report["ipa"] = True
     else:
         run("codesign", "--verify", "--strict", "--deep", bundle)
+    return report, bundle, app / ("Resources" if mac else "")
+
+
+def inspect_bundle(project, build, rid, root=None):
+    report, bundle, resources = inspect_product(project, build, rid, "Probe", root)
+    resource = resources / "Assets/Probe.txt"
+    require(resource.read_bytes() == (HERE / "Probe/Assets/Probe.txt").read_bytes(), "Resource changed")
     return report, bundle
 
 
@@ -173,7 +180,8 @@ def check_probe(args, work):
     if args.sdk:
         require(version(report["sdk"]) == version(args.sdk), "Overridden SDK ignored")
     if args.run:
-        subprocess.run([sys.executable, HERE / "run_app.py", args.rid, bundle, "--work", work / "logs"], check=True)
+        logs = args.report.with_suffix(".logs") if args.report else work / "logs"
+        subprocess.run([sys.executable, HERE / "run_app.py", args.rid, bundle, "--work", logs], check=True)
         report.update(ran=True, gcModes=[0, 1])
     report.update(generator="Xcode" if args.xcode else "Ninja", msbuild=args.msbuild)
     return report

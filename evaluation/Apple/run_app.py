@@ -91,6 +91,7 @@ def run(bundle, platform, rid, mode, work, game, udid):
     prefix = "SIMCTL_CHILD_" if udid else ""
     env[prefix + "DN2CPP_GC_STATS"] = "1"
     env[prefix + "DN2CPP_GC_INCREMENTAL"] = str(mode)
+    env[prefix + "NSUnbufferedIO"] = "YES"
     markers = REPLAY if game else PROBE
     label = f"{rid}-{'flipside' if game else 'probe'}-gc{mode}"
     log = work / (label + ".log")
@@ -102,10 +103,16 @@ def run(bundle, platform, rid, mode, work, game, udid):
         proc = subprocess.Popen(command, env=env, stdout=output, stderr=subprocess.STDOUT)
         try:
             while True:
+                # Poll before reading the log so the last write from a
+                # short-lived macOS console process cannot race this check.
+                status = proc.poll()
                 trace = log.read_text(errors="replace")
-                if markers[-1] in trace and (game or not udid or "Main returned 0" in trace):
+                # A direct managed entry on the Mac exits with Main's code.
+                # UIKit and SwiftUI hosts keep their event loop running.
+                returned = (not udid and status == 0) or "[WindAOT] Main returned 0" in trace
+                if markers[-1] in trace and (game or returned):
                     break
-                if proc.poll() is not None or time.monotonic() > deadline or "FAIL " in trace:
+                if status is not None or time.monotonic() > deadline or "FAIL " in trace:
                     raise RuntimeError(f"Launch failed or timed out, see {log}\n{trace[-1700:]}")
                 if game and udid and not shot and "[REPLAY] tick=750 " in trace:
                     sim("io", udid, "screenshot", str(work / (label + ".png")))
@@ -124,7 +131,10 @@ def run(bundle, platform, rid, mode, work, game, udid):
     for marker in markers:
         if marker not in trace:
             raise RuntimeError(f"Missing {marker!r} from {log}")
-    if not game:
+    if game:
+        if not re.search(r"\[REPLAY\] effects gpu=True panes=[1-9]\d* glow=[1-9]\d* lighten=[1-9]\d* fallback=0\b", trace):
+            raise RuntimeError(f"Missing GPU effects or unexpected software fallback in {log}")
+    else:
         width = 4 if rid.endswith("-x86") else 8
         if not re.search(rf"Apple probe {re.escape(rid)} platform={platform} ptr={width} arch=\w+ gc={mode}", trace):
             raise RuntimeError(f"Unexpected target, ABI or collector in {log}")

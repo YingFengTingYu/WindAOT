@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the actual Flipside replay against clean origin/main snapshots of both repositories."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -101,6 +102,27 @@ def prepare(root):
         csproj.write_text(csproj.read_text().replace("net10.0-" + platform, "net11.0-" + platform))
 
 
+def inspect_game(project, output, rid, host):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Apple"))
+    from check_probe import inspect_product
+
+    report, bundle, resources = inspect_product(project, output, rid, host)
+    assets = resources / "wind-assets"
+    for filename in ("Flipside.catalog", "engine.catalog"):
+        if not (assets / filename).stat().st_size:
+            raise RuntimeError(f"Empty game asset catalog: {filename}")
+    hashes = {}
+    for path in sorted(assets.glob("*.bundle")):
+        data = path.read_bytes()
+        if not data or hashlib.sha256(data).hexdigest() != path.stem:
+            raise RuntimeError(f"Damaged game asset: {path.name}")
+        hashes[path.name] = len(data)
+    if not hashes:
+        raise RuntimeError("No packed game assets")
+    report["assetBytes"] = hashes
+    return report, bundle
+
+
 def build(root, args, rid):
     name = "MacCatalyst" if rid.startswith("maccatalyst-") else "tvOS"
     platform = name.lower()
@@ -118,10 +140,15 @@ def build(root, args, rid):
                     "-DCMAKE_BUILD_TYPE=Release"], env=env, check=True)
     subprocess.run(["cmake", "--build", output, "--config", "Release", "--parallel", str(args.jobs),
                     "--target", "ipa" if rid == "tvos-arm64" else "app"], env=env, check=True)
+    report, bundle = inspect_game(project, output, rid, host)
     if args.run:
-        bundle, = (output / "bin").rglob(host + ".app")
         runner = Path(__file__).resolve().parents[1] / "Apple/run_app.py"
         subprocess.run([sys.executable, runner, rid, bundle, "--work", root / "evidence", "--flipside"], check=True)
+        report["ran"] = True
+    report["generator"] = args.generator
+    evidence = root / "evidence"
+    evidence.mkdir(exist_ok=True)
+    (evidence / f"{rid}.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
 def main():

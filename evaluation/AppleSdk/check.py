@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Build real macios projects. Running them is opt-in and never boots a simulator."""
+"""Build real macios projects. Only --simulator auto boots a temporary device."""
 import argparse
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
 import plistlib
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
@@ -14,6 +16,16 @@ HERE = Path(__file__).resolve().parent
 JOBS = os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or "2"
 ROOT = HERE.parents[1]
 MARKER = "Palette selected Tide"
+
+
+def destination(args, platform):
+    if args.simulator != "auto":
+        return nullcontext(args.simulator)
+    # Share the single-device guard, runtime selection and teardown with
+    # the portable probe. Boot only after the app has passed inspection.
+    sys.path.insert(0, str(HERE.parent / "Apple"))
+    from run_app import simulator as temporary_simulator
+    return temporary_simulator(8 if platform == "tvos" else 7, args.arch, None, None)
 
 
 def call(*args):
@@ -129,7 +141,8 @@ def check(args, work):
                 if archive.read("Payload/Tracker.app/Tracker") != image.read_bytes():
                     raise RuntimeError("Tracker IPA does not contain the linked device image.")
         if args.run or args.simulator:
-            run_tracker(image, args.simulator)
+            with destination(args, platform) as udid:
+                run_tracker(image, udid)
         return
     bundle = product / (name + ".app")
     contents = bundle / "Contents" if mac else bundle
@@ -149,8 +162,9 @@ def check(args, work):
     if args.run:
         launch([contents / "MacOS" / manifest["CFBundleExecutable"]], work / "launch.log")
     elif args.simulator:
-        simulator(args.simulator, bundle, manifest["CFBundleIdentifier"], work / "launch.log",
-                  family="tvOS" if platform == "tvos" else "iOS")
+        with destination(args, platform) as udid:
+            simulator(udid, bundle, manifest["CFBundleIdentifier"], work / "launch.log",
+                      family="tvOS" if platform == "tvos" else "iOS")
 
 
 def main():
@@ -162,7 +176,8 @@ def main():
     parser.add_argument("--arch", choices=["arm64", "x64"], default="arm64")
     parser.add_argument("--xcode", action="store_true", help="Use --xcode-project and xcodebuild.")
     parser.add_argument("--run", action="store_true", help="Launch an app that runs on this Mac.")
-    parser.add_argument("--simulator", metavar="UDID", help="Launch in this already booted simulator.")
+    parser.add_argument("--simulator", metavar="UDID|auto",
+                        help="Use the only booted simulator, or 'auto' to boot and remove one temporary device.")
     args = parser.parse_args()
     if args.target.endswith("device") and args.arch != "arm64":
         parser.error("The iOS and tvOS device ABI is arm64.")
