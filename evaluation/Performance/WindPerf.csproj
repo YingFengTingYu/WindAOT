@@ -12,4 +12,15 @@
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Public/**/*.cs;Flipside/**/*.cs" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(PublicInputs)' != ''">
+    <DefineConstants>$(DefineConstants);PUBLIC_INPUTS</DefineConstants>
+    <!-- The upstream benchmarks predate nullable annotations. -->
+    <Nullable>annotations</Nullable>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublicInputs)' != ''">
+    <Compile Include="Public/*.cs;$(PublicInputs)/*.cs" />
+  </ItemGroup>
 </Project>

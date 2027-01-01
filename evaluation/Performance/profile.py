@@ -22,18 +22,19 @@ def link_map(path):
 
 
 def histogram(stream, pid, image):
-    tag = re.compile(rb"WindPerf[.]exe\s*\(\s*" + str(pid).encode() + rb"\s*\)")
+    filename = image.name.encode("ascii")
+    tag = re.compile(re.escape(filename) + rb"\s*\(\s*" + str(pid).encode() + rb"\s*\)")
     samples = Counter()
     base = end = 0
     for raw in stream:
-        if b"WindPerf.exe" not in raw:
+        if filename not in raw:
             continue
         row = raw.split(b",", 9)
         if len(row) < 6 or not tag.fullmatch(row[2].strip()):
             continue
         event = row[0].strip()
         if (event in (b"I-DCStart", b"I-Start") and len(row) > 8
-                and row[8].strip().lower().endswith(b'\\windperf.exe"')):
+                and row[8].strip().lower().endswith(b'\\' + filename.lower() + b'"')):
             base, end = int(row[3], 16), int(row[4], 16)
         if event == b"SampledProfile":
             samples[int(row[4], 16)] += 1

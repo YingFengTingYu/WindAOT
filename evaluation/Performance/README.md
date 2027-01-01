@@ -1,5 +1,9 @@
 # Fixed-work Windows x64 comparisons
 
+See also the [public workload driver](Public/README.md) and the
+[offline Flipside replay](Flipside/README.md). Both accept a frozen input
+and compare the stock CLR, SDK NativeAOT and one or more WindAOT builds.
+
 The [12-round results and 24-order GC checks](results/win-x64/README.md)
 compare the original baseline with the full set of changes. The earlier
 tables below isolate intermediate builds.

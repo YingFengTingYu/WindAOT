@@ -5,13 +5,14 @@ param(
     [Parameter(Mandatory)][string] $Tool,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z][A-Za-z0-9_]*$')][string] $Variant,
     [switch] $Seed,
+    [string] $PublicInputs,
     [ValidateRange(1,64)][int] $Jobs = 4
 )
 $ErrorActionPreference = 'Stop'
 $Out = [IO.Path]::GetFullPath($Out)
 $Tool = (Resolve-Path -LiteralPath $Tool).ProviderPath
 if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64') { throw 'Open the x64 developer shell.' }
-if ($Variant -in 'seed','frozen','na','native') { throw 'Choose another variant name.' }
+if ($Variant -in 'seed','frozen','na','native','coreclr') { throw 'Choose another variant name.' }
 foreach ($name in 'dotnet.exe','cl.exe','link.exe','cmake.exe','ninja.exe') {
     if (!(Get-Command $name -ErrorAction SilentlyContinue)) { throw "Missing $name" }
 }
@@ -19,9 +20,12 @@ foreach ($key in 'CL','_CL_','LINK','_LINK_') {
     if ([Environment]::GetEnvironmentVariable($key)) { throw "Remove the $key override for this run." }
 }
 
+$times = [ordered]@{}
 function Invoke-WindPerfStep {
     param([string] $Log, [string] $Program, [string[]] $Options)
+    $watch = [Diagnostics.Stopwatch]::StartNew()
     & $Program @Options *> $Log
+    $times[[IO.Path]::GetFileNameWithoutExtension($Log)] = $watch.Elapsed.TotalSeconds
     if ($LASTEXITCODE) {
         Get-Content -LiteralPath $Log -Tail 12
         throw "$Program failed. See $Log."
@@ -35,13 +39,19 @@ if (Test-Path -LiteralPath $stage) { throw 'Use an unused variant name.' }
 if ($Seed) {
     if (Test-Path -LiteralPath $Out) { throw 'Seed into a new directory.' }
     $null = New-Item -ItemType Directory "$Out/frozen" -Force
-    Invoke-WindPerfStep "$Out/publish.log" dotnet @('publish',"$PSScriptRoot/WindPerf.csproj",
+    $props = @()
+    if ($PublicInputs) {
+        $props += "-p:PublicInputs=$((Resolve-Path -LiteralPath $PublicInputs).ProviderPath)"
+    }
+    Invoke-WindPerfStep "$Out/publish.log" dotnet (@('publish',"$PSScriptRoot/WindPerf.csproj",
         '--artifacts-path',"$Out/seed",'-c','Release','-r','win-x64','--self-contained','true',
         '-p:PublishAot=true','-p:RuntimeFrameworkVersion=11.0.1','-p:IlcInstructionSet=x86-64-v2',
-        '-p:IlcGenerateMapFile=true','-o',"$Out/na")
+        '-p:IlcGenerateMapFile=true','-o',"$Out/na") + $props)
     # Freeze the exact input to ILC. No adjacent framework assemblies.
     $managed = (Get-Content -LiteralPath $rsp -First 1).Trim('"')
     Copy-Item -LiteralPath $managed,"$bin/WindPerf.runtimeconfig.json" -Destination "$Out/frozen"
+} elseif ($PublicInputs) {
+    throw 'Use -PublicInputs only with -Seed. Other builds reuse the frozen IL.'
 }
 $digest = (Get-FileHash -LiteralPath $frozen).Hash
 $options = Get-Content -LiteralPath $rsp
@@ -70,5 +80,15 @@ try {
 } finally {
     $env:CFLAGS, $env:CXXFLAGS, $env:LDFLAGS = $save
 }
+$generated = Get-ChildItem -LiteralPath "$stage/project/generated" -File
+[ordered]@{
+    seconds = $times
+    jobs = $Jobs
+    ilBytes = (Get-Item -LiteralPath $frozen).Length
+    nativeBytes = (Get-Item -LiteralPath "$Out/na/WindPerf.exe").Length
+    cppBytes = ($generated | Where-Object Extension -EQ '.cpp' | Measure-Object Length -Sum).Sum
+    headerBytes = ($generated | Where-Object Extension -EQ '.h' | Measure-Object Length -Sum).Sum
+    windBytes = (Get-Item -LiteralPath "$stage/build/bin/WindPerf.exe").Length
+} | ConvertTo-Json | Set-Content -LiteralPath "$stage/build.json" -Encoding utf8
 Write-Output "$Variant $($meta.version) IL $digest"
 Get-FileHash -LiteralPath "$stage/build/bin/WindPerf.exe","$Out/na/WindPerf.exe"

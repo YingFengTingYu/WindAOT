@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $VariantDir,
-    [Parameter(Mandatory)][ValidateSet('trees','sparse','fft','sor','lu')][string] $Case,
+    [Parameter(Mandatory)][ValidateSet('trees','sparse','fft','sor','lu','game','binarytrees','isinst','append')][string] $Case,
+    [ValidateSet(0,1)][int] $Incremental = 0,
     [int] $Mask = 0,
     [string] $CollectorDir = (Join-Path $env:VSINSTALLDIR 'Team Tools/DiagnosticsHub/Collector'),
     [string] $Xperf = 'xperf.exe'
@@ -12,7 +13,12 @@ $dir = (Resolve-Path -LiteralPath $VariantDir).ProviderPath
 $exe = "$dir/build/bin/WindPerf.exe"
 $collector = (Resolve-Path -LiteralPath "$CollectorDir/VSDiagnostics.exe").ProviderPath
 $Xperf = (Get-Command $Xperf -CommandType Application).Source
-$work = @{trees=92; sparse=1200; fft=380; sor=570; lu=1220}
+$work = @{trees=92; sparse=1200; fft=380; sor=570; lu=1220; binarytrees=48; isinst=10000; append=10000}
+$options = @($Case,$work[$Case])
+if ($Case -eq 'game') {
+    $exe = "$dir/build/bin/Flipside.Checks.exe"
+    $options = @('perf',1,6,9,13,15,1,6,9,13,15)
+}
 $id = [guid]::NewGuid().ToString()
 $output = "$dir/$Case-profile.json"
 $session = Join-Path $dir "$id.diagsession"
@@ -22,9 +28,9 @@ $p = $null
 $started = $false
 try {
     try {
-        $env:DN2CPP_GC_INCREMENTAL = '0'
+        $env:DN2CPP_GC_INCREMENTAL = "$Incremental"
         $launch = @{
-            FilePath=$exe; ArgumentList=@($Case,$work[$Case]); PassThru=$true; WindowStyle='Hidden'
+            FilePath=$exe; ArgumentList=$options; PassThru=$true; WindowStyle='Hidden'
             RedirectStandardOutput="$dir/$Case-stdout.log"; RedirectStandardError="$dir/$Case-stderr.log"
         }
         $p = Start-Process @launch

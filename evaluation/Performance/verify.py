@@ -1,13 +1,17 @@
 """Recompute the reported Windows medians, changes and paired time ratios."""
 from argparse import ArgumentParser
 import csv
-from itertools import combinations, permutations
+from itertools import combinations
 import json
 from math import isfinite
 from pathlib import Path
 from statistics import geometric_mean, median
 
-from measure import WORK
+from measure import WORK, PUBLIC, engine_orders
+
+
+def engines_in_order(meta):
+    return ["native", *(["coreclr"] if meta.get("coreclr") else []), *meta["variants"]]
 
 
 def read(path):
@@ -15,14 +19,15 @@ def read(path):
     meta = json.loads(path.read_text(encoding="utf8"))
     cases = list(meta["work"])
     variants = meta["variants"]
-    labels = ["native", *variants]
-    if not cases or not 1 <= len(variants) <= 3 or "native" in variants or meta["rounds"] < 1:
+    labels = engines_in_order(meta)
+    if not cases or not 1 <= len(variants) <= 3 or len(set(labels)) != len(labels) or meta["rounds"] < 1:
         raise ValueError(f"{path}: invalid comparison")
-    if {case: WORK[case] for case in cases} != meta["work"]:
+    work = WORK | PUBLIC
+    if {case: work[case] for case in cases} != meta["work"]:
         raise ValueError(f"{path}: changed iteration counts")
     if set(meta["answers"]) != set(cases) or set(meta["median_ms"]) != set(cases):
         raise ValueError(f"{path}: inconsistent cases")
-    orders = list(permutations(labels))
+    orders = engine_orders(labels, meta.get("coreclr"))
     times = {case: {k: [] for k in labels} for case in cases}
     with samples.open(encoding="utf8", newline="") as f:
         rows = csv.DictReader(f)
@@ -38,9 +43,10 @@ def read(path):
                     result = [int(row["warm"]), int(row["result"])]
                     ticks, hz = int(row["ticks"]), int(row["frequency"])
                     wall = float(row["wall_ms"])
-                    if (key != (r + 1, case, pos, label) or int(row["work"]) != WORK[case]
+                    if (key != (r + 1, case, pos, label) or int(row["work"]) != work[case]
                             or result != meta["answers"][case] or min(ticks, hz) <= 0
                             or min(int(row["allocated"]), int(row["collections"])) < 0
+                            or (row.get("peak_bytes") and int(row["peak_bytes"]) <= 0)
                             or not isfinite(wall) or wall <= 0
                             or float(row["ms"]) != ticks * 1000 / hz):
                         raise ValueError(f"{samples} line {rows.line_num}: inconsistent sample for {key}")
@@ -74,9 +80,9 @@ def main():
         for case, expected in meta["answers"].items():
             if answers.setdefault(case, expected) != expected:
                 raise ValueError(f"{path}: inconsistent reference result for {case}")
-        labels = ["native", *meta["variants"]]
+        labels = engines_in_order(meta)
         print(f"{path.name} {meta['rounds']} rounds, incremental={meta['incremental']}, milliseconds")
-        for base, target in combinations(labels[1:] if len(labels) > 2 else labels, 2):
+        for base, target in combinations(list(meta["variants"]) if len(meta["variants"]) > 1 else labels, 2):
             print("case", *labels, f"{target}/{base} change, paired change")
             ratios = []
             for case, values in times.items():

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <Deterministic>true</Deterministic>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+  <!-- This name is the friend assembly declared by Flipside.Game. Link the
+       original offline tests without importing the server or window host. -->
+  <ItemGroup>
+    <Compile Include="Program.cs.in" Link="Program.cs" />
+    <Compile Include="$(ChecksDir)/PerformanceChecks.cs;$(ChecksDir)/ReplayChecks.cs" />
+    <Reference Include="$(GameDir)/Flipside.Game.dll;$(GameDir)/WindEngine.dll;$(GameDir)/Markdig.dll;$(GameDir)/NLayer.dll;$(GameDir)/StbImageSharp.dll;$(GameDir)/StbImageWriteSharp.dll;$(GameDir)/StbTrueTypeSharp.dll;$(GameDir)/ZstdSharp.dll" />
+  </ItemGroup>
+</Project>
