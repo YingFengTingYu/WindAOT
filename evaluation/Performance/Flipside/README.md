@@ -74,6 +74,12 @@ exercise the other Unity GC mode. Choose a CPU mask appropriate to the host,
 or omit `--mask` for normal scheduling. Run timed batches without concurrent
 builds or other benchmarks.
 
+The driver sets `DOTNET_TieredCompilation=0` for the child processes, as in
+the fixed-work suite. Use `python -B verify.py path/to/summary.json` from this
+directory to recompute every median and check replay answers, run order,
+per-track states and paired process metrics. Archived pairs can use matching
+`.json` and `.csv` basenames instead.
+
 `seed.json` and each variant's `build.json` record wall times for the individual
 build commands and sizes in bytes. CoreCLR size includes the entry IL and its
 local managed dependencies, with the entry size also recorded separately.

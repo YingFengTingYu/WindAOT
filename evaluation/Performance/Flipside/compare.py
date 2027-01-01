@@ -70,7 +70,7 @@ def read_builds(root, variants):
 
 
 def invoke(command, incremental, *args):
-    env = dict(os.environ, DN2CPP_GC_INCREMENTAL=str(incremental))
+    env = dict(os.environ, DN2CPP_GC_INCREMENTAL=str(incremental), DOTNET_TieredCompilation="0")
     start = time.perf_counter_ns()
     proc, peak = run_process([*command, *args], env=env, cwd=command[-1].parent, timeout=300)
     wall = (time.perf_counter_ns() - start) / 1e6
@@ -125,7 +125,7 @@ def main():
     engines = args.variants if args.wind_only else list(commands)
     schedule = orders(engines)
     meta.update(affinity=args.mask, incremental=args.incremental, rounds=args.rounds, tracks=args.tracks,
-                orders=schedule, replay={}, answers={}, medians={})
+                orders=schedule, replay={}, answers={}, medians={}, coreclr_tiered=False)
     for label, command in commands.items():
         msg, _, _ = invoke(command, args.incremental, "replay")
         if msg != REPLAY:
