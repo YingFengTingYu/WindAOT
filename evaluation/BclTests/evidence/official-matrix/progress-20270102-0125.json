@@ -1,0 +1,467 @@
+{
+  "target": "linux-x64",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "candidate_projects": 262,
+  "checked_batches": 22,
+  "full_matches": [
+    "System.Runtime.CompilerServices.Unsafe.Tests",
+    "Microsoft.Bcl.Memory.Tests",
+    "Microsoft.Extensions.Caching.Abstractions.Tests",
+    "Microsoft.Extensions.Caching.Memory.Tests"
+  ],
+  "initial_immutable_native": "22364 pass, 120 fail, 202 missing",
+  "current_verified_main": "4efe866d5f533764b4710c4073662adce9a337b6",
+  "latest_evidence": "2ea624417cd50cfede8f82b381393303a8e5b58b",
+  "limitation": "Offline queue uses cached packages because outbound NuGet access is restricted; missing packages are reported separately.",
+  "batches": [
+    {
+      "project": "src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System.Runtime.Extensions.Tests.csproj",
+      "assembly": "System.Runtime.Extensions.Tests",
+      "tfm": "net11.0-unix",
+      "state": "export_failed",
+      "input_sha256": "e20e2c297f8e145f1c1788215385cade293785c0cee79ff3fdca965c3d2f8515",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 0,
+        "reference": 1,
+        "wind-export": 2
+      },
+      "reference": {
+        "total": "8448",
+        "failed": "12",
+        "passed": "8374",
+        "skipped": "62"
+      },
+      "first_error": "error: System.Tests.ConvertTests.IsDBNullTest: call to System.Convert::IsDBNull(Object) has no intrinsic mapping yet [chain: System.Tests.ConvertTests.IsDBNullTest]"
+    },
+    {
+      "project": "src/libraries/Microsoft.Bcl.AsyncInterfaces/tests/Microsoft.Bcl.AsyncInterfaces.Tests.csproj",
+      "assembly": "Microsoft.Bcl.AsyncInterfaces.Tests",
+      "tfm": "net11.0",
+      "state": "managed_build_failed",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 1
+      }
+    },
+    {
+      "project": "src/libraries/Microsoft.Extensions.Configuration.Ini/tests/Microsoft.Extensions.Configuration.Ini.Tests.csproj",
+      "assembly": "Microsoft.Extensions.Configuration.Ini.Tests",
+      "tfm": "net11.0",
+      "state": "export_failed",
+      "input_sha256": "1a338b10d5b0fbeb63de704bdbb00f0e1e2e7b94239c3d925c8374d26197287b",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 1,
+        "build-support-projects": 0,
+        "managed-build-retry": 0,
+        "reference": 0,
+        "wind-export": 2
+      },
+      "reference": {
+        "total": "32",
+        "failed": "0",
+        "passed": "32",
+        "skipped": "0"
+      },
+      "first_error": "error: Microsoft.Extensions.Configuration.ConfigurationBinder.CanBindToTheseConstructorParameters: call to System.Reflection.ParameterInfo::get_IsIn() has no intrinsic mapping yet [chain: Microsoft.Extensions.Configuration.ConfigurationBinder.CanBindToTheseConstructorParameters <- Microsoft.Extensio"
+    },
+    {
+      "project": "src/libraries/System.Memory/tests/System.Memory.Tests.csproj",
+      "assembly": "System.Memory.Tests",
+      "tfm": "net11.0",
+      "state": "managed_reference_no_xml",
+      "input_sha256": "adbb2589d1b2c179b3866eb7712bc36318da556b4e0bdccc8971565a27190cb6",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 0,
+        "reference": null
+      },
+      "reference_long": {
+        "total": 52953,
+        "passed": 52951,
+        "skipped": 2
+      },
+      "latest_export_blocker": "Task.Wait(CancellationToken)"
+    },
+    {
+      "project": "src/libraries/Microsoft.Bcl.Memory/tests/Microsoft.Bcl.Memory.Tests.csproj",
+      "assembly": "Microsoft.Bcl.Memory.Tests",
+      "tfm": "net11.0",
+      "state": "native_match",
+      "input_sha256": "ef7e2c7ca15960a3d139dd180d068e2bef30699b150472d87ca2119c97957977",
+      "native_retest_evidence_commit": "59084dbf9c72f47d0e9773fcd83f121fb3a77a1c",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 0,
+        "reference": 0,
+        "wind-export": 0,
+        "configure-shared-runtime": 0,
+        "native-build": 0,
+        "elf": 0,
+        "native": 1
+      },
+      "reference": {
+        "total": "550",
+        "failed": "0",
+        "passed": "550",
+        "skipped": "0"
+      },
+      "native": {
+        "total": "550",
+        "failed": "0",
+        "passed": "550",
+        "skipped": "0"
+      }
+    },
+    {
+      "project": "src/libraries/System.Threading/tests/System.Threading.Tests.csproj",
+      "assembly": "System.Threading.Tests",
+      "tfm": "net11.0",
+      "state": "export_failed",
+      "input_sha256": "73810e6e3342a2e3516d782572acaebf7ab5ab7c56b01c9c3e783d421c465b4b",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 0,
+        "reference": 1,
+        "wind-export": 2
+      },
+      "reference": {
+        "total": "735",
+        "failed": "36",
+        "passed": "689",
+        "skipped": "10"
+      },
+      "first_error": "error: newobj of external type System.Threading.EventWaitHandle is not supported yet"
+    },
+    {
+      "project": "src/libraries/Microsoft.Extensions.Configuration.Binder/tests/SourceGenerationTests/Microsoft.Extensions.Configuration.Binder.SourceGeneration.Tests.csproj",
+      "assembly": "Microsoft.Extensions.Configuration.Binder.SourceGeneration.Tests",
+      "tfm": "net11.0",
+      "state": "managed_restore_failed",
+      "phases": {
+        "restore-0": 1
+      },
+      "first_error": "/workspace/scratch/b2aa4140656f/bcl-matrix/official-runtime/src/libraries/Microsoft.Extensions.Configuration.Binder/tests/SourceGenerationTests/Microsoft.Extensions.Configuration.Binder.SourceGeneration.Tests.csproj : error NU1102: Unable to find package Microsoft.CodeAnalysis with version (>= 5.12."
+    },
+    {
+      "project": "src/libraries/Microsoft.Extensions.Configuration.UserSecrets/tests/Microsoft.Extensions.Configuration.UserSecrets.Tests.csproj",
+      "assembly": "Microsoft.Extensions.Configuration.UserSecrets.Tests",
+      "tfm": "net11.0",
+      "state": "exported",
+      "input_sha256": "26f5d090f9118bbacad73f7f1020671ae61bf392807a098b37611422c6400145",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 1,
+        "build-support-projects": 0,
+        "managed-build-retry": 0,
+        "reference": 0,
+        "wind-export": 0,
+        "configure-shared-runtime": 1,
+        "configure": 0
+      },
+      "reference": {
+        "total": "11",
+        "failed": "0",
+        "passed": "9",
+        "skipped": "2"
+      }
+    },
+    {
+      "project": "src/libraries/Microsoft.Extensions.Configuration.EnvironmentVariables/tests/Microsoft.Extensions.Configuration.EnvironmentVariables.Tests.csproj",
+      "assembly": "Microsoft.Extensions.Configuration.EnvironmentVariables.Tests",
+      "tfm": "net11.0",
+      "state": "export_failed",
+      "input_sha256": "f2a6bdc753099c28373d6c6674f4ef584277b3f0440295a137e6f24efaef95d5",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 1,
+        "build-support-projects": 0,
+        "managed-build-retry": 0,
+        "reference": 0,
+        "wind-export": 2
+      },
+      "reference": {
+        "total": "56",
+        "failed": "0",
+        "passed": "56",
+        "skipped": "0"
+      },
+      "first_error": "error: Microsoft.Extensions.Configuration.ConfigurationBinder.CanBindToTheseConstructorParameters: call to System.Reflection.ParameterInfo::get_IsIn() has no intrinsic mapping yet [chain: Microsoft.Extensions.Configuration.ConfigurationBinder.CanBindToTheseConstructorParameters <- Microsoft.Extensio"
+    },
+    {
+      "project": "src/libraries/Microsoft.Extensions.Configuration.FileExtensions/tests/Microsoft.Extensions.Configuration.FileExtensions.Tests.csproj",
+      "assembly": "Microsoft.Extensions.Configuration.FileExtensions.Tests",
+      "tfm": "net11.0",
+      "state": "managed_restore_failed",
+      "phases": {
+        "restore-0": 1
+      },
+      "first_error": "/workspace/scratch/b2aa4140656f/bcl-matrix/official-runtime/src/libraries/Microsoft.Extensions.Configuration.FileExtensions/tests/Microsoft.Extensions.Configuration.FileExtensions.Tests.csproj : error NU1101: Unable to find package Moq. No packages exist with this id in source(s): /workspace/scratch"
+    },
+    {
+      "project": "src/libraries/Microsoft.Bcl.Numerics/tests/Microsoft.Bcl.Numerics.Tests.csproj",
+      "assembly": "Microsoft.Bcl.Numerics.Tests",
+      "tfm": "net11.0",
+      "state": "managed_build_failed",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 1,
+        "build-support-projects": 0,
+        "managed-build-retry": 1
+      },
+      "first_error": "CSC : error CS0006: Metadata file '/workspace/scratch/b2aa4140656f/bcl-matrix/official-runtime/artifacts/bin/Microsoft.Bcl.Numerics/Release/netstandard2.1/Microsoft.Bcl.Numerics.dll' could not be found [/workspace/scratch/b2aa4140656f/bcl-matrix/official-runtime/src/libraries/Microsoft.Bcl.Numerics/"
+    },
+    {
+      "project": "src/libraries/System.Collections.Immutable/tests/System.Collections.Immutable.Tests.csproj",
+      "assembly": "System.Collections.Immutable.Tests",
+      "tfm": "net11.0",
+      "state": "native_differences",
+      "input_sha256": "53f5f075bffb0142f7e8b87e19703826e71e76e76748afa482f95a466a97ae3b",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 0,
+        "reference": 0,
+        "wind-export": 0,
+        "configure-shared-runtime": 0,
+        "native-build": 0,
+        "elf": 0,
+        "native": 1
+      },
+      "reference": {
+        "total": "22686",
+        "failed": "0",
+        "passed": "22686",
+        "skipped": "0"
+      },
+      "native": {
+        "total": "22484",
+        "failed": "120",
+        "passed": "22364",
+        "skipped": "0"
+      }
+    },
+    {
+      "project": "src/libraries/Microsoft.Extensions.Configuration.Json/tests/Microsoft.Extensions.Configuration.Json.Tests.csproj",
+      "assembly": "Microsoft.Extensions.Configuration.Json.Tests",
+      "tfm": "net11.0",
+      "state": "export_failed",
+      "input_sha256": "a58ce0d1a462eee203ceab06e79806a947ddd740253242ca1467d38705f36604",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 0,
+        "reference": 0,
+        "wind-export": 2
+      },
+      "reference": {
+        "total": "44",
+        "failed": "0",
+        "passed": "44",
+        "skipped": "0"
+      },
+      "first_error": "error: Microsoft.Extensions.Configuration.ConfigurationBinder.CanBindToTheseConstructorParameters: call to System.Reflection.ParameterInfo::get_IsIn() has no intrinsic mapping yet [chain: Microsoft.Extensions.Configuration.ConfigurationBinder.CanBindToTheseConstructorParameters <- Microsoft.Extensio"
+    },
+    {
+      "project": "src/libraries/Microsoft.Extensions.Configuration.Binder/tests/UnitTests/Microsoft.Extensions.Configuration.Binder.Tests.csproj",
+      "assembly": "Microsoft.Extensions.Configuration.Binder.Tests",
+      "tfm": "net11.0",
+      "state": "export_failed",
+      "input_sha256": "23cb894115ec2d8b6507d367aca355408479bc0a71b6dc41886c14f03f15dfd6",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 1,
+        "build-support-projects": 0,
+        "managed-build-retry": 0,
+        "reference": 0,
+        "wind-export": 2
+      },
+      "reference": {
+        "total": "351",
+        "failed": "0",
+        "passed": "351",
+        "skipped": "0"
+      },
+      "first_error": "error: input type 'System.Runtime.CompilerServices.IsExternalInit' in assembly 'Microsoft.Extensions.Configuration.Binder.Tests' conflicts with a CoreLib/runtime type identity"
+    },
+    {
+      "project": "src/libraries/System.Collections/tests/System.Collections.Tests.csproj",
+      "assembly": "System.Collections.Tests",
+      "tfm": "net11.0",
+      "state": "export_failed",
+      "input_sha256": "83bc1dab7dd6c8cecef8eeeb46e9270f2843fcf2cc2261aca59cbc0e066f873c",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 0,
+        "reference": 0,
+        "wind-export": 2
+      },
+      "reference": {
+        "total": "51826",
+        "failed": "0",
+        "passed": "51826",
+        "skipped": "0"
+      }
+    },
+    {
+      "project": "src/libraries/Microsoft.CSharp/tests/Microsoft.CSharp.Tests.csproj",
+      "assembly": "Microsoft.CSharp.Tests",
+      "tfm": "net11.0",
+      "state": "export_failed",
+      "input_sha256": "857e467ee55d81e00312c04dc9f470c95ee4f4117bd22a308c45575c7568da44",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 0,
+        "reference": 0,
+        "wind-export": 2
+      },
+      "reference": {
+        "total": "4802",
+        "failed": "0",
+        "passed": "4802",
+        "skipped": "0"
+      },
+      "first_error": "error: input type 'System.Runtime.CompilerServices.IsExternalInit' in assembly 'Microsoft.CSharp.Tests' conflicts with a CoreLib/runtime type identity"
+    },
+    {
+      "project": "src/libraries/Microsoft.Bcl.Cryptography/tests/Microsoft.Bcl.Cryptography.Tests.csproj",
+      "assembly": "Microsoft.Bcl.Cryptography.Tests",
+      "tfm": "net11.0",
+      "state": "export_failed",
+      "input_sha256": "1dd0bfe64f50a5e456d6c5b213846b62e1e83419d205ebff29caf86d68094863",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 1,
+        "build-support-projects": 0,
+        "managed-build-retry": 0,
+        "reference": null,
+        "wind-export": 2
+      },
+      "first_error": "error: System.ClientModel.Internal.SseReconnectingStream.CreateLinkedCancellationSource: call to System.Threading.CancellationTokenSource::CreateLinkedTokenSource(System.ReadOnlySpan_System_Threading_CancellationToken) has no intrinsic mapping yet [chain: System.ClientModel.Internal.SseReconnectingS"
+    },
+    {
+      "project": "src/libraries/Microsoft.Extensions.Caching.Memory/tests/Microsoft.Extensions.Caching.Memory.Tests.csproj",
+      "assembly": "Microsoft.Extensions.Caching.Memory.Tests",
+      "tfm": "net11.0",
+      "state": "native_match",
+      "input_sha256": "a0d72ddb34fedcf0b67ddecf77d8d2f25daa8edc93bf194894b058ebf3f817ae",
+      "native_retest_evidence_commit": "85b798da5ecf9dd616ec0a2422d62fb87398e7e8",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 1,
+        "build-support-projects": 0,
+        "managed-build-retry": 0,
+        "reference": 0,
+        "wind-export": 0,
+        "configure-shared-runtime": 0,
+        "native-build": 0,
+        "elf": 0,
+        "native": 1
+      },
+      "reference": {
+        "total": "146",
+        "failed": "0",
+        "passed": "146",
+        "skipped": "0"
+      },
+      "native": {
+        "total": "146",
+        "failed": "0",
+        "passed": "146",
+        "skipped": "0"
+      }
+    },
+    {
+      "project": "src/libraries/Microsoft.Extensions.Configuration.CommandLine/tests/Microsoft.Extensions.Configuration.CommandLine.Tests.csproj",
+      "assembly": "Microsoft.Extensions.Configuration.CommandLine.Tests",
+      "tfm": "net11.0",
+      "state": "export_failed",
+      "input_sha256": "00d400dee18db3f829df73cceed0083fa37cd3f842204d246642549caa5978db",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 1,
+        "build-support-projects": 0,
+        "managed-build-retry": 0,
+        "reference": 0,
+        "wind-export": 2
+      },
+      "reference": {
+        "total": "21",
+        "failed": "0",
+        "passed": "21",
+        "skipped": "0"
+      },
+      "first_error": "error: Microsoft.Extensions.Configuration.ConfigurationBinder.CanBindToTheseConstructorParameters: call to System.Reflection.ParameterInfo::get_IsIn() has no intrinsic mapping yet [chain: Microsoft.Extensions.Configuration.ConfigurationBinder.CanBindToTheseConstructorParameters <- Microsoft.Extensio"
+    },
+    {
+      "project": "src/libraries/Common/tests/Common.Tests.csproj",
+      "assembly": "Common.Tests",
+      "tfm": "net11.0-linux",
+      "state": "export_failed",
+      "input_sha256": "b6099148374b3db86b5306513a60fedf824f952b4242d1bf79a34ce8cede33cc",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 0,
+        "reference": 0,
+        "wind-export": 2
+      },
+      "reference": {
+        "total": "1474",
+        "failed": "0",
+        "passed": "1473",
+        "skipped": "1"
+      },
+      "first_error": "error: External type Microsoft.CodeAnalysis.Text.SourceText is not supported yet"
+    },
+    {
+      "project": "src/libraries/Microsoft.Extensions.Caching.Abstractions/tests/Microsoft.Extensions.Caching.Abstractions.Tests.csproj",
+      "assembly": "Microsoft.Extensions.Caching.Abstractions.Tests",
+      "tfm": "net11.0",
+      "state": "native_match",
+      "input_sha256": "4ef37f9c28d8026e08145106d8d9c27d385797ea728bfcfa498ba285dbcc6037",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 0,
+        "reference": 0,
+        "wind-export": 0,
+        "configure-shared-runtime": 0,
+        "native-build": 0,
+        "elf": 0,
+        "native": 0
+      },
+      "reference": {
+        "total": "15",
+        "failed": "0",
+        "passed": "15",
+        "skipped": "0"
+      },
+      "native": {
+        "total": "15",
+        "failed": "0",
+        "passed": "15",
+        "skipped": "0"
+      }
+    },
+    {
+      "project": "src/libraries/Microsoft.Bcl.TimeProvider/tests/Microsoft.Bcl.TimeProvider.Tests.csproj",
+      "assembly": "Microsoft.Bcl.TimeProvider.Tests",
+      "tfm": "net11.0",
+      "state": "export_failed",
+      "input_sha256": "6d32b3d4e2c7803c225665ab6450e0f973c66575bb16b35d65001430ae41f256",
+      "phases": {
+        "restore-0": 0,
+        "managed-build": 1,
+        "build-support-projects": 0,
+        "managed-build-retry": 0,
+        "reference": 0,
+        "wind-export": 2
+      },
+      "reference": {
+        "total": null,
+        "failed": null,
+        "passed": null,
+        "skipped": null
+      },
+      "first_error": "error: Tests.System.TimeProviderTests.InvokeCallbackFromCreateTimer: call to System.Threading.Tasks.Task::WaitAsync(System.TimeSpan, System.TimeProvider) has no intrinsic mapping yet [chain: Tests.System.TimeProviderTests.InvokeCallbackFromCreateTimer]"
+    }
+  ]
+}
