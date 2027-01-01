@@ -22,6 +22,10 @@ def call(*args):
 
 
 def launch(command, logfile, stop=None, marker=MARKER, env=None):
+    # UIKit/AppKit continue running after the UI callback. When stdout goes
+    # to a file, observe that line without waiting for application exit.
+    if stop is None:
+        env = dict(os.environ if env is None else env, NSUnbufferedIO="YES")
     with logfile.open("wb") as log:
         child = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)
         try:
@@ -44,17 +48,17 @@ def launch(command, logfile, stop=None, marker=MARKER, env=None):
                 child.wait()
 
 
-def require_booted(udid):
+def require_booted(udid, family="iOS"):
     command = ["xcrun", "simctl"]
     devices = json.loads(subprocess.check_output([*command, "list", "devices", "booted", "--json"]))["devices"]
     active = [(runtime, d["udid"]) for runtime, group in devices.items() for d in group if d["state"] == "Booted"]
-    if len(active) != 1 or active[0][1] != udid or ".iOS-" not in active[0][0]:
-        raise RuntimeError("Select the UDID of the only booted iOS simulator.")
+    if len(active) != 1 or active[0][1] != udid or f".{family}-" not in active[0][0]:
+        raise RuntimeError(f"Select the UDID of the only booted {family} simulator.")
 
 
-def simulator(udid, bundle, identifier, log, marker=MARKER, env=None):
+def simulator(udid, bundle, identifier, log, marker=MARKER, env=None, family="iOS"):
     command = ["xcrun", "simctl"]
-    require_booted(udid)
+    require_booted(udid, family)
     present = subprocess.run([*command, "get_app_container", udid, identifier],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if present.returncode == 0:
@@ -78,9 +82,16 @@ def run_tracker(image, udid=None):
 
 def check(args, work):
     tracker = args.target.startswith("tracker")
-    mac = args.target in ("macos", "tracker")
     sim = args.target.endswith("simulator")
-    platform, name = ("macos", "Desk") if mac else ("ios", "Mobile")
+    if args.target.startswith("tvos"):
+        platform, name = "tvos", "AppleUI"
+    elif args.target == "maccatalyst":
+        platform, name = "maccatalyst", "AppleUI"
+    elif args.target in ("macos", "tracker"):
+        platform, name = "macos", "Desk"
+    else:
+        platform, name = "ios", "Mobile"
+    mac = platform in ("macos", "maccatalyst")
     project = work / ("Tracker" if tracker else name)
     tool = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
     options = ["--platform", platform, "--target", args.arch, "--jobs", JOBS,
@@ -98,7 +109,7 @@ def check(args, work):
         options.extend(["--runtime-pack", args.pack])
     call(*tool, *options)
     target = json.loads((project / "windaot.json").read_text())
-    rid = ("osx" if mac else "iossimulator" if sim else "ios") + "-" + args.arch
+    rid = ("osx" if platform == "macos" else platform + ("simulator" if sim else "")) + "-" + args.arch
     if target["targetProfile"]["runtimeIdentifier"] != rid or target["apple"]["entry"] != ("managed" if tracker else "sdk"):
         raise RuntimeError("Unexpected SDK host or ABI.")
     if any(project.rglob("*.dll")):
@@ -129,32 +140,34 @@ def check(args, work):
     if mac or sim:
         call("codesign", "--verify", "--strict", bundle)
     else:
-        with zipfile.ZipFile(build / "ipa/Release/Mobile.ipa") as archive:
-            archive.getinfo("Payload/Mobile.app/Mobile")
-            archive.getinfo("Payload/Mobile.app/Palette.txt")
+        with zipfile.ZipFile(build / f"ipa/Release/{name}.ipa") as archive:
+            archive.getinfo(f"Payload/{name}.app/{name}")
+            archive.getinfo(f"Payload/{name}.app/Palette.txt")
             if archive.testzip() is not None:
                 raise RuntimeError("Damaged IPA archive.")
         print("Unsigned IPA verified. No device installation requested.")
     if args.run:
         launch([contents / "MacOS" / manifest["CFBundleExecutable"]], work / "launch.log")
     elif args.simulator:
-        simulator(args.simulator, bundle, manifest["CFBundleIdentifier"], work / "launch.log")
+        simulator(args.simulator, bundle, manifest["CFBundleIdentifier"], work / "launch.log",
+                  family="tvOS" if platform == "tvos" else "iOS")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=["macos", "simulator", "device", "tracker", "tracker-simulator", "tracker-device"])
+    parser.add_argument("target", choices=["macos", "simulator", "device", "maccatalyst", "tvos-simulator",
+                                           "tvos-device", "tracker", "tracker-simulator", "tracker-device"])
     parser.add_argument("--tool", type=Path, default=ROOT / "src/WindAOT/bin/Release/net11.0/windaot.dll")
     parser.add_argument("--pack", type=Path)
     parser.add_argument("--arch", choices=["arm64", "x64"], default="arm64")
     parser.add_argument("--xcode", action="store_true", help="Use --xcode-project and xcodebuild.")
-    parser.add_argument("--run", action="store_true", help="Launch the AppKit example or the macOS tracker probe.")
+    parser.add_argument("--run", action="store_true", help="Launch an app that runs on this Mac.")
     parser.add_argument("--simulator", metavar="UDID", help="Launch in this already booted simulator.")
     args = parser.parse_args()
     if args.target.endswith("device") and args.arch != "arm64":
-        parser.error("The iOS device ABI is arm64.")
-    if (args.run and args.target not in ("macos", "tracker")) or (args.simulator and not args.target.endswith("simulator")):
-        parser.error("Use --run for macOS targets or --simulator UDID for simulator targets.")
+        parser.error("The iOS and tvOS device ABI is arm64.")
+    if (args.run and args.target not in ("macos", "maccatalyst", "tracker")) or (args.simulator and not args.target.endswith("simulator")):
+        parser.error("Use --run for macOS or Mac Catalyst targets or --simulator UDID for simulator targets.")
     with tempfile.TemporaryDirectory(prefix="WindAOT-SDK-") as temp:
         check(args, Path(temp).resolve())
 

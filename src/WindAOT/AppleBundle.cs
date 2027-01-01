@@ -244,7 +244,8 @@ internal sealed partial class AppleExport
         string xml = System.Text.Encoding.UTF8.GetString(bytes.ToArray());
         string template = xml.Replace("$", "&#36;").Replace("@", "&#64;");
         if (catalyst)
-            template = template.Replace("<!--WIND_MAC_MINIMUM-->", "@WIND_MAC_MINIMUM@");
+            template = System.Text.RegularExpressions.Regex.Replace(template,
+                @"<string>\s*<!--WIND_MAC_MINIMUM-->\s*</string>", "<string>@WIND_MAC_MINIMUM@</string>");
         File.WriteAllText(output, template);
     }
 }
