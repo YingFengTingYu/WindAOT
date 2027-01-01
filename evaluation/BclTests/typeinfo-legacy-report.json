@@ -1,0 +1,61 @@
+{
+  "baseline": "840d5f4a6b41f5ff80ce58fc03362279bb936b25",
+  "candidate": "8b7c70c3077b35d0e7ac8ad7c0754988fea233e0",
+  "target": "linux-x64",
+  "legacyMemberRefs": [
+    "Verified TypeInfo legacy MemberRef: get_Assembly",
+    "Verified TypeInfo legacy MemberRef: get_BaseType",
+    "Verified TypeInfo legacy MemberRef: get_FullName",
+    "Verified TypeInfo legacy MemberRef: get_GenericTypeArguments",
+    "Verified TypeInfo legacy MemberRef: get_IsAbstract",
+    "Verified TypeInfo legacy MemberRef: get_IsArray",
+    "Verified TypeInfo legacy MemberRef: get_IsEnum",
+    "Verified TypeInfo legacy MemberRef: get_IsGenericType",
+    "Verified TypeInfo legacy MemberRef: get_IsGenericTypeDefinition",
+    "Verified TypeInfo legacy MemberRef: get_IsSealed",
+    "Verified TypeInfo legacy MemberRef: get_IsValueType",
+    "Verified TypeInfo legacy MemberRef: GetArrayRank",
+    "Verified TypeInfo legacy MemberRef: GetElementType",
+    "Verified TypeInfo legacy MemberRef: GetGenericTypeDefinition"
+  ],
+  "initialStages": {
+    "build-Probe": 0,
+    "build-Rewrite": 0,
+    "rewrite": 0,
+    "reference": 0,
+    "export": 0,
+    "configure": 1
+  },
+  "configureRetry": 0,
+  "build": 0,
+  "native": 0,
+  "reference": [
+    "PASS flags",
+    "PASS identity",
+    "PASS array",
+    "PASS generic-instance",
+    "PASS generic-definition",
+    "PASS assignability",
+    "PASS declared-property",
+    "PASS declared-method"
+  ],
+  "nativeOutput": [
+    "PASS flags",
+    "PASS identity",
+    "PASS array",
+    "PASS generic-instance",
+    "PASS generic-definition",
+    "PASS assignability",
+    "PASS declared-property",
+    "PASS declared-method"
+  ],
+  "byteIdentical": true,
+  "passedGroups": 8,
+  "elfSha256": "7c5fec9d9c98643c1130f6b6335368cd68f92de95326393209486c33531714f5",
+  "officialRunnerRetry": {
+    "export": 2,
+    "nextUnmapped": "System.Reflection.Assembly.get_ExportedTypes",
+    "nativeCases": 0
+  },
+  "environmentNote": "Initial CMake launcher was a Python entry point without its package on sys.path. Reconfigured and built same generated project using the actual CMake executable."
+}
