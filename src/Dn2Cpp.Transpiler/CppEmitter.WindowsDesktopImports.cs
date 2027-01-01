@@ -22,8 +22,13 @@ internal sealed partial class CppEmitter
             pinv.EntryPoint == "AddMandatoryAce" && ret == "int32_t" &&
             ps is ["intptr_t", "int32_t", "int32_t", "int32_t", "intptr_t"])
             return "0x0600";
-        if (pinv.ModuleName != "kernel32.dll") return null;
+        if (!pinv.ModuleName.Equals("kernel32.dll", StringComparison.OrdinalIgnoreCase)) return null;
+        if (pinv.EntryPoint == "LoadLibraryExW" && ret == "intptr_t" &&
+            ps is ["void*", "intptr_t", "int32_t"])
+            return "0x0602";
         if (pinv.EntryPoint == "SetThreadErrorMode" && ret == "int32_t" && ps is ["uint32_t", "void*"] ||
+            pinv.EntryPoint == "K32EnumProcesses" && ret == "int32_t" && ps is ["void*", "int32_t", "void*"] ||
+            pinv.EntryPoint == "QueryUnbiasedInterruptTime" && ret == "int32_t" && ps is ["void*"] ||
             pinv.EntryPoint == "FindFirstFileExW" && ret == "intptr_t" &&
             ps is ["void*", "uint32_t", "void*", "uint32_t", "intptr_t", "int32_t"])
             return "0x0601";
@@ -40,6 +45,12 @@ internal sealed partial class CppEmitter
                 ret == "int32_t" && ps is ["intptr_t", "int32_t", "void*", "uint32_t"],
             "CancelIoEx" => ret == "int32_t" && ps is ["intptr_t", "void*"],
             "ConnectNamedPipe" => ret == "int32_t" && ps is ["intptr_t", "void*"],
+            "OpenProcess" => ret == "intptr_t" && ps is ["int32_t", "int32_t", "int32_t"],
+            "QueryFullProcessImageNameW" => ret == "int32_t" && ps is ["intptr_t", "uint32_t", "void*", "void*"],
+            "InitializeProcThreadAttributeList" => ret == "int32_t" && ps is ["void*", "int32_t", "int32_t", "void*"],
+            "UpdateProcThreadAttribute" => ret == "int32_t" &&
+                ps is ["void*", "int32_t", "intptr_t", "void*", "uintptr_t", "void*", "void*"],
+            "DeleteProcThreadAttributeList" => ret == "void" && ps is ["void*"],
             "CancelSynchronousIo" => ret == "int32_t" && ps is ["intptr_t"],
             "SetFileCompletionNotificationModes" => ret == "int32_t" && ps is ["intptr_t", "uint8_t"],
             "CreateThreadpoolIo" => ret == "intptr_t" && ps is ["intptr_t", "void*", "intptr_t", "intptr_t"],

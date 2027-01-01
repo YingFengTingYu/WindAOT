@@ -1,0 +1,26 @@
+#pragma once
+#include <windows.h>
+#include <cwchar>
+
+#if !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0602
+namespace dn2cpp_desktop
+{
+// Private system DLL names only. Never retry a user-specified search
+// policy with a relative path on a machine without KB2533623.
+inline HMODULE system_library(const wchar_t* name)
+{
+    wchar_t path[MAX_PATH];
+    UINT size = ::GetSystemDirectoryW(path, MAX_PATH);
+    if (!size) return nullptr;
+    size_t length = std::wcslen(name);
+    if (size >= MAX_PATH - 1 || length >= MAX_PATH - size - 1)
+    {
+        ::SetLastError(ERROR_FILENAME_EXCED_RANGE);
+        return nullptr;
+    }
+    path[size++] = L'\\';
+    std::wmemcpy(path + size, name, length + 1);
+    return ::LoadLibraryW(path);
+}
+}
+#endif
