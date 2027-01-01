@@ -12,6 +12,8 @@ internal sealed partial class CppEmitter
     private readonly HashSet<MethodInfo> _metadataOnlyDefinitions = new();
     private readonly HashSet<MethodInfo> _unsupportedDefinitions = new();
     private readonly HashSet<MethodInfo> _describedDefinitions = new();
+    private readonly Dictionary<(Module, TypeDefinitionHandle), List<ClassInfo>> _reflectionInstances = new();
+    private int _reflectionClassesIndexed;
     private readonly HashSet<ClassInfo> _constructorRowOwners = new();
     private readonly HashSet<ClassInfo> _constructorSignatureDependencies = new();
     private readonly HashSet<MethodInfo> _activationConstructorRows = new();
@@ -188,14 +190,44 @@ internal sealed partial class CppEmitter
                 CheckMemberSignatures(layout);
         }
 
+        private ClassInfo? ExistingLayout(ReflectionLayoutType type)
+        {
+            var module = type.Module!;
+            if (type.Arguments.Length == 0 && module.ClassMap.TryGetValue(type.Handle, out var definition))
+                return definition;
+
+            // Classes grows as signatures are decoded. Preserve its first-match
+            // order, including instantiations whose layout keys coincide. Never
+            // cache a failed search or enumerate the mangled-name cache.
+            var index = _e._reflectionInstances;
+            while (_e._reflectionClassesIndexed < _c.Classes.Count)
+            {
+                var cls = _c.Classes[_e._reflectionClassesIndexed++];
+                if (cls.Context.TypeArgs.Length == 0 && cls.Module.ClassMap.ContainsKey(cls.Handle))
+                    continue;
+                var key = (cls.Module, cls.Handle);
+                if (!index.TryGetValue(key, out var bucket))
+                    index[key] = bucket = new();
+                bucket.Add(cls);
+            }
+            if (index.TryGetValue((module, type.Handle), out var candidates))
+                foreach (var cls in candidates)
+                {
+                    var args = cls.Context.TypeArgs;
+                    if (args.Length != type.Arguments.Length) continue;
+                    int i = 0;
+                    while (i < args.Length && Key(FromType(args[i])) == Key(type.Arguments[i])) i++;
+                    if (i == args.Length) return cls;
+                }
+            return null;
+        }
+
         private void CheckMemberSignatures(ReflectionLayoutType type)
         {
             var module = type.Module!;
             var reader = module.Reader;
             var definition = reader.GetTypeDefinition(type.Handle);
-            var existing = _c.Classes.FirstOrDefault(c => c.Module == module && c.Handle == type.Handle
-                && c.Context.TypeArgs.Length == type.Arguments.Length
-                && c.Context.TypeArgs.Select(FromType).Select(Key).SequenceEqual(type.Arguments.Select(Key)));
+            var existing = ExistingLayout(type);
             if (existing is not null && (_e.IsOpaque(existing) || existing.IsEnum))
                 return;
             CheckVirtualSignatures(type, RendersVirtualSlots(type, existing));

@@ -1,0 +1,107 @@
+{
+  "input": "ed49d1e2c192eaa42b7ec70e44d3c1e9cec40a20b835d172b426c189dc687bee",
+  "native": "cd7f287f2fffa5fc9afdbdea2d40397c09c6e795c33af852d44d2f12b60326f1",
+  "affinity": 8,
+  "incremental": 0,
+  "rounds": 10,
+  "variants": {
+    "depfix": {
+      "sha256": "cdf47ceafda8071dd6c908e40e34fdce1b8ca75d8901e9ce5dfc569f200412e7",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "gc72": {
+      "sha256": "9773e185534ae2fe0254744cd25ab9b5e7dde43f5c02efdeccc24ac0116dc802",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "gc96": {
+      "sha256": "910468ec4588a688d9310de55d5835cc4fbadb40a5b1cdac02871bc858cca089",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "alloc_dense": [
+      1041408,
+      666501120
+    ],
+    "alloc_mixed": [
+      1089280,
+      697139200
+    ],
+    "alloc_medium": [
+      1048576,
+      671088640
+    ],
+    "alloc_small": [
+      524288,
+      251658240
+    ],
+    "alloc_large": [
+      1048576,
+      671088640
+    ]
+  },
+  "work": {
+    "alloc_dense": 640,
+    "alloc_mixed": 640,
+    "alloc_medium": 640,
+    "alloc_small": 480,
+    "alloc_large": 640
+  },
+  "median_ms": {
+    "alloc_dense": {
+      "native": 23.87725,
+      "coreclr": 24.06615,
+      "depfix": 107.30025,
+      "gc72": 99.8117,
+      "gc96": 98.49475000000001
+    },
+    "alloc_mixed": {
+      "native": 23.91455,
+      "coreclr": 23.885350000000003,
+      "depfix": 111.937,
+      "gc72": 107.56960000000001,
+      "gc96": 106.5514
+    },
+    "alloc_medium": {
+      "native": 25.70455,
+      "coreclr": 24.57365,
+      "depfix": 119.3726,
+      "gc72": 102.5286,
+      "gc96": 102.1794
+    },
+    "alloc_small": {
+      "native": 23.653399999999998,
+      "coreclr": 23.5046,
+      "depfix": 77.7698,
+      "gc72": 77.5423,
+      "gc96": 79.0479
+    },
+    "alloc_large": {
+      "native": 21.6606,
+      "coreclr": 23.11205,
+      "depfix": 92.0349,
+      "gc72": 91.7964,
+      "gc96": 91.25880000000001
+    }
+  }
+}

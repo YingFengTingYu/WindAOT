@@ -70,7 +70,14 @@
 /* containing objects i granules in size.  Note that there is a list    */
 /* of size zero objects.                                                */
 #ifndef GC_TINY_FREELISTS
-# if GC_GRANULE_BYTES == 16
+  /* Modified by WindAOT. Keep the full thread record in a small object
+     on Windows x64 and leave custom GC_TINY_FREELISTS settings alone. */
+# if defined(DN2CPP_GC_MEDIUM_LISTS) && defined(THREAD_LOCAL_ALLOC) \
+     && defined(_WIN64) && (defined(_M_X64) || defined(__x86_64__)) \
+     && !defined(_M_ARM64EC) && GC_GRANULE_BYTES == 16 \
+     && !defined(SMALL_CONFIG) && (!defined(HBLKSIZE) || HBLKSIZE >= 4096)
+#   define GC_TINY_FREELISTS 96
+# elif GC_GRANULE_BYTES == 16
 #   define GC_TINY_FREELISTS 25
 # else
 #   define GC_TINY_FREELISTS 33 /* Up to and including 256 bytes */

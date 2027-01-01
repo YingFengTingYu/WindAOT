@@ -105,7 +105,10 @@ internal sealed partial class MethodCompiler : IEvalStack
     // from dead code (every edge already went by — and, if no entry stack got
     // recorded, every one of them was statically elided). See step 5 in
     // Compile.
-    private readonly HashSet<int> _backwardBranchTargets = new();
+    // The pre-scan visits branches in IL order, so the last source at a
+    // target also bounds the region that can execute repeatedly.
+    private readonly Dictionary<int, int> _backwardBranchTargets = new();
+    private int _loopEnd = -1;
     private HashSet<int>? _tryEntriesWithExternalBranches;
     /// <summary>ldftn offsets whose result feeds a delegate <c>newobj</c>, mapped to
     /// the delegate class being constructed (null when its token would not resolve).
@@ -1153,7 +1156,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 if (!_unreachable)
                     BranchTo(insn.Offset, emitGoto: false);
                 bool hasEntry = _entryStacks.TryGetValue(insn.Offset, out var entry);
-                bool laterEdgeMayArrive = !hasEntry && _backwardBranchTargets.Contains(insn.Offset);
+                bool laterEdgeMayArrive = !hasEntry && _backwardBranchTargets.ContainsKey(insn.Offset);
                 // Leaving and reentering the native EH region on every backedge differs
                 // from the IL and can crash MSVC's optimizer on large loops. Keep the
                 // label outside only if a jump from outside must also reach this start.
@@ -1173,8 +1176,12 @@ internal sealed partial class MethodCompiler : IEvalStack
                     _async?.Tries.Add(new RuntimeAsyncTry(tryStart, tryEnd, openAt, _body.Length));
                 }
             if (labelInsideTry) _body.AppendLine($"IL_{insn.Offset:X4}:;");
-            if (_c.EmitCooperativeGcPolls && _backwardBranchTargets.Contains(insn.Offset))
-                _body.AppendLine("    dn2cpp_gc_poll();");
+            if (_backwardBranchTargets.TryGetValue(insn.Offset, out int lastBranch))
+            {
+                _loopEnd = Math.Max(_loopEnd, lastBranch);
+                if (_c.EmitCooperativeGcPolls)
+                    _body.AppendLine("    dn2cpp_gc_poll();");
+            }
 
             if (_unreachable)
                 continue;
@@ -1208,7 +1215,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             {
                 _guardIndex = index;
                 if (insn.OpCode is ILOpCode.Br or ILOpCode.Br_s && _stack.Count == 0
-                    && insn.Operand > insn.NextOffset && _backwardBranchTargets.Contains(insn.NextOffset))
+                    && insn.Operand > insn.NextOffset && _backwardBranchTargets.ContainsKey(insn.NextOffset))
                     (_guardPositions ??= new())[index] = _body.Length;
             }
             _resultCast = index + 1 < insns.Count && insns[index + 1].OpCode == ILOpCode.Castclass
@@ -1286,6 +1293,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             EndRuntimeAsyncBody();
         else if (_guardLines is not null)
             PruneCctorGuards(insns, bodyBlock);
+        if (_c.ShadowStackEnabled && _c.Phase == EmitPhase.Emission && bodyBlock.ExceptionRegions.Length == 0)
+            _unobservableLeaf = IsUnobservableLeaf(insns);
         return FinishBody();
     }
 
@@ -1439,7 +1448,8 @@ internal sealed partial class MethodCompiler : IEvalStack
         // The name is a raw C string literal, NOT a LiteralPool entry: the pool
         // is numbered during the planning pass, and pooling the name would perturb
         // that numbering.
-        AppendShadowFrame(sb);
+        if (!_unobservableLeaf)
+            AppendShadowFrame(sb);
         // Only a native reflection handle, which has no vtable, is rejected; a
         // managed subclass keeps its override and this body's own behavior.
         if (CoreIntrinsics.ReflectionNativeReceiverUnsupported(_method) is { } unsupported)
@@ -1519,55 +1529,47 @@ internal sealed partial class MethodCompiler : IEvalStack
         AppendTemporaryDeclarations(sb, _decls);
     }
 
-    /// <summary>The frame name the shadow-stack prologue bakes into this body's
-    /// guard: the full rendered frame line minus its "   at " prefix,
-    /// <c>Ns.Type.Method()</c> — matching what <c>dn2cpp_exc_trace_render</c>
-    /// prints for a kind-0 (PC) frame, so the two trace kinds read alike. The
-    /// type name is the reflection name (<see cref="Compilation.ReflectionTypeName"/>,
-    /// what <c>Dn2CppTypeInfo.name</c> carries; decode-free, so this mints no
-    /// closed generic), the method name the simple name (<c>.ctor</c>/<c>.cctor</c>
-    /// as-is — <c>Ns.Type..ctor()</c>; a generic-method instantiation keeps its
-    /// simple name, no NameSuffix mangling). The trimmed member policies
-    /// include parameter names when the application kept the method row.
+    /// <summary>The declaring type's unescaped display name. Use the same
+    /// decode-free reflection name for both the prefix table and each frame.
     /// <para>A canonical shared body serves every instantiation in its group and
     /// cannot name its placeholder class in a user-facing line: it names the
     /// Ordinal-least <see cref="ClassInfo.SharedUsers"/> reflection name instead —
     /// deterministic whatever order grouping ran in — with the kind-0 render's
     /// " [shared generic]" mark. No users yet falls back to the placeholder
     /// <see cref="ClassInfo.FullName"/>, still deterministic; a method-dimension
-    /// canonical on a real class keeps the real class name, mark included.</para>
-    /// Escaped for a raw C string literal (the CppEmitter trap-body idiom).</summary>
-    private string ShadowFrameName()
+    /// canonical on a real class keeps the real class name.</para></summary>
+    internal static string ShadowFrameOwner(MethodInfo method)
     {
-        var cls = _method.DeclaringClass;
-        string typeName;
-        string mark = "";
-        if (Compilation.IsCanonicalMethod(_method))
+        var cls = method.DeclaringClass;
+        if (!Compilation.IsCanonicalMethod(method) || !Compilation.ContainsCanonPlaceholder(cls))
+            return Compilation.ReflectionTypeName(cls);
+        string? best = null;
+        foreach (var user in cls.SharedUsers)
         {
-            mark = " [shared generic]";
-            if (Compilation.ContainsCanonPlaceholder(cls))
-            {
-                string? best = null;
-                foreach (var user in cls.SharedUsers)
-                {
-                    string name = Compilation.ReflectionTypeName(user);
-                    if (best is null || string.CompareOrdinal(name, best) < 0)
-                        best = name;
-                }
-                typeName = best ?? cls.FullName;
-            }
-            else
-            {
-                typeName = Compilation.ReflectionTypeName(cls);
-            }
+            string name = Compilation.ReflectionTypeName(user);
+            if (best is null || string.CompareOrdinal(name, best) < 0)
+                best = name;
         }
-        else
-        {
-            typeName = Compilation.ReflectionTypeName(cls);
-        }
+        return best ?? cls.FullName;
+    }
+
+    // Always render Ns.Type.Method(), keeping the simple IL name (including
+    // .ctor) and the original parameter and shared-generic annotations. A
+    // frame without another site can store the declaring type separately.
+    private string ShadowFrameName(ref string detail)
+    {
+        string typeName = ShadowFrameOwner(_method);
+        string mark = Compilation.IsCanonicalMethod(_method) ? " [shared generic]" : "";
         string parameters = _method.Signature.ParameterTypes.Length != 0 && _c.KeepsTraceParameters(_method)
             ? CppEmitter.TraceParameters(_method) : "";
-        return CppEmitter.CppUtf8Literal(typeName + "." + _method.Name + "(" + parameters + ")" + mark);
+        string suffix = _method.Name + "(" + parameters + ")" + mark;
+        if (detail.Length == 0 && _tracePoints is null && _c.ShadowFrameOwners is { } owners
+            && owners.TryGetValue(typeName, out int index))
+        {
+            detail = $", &dn2cpp_shadow_owners[{index}]";
+            return CppEmitter.CppUtf8Literal(suffix);
+        }
+        return CppEmitter.CppUtf8Literal(typeName + "." + suffix);
     }
 
     private StackTraceLocation[]? _tracePoints;
@@ -1596,7 +1598,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             }
             sb.AppendLine("    };");
         }
-        sb.AppendLine($"    Dn2CppShadowFrame __shadowFrame({ShadowFrameName()}{detail});");
+        string name = ShadowFrameName(ref detail);
+        sb.AppendLine($"    Dn2CppShadowFrame __shadowFrame({name}{detail});");
     }
 
     /// <summary>Compiles a synthesized body for a method whose managed body is
@@ -2558,7 +2561,7 @@ internal sealed partial class MethodCompiler : IEvalStack
     private void NoteBranchSource(int target, Instruction branch)
     {
         if (target <= branch.Offset)
-            _backwardBranchTargets.Add(target);
+            _backwardBranchTargets[target] = branch.Offset;
         // A leave can be dispatched by endfinally, not the leave instruction itself.
         // For coincident starts, the jump must already be inside the innermost try.
         if (_tryOpensAt.TryGetValue(target, out var starts) &&
@@ -2968,7 +2971,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         _lastThisLoad = null;
         _entryStacks.TryGetValue(targetOffset, out var recorded);
         var canonical = new List<StackEntry>();
-        bool forwardOnly = !_backwardBranchTargets.Contains(targetOffset);
+        bool forwardOnly = !_backwardBranchTargets.ContainsKey(targetOffset);
         for (int i = 0; i < _stack.Count; i++)
         {
             var e = _stack[i];
@@ -3902,6 +3905,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 }
                 NoteFieldOwnerLayout(cls);
                 var obj = Pop();
+                ObserveValueField(cls, fld, obj);
                 // A shared-layout member is declared with the owner's erased
                 // spelling; cast the load back to this site's real spelling.
                 string? copied = CopiedFieldRead(cls, fld, obj);
@@ -3982,6 +3986,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 }
                 // Store with the member's declared spelling — the owner's erased
                 // type when the declaring class shares its struct layout.
+                ObserveValueField(cls, fld, obj);
                 string storeType = LayoutFieldType(cls, fld);
                 bool refs = (fld.Type.ContainsGcReferences() || CoreIntrinsics.HoldsWeakSlot(fld)) && StoresReference(val);
                 bool release = refs && !obj.SlotAddr && obj.Kind != StackKind.Struct;
@@ -4583,7 +4588,18 @@ internal sealed partial class MethodCompiler : IEvalStack
                 // int`/`o switch { int n => … }`.
                 string cppType = target.Kind != TypeKind.External && CppTypes.KindOf(target) == StackKind.Ref
                     ? CppTypes.Of(target) : "Dn2CppObject*";
-                Push(StackKind.Ref, cppType, $"({cppType}){TypeTest("isinst", target, Cast(obj, "Dn2CppObject*"), ti)}");
+                string receiver = Cast(obj, "Dn2CppObject*");
+                // A static interface/array test may see many objects of one
+                // type. A dynamic interface test can have side effects and a
+                // different result even on the same object. Never cache it.
+                bool cache = insn.Offset <= _loopEnd && ti.StartsWith("&ti_", StringComparison.Ordinal)
+                    && target is { Kind: TypeKind.SZArray } or { Kind: TypeKind.Class, Class.IsInterface: true }
+                    && _backend is ConsoleBackend { Hosted: false } && !_c.IsHotUpdate
+                    && _c.DynamicInterfaceHelpers is null && !SharedTrial && !_method.IsRuntimeAsync;
+                string test = cache
+                    ? $"{NewTemp("static Dn2CppIsInstSite")}.test({receiver}, {ti})"
+                    : TypeTest("isinst", target, receiver, ti);
+                Push(StackKind.Ref, cppType, $"({cppType}){test}");
                 break;
             }
             case ILOpCode.Box:

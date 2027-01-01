@@ -63,7 +63,7 @@ internal sealed partial class MethodCompiler
                 if (sig.ParameterTypes is not ([{ IsString: true }]
                         or [{ IsString: true }, { Kind: TypeKind.Class, Class.FullName: "System.Globalization.CultureInfo" }]))
                     return false;
-                Comp.NoteManifestResourceUse();
+                Comp.NoteResourceManagerRead();
                 string culture = "nullptr";
                 if (sig.ParameterTypes.Length == 2)
                     culture = Cast(Pop(), "const Dn2CppNumberFormatInfo*");

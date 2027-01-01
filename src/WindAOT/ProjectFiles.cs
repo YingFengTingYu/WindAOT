@@ -104,7 +104,7 @@ internal sealed class ProjectFiles
             Add(child, Path.Combine(name, Path.GetFileName(child)));
     }
 
-    internal void Write(string folder, string? archive)
+    internal void Write(string folder, string? archive, int jobs = 1)
     {
         using var zip = archive == null ? null : ZipFile.Open(archive, ZipArchiveMode.Create);
         Stream Create(string name, string? original)
@@ -122,25 +122,46 @@ internal sealed class ProjectFiles
             return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         }
 
-        byte[] buffer = new byte[128 * 1024];
-        var sums = new StringBuilder();
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (string name in files.Keys.Order(StringComparer.Ordinal))
+        var names = files.Keys.Order(StringComparer.Ordinal).ToArray();
+        var checksums = new string[names.Length];
+        // A ZipArchive shares its stream across entries on both input and
+        // output. Only independent files in the staging tree can run in parallel.
+        int workers = zip == null && files.Values.All(s => s.Entry == null)
+            ? Math.Min(jobs, Math.Min(names.Length, Environment.ProcessorCount)) : 1;
+        void Copy(int worker)
         {
-            var source = files[name];
-            using var input = source.Open();
-            using var output = Create(name, source.FileName);
-            int n;
-            while ((n = input.Read(buffer)) > 0)
+            byte[] buffer = new byte[128 * 1024];
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            for (int i = worker; i < names.Length; i += workers)
             {
-                hash.AppendData(buffer, 0, n);
-                output.Write(buffer, 0, n);
+                var source = files[names[i]];
+                using var input = source.Open();
+                using var output = Create(names[i], source.FileName);
+                int n;
+                while ((n = input.Read(buffer)) > 0)
+                {
+                    hash.AppendData(buffer, 0, n);
+                    output.Write(buffer, 0, n);
+                }
+                string actual = Convert.ToHexStringLower(hash.GetHashAndReset());
+                if (source.Expected != null && !actual.Equals(source.Expected, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException($"Runtime asset changed while exporting: {source.FileName}");
+                checksums[i] = actual;
             }
-            string actual = Convert.ToHexStringLower(hash.GetHashAndReset());
-            if (source.Expected != null && !actual.Equals(source.Expected, StringComparison.OrdinalIgnoreCase))
-                throw new IOException($"Runtime asset changed while exporting: {source.FileName}");
-            sums.Append(actual).Append("  ").Append(name).Append('\n');
         }
+        if (workers <= 1)
+            Copy(0);
+        else
+        {
+            try { Parallel.For(0, workers, Copy); }
+            catch (AggregateException errors)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(errors.Flatten().InnerExceptions[0]).Throw();
+            }
+        }
+        var sums = new StringBuilder();
+        for (int i = 0; i < names.Length; i++)
+            sums.Append(checksums[i]).Append("  ").Append(names[i]).Append('\n');
         using var manifest = Create("SHA256SUMS", null);
         manifest.Write(Encoding.UTF8.GetBytes(sums.ToString()));
     }

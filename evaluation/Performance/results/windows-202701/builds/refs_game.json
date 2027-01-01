@@ -1,0 +1,64 @@
+{
+  "inputs": {
+    "Flipside.Checks.dll": "7f515ba55868b0b860f5266a91794effc6c9aeaed8bed24ad30778a85f6d0517",
+    "Flipside.Game.dll": "5abc8e2cdec80de24d717d0d434e71a2e132a302ad9b7d4b4e98c77b09177d02",
+    "Markdig.dll": "c438c1b57432c18b5ca7b7ec41ea3b2486f303d9ca761e28e114d6c84822871f",
+    "NLayer.dll": "2cb48f87143445245a8161e9a823a83aa5b369dccae977a2311d0b42685caffa",
+    "StbImageSharp.dll": "0ff268f51876e7924192c70a164bac8da402ed0a3ca30e9d2a2840e7f0deda84",
+    "StbImageWriteSharp.dll": "70921000beb9ca762a8acdb93ac6f6c39db8a351a6fa12aca3eddbc652855f04",
+    "StbTrueTypeSharp.dll": "4ae517ff01487ec3e16ab100215da7a87530618211882c2275df0a53e5f66711",
+    "WindEngine.dll": "19e3bb5b4de288f5965a782463be82e75731f95fcf1efb8b3ced5bdae024928e",
+    "ZstdSharp.dll": "b285bb9f59928becb8e048bf2a75e872f6555f8773d7b72386a9f77f447f425c"
+  },
+  "sdk": "11.0.101",
+  "samples": [
+    {
+      "round": 1,
+      "engine": "coreclr",
+      "seconds": 0.3827,
+      "output_bytes": 4160512
+    },
+    {
+      "round": 1,
+      "engine": "native",
+      "seconds": 7.981,
+      "output_bytes": 8872448
+    },
+    {
+      "round": 2,
+      "engine": "native",
+      "seconds": 8.0231,
+      "output_bytes": 8872448
+    },
+    {
+      "round": 2,
+      "engine": "coreclr",
+      "seconds": 0.3658,
+      "output_bytes": 4160512
+    },
+    {
+      "round": 3,
+      "engine": "coreclr",
+      "seconds": 0.3277,
+      "output_bytes": 4160512
+    },
+    {
+      "round": 3,
+      "engine": "native",
+      "seconds": 7.9692,
+      "output_bytes": 8872448
+    },
+    {
+      "round": 4,
+      "engine": "native",
+      "seconds": 8.1886,
+      "output_bytes": 8872448
+    },
+    {
+      "round": 4,
+      "engine": "coreclr",
+      "seconds": 0.347,
+      "output_bytes": 4160512
+    }
+  ]
+}

@@ -174,6 +174,6 @@ internal static class Project
         files.Add(folder, "");
         if (options.Apple is { Bundle: true })
             AppleExport.ValidateResources(files.Runfiles, options.Profile, app);
-        files.Write(folder, archive);
+        files.Write(folder, archive, options.Jobs);
     }
 }

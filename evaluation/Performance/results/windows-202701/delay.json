@@ -1,0 +1,200 @@
+{
+  "il": "352fde7a7994b72c47697d473d466b5ff444042fa54fc89e13aa0ffd0c364231",
+  "dll": "3c79bcd37c4e0fae25ffca82454520e0a2be4ce90b966b22f54eac83f4bfd550",
+  "host": "06fe3e8ba6844cfde0ebe9a689bda6dec4bcdf006c5cee319073838cdda3621f",
+  "jobs": 4,
+  "samples": [
+    {
+      "round": 1,
+      "tool": "g0",
+      "configure_ms": 772.752,
+      "build_ms": 673.773,
+      "hook": true,
+      "archive": true,
+      "relinked": true,
+      "recompiled": 1
+    },
+    {
+      "round": 1,
+      "tool": "delayfix",
+      "configure_ms": 741.427,
+      "build_ms": 248.612,
+      "hook": false,
+      "archive": false,
+      "relinked": false,
+      "recompiled": 0
+    },
+    {
+      "round": 2,
+      "tool": "delayfix",
+      "configure_ms": 693.174,
+      "build_ms": 155.536,
+      "hook": false,
+      "archive": false,
+      "relinked": false,
+      "recompiled": 0
+    },
+    {
+      "round": 2,
+      "tool": "g0",
+      "configure_ms": 751.262,
+      "build_ms": 555.669,
+      "hook": true,
+      "archive": true,
+      "relinked": true,
+      "recompiled": 1
+    },
+    {
+      "round": 3,
+      "tool": "g0",
+      "configure_ms": 749.309,
+      "build_ms": 553.133,
+      "hook": true,
+      "archive": true,
+      "relinked": true,
+      "recompiled": 1
+    },
+    {
+      "round": 3,
+      "tool": "delayfix",
+      "configure_ms": 716.029,
+      "build_ms": 139.66,
+      "hook": false,
+      "archive": false,
+      "relinked": false,
+      "recompiled": 0
+    },
+    {
+      "round": 4,
+      "tool": "delayfix",
+      "configure_ms": 701.289,
+      "build_ms": 140.363,
+      "hook": false,
+      "archive": false,
+      "relinked": false,
+      "recompiled": 0
+    },
+    {
+      "round": 4,
+      "tool": "g0",
+      "configure_ms": 743.557,
+      "build_ms": 565.268,
+      "hook": true,
+      "archive": true,
+      "relinked": true,
+      "recompiled": 1
+    },
+    {
+      "round": 5,
+      "tool": "g0",
+      "configure_ms": 727.409,
+      "build_ms": 547.942,
+      "hook": true,
+      "archive": true,
+      "relinked": true,
+      "recompiled": 1
+    },
+    {
+      "round": 5,
+      "tool": "delayfix",
+      "configure_ms": 711.427,
+      "build_ms": 142.428,
+      "hook": false,
+      "archive": false,
+      "relinked": false,
+      "recompiled": 0
+    },
+    {
+      "round": 6,
+      "tool": "delayfix",
+      "configure_ms": 694.493,
+      "build_ms": 143.68,
+      "hook": false,
+      "archive": false,
+      "relinked": false,
+      "recompiled": 0
+    },
+    {
+      "round": 6,
+      "tool": "g0",
+      "configure_ms": 825.991,
+      "build_ms": 582.928,
+      "hook": true,
+      "archive": true,
+      "relinked": true,
+      "recompiled": 1
+    },
+    {
+      "round": 7,
+      "tool": "g0",
+      "configure_ms": 729.8,
+      "build_ms": 546.75,
+      "hook": true,
+      "archive": true,
+      "relinked": true,
+      "recompiled": 1
+    },
+    {
+      "round": 7,
+      "tool": "delayfix",
+      "configure_ms": 687.326,
+      "build_ms": 141.129,
+      "hook": false,
+      "archive": false,
+      "relinked": false,
+      "recompiled": 0
+    },
+    {
+      "round": 8,
+      "tool": "delayfix",
+      "configure_ms": 697.125,
+      "build_ms": 142.746,
+      "hook": false,
+      "archive": false,
+      "relinked": false,
+      "recompiled": 0
+    },
+    {
+      "round": 8,
+      "tool": "g0",
+      "configure_ms": 730.671,
+      "build_ms": 558.025,
+      "hook": true,
+      "archive": true,
+      "relinked": true,
+      "recompiled": 1
+    }
+  ],
+  "checks": {
+    "symbols": [
+      false,
+      true,
+      true
+    ],
+    "alias": [
+      false,
+      true,
+      true
+    ],
+    "manifest": [
+      true,
+      false,
+      true
+    ],
+    "dll": [
+      true,
+      false,
+      true
+    ],
+    "missing": [
+      false,
+      true,
+      true
+    ],
+    "stable": [
+      false,
+      false,
+      false
+    ]
+  }
+}

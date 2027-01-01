@@ -274,6 +274,7 @@ internal sealed partial class Compilation
     /// their bodies decoded and emitted (tree-shaking). This is what lets us
     /// pull in large library assemblies without compiling unused code.</summary>
     public ReachableSet Reachable { get; } = new();
+    internal Dictionary<string, int>? ShadowFrameOwners;
 
     /// <summary>Static methods needing a target-slot adapter because a delegate was
     /// created over them, each paired with the shape that delegate wants (populated
@@ -5867,9 +5868,7 @@ internal sealed partial class Compilation
 
     /// <summary>Whether any emitted body lowered a manifest-resource read
     /// (<c>Assembly.GetManifestResourceStream</c> / <c>GetManifestResourceNames</c> /
-    /// <c>GetManifestResourceInfo</c>) — the condition under which
-    /// <see cref="CppEmitter.EmitAssemblyRegistry"/> carries every loaded module's
-    /// embedded resource blobs into the image.
+    /// <c>GetManifestResourceInfo</c>) or a ResourceManager lookup.
     ///
     /// <para>This is an EMIT-time mark, not a scan-time one, and deliberately so: the
     /// registry is emitted after every body has been compiled, so the exact set of
@@ -5880,7 +5879,7 @@ internal sealed partial class Compilation
     /// direction: a canonical body that trial-compiles a resource read and is later
     /// dropped costs blobs nothing names, never a missing one.</para>
     ///
-    /// <para>The blobs are carried for EVERY loaded module, framework ones included.
+    /// <para>Direct Assembly reads carry blobs for every loaded module.
     /// Narrowing to the app module SILENTLY would be a lie: a missing resource and a
     /// dropped one are indistinguishable at <c>GetManifestResourceStream</c>, which
     /// answers both with null. Narrowing LOUDLY is <c>--no-manifest-resources</c>: the
@@ -5888,15 +5887,34 @@ internal sealed partial class Compilation
     /// miss throws naming the assembly and the remedy instead of answering that null (see
     /// <see cref="DropsManifestResources"/>).</para>
     ///
-    /// <para>It stays ONE bit rather than a per-assembly keep-set: every reader
-    /// spills to a temporary (<c>IEvalStack.Push</c>), so no site's receiver assembly
-    /// is a constant and such an analysis would answer "all" anyway. See
-    /// <c>docs/EDITOR-EXPORT-DESIGN.md</c> §10.</para></summary>
+    /// <para>For ResourceManager alone the constructor fixes the assembly, even
+    /// when the receiver at the lookup site is unknown. Keep whole modules,
+    /// including their neutral culture and every dynamically chosen key.</para></summary>
     internal bool ManifestResourcesUsed { get; private set; }
 
-    /// <summary>Records that an emitted body reads manifest resources — see
-    /// <see cref="ManifestResourcesUsed"/>.</summary>
-    internal void NoteManifestResourceUse() => ManifestResourcesUsed = true;
+    private bool _anyResourceAssembly;
+    private readonly HashSet<string> _resourceManagerSources = new(StringComparer.Ordinal);
+
+    internal void NoteManifestResourceUse() => _anyResourceAssembly = ManifestResourcesUsed = true;
+    internal void NoteResourceManagerRead() => ManifestResourcesUsed = true;
+
+    internal void NoteResourceManagerSource(Module? module)
+    {
+        if (module is null || module.AssemblyName.Length == 0)
+            _anyResourceAssembly = true;
+        else
+            _resourceManagerSources.Add(module.AssemblyName);
+    }
+
+    // No constructor evidence, an explicit resource policy or any unknown
+    // source keeps the original registry. CoreLib is the runtime fallback.
+    internal bool OnlyKnownResourceManagers =>
+        !_anyResourceAssembly && _resourceManagerSources.Count > 0
+        && _noManifestResources.Count == 0 && _manifestResourceRoots.Count == 0;
+
+    internal bool MayReadResources(Module module) =>
+        !OnlyKnownResourceManagers || !module.IsTargetFramework || module.AssemblyName == "System.Private.CoreLib"
+        || _resourceManagerSources.Contains(module.AssemblyName);
 
     // Like resource reads, the receiver can be any registered assembly.
     internal bool AssemblyReferencesUsed { get; private set; }
@@ -7375,6 +7393,33 @@ internal sealed partial class Compilation
             .Distinct(StringComparer.Ordinal)
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
+
+    // The normal link manifest intentionally omits runtime-provided libraries.
+    // Inspect the actual lowered imports before that filtering. An unknown
+    // compression export keeps all three providers. Inline C++, external
+    // imports and native hosts never opt into this analysis.
+    internal string UnusedNativeLibraries()
+    {
+        bool curl = false, zlib = false, brotli = false, zstd = false;
+        foreach (var method in PInvokeCalls)
+        {
+            var import = method.PInvoke!;
+            string module = CanonicalNativeImplModule(import.ModuleName);
+            if (module == "dn2cpp_http")
+                curl = true;
+            else if (module == "system.io.compression.native")
+            {
+                string name = import.RawEntryPoint;
+                if (name.StartsWith("CompressionNative_", StringComparison.Ordinal)) zlib = true;
+                else if (name.StartsWith("Brotli", StringComparison.Ordinal)) brotli = true;
+                else if (name.StartsWith("ZSTD_", StringComparison.Ordinal)
+                    || name.StartsWith("ZDICT_", StringComparison.Ordinal)) zstd = true;
+                else zlib = brotli = zstd = true;
+            }
+        }
+        return (curl ? "" : "CURL\n") + (zlib ? "" : "ZLIB\n")
+            + (brotli ? "" : "BROTLI\n") + (zstd ? "" : "ZSTD\n");
+    }
 
     // Keep direct calls separate from lazy imports and [NativeImplementation]
     // replacements. The three interface functions occupy pal_interfaceaddresses

@@ -34,8 +34,12 @@ internal sealed partial class AssemblyDiet
     private readonly Dictionary<TypeDefinition, OriginalModelMethodIndex> _originalModelMethodIndexes = new();
     private readonly Queue<OriginalModel> _modelPending = new();
     private readonly HashSet<OriginalModel> _modelQueued = new();
-    private readonly HashSet<(TypeReference Reference, ModelSource? Source, ModelSources? Input)>
-        _modelReferences = new();
+    // Graph traversal often has no signature site. Keep this key small and
+    // avoid copying a nullable three-reference ModelSource on each probe.
+    // Both sets retain the input edge, including when a site is present.
+    private readonly HashSet<(TypeReference Reference, ModelSources? Input)> _modelReferences = new();
+    private readonly HashSet<(TypeReference Reference, ModelSource Source, ModelSources? Input)>
+        _sourcedModelReferences = new();
     private readonly Dictionary<TypeReference, ModelSources?> _modelSymbols = new();
     private readonly Queue<ModelSources> _modelSourceQueue = new();
     private bool _keepingModelSources;
@@ -95,7 +99,10 @@ internal sealed partial class AssemblyDiet
             ObserveModelSymbol(projected, projected.Node.Targets, source, input);
             return;
         }
-        if (!_modelReferences.Add((reference, source, input))) return;
+        bool first = source is { } site
+            ? _sourcedModelReferences.Add((reference, site, input))
+            : _modelReferences.Add((reference, input));
+        if (!first) return;
         Spend();
         if (reference is GenericInstanceType generic)
         {

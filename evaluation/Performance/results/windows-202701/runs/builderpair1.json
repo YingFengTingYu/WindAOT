@@ -1,0 +1,143 @@
+{
+  "input": "08860a4cc9fb14502810bc4ab3e623daa416e0a70d7e5222a720d4e0dc337c4d",
+  "native": "c4f58e59cfc42bfc9c428bd79483c9ad0b93489f96532b62e903cdd6ba21e417",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 10,
+  "variants": {
+    "tracepack": {
+      "sha256": "68af29dd0238eae7ab666aa6893f9dc0aa610afb1355d4f94d86db0ad679bb12",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "strpage": {
+      "sha256": "4339457621460f2bf4010afa18b6293bef81fe4712fd30e98f486086d93d7ebb",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "inlinepage": {
+      "sha256": "9a558ac9c2b64ea79f694a2ab6dff86de68dc5c17dad103ab52d37fd2435d053",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "builder_short": [
+      -1770101170535484165,
+      -704284519054675258
+    ],
+    "builder_format": [
+      -1770101170535484165,
+      -704284519054675258
+    ],
+    "builder_literals": [
+      197728,
+      334122736
+    ],
+    "builder_variable": [
+      197728,
+      334122736
+    ],
+    "builder_long": [
+      268244,
+      214933921
+    ],
+    "builder_edit": [
+      268002,
+      214740255
+    ],
+    "builder_reuse": [
+      268244,
+      214933921
+    ],
+    "builder_index": [
+      73722120,
+      16218866400
+    ]
+  },
+  "work": {
+    "builder_short": 6000,
+    "builder_format": 6000,
+    "builder_literals": 2400,
+    "builder_variable": 2400,
+    "builder_long": 800,
+    "builder_edit": 800,
+    "builder_reuse": 800,
+    "builder_index": 220
+  },
+  "median_ms": {
+    "builder_short": {
+      "native": 37.995400000000004,
+      "coreclr": 25.7298,
+      "tracepack": 39.100300000000004,
+      "strpage": 41.53905,
+      "inlinepage": 39.572599999999994
+    },
+    "builder_format": {
+      "native": 57.479150000000004,
+      "coreclr": 49.74325,
+      "tracepack": 92.99855,
+      "strpage": 94.90625,
+      "inlinepage": 93.49575
+    },
+    "builder_literals": {
+      "native": 68.06255,
+      "coreclr": 28.6842,
+      "tracepack": 139.60795000000002,
+      "strpage": 126.16635,
+      "inlinepage": 129.0744
+    },
+    "builder_variable": {
+      "native": 79.19895,
+      "coreclr": 79.4536,
+      "tracepack": 138.61745,
+      "strpage": 128.84325,
+      "inlinepage": 129.0396
+    },
+    "builder_long": {
+      "native": 109.8972,
+      "coreclr": 106.4162,
+      "tracepack": 95.97749999999999,
+      "strpage": 53.475750000000005,
+      "inlinepage": 53.480199999999996
+    },
+    "builder_edit": {
+      "native": 112.92445000000001,
+      "coreclr": 107.13425000000001,
+      "tracepack": 117.3697,
+      "strpage": 107.18575,
+      "inlinepage": 106.48150000000001
+    },
+    "builder_reuse": {
+      "native": 65.48429999999999,
+      "coreclr": 63.2697,
+      "tracepack": 29.308999999999997,
+      "strpage": 30.1368,
+      "inlinepage": 29.63525
+    },
+    "builder_index": {
+      "native": 102.92605,
+      "coreclr": 136.7806,
+      "tracepack": 39.505399999999995,
+      "strpage": 41.1931,
+      "inlinepage": 40.910650000000004
+    }
+  }
+}

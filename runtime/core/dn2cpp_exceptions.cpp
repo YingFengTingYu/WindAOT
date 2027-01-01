@@ -1685,11 +1685,13 @@ static bool dn2cpp_exc_trace_render(Dn2CppObject* ex, std::string& out)
             if (any)
                 out += '\n';
             out += "   at ";
+            if (site != nullptr && site->owner() != nullptr)
+                out += site->owner();
             out += static_cast<const char*>(trace->entries[i]);
-            if (site != nullptr && site->file != nullptr)
+            if (site != nullptr && site->source_file() != nullptr)
             {
                 out += " in ";
-                out += site->file;
+                out += site->source_file();
                 out += ":line ";
                 out += std::to_string(site->line);
             }
@@ -2144,7 +2146,15 @@ Dn2CppStackFrame* dn2cpp_stackframe_new(Dn2CppString* fileName, int32_t line, in
 static Dn2CppStackFrame* dn2cpp_stackframe_of_text(const char* text, size_t len,
                                                   const Dn2CppTraceSite* site = nullptr, bool needFileInfo = false)
 {
-    const char* file = needFileInfo && site != nullptr ? site->file : nullptr;
+    std::string full;
+    if (site != nullptr && site->owner() != nullptr)
+    {
+        full.assign(site->owner());
+        full.append(text, len);
+        text = full.data();
+        len = full.size();
+    }
+    const char* file = needFileInfo && site != nullptr ? site->source_file() : nullptr;
     Dn2CppStackFrame* f = dn2cpp_stackframe_new(
         file != nullptr ? dn2cpp_string_from_utf8(file, static_cast<int32_t>(std::strlen(file))) : nullptr,
         file != nullptr ? site->line : 0, 0);

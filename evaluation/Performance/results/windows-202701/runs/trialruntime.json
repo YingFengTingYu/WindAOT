@@ -1,0 +1,95 @@
+{
+  "input": "a3d1a3cb57874e5570720b9ebf6c01aa38126a101eba664768186e3c7a6546bb",
+  "native": "58b076013aaa2b53bcc6e0338ec8adbb390b7b453545af7a1152a16f1be5e274",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 10,
+  "variants": {
+    "depfix": {
+      "sha256": "f5d974b8f2ffbf0ee874652a2f6d97f1af5b24d55909ac63f098a556d3446b22",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "atomic": {
+      "sha256": "e02e6059a7fd3c026c44e833f51676f8c99dad3ff903d259158d19ed5ca9f5c7",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "find": {
+      "sha256": "baf2e47bacfe2f13ded59ea3cce4e9824ea18d768c14bec4a2f9e12e543ba07b",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "interlocked": [
+      50005000,
+      288000012000000
+    ],
+    "monitor": [
+      1000,
+      6000000
+    ],
+    "indexof": [
+      -1000,
+      -6000000
+    ],
+    "addarray": [
+      1,
+      6000
+    ]
+  },
+  "work": {
+    "interlocked": 2400,
+    "monitor": 6000,
+    "indexof": 6000,
+    "addarray": 6000
+  },
+  "median_ms": {
+    "interlocked": {
+      "native": 109.68875,
+      "coreclr": 110.3678,
+      "depfix": 179.7894,
+      "atomic": 110.25975,
+      "find": 181.54915
+    },
+    "monitor": {
+      "native": 97.06094999999999,
+      "coreclr": 114.37469999999999,
+      "depfix": 103.8459,
+      "atomic": 101.79115,
+      "find": 102.34729999999999
+    },
+    "indexof": {
+      "native": 52.0255,
+      "coreclr": 57.29075,
+      "depfix": 146.8909,
+      "atomic": 146.02475,
+      "find": 30.612450000000003
+    },
+    "addarray": {
+      "native": 77.73595,
+      "coreclr": 79.67685,
+      "depfix": 131.37175000000002,
+      "atomic": 132.0858,
+      "find": 130.7959
+    }
+  }
+}

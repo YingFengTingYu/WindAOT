@@ -218,6 +218,7 @@ internal sealed partial class MethodCompiler
     }
 
     private (StackEntry Entry, string Address)? _embeddedTypeHandle;
+    private StackEntry? _embeddedTypeObject;
 
     private void PushTypeHandle(string address, TypeDesc target, bool embedded)
     {

@@ -1,0 +1,86 @@
+{
+  "input": "a3d1a3cb57874e5570720b9ebf6c01aa38126a101eba664768186e3c7a6546bb",
+  "native": "58b076013aaa2b53bcc6e0338ec8adbb390b7b453545af7a1152a16f1be5e274",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 8,
+  "variants": {
+    "atomic": {
+      "sha256": "e02e6059a7fd3c026c44e833f51676f8c99dad3ff903d259158d19ed5ca9f5c7",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "casts": {
+      "sha256": "adec6556022a7ab1c4571bcac342862c1ebe972edcd52701478c4986879df0e0",
+      "tool": "0.3.0-preview.2+bb53ed6f3db5004df348e7fb338978a0c0eabeb5",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "isinst": [
+      1,
+      500
+    ],
+    "covariance": [
+      1,
+      300
+    ],
+    "interface": [
+      384780,
+      1923900000
+    ],
+    "virtual": [
+      384780,
+      1923900000
+    ]
+  },
+  "work": {
+    "isinst": 500,
+    "covariance": 300,
+    "interface": 5000,
+    "virtual": 5000
+  },
+  "median_ms": {
+    "isinst": {
+      "native": 70.78444999999999,
+      "coreclr": 23.0156,
+      "atomic": 160.41875,
+      "casts": 52.29495
+    },
+    "covariance": {
+      "native": 142.93795,
+      "coreclr": 13.70045,
+      "atomic": 95.07300000000001,
+      "casts": 31.65985
+    },
+    "interface": {
+      "native": 43.6457,
+      "coreclr": 163.37125,
+      "atomic": 38.9369,
+      "casts": 38.20255
+    },
+    "virtual": {
+      "native": 43.99395,
+      "coreclr": 255.7258,
+      "atomic": 37.73925,
+      "casts": 37.804249999999996
+    }
+  }
+}

@@ -1,0 +1,188 @@
+{
+  "commit": "5ff17b255ec44e4ab3a205866321e22353649044",
+  "main": "2a16da0a84e9b4ca6ed974929e761f8e180be19c",
+  "performance": "2f71d1ba76612c07a5dc383fcd403bad7c849241",
+  "tree": "99a62f04b6e4e0dba8e6239c8284346683b9e23a",
+  "build": "Release",
+  "host": "Windows 10.0.26300 x64",
+  "sdk": "11.0.101",
+  "runtime": "11.0.1",
+  "msvc": "19.52.37032",
+  "cmake": "4.3.1-msvc1",
+  "ninja": "1.13.2",
+  "jobs": 1,
+  "compilerSha256": {
+    "windaot.dll": "1b8eda3aa0acf13c6a090958bbfcbc5d14a913fab24cef4b42c0385e1b3dedd9",
+    "Dn2Cpp.Transpiler.dll": "effdc457fdb0e13b38d535ea80e9256b6df8f95c0f8101509c273254199732e8",
+    "ILDiet.Core.dll": "c919052a23bb35f9e69780dc4355cd9451a27ddc3a544ecab7d6483f5670ab72",
+    "WindAOT.IL.dll": "1f8d069bdc2f3c91f87348457f075b8270fe48e3bd212991f80b434ca461c967"
+  },
+  "profiles": [
+    "PASS desktop and Android target profiles",
+    "PASS Windows application profiles"
+  ],
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "vmr": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+  "coreLibSha256": "a2c49b54b6f3d0e2fa924a45fb0541630f7c0320074d928d324a2b319ea4c03b",
+  "packSha256": "e7a157049d2e94d373715e97336aed6004e64c88bd5d0afaf7d2ee3b83b4f45e",
+  "lockSha256": "2357b442044b19b51c22ea1c9769169c41e7e6a8a54abb0956cb3b439b86a3bb",
+  "upstreamArchiveSha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "smokeHarnessSha256": "6448ad809624d58df4dc9e1cf9894b7a05f7cbe66cc67c3f1f8a3cadc1de58db",
+  "cases": [
+    {
+      "project": "BclAbi",
+      "inputSha256": "a808e61140f58479c1d857f62a4bfaf5d9069cc3ef78ea61006d67fffa153e62",
+      "nativeSha256": "b6a3acb91c8ed2acf3fa6bf6e5001853599da126e35a384b1b77761d082c8481",
+      "cppUnits": 7,
+      "nativeBytes": 1919488,
+      "exit": {
+        "coreclr": 0,
+        "windGc0": 0,
+        "windGc1": 0
+      },
+      "gcModes": [
+        "stop-the-world",
+        "incremental"
+      ],
+      "output": [
+        "abi ptr=8 long=4 nfloat=8 little=True",
+        "PASS BCL ABI"
+      ]
+    },
+    {
+      "project": "FrameworkStrings/Baseline",
+      "inputSha256": "6d210a2a99bac5ece3a11235a2b1004a4f5959e4217146ede8db30be041b8285",
+      "nativeSha256": "7e5517dc582ba4371dfeac05e932f6a181984d7bca6aff9969a3696f90e712ae",
+      "cppUnits": 8,
+      "nativeBytes": 2777600,
+      "exit": {
+        "coreclr": 100,
+        "windGc0": 100,
+        "windGc1": 100,
+        "sdkNativeAot": 100
+      },
+      "gcModes": [
+        "stop-the-world",
+        "incremental"
+      ],
+      "sdkNativeSha256": "4c99ea3c215224ae936e6a1985fb19282f1692b6e29e073e43270d2580a5a16a",
+      "sdkFlags": [
+        "--targetos:win",
+        "--targetarch:x64",
+        "-O",
+        "--parallelism:1"
+      ],
+      "upstreamInputsUnchanged": true,
+      "sourceFiles": 4,
+      "reflectionDiscovery": "retained",
+      "reflectionMembers": "roots",
+      "stackTraceLineNumbers": false,
+      "orderSha256": null,
+      "directivesSha256": [],
+      "exceptionMessagesMatch": true,
+      "windOutputMatchesCoreclr": true,
+      "stdoutSha256": {
+        "coreclr": "5b9ff2e93b21a165becf6b38977957948a9a2e6866ca350ef1d02951830423bc",
+        "nativeaot": "fad55bd81b64f784fd84f5ff47f8c4c16a5a6381ec3bcd1ab42e2a051af45554",
+        "native": "5b9ff2e93b21a165becf6b38977957948a9a2e6866ca350ef1d02951830423bc",
+        "gc1": "5b9ff2e93b21a165becf6b38977957948a9a2e6866ca350ef1d02951830423bc"
+      }
+    },
+    {
+      "project": "DynamicGenerics/DynamicGenerics",
+      "inputSha256": "dd5662b41fff5ab35b109a342e4ddfd9d410e68b98329d16f0ddcb9b24354731",
+      "nativeSha256": "e26a298b2d3bfeaee5b9f42a58de646cc4208ee9a6ad2bb4ba311fff884dea34",
+      "cppUnits": 25,
+      "nativeBytes": 6836736,
+      "exit": {
+        "coreclr": 60,
+        "windGc0": 100,
+        "windGc1": 100,
+        "sdkNativeAot": 100
+      },
+      "gcModes": [
+        "stop-the-world",
+        "incremental"
+      ],
+      "sdkNativeSha256": "be91628c835683f1cbb8e69acbd8808aabe6dae3ee9d0b2f4a240f8766440523",
+      "sdkFlags": [
+        "--targetos:win",
+        "--targetarch:x64",
+        "-O",
+        "--parallelism:1"
+      ],
+      "upstreamInputsUnchanged": true,
+      "sourceFiles": 35,
+      "reflectionDiscovery": "retained",
+      "reflectionMembers": "roots",
+      "stackTraceLineNumbers": false,
+      "orderSha256": null,
+      "directivesSha256": [
+        "c82d8128a6d3045260f99d0c8dce5eb7ff731ebea13121d048371fbb734bd402"
+      ],
+      "aotTestsPassed": 77,
+      "stdoutSha256": {
+        "coreclr": "c6c2945b7c6e65ad0435ab12bd2b25908d65a5f6951756a766bbf56192ae5d83",
+        "nativeaot": "27a350fcf001f0819ddaccf633cafecbfbc1501774e98ce4429954835bd946ed",
+        "native": "27a350fcf001f0819ddaccf633cafecbfbc1501774e98ce4429954835bd946ed",
+        "gc1": "27a350fcf001f0819ddaccf633cafecbfbc1501774e98ce4429954835bd946ed"
+      }
+    },
+    {
+      "project": "UnitTests/UnitTests",
+      "inputSha256": "6cac66952515992989f15c206c823faf424f4cf64d8221ee3c49a149b746c9ab",
+      "nativeSha256": "c123db05615ba182d1d79ac967fbe93830900c548cf9dd6c98212a222e66e1a4",
+      "cppUnits": 12,
+      "nativeBytes": 4826112,
+      "exit": {
+        "coreclr": 1,
+        "windGc0": 100,
+        "windGc1": 100,
+        "sdkNativeAot": 100
+      },
+      "gcModes": [
+        "stop-the-world",
+        "incremental"
+      ],
+      "sdkNativeSha256": "a33b78eabbdc31cd0d13de3074b67b5d7c0bb5e09430cba6f0f2da08202da0d7",
+      "sdkFlags": [
+        "--targetos:win",
+        "--targetarch:x64",
+        "-O",
+        "--parallelism:1"
+      ],
+      "upstreamInputsUnchanged": true,
+      "sourceFiles": 14,
+      "reflectionDiscovery": "retained",
+      "reflectionMembers": "roots",
+      "stackTraceLineNumbers": true,
+      "orderSha256": "4ef61b897f99b3edebad52394209efa3294c1e01d5e5a9d98c0ba06daecaf350",
+      "directivesSha256": [],
+      "aotGroupsPassed": [
+        "BasicThreading",
+        "Delegates",
+        "Generics",
+        "Interfaces",
+        "Threading",
+        "Devirtualization",
+        "StackTraces",
+        "Ordering",
+        "MiscTests"
+      ],
+      "coreclrGroupsPassed": [
+        "Delegates",
+        "Interfaces",
+        "Threading",
+        "Devirtualization",
+        "MiscTests"
+      ],
+      "runtimeAsync": true,
+      "stdoutSha256": {
+        "coreclr": "7671e9b350e77eab1e79331033937e977887517cbcb643a65b6eb9de1019010f",
+        "nativeaot": "9c1b8856c817db47987b1b04f2eb88afde82c6f92fff10277fdfacaa14bf809e",
+        "native": "9c1b8856c817db47987b1b04f2eb88afde82c6f92fff10277fdfacaa14bf809e",
+        "gc1": "9c1b8856c817db47987b1b04f2eb88afde82c6f92fff10277fdfacaa14bf809e"
+      }
+    }
+  ]
+}

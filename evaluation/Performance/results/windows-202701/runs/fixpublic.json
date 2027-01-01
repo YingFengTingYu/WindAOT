@@ -1,0 +1,86 @@
+{
+  "input": "a3d1a3cb57874e5570720b9ebf6c01aa38126a101eba664768186e3c7a6546bb",
+  "native": "58b076013aaa2b53bcc6e0338ec8adbb390b7b453545af7a1152a16f1be5e274",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 12,
+  "variants": {
+    "nosite": {
+      "sha256": "50253b2600fda25cca9508f9439f2958d636a70759c2fac65c8ef949d58d79a3",
+      "tool": "0.3.0-preview.2",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "sitefix": {
+      "sha256": "99292901fbef11e999b9671930286c72ca568becc9e32aa60282c4efb4002e8c",
+      "tool": "0.3.0-preview.2+6fa2a2fa8a44d164a0a1b5121256bb85bbb15234",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "isinst": [
+      1,
+      500
+    ],
+    "covariance": [
+      1,
+      300
+    ],
+    "interface": [
+      384780,
+      1923900000
+    ],
+    "virtual": [
+      384780,
+      1923900000
+    ]
+  },
+  "work": {
+    "isinst": 500,
+    "covariance": 300,
+    "interface": 5000,
+    "virtual": 5000
+  },
+  "median_ms": {
+    "isinst": {
+      "native": 67.19135,
+      "coreclr": 23.03275,
+      "nosite": 149.47854999999998,
+      "sitefix": 54.3538
+    },
+    "covariance": {
+      "native": 132.37099999999998,
+      "coreclr": 13.89385,
+      "nosite": 90.27925,
+      "sitefix": 32.2307
+    },
+    "interface": {
+      "native": 41.59,
+      "coreclr": 153.012,
+      "nosite": 35.566599999999994,
+      "sitefix": 35.4152
+    },
+    "virtual": {
+      "native": 41.389250000000004,
+      "coreclr": 246.5108,
+      "nosite": 35.428,
+      "sitefix": 36.17845
+    }
+  }
+}

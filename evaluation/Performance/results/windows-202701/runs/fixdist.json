@@ -1,0 +1,97 @@
+{
+  "input": "ed49d1e2c192eaa42b7ec70e44d3c1e9cec40a20b835d172b426c189dc687bee",
+  "native": "cd7f287f2fffa5fc9afdbdea2d40397c09c6e795c33af852d44d2f12b60326f1",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 12,
+  "variants": {
+    "nosite": {
+      "sha256": "3ae3228cb2d3036f7b94a5160348c2312785b6889d368113232119db699800a7",
+      "tool": "0.3.0-preview.2",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "sitefix": {
+      "sha256": "da55fcd45168623180539d9216c30c898d53d658221721db967b0283ac71ec4f",
+      "tool": "0.3.0-preview.2+6fa2a2fa8a44d164a0a1b5121256bb85bbb15234",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "cast_same": [
+      8192,
+      24576000
+    ],
+    "cast_alternate": [
+      4096,
+      12288000
+    ],
+    "cast_cycle": [
+      4096,
+      12288000
+    ],
+    "cast_mixed": [
+      2856,
+      8568000
+    ],
+    "cast_short": [
+      5120,
+      15360000
+    ]
+  },
+  "work": {
+    "cast_same": 3000,
+    "cast_alternate": 3000,
+    "cast_cycle": 3000,
+    "cast_mixed": 3000,
+    "cast_short": 3000
+  },
+  "median_ms": {
+    "cast_same": {
+      "native": 10.54705,
+      "coreclr": 36.8138,
+      "nosite": 38.8505,
+      "sitefix": 12.46705
+    },
+    "cast_alternate": {
+      "native": 9.308900000000001,
+      "coreclr": 41.4244,
+      "nosite": 39.61494999999999,
+      "sitefix": 14.21065
+    },
+    "cast_cycle": {
+      "native": 10.028400000000001,
+      "coreclr": 41.57365,
+      "nosite": 40.02375,
+      "sitefix": 31.99435
+    },
+    "cast_mixed": {
+      "native": 23.898600000000002,
+      "coreclr": 45.490849999999995,
+      "nosite": 45.226600000000005,
+      "sitefix": 39.4003
+    },
+    "cast_short": {
+      "native": 9.089,
+      "coreclr": 45.4063,
+      "nosite": 42.0134,
+      "sitefix": 30.8641
+    }
+  }
+}

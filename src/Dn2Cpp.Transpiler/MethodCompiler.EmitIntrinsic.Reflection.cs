@@ -332,8 +332,9 @@ internal sealed partial class MethodCompiler
             case ("System.Type", "GetTypeFromHandle") when sig.ParameterTypes.Length == 1:
             {
                 var arg = Pop();
-                string type = EmbeddedTypeObjectExpr(arg) ?? $"dn2cpp_get_type_from_handle({arg.Expr})";
-                Push(StackKind.Ref, "Dn2CppType*", type, arg.TypeToken);
+                string? embedded = EmbeddedTypeObjectExpr(arg);
+                Push(StackKind.Ref, "Dn2CppType*", embedded ?? $"dn2cpp_get_type_from_handle({arg.Expr})", arg.TypeToken);
+                _embeddedTypeObject = embedded is null ? null : Top;
                 if (SharedTrial && _exactRgctxHandle is { } source && ReferenceEquals(arg, source.Entry)
                     && _callSiteOffset == source.NextOffset && !_callIsVirtual && _constrained is null
                     && sig.Header.RawValue == 0 && sig.GenericParameterCount == 0

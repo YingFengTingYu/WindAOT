@@ -5794,7 +5794,7 @@ internal sealed partial class Compilation
         {
             if (!Missed && genericType.Kind == TypeKind.Template
                 && _c.InstancesFor(genericType.TemplateModule!, genericType.TemplateHandle)
-                     .TryGetValue(typeArguments.ToArray(), out var cls))
+                     .TryGetValue(ImmutableCollectionsMarshal.AsArray(typeArguments)!, out var cls))
                 return TypeDesc.MakeClass(cls);
             Missed = true;
             return genericType;

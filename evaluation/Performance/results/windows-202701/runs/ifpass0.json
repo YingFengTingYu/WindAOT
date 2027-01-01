@@ -1,0 +1,67 @@
+{
+  "input": "e0cb26b273039123719fd6a1890724dc54fde5dc3cb6f581485bf51355685ce0",
+  "native": "4131ec2b8fbab97dff66e49390fb1654236b61450d8ad9d28b6f809f9f19a419",
+  "affinity": 8,
+  "incremental": 0,
+  "rounds": 12,
+  "variants": {
+    "sitefix": {
+      "sha256": "16c85ef182ad6865e2fbafd245418df5445618e189f93fc495237e2bb1f452c7",
+      "tool": "0.3.0-preview.2+6fa2a2fa8a44d164a0a1b5121256bb85bbb15234",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "ifsink": {
+      "sha256": "0ca4b1cf548cc757f6a81e48e3fc5590f7a223d8637f00920e0019efa231c432",
+      "tool": "0.3.0-preview.2+6fa2a2fa8a44d164a0a1b5121256bb85bbb15234",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "references": {
+    "MoleWorld.Simulation.dll": "fa639713641fe61f66416bae56986b9b7c216340e14b8962587ec364032615d3"
+  },
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "fields": [
+      1,
+      100
+    ],
+    "quests": [
+      1,
+      100
+    ]
+  },
+  "work": {
+    "fields": 100,
+    "quests": 100
+  },
+  "median_ms": {
+    "fields": {
+      "native": 1034.65755,
+      "coreclr": 894.92265,
+      "sitefix": 1024.9371999999998,
+      "ifsink": 1025.2911
+    },
+    "quests": {
+      "native": 31.3179,
+      "coreclr": 35.311350000000004,
+      "sitefix": 41.22695,
+      "ifsink": 40.9138
+    }
+  }
+}

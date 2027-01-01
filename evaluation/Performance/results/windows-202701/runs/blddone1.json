@@ -1,0 +1,143 @@
+{
+  "input": "08860a4cc9fb14502810bc4ab3e623daa416e0a70d7e5222a720d4e0dc337c4d",
+  "native": "c4f58e59cfc42bfc9c428bd79483c9ad0b93489f96532b62e903cdd6ba21e417",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 12,
+  "variants": {
+    "g0": {
+      "sha256": "f942efb480ded2a7f96032360c8af16b8e4dd8ba259b6f1c3b5f8591ce1bad28",
+      "tool": "0.3.0-preview.2+c1dc3eceefccee0bdde926d223044fa184ae05b1",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "safepage": {
+      "sha256": "4ba3839b3bec2cbf726419ac505ef2dca71284d8023dffaf09d286daecefca8c",
+      "tool": "0.3.0-preview.2+c1dc3eceefccee0bdde926d223044fa184ae05b1",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "safelit": {
+      "sha256": "7d01a94c7a77c2a332cba52f8c419066af50894f8254010a6a341fea225507a4",
+      "tool": "0.3.0-preview.2+c1dc3eceefccee0bdde926d223044fa184ae05b1",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "builder_short": [
+      -1770101170535484165,
+      -704284519054675258
+    ],
+    "builder_format": [
+      -1770101170535484165,
+      -704284519054675258
+    ],
+    "builder_literals": [
+      197728,
+      334122736
+    ],
+    "builder_variable": [
+      197728,
+      334122736
+    ],
+    "builder_long": [
+      268244,
+      214933921
+    ],
+    "builder_edit": [
+      268002,
+      214740255
+    ],
+    "builder_reuse": [
+      268244,
+      214933921
+    ],
+    "builder_index": [
+      73722120,
+      16218866400
+    ]
+  },
+  "work": {
+    "builder_short": 6000,
+    "builder_format": 6000,
+    "builder_literals": 2400,
+    "builder_variable": 2400,
+    "builder_long": 800,
+    "builder_edit": 800,
+    "builder_reuse": 800,
+    "builder_index": 220
+  },
+  "median_ms": {
+    "builder_short": {
+      "native": 36.84075,
+      "coreclr": 25.769399999999997,
+      "g0": 38.6619,
+      "safepage": 40.4955,
+      "safelit": 39.96285
+    },
+    "builder_format": {
+      "native": 56.53085,
+      "coreclr": 49.3724,
+      "g0": 91.42824999999999,
+      "safepage": 95.12295,
+      "safelit": 94.5272
+    },
+    "builder_literals": {
+      "native": 66.7537,
+      "coreclr": 29.3471,
+      "g0": 137.0275,
+      "safepage": 127.6445,
+      "safelit": 90.77305
+    },
+    "builder_variable": {
+      "native": 75.52995,
+      "coreclr": 78.92405,
+      "g0": 134.80825,
+      "safepage": 128.35845,
+      "safelit": 129.72095000000002
+    },
+    "builder_long": {
+      "native": 109.63650000000001,
+      "coreclr": 104.86005,
+      "g0": 93.5176,
+      "safepage": 51.831500000000005,
+      "safelit": 52.49225
+    },
+    "builder_edit": {
+      "native": 110.47585000000001,
+      "coreclr": 104.39005,
+      "g0": 115.58430000000001,
+      "safepage": 104.48645,
+      "safelit": 104.85024999999999
+    },
+    "builder_reuse": {
+      "native": 65.05445,
+      "coreclr": 62.31229999999999,
+      "g0": 29.03345,
+      "safepage": 29.0735,
+      "safelit": 29.71045
+    },
+    "builder_index": {
+      "native": 101.85560000000001,
+      "coreclr": 134.0584,
+      "g0": 38.81955,
+      "safepage": 47.89995,
+      "safelit": 47.20415
+    }
+  }
+}

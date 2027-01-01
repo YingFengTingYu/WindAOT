@@ -1,0 +1,74 @@
+{
+  "input": "e0cb26b273039123719fd6a1890724dc54fde5dc3cb6f581485bf51355685ce0",
+  "native": "4131ec2b8fbab97dff66e49390fb1654236b61450d8ad9d28b6f809f9f19a419",
+  "affinity": 8,
+  "incremental": 0,
+  "rounds": 10,
+  "variants": {
+    "sitefix": {
+      "sha256": "16c85ef182ad6865e2fbafd245418df5445618e189f93fc495237e2bb1f452c7",
+      "tool": "0.3.0-preview.2+6fa2a2fa8a44d164a0a1b5121256bb85bbb15234",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "keyfix": {
+      "sha256": "dda62440ae614075afe69809513d11c2086cfebf58e2f119aaac4fc1d4d29b74",
+      "tool": "0.3.0-preview.2+6fa2a2fa8a44d164a0a1b5121256bb85bbb15234",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "guardfix": {
+      "sha256": "82360212a737db4964c7a7816fd9f748ac5ddc21ee68d8d429f6e413368a05b5",
+      "tool": "0.3.0-preview.2+6fa2a2fa8a44d164a0a1b5121256bb85bbb15234",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "references": {
+    "MoleWorld.Simulation.dll": "fa639713641fe61f66416bae56986b9b7c216340e14b8962587ec364032615d3"
+  },
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "fields": [
+      1,
+      100
+    ],
+    "quests": [
+      1,
+      100
+    ]
+  },
+  "work": {
+    "fields": 100,
+    "quests": 100
+  },
+  "median_ms": {
+    "fields": {
+      "native": 1035.73665,
+      "coreclr": 882.45965,
+      "sitefix": 1019.32125,
+      "keyfix": 957.32675,
+      "guardfix": 1013.7697499999999
+    },
+    "quests": {
+      "native": 31.735149999999997,
+      "coreclr": 35.155150000000006,
+      "sitefix": 41.6915,
+      "keyfix": 41.928200000000004,
+      "guardfix": 41.14535
+    }
+  }
+}

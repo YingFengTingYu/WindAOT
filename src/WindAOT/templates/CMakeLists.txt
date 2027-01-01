@@ -244,6 +244,42 @@ set(DN2CPP_USE_GC ON CACHE BOOL "" FORCE)
 if(ANDROID AND _android_library AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/AndroidSdk.cmake")
     include("${CMAKE_CURRENT_SOURCE_DIR}/AndroidSdk.cmake")
 endif()
+# Watch additions and deletions as well as changes when re-exporting an app.
+# Keep automatic decisions out of the boolean cache. Otherwise a component
+# needed once would be pinned ON forever by option() in the runtime.
+file(GLOB _unused_file CONFIGURE_DEPENDS "${DN2CPP_APP_DIR}/generated-unused-libraries.txt")
+file(GLOB _native_assets_file CONFIGURE_DEPENDS "${DN2CPP_APP_DIR}/native-assets.txt")
+if(_native_assets_file)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_native_assets_file}")
+endif()
+set(_unused_libraries "")
+# A host or native link input can require libraries outside the IL graph.
+if(NOT _custom_main AND NOT DN2CPP_RUNTIME_EXPORT AND NOT DN2CPP_SHARED
+   AND NOT DN2CPP_GDEXTENSION AND NOT DN2CPP_DOTNET_MODULE
+   AND NOT DN2CPP_APP_LINK_LIBS AND NOT DN2CPP_APP_LINK_FLAGS AND NOT _native_assets_file
+   AND NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/@RUNTIME_ROOT@/prebuilt")
+    if(_unused_file)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_unused_file}")
+        file(STRINGS "${_unused_file}" _unused_libraries)
+    endif()
+endif()
+# Keep AUTO even when starting with a native host or link input, so removing
+# it can restore trimming. Normal variables under CMP0077 leave explicit
+# options untouched. Windows packages use a system HTTP transport.
+foreach(_library IN ITEMS CURL ZLIB BROTLI ZSTD)
+    if(NOT DEFINED DN2CPP_USE_${_library})
+        set(DN2CPP_USE_${_library} AUTO CACHE STRING "Build ${_library} when required by this app")
+        set_property(CACHE DN2CPP_USE_${_library} PROPERTY STRINGS AUTO ON OFF)
+    endif()
+    if("${DN2CPP_USE_${_library}}" STREQUAL "AUTO")
+        if(_library IN_LIST _unused_libraries OR
+           (_library STREQUAL "CURL" AND (WINDOWS_STORE OR WIND_WINDOWS_MODEL)))
+            set(DN2CPP_USE_${_library} OFF)
+        else()
+            set(DN2CPP_USE_${_library} ON)
+        endif()
+    endif()
+endforeach()
 add_subdirectory(@RUNTIME_ROOT@/runtime native/runtime)
 if(_custom_main STREQUAL "executable")
     target_link_libraries(program PRIVATE "${WINDAOT_NATIVE_MAIN_LIBRARY}")
@@ -329,8 +365,14 @@ if(WINDAOT_LOCKED_APPLE_PAL)
 elseif(ANDROID)
     add_custom_target(app ALL DEPENDS program)
 else()
+    # Check content even on a no-op build. A destination can have been
+    # removed or replaced independently of its timestamp and the executable.
+    set(_wind_copy_runfiles copy_directory)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.26)
+        set(_wind_copy_runfiles copy_directory_if_different)
+    endif()
     add_custom_target(app ALL
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        COMMAND "${CMAKE_COMMAND}" -E ${_wind_copy_runfiles}
             "${CMAKE_CURRENT_SOURCE_DIR}/runfiles" "$<TARGET_FILE_DIR:program>"
         DEPENDS program VERBATIM)
 endif()
