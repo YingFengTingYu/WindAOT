@@ -70,11 +70,12 @@ python3 -B "$check" --tool "$tool" --external "$watch64" --rid watchos-arm64 \
 # watch 包同时包含 watchos-armv7k 和 watchos-arm64_32 时，额外验证两种宿主的 plist
 python3 -B evaluation/Apple/check_inputs.py --tool "$tool" --pack "$pack" --watch-pack "$watch"
 dotnet run --project evaluation/TargetProfiles -c Release
+python3 -B evaluation/Apple/test_simulator.py
 dotnet run --project evaluation/RuntimePacks -c Release -- --apple-objects
 dotnet run --project evaluation/RuntimePacks -c Release -- --apple "$pack"
 ```
 
-x64 可直接更换对应的 RID，需安装支持 x86_64 的模拟器运行时。用 `xcrun simctl list runtimes --json` 检查 `supportedArchitectures`。如果使用 Apple Silicon，还要有 Rosetta。`--run` 在启动模拟器前会检查当前无模拟器运行，只在安装和执行时临时启动一台，结束时关闭并删除。
+x64 可直接更换对应的 RID，需安装支持 x86_64 的模拟器运行时。用 `xcrun simctl list runtimes --json` 检查 `supportedArchitectures`。如果使用 Apple Silicon，还要有 Rosetta。`--run` 在启动模拟器前会检查当前无模拟器运行，只在安装和执行时临时启动一台，结束时关闭并删除。同一工作树中的探针、SDK 应用和原生客户端共用启动锁，防止并行运行的脚本同时通过空闲检查。`test_simulator.py` 在不启动设备的情况下检查竞争、遇到已有设备时拒绝启动，以及中断后的清理。
 
 也可以只编译一次托管输入，向每个 CLI 测试传入相同的 `--assembly`。例如，下面两个命令分别生成 watchOS 的 ILP32 与 LP64 设备包。使用完整 PAL 的独立测试见 [ApplePal](../ApplePal/README.md#扩展平台)。
 
@@ -142,7 +143,7 @@ macOS、Mac Catalyst、iOS 模拟器、tvOS 模拟器和 watchOS 模拟器的 ar
 - 多目标 [AppleUI](../AppleSdk/AppleUI/) 项目另通过 `dotnet msbuild -t:WindAOT` 分别指定官方平台 TFM、RID 和所选 SDK 版本。Mac Catalyst 与 tvOS 模拟器取得 `Palette selected Tide` 回调，tvOS 真机项目完成 Xcode 导出和 IPA 校验。
 - 重新编译 75 份 CoreLib，再单独重建 21 个 Apple 目标。原始 IL、链接后 DLL 和审计摘要均可复现。48 个依赖包重新审计后，候选版本锁与仓库文件逐字节一致。10 个 Apple 官方对照全部匹配。全矩阵官方声明匹配 22/24，两项 Linux Bionic 差异与[既有记录](../../tools/Bcl/CoreLib/README.md#evidence-and-controls)一致，对应 Linux 对照均匹配。
 - 同一份 `BclAbi.dll` 的静态转换中，64 个源码目标和全部 24 个官方目标通过。其余 11 个源码目标在缺少原生 PAL 时按预期拒绝。visionOS 和 watchOS 补齐外部 PAL 后的 8 个目标全部通过。另以 20 组真实 Mach-O 对象做反向检查，覆盖相同 CPU 的不同平台及同一平台的不同 ABI。
-- 对照起始提交 `d4f66e38`，重建的 62 份原有 CoreLib 的 SHA-256、原有依赖清单和 IL 层均未改变。跟进 `main` 至 `fa40c114` 的过程中，在 Catalyst arm64 上运行了 [MemoryMappedFileModes](../BclTests/MemoryMappedFileModes/)、[CultureIetfTag](../BclTests/CultureIetfTag/)、[WaitAllEnumerable](../BclTests/WaitAllEnumerable/)、[FrameworkTypeAttributes](../BclTests/FrameworkTypeAttributes/) 和 [TypeSerializable](../BclTests/TypeSerializable/)。五项输出都与 .NET 宿主和仓库基准逐字节相同。
+- 对照起始提交 `d4f66e38`，重建的 62 份原有 CoreLib 的 SHA-256、原有依赖清单和 IL 层均未改变。跟进 `main` 至 `effe6490` 的过程中，在 Catalyst arm64 上运行了 [MemoryMappedFileModes](../BclTests/MemoryMappedFileModes/)、[CultureIetfTag](../BclTests/CultureIetfTag/)、[WaitAllEnumerable](../BclTests/WaitAllEnumerable/)、[FrameworkTypeAttributes](../BclTests/FrameworkTypeAttributes/)、[TypeSerializable](../BclTests/TypeSerializable/) 和 [TypeGenericVirtual](../BclTests/TypeGenericVirtual/)。六项输出都与 .NET 宿主和仓库基准逐字节相同。
 - [既有 Apple 低版本路径](LEGACY.md)另测了 macOS 12.0 arm64 静态库和原生宿主，实际运行两种 GC。macOS 10.9 i386 用 SDK 10.13 完成链接，iOS 7.0 armv7 和 arm64 用 SDK 9.3 完成应用及 IPA 检查。这三组没有执行。
 
 ### 非 Apple 回归

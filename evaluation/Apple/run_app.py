@@ -9,6 +9,7 @@ import plistlib
 import re
 import signal
 import subprocess
+import threading
 import time
 
 
@@ -64,6 +65,31 @@ def choose(platform, arch, runtime_id, device_type):
 
 @contextmanager
 def simulator(platform, arch, runtime_id, device_type):
+    # Serialise the active() check and the entire boot cycle across the
+    # probe, SDK and native client launchers in this checkout. Locking the
+    # shared module leaves no lock file behind on exit or interruption.
+    import fcntl
+    with Path(__file__).open("rb") as guard:
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("Another WindAOT simulator test is running.") from None
+        # Importing this helper from the other launchers skips __main__.
+        # Let their normal cleanup run on SIGTERM too.
+        handle_term = (threading.current_thread() is threading.main_thread()
+                       and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL)
+        if handle_term:
+            signal.signal(signal.SIGTERM, signal.default_int_handler)
+        try:
+            with _temporary_simulator(platform, arch, runtime_id, device_type) as udid:
+                yield udid
+        finally:
+            if handle_term:
+                signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+@contextmanager
+def _temporary_simulator(platform, arch, runtime_id, device_type):
     runtime, model = choose(platform, arch, runtime_id, device_type)
     if active():
         raise RuntimeError("Close existing simulators first. This test only boots its own standalone device.")
