@@ -9639,10 +9639,7 @@ internal sealed partial class CppEmitter
             {
                 // The native project can select the baseline after export.
                 // Preserve the SDK import in higher-baseline builds.
-                var fallback = pinv with { EntryPoint = "dn2cpp_win_" + pinv.EntryPoint };
-                decls[alias] = $"#if defined(_WIN32_WINNT) && _WIN32_WINNT < {floor}\n"
-                    + EmitPInvokeDecl(fallback, alias, ret, ps) + "\n#else\n"
-                    + EmitPInvokeDecl(pinv, alias, ret, ps) + "\n#endif";
+                decls[alias] = DesktopImport(pinv, alias, ret, ps, floor);
                 continue;
             }
             if (_c.WindowsAppModel is { } model && m.Module.IsTargetFramework &&

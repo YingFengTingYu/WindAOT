@@ -4,6 +4,46 @@ namespace Dn2Cpp;
 
 internal sealed partial class CppEmitter
 {
+    // CoreLib and System.Security.Cryptography share the same CNG hash
+    // handles. Only the declarations below can use the desktop hash PAL.
+    private static bool DesktopDigestImport(string name, string[] ps) => name switch
+    {
+        "BCryptOpenAlgorithmProvider" => ps is ["void*", "void*", "void*", "int32_t"],
+        "BCryptCloseAlgorithmProvider" => ps is ["intptr_t", "int32_t"],
+        "BCryptGetProperty" => ps is ["intptr_t", "void*", "void*", "int32_t", "void*", "int32_t"],
+        "BCryptCreateHash" => ps is ["intptr_t", "void*", "intptr_t", "int32_t", "void*", "int32_t", "int32_t"],
+        "BCryptHashData" or "BCryptFinishHash" or "BCryptGenRandom" =>
+            ps is ["intptr_t", "void*", "int32_t", "int32_t"],
+        "BCryptDuplicateHash" => ps is ["intptr_t", "void*", "intptr_t", "int32_t", "int32_t"],
+        "BCryptDestroyHash" => ps is ["intptr_t"],
+        _ => false
+    };
+
+    private static string DesktopImport(PInvokeInfo pinv, string alias, string ret, string[] ps, string floor)
+    {
+        string downlevel;
+        if (pinv.ModuleName.Equals("bcrypt.dll", StringComparison.OrdinalIgnoreCase) &&
+            !DesktopDigestImport(pinv.EntryPoint, ps))
+        {
+            // The framework also retains CNG key operations on paths that
+            // never use them (for example plain HTTP). Resolve on first use.
+            string signature = string.Join(", ", ps.Select((p, i) => p + " arg" + i));
+            string args = string.Join(", ", ps.Select((_, i) => "arg" + i));
+            downlevel = "extern \"C\" void* dn2cpp_win_require_bcrypt(const char*);\n"
+                + $"inline {ret} {alias}({signature}) {{\n"
+                + $"    using Fn = {ret} (__stdcall*)({string.Join(", ", ps)});\n"
+                + $"    static auto call = reinterpret_cast<Fn>(dn2cpp_win_require_bcrypt(\"{pinv.EntryPoint}\"));\n"
+                + $"    return call({args});\n}}";
+        }
+        else
+        {
+            var fallback = pinv with { EntryPoint = "dn2cpp_win_" + pinv.EntryPoint };
+            downlevel = EmitPInvokeDecl(fallback, alias, ret, ps);
+        }
+        return $"#if defined(_WIN32_WINNT) && _WIN32_WINNT < {floor}\n"
+            + downlevel + "\n#else\n" + EmitPInvokeDecl(pinv, alias, ret, ps) + "\n#endif";
+    }
+
     // Only redirect recognized framework declarations. The ABI includes
     // x86 stack cleanup as well as the result and all argument widths.
     private static string? DesktopImportFloor(PInvokeInfo pinv, string ret, string[] ps)
@@ -11,6 +51,19 @@ internal sealed partial class CppEmitter
         if ((pinv.ImportAttributes & ImportFlags.CallingConventionMask) is not
             (ImportFlags.CallingConventionWinApi or ImportFlags.CallingConventionStdCall))
             return null;
+        if (pinv.ModuleName.Equals("bcrypt.dll", StringComparison.OrdinalIgnoreCase) && ret == "uint32_t")
+        {
+            if (DesktopDigestImport(pinv.EntryPoint, ps)) return "0x0601";
+            return pinv.EntryPoint switch
+            {
+                "BCryptKeyDerivation" => "0x0602",
+                "BCryptDecrypt" or "BCryptEncrypt" or "BCryptDestroyKey" or "BCryptExportKey" or
+                "BCryptFinalizeKeyPair" or "BCryptGenerateKeyPair" or "BCryptGenerateSymmetricKey" or
+                "BCryptImportKey" or "BCryptImportKeyPair" or "BCryptSetProperty" or "BCryptSignHash" or
+                "BCryptVerifySignature" => "0x0600",
+                _ => null
+            };
+        }
         if (pinv.ModuleName == "api-ms-win-core-synch-l1-2-0.dll")
             return pinv.EntryPoint switch
             {
