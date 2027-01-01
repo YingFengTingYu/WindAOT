@@ -1,7 +1,7 @@
 # Only a device .app has this target. Package the finished bundle byte for
 # byte, including the embedded profile and signature when Xcode supplied one.
 if(NOT IS_DIRECTORY "${bundle}" OR NOT EXISTS "${bundle}/Info.plist")
-    message(FATAL_ERROR "Missing iOS device bundle: ${bundle}")
+    message(FATAL_ERROR "Missing Apple device bundle: ${bundle}")
 endif()
 if(sign STREQUAL "off" OR sign STREQUAL "-")
     message(WARNING "This IPA has no provisioning identity and is not a device installation or distribution build.")

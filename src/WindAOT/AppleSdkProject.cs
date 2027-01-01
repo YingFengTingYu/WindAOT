@@ -165,7 +165,7 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             return "";
         }
         var dict = template == null ? new XElement("dict") : ReadPlist(template, output);
-        string idKey = profile.System == TargetSystem.MacOS ? "com.apple.application-identifier" : "application-identifier";
+        string idKey = profile.Apple!.MacBundle ? "com.apple.application-identifier" : "application-identifier";
         XElement? Find(string key) => dict.Elements("key").FirstOrDefault(k => k.Value == key);
         void Remove(XElement key)
         {
@@ -360,7 +360,8 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         foreach (var (file, force) in archives)
         {
             var layout = AppleSdkFramework.Layout.Resolve(file, profile);
-            if (layout != null && Directory.Exists(Path.Combine(PathOf("_SdkRoot"), "System", "Library", "Frameworks", layout.Name + ".framework")))
+            if (layout != null && (Directory.Exists(Path.Combine(PathOf("_SdkRoot"), "System", "Library", "Frameworks", layout.Name + ".framework"))
+                || profile.System == TargetSystem.MacCatalyst && Directory.Exists(Path.Combine(PathOf("_SdkRoot"), "System", "iOSSupport", "System", "Library", "Frameworks", layout.Name + ".framework"))))
                 throw new InvalidDataException($"Native reference shadows an SDK framework: {layout.Name}.");
             var data = File.ReadAllBytes(layout?.Executable ?? file);
             var slice = AppleStaticArchive.SelectSlice(data, file, profile);
@@ -375,7 +376,7 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
                 libraries.Add(path, force);
             }
             else if (layout != null && published.Contains(file))
-                embedded.Add(AppleSdkFramework.Capture(layout, slice, scratch, profile));
+                embedded.Add(AppleSdkFramework.Capture(layout, slice, scratch, profile, PathOf("_SdkRoot")));
             else throw new NotSupportedException($"Expected a static archive or a framework selected for embedding: {file}.");
         }
         foreach (string file in published)
@@ -414,7 +415,7 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             NativeSources = sources, Include = PathOf("_XamarinIncludeDirectory"),
             NativeDirectory = PathOf("_XamarinNativeLibraryDirectory"),
             Archives = libraries, Embedded = embedded.ToArray(), LinkerFlags = flags.ToArray(),
-            Resources = profile.System == TargetSystem.MacOS ? Path.Combine(bundle, "Contents", "Resources") : bundle
+            Resources = profile.Apple!.MacBundle ? Path.Combine(bundle, "Contents", "Resources") : bundle
         };
     }
 }

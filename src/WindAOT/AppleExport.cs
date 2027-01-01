@@ -15,11 +15,18 @@ internal sealed record AppleApplicationModel(string PlatformName, string Minimum
     internal static AppleApplicationModel For(TargetProfile profile) => profile.System switch
     {
         TargetSystem.MacOS => new("MacOSX", "LSMinimumSystemVersion", Standalone: true),
-        TargetSystem.IOS when profile.Apple!.Simulator =>
-            new("iPhoneSimulator", "MinimumOSVersion", ConsoleHost: UIKit),
-        TargetSystem.IOS => new("iPhoneOS", "MinimumOSVersion", ConsoleHost: UIKit, DeviceIpa: true),
+        TargetSystem.MacCatalyst => new("MacOSX", "LSMinimumSystemVersion", ConsoleHost: UIKit),
+        TargetSystem.IOS => Mobile(profile, "iPhoneOS", "iPhoneSimulator"),
+        TargetSystem.TvOS => Mobile(profile, "AppleTVOS", "AppleTVSimulator"),
+        TargetSystem.VisionOS => Mobile(profile, "XROS", "XRSimulator"),
+        TargetSystem.WatchOS => new(profile.Apple!.Simulator ? "WatchSimulator" : "WatchOS",
+            "MinimumOSVersion", DeviceIpa: !profile.Apple.Simulator),
         _ => throw new NotSupportedException($"No application model for {profile.Platform}.")
     };
+
+    private static AppleApplicationModel Mobile(TargetProfile profile, string device, string simulator) =>
+        new(profile.Apple!.Simulator ? simulator : device, "MinimumOSVersion", ConsoleHost: UIKit,
+            DeviceIpa: !profile.Apple.Simulator);
 }
 
 internal sealed record AppleConsoleHost(string Source, string[] Frameworks);
@@ -70,7 +77,7 @@ internal sealed partial class AppleExport
         {
             Entry ??= Model.ConsoleHost == null ? "managed" : "console";
             if (Entry != "managed" && !(Entry == "console" && Model.ConsoleHost != null))
-                throw new ArgumentException("Use --apple-entry managed for a managed entry or console for a portable Main on iOS.");
+                throw new ArgumentException("Use --apple-entry managed, or console on a platform with a native console host.");
         }
         if (!Bundle && (Identifier ?? InfoPlist ?? Entitlements ?? Provisioning) != null)
             throw new ArgumentException("Bundle identity, Info.plist, entitlements and provisioning require --apple-output app.");

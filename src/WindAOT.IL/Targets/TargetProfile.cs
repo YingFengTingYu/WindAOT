@@ -400,7 +400,9 @@ internal sealed class TargetProfile
             || cpu == TargetCpu.Arm32 && version.Major >= 11 || cpu == TargetCpu.Armv6 && version.Major >= 5
             || cpu == TargetCpu.Armv7k && version.Major >= 9)
             throw new ArgumentException($"Unsupported --min-os {minimum} for {platform} {native}.");
-        if (sdk != null && version > AppleTarget.VersionNumber(sdk, "--apple-sdk"))
+        // Catalyst deployment is an iOS version, while --apple-sdk names
+        // macOS. CMake checks the SDK's own iOSMac version map.
+        if (sdk != null && version > AppleTarget.VersionNumber(sdk, "--apple-sdk") && !catalyst)
             throw new ArgumentException($"The Apple SDK {sdk} is older than the deployment target {minimum}.");
 
         (string sdkName, string cmake, int mach) = system switch

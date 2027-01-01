@@ -423,7 +423,7 @@ endif()
 
 # Ordinary iOS console builds are suitable for simctl spawn. Applications
 # explicitly enable MACOSX_BUNDLE on their own target in the export.
-if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+if(CMAKE_SYSTEM_NAME MATCHES "^(iOS|tvOS|watchOS|visionOS)$")
     set(CMAKE_MACOSX_BUNDLE OFF)
 endif()
 if(WINDAOT_LOCKED_APPLE_PAL)

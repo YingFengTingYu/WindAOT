@@ -8,11 +8,11 @@ internal sealed partial class AppleExport
 {
     internal static void ValidateResources(IEnumerable<string> runfiles, TargetProfile profile, string app)
     {
-        // A flat iOS bundle containing a root Resources/ or Contents/
+        // A flat mobile bundle containing a root Resources/ or Contents/
         // directory is interpreted as a different CFBundle layout. macOS
         // resources already live below Contents/Resources.
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "WindResources.sha256" };
-        if (profile.System == TargetSystem.IOS)
+        if (!profile.Apple!.MacBundle)
         {
             if (reserved.Contains(app))
                 throw new InvalidDataException("Executable name conflicts with the resource manifest.");
@@ -125,34 +125,49 @@ internal sealed partial class AppleExport
         Set("CFBundlePackageType", Text("APPL"));
         values.Remove("MinimumOSVersion");
         values.Remove("LSMinimumSystemVersion");
-        Set(Model.MinimumKey, Text(profile.MinOS!));
+        // CMake resolves the Catalyst-to-macOS mapping using the selected SDK.
+        Set(Model.MinimumKey, profile.System == TargetSystem.MacCatalyst
+            ? new XElement("string", new XComment("WIND_MAC_MINIMUM")) : Text(profile.MinOS!));
         Set("CFBundleSupportedPlatforms", new XElement("array", Text(Model.PlatformName)));
         if (profile.System == TargetSystem.MacOS)
         {
             values.Remove("UIDeviceFamily");
             values.TryAdd("NSHighResolutionCapable", new XElement("true"));
         }
-        else if (profile.System == TargetSystem.IOS)
+        else
         {
-            Set("LSRequiresIPhoneOS", new XElement("true"));
-            values.TryAdd("UIDeviceFamily", new XElement("array", new XElement("integer", 1), new XElement("integer", 2)));
+            if (profile.System == TargetSystem.IOS) Set("LSRequiresIPhoneOS", new XElement("true"));
+            else values.Remove("LSRequiresIPhoneOS");
+            string[] allowed = profile.System switch
+            {
+                TargetSystem.IOS => ["1", "2"], TargetSystem.MacCatalyst => ["2", "6"],
+                TargetSystem.TvOS => ["3"], TargetSystem.WatchOS => ["4"], TargetSystem.VisionOS => ["7"],
+                _ => throw new InvalidOperationException()
+            };
+            var defaults = profile.System == TargetSystem.MacCatalyst ? allowed.Take(1) : allowed;
+            values.TryAdd("UIDeviceFamily", new XElement("array", defaults.Select(id => new XElement("integer", id))));
             var families = values["UIDeviceFamily"].Elements().ToArray();
             if (values["UIDeviceFamily"].Name != "array" || families.Length == 0 ||
-                families.Any(e => e.Name != "integer" || e.Value is not ("1" or "2")) ||
+                families.Any(e => e.Name != "integer" || !allowed.Contains(e.Value)) ||
                 families.Select(e => e.Value).Distinct().Count() != families.Length)
-                throw new InvalidDataException("UIDeviceFamily must contain iPhone (1), iPad (2) or both.");
+                throw new InvalidDataException($"Invalid UIDeviceFamily for {profile.Platform}. Expected {string.Join(" or ", allowed)}.");
             DeviceFamily = string.Join(",", families.Select(e => e.Value));
             // Xcode owns this key through TARGETED_DEVICE_FAMILY. Other
             // generators apply the same selection to the built bundle.
             values.Remove("UIDeviceFamily");
             int? sdkMajor = profile.Apple!.SdkVersion is { } sdk ? AppleTarget.VersionNumber(sdk, "--apple-sdk").Major : null;
-            if (sdkMajor is not < 14 && !values.ContainsKey("UILaunchStoryboardName"))
+            if (profile.System == TargetSystem.WatchOS)
+            {
+                Set("WKApplication", new XElement("true"));
+                values.TryAdd("WKWatchOnly", new XElement("true"));
+            }
+            if (profile.System == TargetSystem.IOS && sdkMajor is not < 14 && !values.ContainsKey("UILaunchStoryboardName"))
                 values.TryAdd("UILaunchScreen", new XElement("dict"));
-            if (Entry == "console")
+            if (Entry == "console" && Model.ConsoleHost?.Source == "UIKitConsole.m")
             {
                 // The console host is built without scene APIs on pre-13 SDKs.
                 values.Remove("UIApplicationSceneManifest");
-                if (sdkMajor is not < 13)
+                if (sdkMajor is not < 13 || profile.System is TargetSystem.VisionOS or TargetSystem.MacCatalyst)
                 {
                     var scene = Dict("UISceneDelegateClassName", Text("WindConsoleScene"));
                     scene.Add(new XElement("key", "UISceneConfigurationName"), Text("Console"));
@@ -176,6 +191,9 @@ internal sealed partial class AppleExport
         using (var writer = XmlWriter.Create(bytes, new XmlWriterSettings { Indent = true, Encoding = new System.Text.UTF8Encoding(false) }))
             result.Save(writer);
         string xml = System.Text.Encoding.UTF8.GetString(bytes.ToArray());
-        File.WriteAllText(output, xml.Replace("$", "&#36;").Replace("@", "&#64;"));
+        string template = xml.Replace("$", "&#36;").Replace("@", "&#64;");
+        if (profile.System == TargetSystem.MacCatalyst)
+            template = template.Replace("<!--WIND_MAC_MINIMUM-->", "@WIND_MAC_MINIMUM@");
+        File.WriteAllText(output, template);
     }
 }

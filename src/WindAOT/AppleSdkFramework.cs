@@ -35,7 +35,7 @@ internal sealed class AppleSdkFramework
             if (versions.Exists)
             {
                 revision = new DirectoryInfo(Path.Combine(versions.FullName, "Current")).LinkTarget;
-                if (profile.System != TargetSystem.MacOS || revision == null || !ValidName(revision) || revision == "Current")
+                if (!profile.Apple!.MacBundle || revision == null || !ValidName(revision) || revision == "Current")
                     throw new InvalidDataException($"Expected Versions/Current to name one local macOS framework version: {file}.");
                 storage = new DirectoryInfo(Path.Combine(versions.FullName, revision));
                 if (!storage.Exists || storage.LinkTarget != null ||
@@ -82,7 +82,7 @@ internal sealed class AppleSdkFramework
         Minimum = minimum;
     }
 
-    internal static AppleSdkFramework Capture(Layout layout, ReadOnlySpan<byte> bytes, string scratch, TargetProfile profile)
+    internal static AppleSdkFramework Capture(Layout layout, ReadOnlySpan<byte> bytes, string scratch, TargetProfile profile, string sdkRoot)
     {
         var image = Image.Read(bytes, layout.Executable, profile);
         string work = Directory.CreateDirectory(Path.Combine(scratch, "framework-" + Guid.NewGuid().ToString("N"))).FullName;
@@ -108,9 +108,21 @@ internal sealed class AppleSdkFramework
             !platforms.Elements("string").Any(item => item.Value == model.PlatformName))
             throw new InvalidDataException($"Framework does not support {model.PlatformName}: {info}.");
         Version minimum = image.Minimum;
-        if (Key(model.MinimumKey) is { Length: > 0 } floor &&
-            AppleTarget.VersionNumber(floor, info) is { } declared && declared > minimum)
-            minimum = declared;
+        if (Key(model.MinimumKey) is { Length: > 0 } floor)
+        {
+            Version declared = AppleTarget.VersionNumber(floor, info);
+            if (profile.System == TargetSystem.MacCatalyst)
+            {
+                // The framework plist describes macOS, LC_BUILD_VERSION uses
+                // Catalyst. Invert the same deployment map as Apple.cmake.
+                using var settings = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(Path.Combine(sdkRoot, "SDKSettings.json")));
+                declared = settings.RootElement.GetProperty("VersionMap").GetProperty("iOSMac_macOS")
+                    .EnumerateObject().Where(map => Version.Parse(map.Value.GetString()!) >= declared)
+                    .Select(map => Version.Parse(map.Name)).Min()
+                    ?? throw new InvalidDataException($"No Mac Catalyst target for macOS {floor}: {info}.");
+            }
+            if (declared > minimum) minimum = declared;
+        }
         var result = new AppleSdkFramework(layout, image, binary, identifier, minimum);
         result.CollectResources(new DirectoryInfo(layout.Directory), true);
         return result;

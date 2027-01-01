@@ -31,7 +31,7 @@ function(_wind_apple_sources target)
         set_source_files_properties("${_host}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
         # ManagedMain only uses an autorelease pool. Forcing ARC there
         # also excludes macOS 10.5 and the legacy Objective-C runtime.
-        if(_wind_entry STREQUAL "console" AND NOT _wind_minOS VERSION_LESS 5.0)
+        if(_wind_entry STREQUAL "console" AND (NOT _wind_minOS VERSION_LESS 5.0 OR _wind_cmakeSystem STREQUAL "visionOS"))
             set_source_files_properties("${_host}" PROPERTIES COMPILE_OPTIONS -fobjc-arc)
         endif()
     endif()
@@ -47,7 +47,8 @@ function(_wind_apple_sources target)
             string(JSON _name GET "${_wind_json}" apple ${_group} ${_i})
             if(_group STREQUAL "frameworks")
                 if(NOT _name MATCHES "^[A-Za-z0-9_]+$" OR
-                   NOT IS_DIRECTORY "${_wind_sdk_path}/System/Library/Frameworks/${_name}.framework")
+                   (NOT IS_DIRECTORY "${_wind_sdk_path}/System/Library/Frameworks/${_name}.framework" AND
+                    (NOT _wind_support OR NOT IS_DIRECTORY "${_wind_support}/System/Library/Frameworks/${_name}.framework")))
                     message(FATAL_ERROR "System framework ${_name} not found in ${_wind_sdk}.")
                 endif()
                 if(NOT "-framework ${_name}" IN_LIST _links)
@@ -70,15 +71,20 @@ endfunction()
 function(_wind_apple_bundle target)
     set(_plist "${_wind_root}/apple/Info.plist")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_plist}")
+    if(_wind_machPlatform EQUAL 6)
+        set(WIND_MAC_MINIMUM "${_wind_deployment}")
+        configure_file("${_plist}" "${CMAKE_CURRENT_BINARY_DIR}/Catalyst.plist" @ONLY)
+        set(_plist "${CMAKE_CURRENT_BINARY_DIR}/Catalyst.plist")
+    endif()
     set_target_properties(${target} PROPERTIES MACOSX_BUNDLE ON MACOSX_BUNDLE_INFO_PLIST "${_plist}"
         MACOSX_BUNDLE_GUI_IDENTIFIER "${_wind_bundleIdentifier}"
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${_wind_bundleIdentifier}"
         XCODE_ATTRIBUTE_INFOPLIST_FILE "${_plist}"
         XCODE_ATTRIBUTE_INFOPLIST_EXPAND_BUILD_SETTINGS NO
         XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE NO XCODE_ATTRIBUTE_SKIP_INSTALL NO)
-    if(_wind_cmakeSystem STREQUAL "iOS")
-        if(NOT _wind_deviceFamily MATCHES "^([12]|1,2|2,1)$")
-            message(FATAL_ERROR "Invalid iOS target device family: ${_wind_deviceFamily}")
+    if(_wind_deviceFamily)
+        if(NOT _wind_deviceFamily MATCHES "^([123467]|1,2|2,1|2,6|6,2)$")
+            message(FATAL_ERROR "Invalid Apple target device family: ${_wind_deviceFamily}")
         endif()
         set_target_properties(${target} PROPERTIES XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "${_wind_deviceFamily}")
     endif()
