@@ -1461,9 +1461,11 @@ static void* lookup_import(Lookup lookup, const char* entryPoint, int32_t spelli
 }
 #endif
 
-void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
-    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling)
+static void* resolve_pinvoke_import(const char* moduleName, const char* entryPoint,
+    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling,
+    int32_t stdcallBytes)
 {
+    (void)stdcallBytes;
     Dn2CppObject* resolver = nullptr;
     Dn2CppPInvokeResolverInvoke invoke = nullptr;
     {
@@ -1505,8 +1507,12 @@ void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
         handle = dn2cpp_native_library_load_name(moduleName, 1,
             searchPathHasValue, searchPathValue);
 #ifdef _WIN32
-    auto lookup = [handle](const char* name) {
+    auto lookup = [=](const char* name) {
+#if !defined(DN2CPP_WINDOWS_APP) && (defined(_M_IX86) || defined(__i386__))
+        return dn2cpp_desktop::import_address(static_cast<HMODULE>(handle), name, stdcallBytes);
+#else
         return reinterpret_cast<void*>(::GetProcAddress(static_cast<HMODULE>(handle), name));
+#endif
     };
     void* symbol = lookup_import(lookup, entryPoint, spelling);
 #else
@@ -1517,3 +1523,18 @@ void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
         dn2cpp_throw_entry_point_not_found(entryPoint);
     return symbol;
 }
+
+void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
+    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling)
+{
+    return resolve_pinvoke_import(moduleName, entryPoint, assemblyName, searchPathHasValue, searchPathValue, spelling, -1);
+}
+
+#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && (defined(_M_IX86) || defined(__i386__))
+void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
+    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling,
+    int32_t stdcallBytes)
+{
+    return resolve_pinvoke_import(moduleName, entryPoint, assemblyName, searchPathHasValue, searchPathValue, spelling, stdcallBytes);
+}
+#endif

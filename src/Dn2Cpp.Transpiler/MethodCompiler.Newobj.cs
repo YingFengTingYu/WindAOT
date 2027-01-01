@@ -691,9 +691,19 @@ internal sealed partial class MethodCompiler
                 ? 0 : charUnicode ? 1 : 2;
             string resolved = NewTemp("void*");
             string expected = NewTemp("void*");
+            var callingConvention = pinv.ImportAttributes & MethodImportAttributes.CallingConventionMask;
+            string stdcallBytes = "";
+            if (_c.TargetsX86Desktop &&
+                callingConvention is MethodImportAttributes.CallingConventionWinApi or MethodImportAttributes.CallingConventionStdCall)
+            {
+                // Decorated names use the marshalled signature, including an
+                // HRESULT return slot. Each argument occupies whole x86 words.
+                stdcallBytes = parameters.Length == 0 ? ", 0" : ", " + string.Join(" + ",
+                    parameters.Select(p => $"((sizeof({p}) + 3u) & ~3u)"));
+            }
             Emit($"    {resolved} = dn2cpp_pinvoke_resolve(\"{CppString(pinv.ModuleName)}\", "
                 + $"\"{CppString(pinv.EntryPoint)}\", \"{CppString(callee.Module.AssemblyName)}\", "
-                + $"{(pinv.DefaultDllImportSearchPath.HasValue ? 1 : 0)}, {searchPath}, {spelling});");
+                + $"{(pinv.DefaultDllImportSearchPath.HasValue ? 1 : 0)}, {searchPath}, {spelling}{stdcallBytes});");
             Emit($"    {expected} = nullptr;");
             Emit($"    if ({cache}.compare_exchange_strong({expected}, {resolved}, "
                 + "std::memory_order_acq_rel, std::memory_order_acquire))");
@@ -701,7 +711,7 @@ internal sealed partial class MethodCompiler
             Emit("    else");
             Emit($"        {fp} = {expected};");
             Emit("}");
-            string convention = (pinv.ImportAttributes & MethodImportAttributes.CallingConventionMask) switch
+            string convention = callingConvention switch
             {
                 MethodImportAttributes.CallingConventionCDecl => "DN2CPP_WIN32_CDECL ",
                 MethodImportAttributes.CallingConventionWinApi or MethodImportAttributes.CallingConventionStdCall =>

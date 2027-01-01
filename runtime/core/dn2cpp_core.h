@@ -6398,6 +6398,11 @@ void* dn2cpp_win_calendar_import(const char* name);
 #endif
 void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
     const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling = 0);
+#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && (defined(_M_IX86) || defined(__i386__))
+void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
+    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling,
+    int32_t stdcallBytes);
+#endif
 // The string-only NativeLibrary overload is a path load and probes exactly the
 // supplied spelling. The Assembly overload is a name load and applies the same
 // platform filename candidates and search-path policy as DllImport.

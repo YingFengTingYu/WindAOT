@@ -2,6 +2,26 @@
 #include <windows.h>
 #include <cwchar>
 
+#if !defined(DN2CPP_WINDOWS_APP) && (defined(_M_IX86) || defined(__i386__))
+#include <cstdint>
+#include <string>
+namespace dn2cpp_desktop
+{
+// Apply the x86 stdcall probe to each spelling in the normal W/name/A
+// order. NativeLibrary.GetExport and cdecl calls never add this decoration.
+inline void* import_address(HMODULE module, const char* name, int32_t stdcallBytes)
+{
+    FARPROC symbol = ::GetProcAddress(module, name);
+    if (!symbol && stdcallBytes >= 0)
+    {
+        std::string decorated = std::string("_") + name + "@" + std::to_string(stdcallBytes);
+        symbol = ::GetProcAddress(module, decorated.c_str());
+    }
+    return reinterpret_cast<void*>(symbol);
+}
+}
+#endif
+
 #if !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0602
 namespace dn2cpp_desktop
 {

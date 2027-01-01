@@ -40,6 +40,7 @@ internal sealed partial class Compilation
     internal bool UsesUnixPal => TargetsLinux || TargetsAndroid || TargetsApple;
     internal bool UsesUnixWaitSubsystem => TargetsLinux || TargetsApple;
     internal bool TargetsWindows => _targetOS == "windows";
+    internal bool TargetsX86Desktop => TargetsWindows && WindowsAppModel == null && _targetCpu == TargetCpu.X86;
     internal bool UsePortableMemoryMaps { get; }
     internal bool IsIntrinsicType(string name) => CoreIntrinsicTypeMaps.IsIntrinsicType(name, UsePortableMemoryMaps);
     internal (string CppType, string TypeInfo)? PortableMap(string? name) =>
