@@ -5907,9 +5907,12 @@ internal sealed partial class Compilation
 
     // No constructor evidence, an explicit resource policy or any unknown
     // source keeps the original registry. CoreLib is the runtime fallback.
+    internal bool OnlyKnownResourceManagers =>
+        !_anyResourceAssembly && _resourceManagerSources.Count > 0
+        && _noManifestResources.Count == 0 && _manifestResourceRoots.Count == 0;
+
     internal bool MayReadResources(Module module) =>
-        _anyResourceAssembly || _resourceManagerSources.Count == 0 || _noManifestResources.Count != 0
-        || !module.IsTargetFramework || module.AssemblyName == "System.Private.CoreLib"
+        !OnlyKnownResourceManagers || !module.IsTargetFramework || module.AssemblyName == "System.Private.CoreLib"
         || _resourceManagerSources.Contains(module.AssemblyName);
 
     // Like resource reads, the receiver can be any registered assembly.

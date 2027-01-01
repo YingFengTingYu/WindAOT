@@ -7790,6 +7790,14 @@ internal sealed partial class CppEmitter
         }
         // Application ILLink removals are independent of the framework SR switch.
         blobs.RemoveAll(b => _c.OmitsResource(module, b.Name));
+        // RequireSet appends ".resources" to every base name. Without
+        // direct manifest access, no other framework payload is addressable.
+        // Keep a nonempty table when it carries the assembly's neutral
+        // culture and satellite fallback policy, even if no set exists.
+        static bool IsSet(string name) => name.EndsWith(".resources", StringComparison.Ordinal);
+        if (closedResourceUsers && module.IsTargetFramework && _c.OnlyKnownResourceManagers
+            && blobs.Exists(static b => IsSet(b.Name)))
+            blobs.RemoveAll(static b => !IsSet(b.Name));
         if (blobs.Count == 0)
             return ("nullptr", 0, false);
         bool dropped = _c.DropsManifestResources(module);
