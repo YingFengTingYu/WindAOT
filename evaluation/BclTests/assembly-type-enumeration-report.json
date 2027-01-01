@@ -1,0 +1,44 @@
+[
+  {
+    "candidate": "ccf770c59014f059b47d7753822ab452b019d364",
+    "target": "linux-x64",
+    "stages": {
+      "managed": 0,
+      "reference": 0,
+      "export": 0,
+      "configure": 0,
+      "build": 0,
+      "native": 0
+    },
+    "reference": "PASS assembly exported type visibility, generic definitions and enumeration",
+    "native": "PASS assembly exported type visibility, generic definitions and enumeration",
+    "byteIdentical": true,
+    "elfSha256": "39df9c017ceb1040e448e51f3deab272cccbefa5cb4859f6109b5e6606a9ddc3",
+    "officialRunnerRetry": {
+      "export": 2,
+      "nextUnmapped": "System.Reflection.Assembly.get_DefinedTypes",
+      "nativeCases": 0
+    }
+  },
+  {
+    "candidate": "8bf733fbe9dacb5c56974e9b8255a454925411ec",
+    "target": "linux-x64",
+    "stages": {
+      "managed": 0,
+      "reference": 0,
+      "export": 0,
+      "configure": 0,
+      "build": 0,
+      "native": 0
+    },
+    "reference": "PASS assembly defined types include nonpublic definitions and exclude constructed shapes",
+    "native": "PASS assembly defined types include nonpublic definitions and exclude constructed shapes",
+    "byteIdentical": true,
+    "elfSha256": "6a6e484d669ce663be80858c48e0123705eee793ed0f69ee35281a21fdd5f18c",
+    "officialRunnerRetry": {
+      "export": 2,
+      "nextUnmapped": "System.Reflection.Assembly.get_CodeBase",
+      "nativeCases": 0
+    }
+  }
+]

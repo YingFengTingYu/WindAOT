@@ -658,6 +658,24 @@ internal sealed partial class MethodCompiler
             // Assembly.GetTypes(): the type-registry entries the assembly defines
             // (the AOT-preserved subset). Retagged to the declared Type[] identity —
             // reflection scans routinely LINQ over it.
+            // Assembly.ExportedTypes exposes the same retained visible definitions
+            // as GetExportedTypes through IEnumerable<Type>.
+            case ("System.Reflection.Assembly", "get_ExportedTypes")
+                when sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+            {
+                var a = Pop();
+                PushAttributeArray($"dn2cpp_assembly_get_exported_types({AssemblyNameOf(a)})", sig.ReturnType);
+                return true;
+            }
+            // DefinedTypes yields retained definitions, including internal ones,
+            // as an IEnumerable<TypeInfo>, not instantiated generic/array shapes.
+            case ("System.Reflection.Assembly", "get_DefinedTypes")
+                when sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+            {
+                var a = Pop();
+                PushAttributeArray($"dn2cpp_assembly_get_defined_types({AssemblyNameOf(a)})", sig.ReturnType);
+                return true;
+            }
             case ("System.Reflection.Assembly", "GetTypes" or "GetExportedTypes") when sig.ParameterTypes.Length == 0:
             {
                 var a = Pop();
