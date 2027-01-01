@@ -29,7 +29,7 @@
 
 ## 输入和执行
 
-[Probe](Probe/) 是普通 `net11.0`。它通过 P/Invoke 读取原生平台号、字长、实际 GC 模式与 NSBundle 资源，检查异常过滤器和 finally、泛型与反射调用、线程静态引用、GC 后保活、临时文件和 TCP 回环。UIKit、SwiftUI 或 WatchKit 拥有事件循环，托管入口只启动一次。模拟器测试要求入口返回 0 并核对所有成功标志。
+[Probe](Probe/) 是普通 `net11.0`。它通过 P/Invoke 读取原生平台号、字长、实际 GC 模式与 NSBundle 资源，检查异常过滤器和 finally、泛型与反射调用、临时文件和 TCP 回环。三个工作线程同步开始，各自分配对象并主动回收四次，验证每个线程及主线程的线程静态引用。UIKit、SwiftUI 或 WatchKit 拥有事件循环，托管入口只启动一次。模拟器测试要求入口返回 0 并核对所有成功标志。
 
 [ApplePal](../ApplePal/) 还在 Catalyst arm64、tvOS 27.2、visionOS 27.3、watchOS 27.3 的 ARM64 模拟器或 Mac 上以两种 GC 运行。覆盖本地库加载、线程优先级、文件时间戳、Unicode、区域性、DNS、证书信任、TLS 1.2 和本地 HttpClient。证书和服务器仅用于本次回环测试。未验证公网连接或设备网络权限。watchOS 与 tvOS 的 SDK 无 GSS.framework，可共享不依赖该框架的纯托管网络 IL。两者分别使用自己的 CoreLib 和本平台 PAL。
 
@@ -66,7 +66,7 @@ dotnet run --project evaluation/RuntimePacks -c Release -- --apple-objects
 dotnet run --project evaluation/RuntimePacks -c Release -- --apple "$pack"
 ```
 
-x64 可直接更换对应的 RID，需安装支持 x86_64 的模拟器运行时。用 `xcrun simctl list runtimes --json` 检查 `supportedArchitectures`。如果使用 Apple Silicon，还要有 Rosetta。`--run` 会检查当前无模拟器运行，只在安装和执行时临时启动一台，结束时关闭并删除。`--report` 同时保留相邻的 `.logs` 目录。设备只接受构建与检查。
+x64 可直接更换对应的 RID，需安装支持 x86_64 的模拟器运行时。用 `xcrun simctl list runtimes --json` 检查 `supportedArchitectures`。如果使用 Apple Silicon，还要有 Rosetta。`--run` 在启动模拟器前会检查当前无模拟器运行，只在安装和执行时临时启动一台，结束时关闭并删除。`--report` 记录镜像、CoreLib、PAL 和设备 IPA 的 SHA-256，执行日志放在相邻的 `.logs` 目录。设备只接受构建与检查。设备样例要求签名设置为 `off`，包内不能有描述文件和签名资源目录。链接器自动添加的临时签名不代表具有开发或分发身份。
 
 ## Flipside
 

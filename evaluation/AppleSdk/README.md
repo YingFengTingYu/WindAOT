@@ -39,7 +39,7 @@ python3 evaluation/AppleSdk/check.py tvos-device --pack artifacts/apple-bcl --xc
 
 ```sh
 args=(--game ../FlipsideReloaded --engine ../WindEngine --jobs 1
-      --tool "$PWD/artifacts/tool/windaot" --pack "$PWD/artifacts/apple-bcl")
+      --tool "$PWD/artifacts/tool/windaot" --pack "$PWD/artifacts/apple-source-bcl")
 python3 -B evaluation/AppleSdk/check_flipside.py "${args[@]}" \
   --work artifacts/game-run --rid maccatalyst-arm64 --rid tvossimulator-arm64 --run
 python3 -B evaluation/AppleSdk/check_flipside.py "${args[@]}" \

@@ -78,25 +78,41 @@ internal static class Program
         local = 17;
         root = new Box<string>("parent");
         int main = Environment.CurrentManagedThreadId;
-        bool ok = false;
-        Exception? failure = null;
-        var worker = new Thread(() =>
+        // Keep several registered threads live during collection. On watchOS
+        // this exercises the suspend and restart acknowledgements for each
+        // peer, including callers blocked inside another collection.
+        using var ready = new CountdownEvent(3);
+        using var start = new ManualResetEvent(false);
+        var threads = new Thread[ready.InitialCount];
+        var failures = new Exception?[threads.Length];
+        for (int i = 0; i < threads.Length; i++)
         {
-            try
+            int index = i;
+            threads[i] = new Thread(() =>
             {
-                Require(local == 0 && root == null && Environment.CurrentManagedThreadId != main, "fresh worker");
-                local = 29;
-                root = new Box<string>("child");
-                Collect();
-                ok = local == 29 && root.Read() == "child";
-            }
-            catch (Exception ex) { failure = ex; }
-        });
-        worker.Start();
-        Require(worker.Join(15000), "thread timeout");
-        if (failure != null) throw failure;
+                try
+                {
+                    Require(local == 0 && root == null && Environment.CurrentManagedThreadId != main, "fresh worker");
+                    local = 29 + index;
+                    root = new Box<string>("child" + index);
+                    ready.Signal();
+                    Require(start.WaitOne(15000), "worker start");
+                    for (int round = 0; round < 4; round++)
+                    {
+                        Collect();
+                        Require(local == 29 + index && root.Read() == "child" + index, "worker thread static roots");
+                    }
+                }
+                catch (Exception ex) { failures[index] = ex; }
+            });
+            threads[i].Start();
+        }
+        bool allReady = ready.Wait(15000);
+        start.Set();
+        foreach (var thread in threads) Require(thread.Join(15000), "thread timeout");
+        foreach (var failure in failures) if (failure != null) throw failure;
         Collect();
-        Require(ok && local == 17 && root.Read() == "parent", "thread static roots");
+        Require(allReady && local == 17 && root.Read() == "parent", "thread static roots");
         Console.WriteLine("PASS threads, thread statics and GC");
     }
 

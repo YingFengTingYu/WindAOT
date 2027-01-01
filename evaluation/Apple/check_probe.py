@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build one portable Apple probe, audit the linked product and optionally execute it."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,14 @@ SLICES = {
     "watchos": ("watchos", 4, [4]),
     "watchossimulator": ("watchsimulator", 9, [4]),
 }
+
+
+def digest(path):
+    with path.open("rb") as source:
+        sha = hashlib.sha256()
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            sha.update(chunk)
+        return sha.hexdigest()
 
 
 def inspect_image(image, cpu, platform, minimum, sdk):
@@ -106,22 +115,28 @@ def inspect_product(project, build, rid, name, root=None):
     image = app / ("MacOS" if mac else "") / name
     inspect_image(image, cpu, platform, minimum, sdk_version)
     require(not any(bundle.rglob("*.dll")), "Managed assembly in native bundle")
+    pack = info["runtimePack"]
     report = dict(rid=rid, machPlatform=platform, bits=bits, sdk=actual, minimum=minimum,
-                  compiled=True, linked=True, ran=False, ipa=False)
+                  compiled=True, linked=True, ran=False, ipa=False, imageSha256=digest(image),
+                  bcl=pack["origin"], coreLibSha256=pack["coreLibSha256"], palSha256=pack["palSha256"])
     if device:
-        with zipfile.ZipFile(build / f"ipa/Release/{name}.ipa") as archive:
+        apple = info["apple"]
+        require(apple["ipa"] and apple["sign"] == "off" and not apple["team"] and not apple["provision"],
+                "Device fixture must not use a signing identity or provisioning profile")
+        ipa = build / f"ipa/Release/{name}.ipa"
+        with zipfile.ZipFile(ipa) as archive:
             names = [n for n in archive.namelist() if not n.endswith("/")]
             files = set(names)
             require(len(names) == len(files), "Duplicate IPA file")
-            require(archive.testzip() is None and not any(n.endswith("embedded.mobileprovision") for n in files),
-                    "Corrupt IPA or unexpected provisioning profile")
+            require(archive.testzip() is None and not any(n.endswith("embedded.mobileprovision")
+                    or "/_CodeSignature/" in n for n in files), "Corrupt IPA or unexpected signing data")
             for path in bundle.rglob("*"):
                 if path.is_file():
                     member = f"Payload/{name}.app/" + path.relative_to(bundle).as_posix()
                     require(archive.read(member) == path.read_bytes(), f"IPA changed {member}")
                     files.remove(member)
             require(not files, f"Extra IPA files: {files}")
-        report["ipa"] = True
+        report.update(ipa=True, ipaSha256=digest(ipa))
     else:
         run("codesign", "--verify", "--strict", "--deep", bundle)
     return report, bundle, app / ("Resources" if mac else "")
