@@ -50,6 +50,21 @@ def stage(source, packages, assertion_packages, work, invariant):
     (src / "OfficialBclRunner.csproj").write_text(project, encoding="utf-8")
 
 
+def preserve_test_types(path):
+    """Match the upstream partial-trimming intent for the selected test classes.
+
+    Reflection roots retain type/metadata, not necessarily executable bodies.
+    Preserve each staged test class's methods and constructors, without changing
+    the upstream runner or test source/assertions. Discovery still runs normally.
+    """
+    linker = ET.Element("linker")
+    assembly = ET.SubElement(linker, "assembly", fullname="OfficialBclRunner")
+    for name in sorted({c["type"] for c in MANIFEST["cases"]}):
+        ET.SubElement(assembly, "type", fullname=name, preserve="all")
+    ET.indent(linker)
+    ET.ElementTree(linker).write(path, encoding="utf-8", xml_declaration=True)
+
+
 def read_xml(path):
     if not path.is_file():
         return {"xml_present": False, "cases": []}
@@ -99,8 +114,11 @@ def main():
     if not a.runtime_pack:
         p.error("--runtime-pack is required for WindAOT")
     cmd = [a.dotnet, a.tool, dll, "-o", work / "export", "--platform", "linux", "--target", "x64", "--runtime-pack", a.runtime_pack, "--invariant-globalization", str(a.invariant).lower(), "--jobs", a.jobs, "--descriptor", work / "upstream/ILLink.Descriptor.xunit.xml", "--rdxml", work / "upstream/default.rd.xml"]
-    for name in sorted({c["type"] for c in MANIFEST["cases"]}):
-        cmd += ["--reflection-root", name + ", OfficialBclRunner"]
+    test_descriptor = work / "test-type-roots.xml"
+    preserve_test_types(test_descriptor)
+    cmd += ["--descriptor", test_descriptor]
+    report["test_retention"] = {"kind": "generated-linker-descriptor", "preserve": "all",
+                                "types": sorted({c["type"] for c in MANIFEST["cases"]})}
     report["export"] = invoke(cmd, work, "wind-export", 900)
     save()
     if report["export"]["exit_code"] != 0:
