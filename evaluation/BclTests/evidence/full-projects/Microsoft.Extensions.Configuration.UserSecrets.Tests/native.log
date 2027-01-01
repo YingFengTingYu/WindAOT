@@ -1,0 +1,6 @@
+Running assembly:Microsoft.Extensions.Configuration.UserSecrets.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=adb9793829ddae60
+[SKIP] Microsoft.Extensions.Configuration.UserSecrets.MsBuildTargetTest.GeneratesAssemblyAttributeFile(projectExt: ".csproj", sourceExt: ".cs")
+[SKIP] Microsoft.Extensions.Configuration.UserSecrets.MsBuildTargetTest.GeneratesAssemblyAttributeFile(projectExt: ".fsproj", sourceExt: ".fs")
+Finished Microsoft.Extensions.Configuration.UserSecrets.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=adb9793829ddae60
+
+Tests run: 11, Errors: 0, Failures: 0, Skipped: 2. Time: 0.0580774s
