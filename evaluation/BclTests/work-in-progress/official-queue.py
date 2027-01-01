@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+import pathlib, subprocess, json, time, os, hashlib, xml.etree.ElementTree as ET, re, shutil, sys, collections
+root=pathlib.Path(__file__).resolve().parent
+out=root/'official-batches'; out.mkdir(exist_ok=True)
+inventory=json.loads((root/'official-project-evaluation.json').read_text())
+rows=[r for r in inventory['projects'] if r['status']=='linux_candidate']
+# Prioritize common cross-platform libraries, then retain the full inventory.
+priority=['System.Runtime.CompilerServices.Unsafe.Tests','System.Collections.Tests','System.Memory.Tests','System.Collections.Immutable.Tests','System.Runtime.Extensions.Tests','System.Threading.Tests','System.IO.MemoryMappedFiles.Tests']
+def rank(r):
+ n=r['properties']['AssemblyName']
+ return (priority.index(n) if n in priority else len(priority),r['project'])
+rows.sort(key=rank)
+opts=['-p:RestoreUseStaticGraphEvaluation=false','-p:_RequiresLiveILLink=false','-p:EnableAotAnalyzer=false','-p:EnableTrimAnalyzer=false','-p:RestoreRecursive=false']
+compiler=root/'compiler-mmap/windaot.dll'
+if not compiler.exists(): compiler=root/'compiler/windaot.dll'
+def run(cmd,log,cwd=root,timeout=240):
+ start=time.monotonic()
+ with log.open('wb') as f:
+  try:
+   r=subprocess.run([str(x) for x in cmd],cwd=cwd,stdout=f,stderr=subprocess.STDOUT,timeout=timeout)
+   return {'exit':r.returncode,'elapsed':round(time.monotonic()-start,2),'log':log.name}
+  except subprocess.TimeoutExpired:
+   return {'exit':None,'outcome':'timeout','elapsed':round(time.monotonic()-start,2),'log':log.name}
+def stats(path):
+ if not path.is_file(): return None
+ r=ET.parse(path).getroot()
+ a=r.attrib
+ counts=collections.defaultdict(collections.Counter)
+ for t in r.findall('.//test'): counts[t.get('type')+'.'+t.get('method')][t.get('result')]+=1
+ return {'assembly':a,'by_method':{k:dict(v) for k,v in counts.items()}}
+def item(row):
+ name=row['properties']['AssemblyName']; project=row['project']
+ tfm=next((f for f in row['linux_tfms'] if f=='net11.0-unix'),row['linux_tfms'][0])
+ key=hashlib.sha256(project.encode()).hexdigest()[:12]+'-'+re.sub(r'[^A-Za-z0-9_.-]','_',name)
+ w=out/key;w.mkdir(exist_ok=True)
+ report=w/'report.json'
+ if report.exists():
+  old=json.loads(report.read_text())
+  if old.get('state') not in ('started','managed_built','exported'): return
+ d={'project':project,'assembly':name,'tfm':tfm,'target':'linux-x64','state':'started','phases':{}}
+ def save(state=None):
+  if state:d['state']=state
+  report.write_text(json.dumps(d,indent=2)+'\n')
+ def phase(label,cmd,cwd=root,timeout=240):
+  v=run(cmd,w/(label+'.log'),cwd,timeout)
+  d['phases'][label]=v;save()
+  return v['exit']
+ save()
+ cmd=['bash',root/'upstream-build.sh',project,f'-p:TargetFramework={tfm}',*opts]
+ for i in range(3):
+  e=phase(f'restore-{i}',cmd+['-t:Restore'],timeout=180)
+  if e==0:break
+  log=w/f'restore-{i}.log'
+  if 'Unable to find package' not in log.read_text(errors='replace'):break
+  phase(f'fetch-packages-{i}',['python3',root/'fetch-graph.py',log],timeout=300)
+ if e!=0:save('managed_restore_failed');return
+ if phase('managed-build',cmd+['-p:BuildProjectReferences=false','-t:Build'],timeout=300)!=0:save('managed_build_failed');return
+ # Official runner is compiled through the upstream project file.
+ dirs=[p for p in (root/'official-runtime/artifacts/bin').glob('**/publish') if p.parent.name==tfm and (p/(name+'.dll')).exists()]
+ if not dirs:save('managed_output_missing');return
+ dll=max(dirs,key=lambda p:p.stat().st_mtime)/(name+'.dll')
+ d['input_sha256']=hashlib.sha256(dll.read_bytes()).hexdigest()
+ d['input_path']=str(dll.relative_to(root));save('managed_built')
+ args=['-parallel','none','-notrait','category=failing']
+ # Isolate test working directory. Preserve original runner/filters and all assertions.
+ e=phase('reference',[root/'dotnet/dotnet',dll,*args,'-xml',w/'reference.xml'],cwd=w,timeout=300)
+ try:d['reference']=stats(w/'reference.xml')
+ except Exception as ex:d['reference_parse_error']=str(ex)
+ save()
+ if not d.get('reference'):save('managed_reference_no_xml');return
+ descriptor=ET.Element('linker')
+ ET.SubElement(descriptor,'assembly',fullname=name,preserve='all')
+ ass=ET.SubElement(descriptor,'assembly',fullname='xunit.execution.dotnet')
+ ET.SubElement(ass,'type',fullname='Xunit.Sdk.TheoryDiscoverer',preserve='all')
+ ET.SubElement(descriptor,'assembly',fullname='Microsoft.DotNet.XUnitExtensions',preserve='all')
+ ET.indent(descriptor);ET.ElementTree(descriptor).write(w/'testroots.xml',encoding='utf-8',xml_declaration=True)
+ descriptors=['--descriptor',root/'official-runtime/eng/testing/ILLink.Descriptor.xunit.xml','--rdxml',root/'official-runtime/eng/testing/default.rd.xml','--descriptor',w/'testroots.xml']
+ p=root/'official-runtime'/pathlib.Path(project).parent/'default.rd.xml'
+ if p.exists():descriptors+=['--rdxml',p]
+ if phase('wind-export',[root/'dotnet/dotnet',compiler,dll,'-o',w/'export','--platform','linux','--target','x64','--runtime-pack',root/'packs/linux-x64','--invariant-globalization','false','--jobs','3',*descriptors],timeout=600)!=0:save('export_failed');return
+ save('exported')
+ if phase('configure',['cmake','-S',w/'export','-B',w/'build','-G','Ninja','-DCMAKE_BUILD_TYPE=Release'],timeout=300)!=0:save('configure_failed');return
+ if phase('native-build',['cmake','--build',w/'build','-j','4'],timeout=1800)!=0:save('native_build_failed');return
+ exe=w/'build/bin'/name
+ d['elf_sha256']=hashlib.sha256(exe.read_bytes()).hexdigest() if exe.exists() else None
+ phase('elf',['readelf','-h',exe],timeout=30)
+ phase('native',[exe,*args,'-xml',w/'native.xml'],cwd=w,timeout=300)
+ try:d['native']=stats(w/'native.xml')
+ except Exception as ex:d['native_parse_error']=str(ex)
+ if d.get('native'):
+  d['method_multiplicity_status_match']=d['native']['by_method']==d['reference']['by_method']
+  save('native_match' if d['method_multiplicity_status_match'] and d['phases']['native']['exit']==0 else 'native_differences')
+ else:save('native_no_xml')
+ # Retain raw XML and receipts, remove only this generated build and source.
+ for child in ('export','build'):
+  p=w/child
+  if p.exists():shutil.rmtree(p)
+def main():
+ for row in rows:
+  name=row['properties']['AssemblyName']
+  if name in ('System.IO.MemoryMappedFiles.Tests','System.Runtime.CompilerServices.Unsafe.Tests'):continue # underway in dedicated paths
+  try: item(row)
+  except Exception as ex: print(row['project'],type(ex).__name__,str(ex),flush=True)
+  print('CHECKPOINT',row['project'],flush=True)
+if __name__=='__main__':main()

@@ -1,0 +1,26 @@
+{
+  "target": "linux-x64",
+  "project": "src/libraries/System.IO.MemoryMappedFiles/tests/System.IO.MemoryMappedFiles.Tests.csproj",
+  "build": "official project; pinned .NET SDK and Arcade; TestNativeAot=true, native publish disabled for managed staging, installed targeting pack",
+  "filter": [
+    "-notrait",
+    "category=failing"
+  ],
+  "managed": {
+    "name": "System.IO.MemoryMappedFiles.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-assembly, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "07:40:43",
+    "total": "939",
+    "passed": "938",
+    "failed": "0",
+    "skipped": "1",
+    "time": "3.537",
+    "errors": "0"
+  },
+  "native_status": "export_failed",
+  "export_error": "error: System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile.MapHandleMatchesFileStreamHandle: System.IO.MemoryMappedFiles.MemoryMappedFile::get_SafeMemoryMappedFileHandle is not modeled (file-backed MemoryMappedFile subset: CreateFromFile/CreateViewAccessor/Read*/Write*/Capacity/Flush/Dispose + AcquirePointer/ReleasePointer/ByteLength/DangerousGetHandle; named map creation and unsupported view operations are carve-outs)",
+  "reference_xml_sha256": "d7079cf6f51d6a30febd150b6b1a81708086188f1bb4c243671b9e00ebed9457",
+  "note": "938 passed, 1 skipped on CoreCLR after the upstream failing-category filter; zero native tests yet. Run without that filter included known platform exclusions, not meaningful Linux failures."
+}
