@@ -150,7 +150,8 @@ internal sealed partial class Compilation
                         mi.Module.Reader.GetMethodDefinition(h).GetDeclaringType()))
                     ReachTaskExceptionSequence(mi.Name, mi.Signature);
                 if (CoreIntrinsics.MdMemberInfoProperty.Matches(mi)
-                    || CoreIntrinsics.MdAbstractTypeQuery.Matches(mi))
+                    || CoreIntrinsics.MdAbstractTypeQuery.Matches(mi)
+                    || CoreIntrinsics.IsTypeGenericProperty(mi))
                     ReachUsedVirtual(mi);
                 CoreIntrinsics.ValidateDelegateCallableBody(mi);
                 if (CoreIntrinsics.BrDelegateCallable.Matches(mi)) return mi;
@@ -745,14 +746,16 @@ internal sealed partial class Compilation
                 // Non-generic parent: reach the real method when it resolves to a
                 // loaded (non-intrinsic) BCL type; otherwise treat as intrinsic.
                 if ((CoreIntrinsics.IsMemberInfoPropertyName(mrParent, mrName)
-                        || CoreIntrinsics.IsAbstractTypeQueryName(mrParent, mrName))
+                        || CoreIntrinsics.IsAbstractTypeQueryName(mrParent, mrName)
+                        || CoreIntrinsics.IsTypeGenericPropertyName(mrParent, mrName))
                     && (mr.Parent.Kind == HandleKind.TypeDefinition
                         || mr.Parent.Kind == HandleKind.TypeReference
                             && ResolveTypeRef(module, (TypeReferenceHandle)mr.Parent)?.Class is not null))
                 {
                     var property = ResolveMemberRefMethod(module, (MemberReferenceHandle)handle, ctx);
                     if (CoreIntrinsics.MdMemberInfoProperty.Matches(property)
-                        || CoreIntrinsics.MdAbstractTypeQuery.Matches(property))
+                        || CoreIntrinsics.MdAbstractTypeQuery.Matches(property)
+                        || CoreIntrinsics.IsTypeGenericProperty(property))
                     {
                         ReachUsedVirtual(property);
                         return null;
