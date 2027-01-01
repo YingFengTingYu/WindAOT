@@ -1,0 +1,75 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<assembly name="OfficialBclRunner.dll" environment="64-bit .NET  [collection-per-class, non-parallel]" test-framework="xUnit.net 2.9.3.0" run-date="2027-01-01" run-time="07:30:09" total="65" passed="65" failed="0" skipped="0" time="0.010" errors="0">
+  <errors />
+  <collection total="4" passed="4" failed="0" skipped="0" name="Test collection for System.Collections.Generic.Tests.ReferenceEqualityComparerTests" time="0.000">
+    <test name="System.Collections.Generic.Tests.ReferenceEqualityComparerTests.Equals_UsesReferenceEquals" type="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" method="Equals_UsesReferenceEquals" time="0.0000146000000000000008216301" result="Pass" />
+    <test name="System.Collections.Generic.Tests.ReferenceEqualityComparerTests.TypeHasNoPublicCtors" type="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" method="TypeHasNoPublicCtors" time="0.0001075999999999999997895780" result="Pass" />
+    <test name="System.Collections.Generic.Tests.ReferenceEqualityComparerTests.InstanceProperty_ReturnsSingleton" type="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" method="InstanceProperty_ReturnsSingleton" time="0.0000025000000000000002045076" result="Pass" />
+    <test name="System.Collections.Generic.Tests.ReferenceEqualityComparerTests.GetHashCode_UsesRuntimeHelpers" type="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" method="GetHashCode_UsesRuntimeHelpers" time="0.0000184999999999999990569610" result="Pass" />
+  </collection>
+  <collection total="60" passed="60" failed="0" skipped="0" name="Test collection for System.Runtime.CompilerServices.UnsafeTests" time="0.002">
+    <test name="System.Runtime.CompilerServices.UnsafeTests.WriteUnaligned_ByRef_Int32" type="System.Runtime.CompilerServices.UnsafeTests" method="WriteUnaligned_ByRef_Int32" time="0.0000305999999999999984035340" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.BitCast" type="System.Runtime.CompilerServices.UnsafeTests" method="BitCast" time="0.0002458000000000000115352172" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefIsAddressLessThan" type="System.Runtime.CompilerServices.UnsafeTests" method="RefIsAddressLessThan" time="0.0000015999999999999999275970" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.Unbox_CustomValueType" type="System.Runtime.CompilerServices.UnsafeTests" method="Unbox_CustomValueType" time="0.0000184000000000000000143982" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ReadWriteDoublePointer" type="System.Runtime.CompilerServices.UnsafeTests" method="ReadWriteDoublePointer" time="0.0002401000000000000085109003" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ReadUnaligned_Ptr_Int32" type="System.Runtime.CompilerServices.UnsafeTests" method="ReadUnaligned_Ptr_Int32" time="0.0000015999999999999999275970" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.SizeOf" type="System.Runtime.CompilerServices.UnsafeTests" method="SizeOf" time="0.0000233999999999999995763805" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.CopyToRefGenericStruct" type="System.Runtime.CompilerServices.UnsafeTests" method="CopyToRefGenericStruct" time="0.0000022000000000000001122041" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.VoidPointerAdd" type="System.Runtime.CompilerServices.UnsafeTests" method="VoidPointerAdd" time="0.0000025000000000000002045076" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.WriteUnaligned_Ptr_Double" type="System.Runtime.CompilerServices.UnsafeTests" method="WriteUnaligned_Ptr_Double" time="0.0000015000000000000000380013" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ByteOffsetArray" type="System.Runtime.CompilerServices.UnsafeTests" method="ByteOffsetArray" time="0.0000048999999999999996723866" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ReadUnaligned_ByRef_StructManaged" type="System.Runtime.CompilerServices.UnsafeTests" method="ReadUnaligned_ByRef_StructManaged" time="0.0000013999999999999999366474" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.VoidPointerSubtract" type="System.Runtime.CompilerServices.UnsafeTests" method="VoidPointerSubtract" time="0.0000045000000000000001140039" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.WriteUnaligned_ByRef_Double" type="System.Runtime.CompilerServices.UnsafeTests" method="WriteUnaligned_ByRef_Double" time="0.0000015999999999999999275970" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefAddNuint" type="System.Runtime.CompilerServices.UnsafeTests" method="RefAddNuint" time="0.0000061999999999999999311965" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.NullRef" type="System.Runtime.CompilerServices.UnsafeTests" method="NullRef" time="0.0001406000000000000023196722" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ByteOffsetStackByte4" type="System.Runtime.CompilerServices.UnsafeTests" method="ByteOffsetStackByte4" time="0.0000074000000000000003004107" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.InAsRef" type="System.Runtime.CompilerServices.UnsafeTests" method="InAsRef" time="0.0000198000000000000001628038" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefAddNuintByteOffset" type="System.Runtime.CompilerServices.UnsafeTests" method="RefAddNuintByteOffset" time="0.0000015000000000000000380013" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefSubtractNuintByteOffset" type="System.Runtime.CompilerServices.UnsafeTests" method="RefSubtractNuintByteOffset" time="0.0000011000000000000000561020" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefAddIntPtr" type="System.Runtime.CompilerServices.UnsafeTests" method="RefAddIntPtr" time="0.0000015000000000000000380013" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.WriteUnaligned_ByRef_Struct" type="System.Runtime.CompilerServices.UnsafeTests" method="WriteUnaligned_ByRef_Struct" time="0.0000017999999999999999185466" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ReadUnaligned_Ptr_Struct" type="System.Runtime.CompilerServices.UnsafeTests" method="ReadUnaligned_Ptr_Struct" time="0.0002635000000000000080872808" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.AsRef" type="System.Runtime.CompilerServices.UnsafeTests" method="AsRef" time="0.0000292000000000000016432602" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefAdd" type="System.Runtime.CompilerServices.UnsafeTests" method="RefAdd" time="0.0000031999999999999998551940" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefAddByteOffset" type="System.Runtime.CompilerServices.UnsafeTests" method="RefAddByteOffset" time="0.0000015999999999999999275970" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.CopyToVoidPtrGenericStruct" type="System.Runtime.CompilerServices.UnsafeTests" method="CopyToVoidPtrGenericStruct" time="0.0000060000000000000001520051" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.Unbox_Int32" type="System.Runtime.CompilerServices.UnsafeTests" method="Unbox_Int32" time="0.0000586000000000000013716459" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.WriteUnaligned_Ptr_Int32" type="System.Runtime.CompilerServices.UnsafeTests" method="WriteUnaligned_Ptr_Int32" time="0.0000051000000000000002986110" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefAddIntPtr_RefStruct" type="System.Runtime.CompilerServices.UnsafeTests" method="RefAddIntPtr_RefStruct" time="0.0000034000000000000000579018" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.WriteInt32" type="System.Runtime.CompilerServices.UnsafeTests" method="WriteInt32" time="0.0000017000000000000000289509" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.SkipInit" type="System.Runtime.CompilerServices.UnsafeTests" method="SkipInit" time="0.0000009999999999999999547481" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.CopyToVoidPtr" type="System.Runtime.CompilerServices.UnsafeTests" method="CopyToVoidPtr" time="0.0000310000000000000013500485" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ReadUnaligned_Ptr_Double" type="System.Runtime.CompilerServices.UnsafeTests" method="ReadUnaligned_Ptr_Double" time="0.0000034999999999999999474975" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ReadUnaligned_ByRef_Struct" type="System.Runtime.CompilerServices.UnsafeTests" method="ReadUnaligned_ByRef_Struct" time="0.0000785999999999999996195751" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefSubtract" type="System.Runtime.CompilerServices.UnsafeTests" method="RefSubtract" time="0.0000069000000000000000053993" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ReadUnaligned_ByRef_Int32" type="System.Runtime.CompilerServices.UnsafeTests" method="ReadUnaligned_ByRef_Int32" time="0.0000038000000000000000398011" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefIsAddressLessThanOrEqualTo" type="System.Runtime.CompilerServices.UnsafeTests" method="RefIsAddressLessThanOrEqualTo" time="0.0000013999999999999999366474" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.SkipInit_PreservesPrevious" type="System.Runtime.CompilerServices.UnsafeTests" method="SkipInit_PreservesPrevious" time="0.0003074999999999999933907036" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefIsAddressGreaterThan" type="System.Runtime.CompilerServices.UnsafeTests" method="RefIsAddressGreaterThan" time="0.0000025000000000000002045076" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.WriteUnaligned_Ptr_Struct" type="System.Runtime.CompilerServices.UnsafeTests" method="WriteUnaligned_Ptr_Struct" time="0.0000023999999999999998913955" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.IsNullRef_Null" type="System.Runtime.CompilerServices.UnsafeTests" method="IsNullRef_Null" time="0.0000026999999999999999836990" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ReadInt32" type="System.Runtime.CompilerServices.UnsafeTests" method="ReadInt32" time="0.0000013000000000000000470517" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.As" type="System.Runtime.CompilerServices.UnsafeTests" method="As" time="0.0000011000000000000000561020" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ReadUnaligned_ByRef_Double" type="System.Runtime.CompilerServices.UnsafeTests" method="ReadUnaligned_ByRef_Double" time="0.0000013999999999999999366474" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefAs" type="System.Runtime.CompilerServices.UnsafeTests" method="RefAs" time="0.0000053000000000000000778023" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ReadSpan" type="System.Runtime.CompilerServices.UnsafeTests" method="ReadSpan" time="0.0000013000000000000000470517" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefSubtractByteOffset" type="System.Runtime.CompilerServices.UnsafeTests" method="RefSubtractByteOffset" time="0.0000022000000000000001122041" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.AsRef_RefStruct" type="System.Runtime.CompilerServices.UnsafeTests" method="AsRef_RefStruct" time="0.0000023000000000000000017998" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.IsNullRef_NotNull" type="System.Runtime.CompilerServices.UnsafeTests" method="IsNullRef_NotNull" time="0.0000013000000000000000470517" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefIsAddressGreaterThanOrEqualTo" type="System.Runtime.CompilerServices.UnsafeTests" method="RefIsAddressGreaterThanOrEqualTo" time="0.0000008999999999999999592733" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.LongIntoCompoundStruct" type="System.Runtime.CompilerServices.UnsafeTests" method="LongIntoCompoundStruct" time="0.0000093999999999999997863905" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.WriteUnaligned_ByRef_StructManaged" type="System.Runtime.CompilerServices.UnsafeTests" method="WriteUnaligned_ByRef_StructManaged" time="0.0000026000000000000000941033" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.ByteOffsetConstantRef" type="System.Runtime.CompilerServices.UnsafeTests" method="ByteOffsetConstantRef" time="0.0000034999999999999999474975" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefAreSame" type="System.Runtime.CompilerServices.UnsafeTests" method="RefAreSame" time="0.0000009999999999999999547481" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefSubtractNuint" type="System.Runtime.CompilerServices.UnsafeTests" method="RefSubtractNuint" time="0.0000011999999999999999456977" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.CopyToRef" type="System.Runtime.CompilerServices.UnsafeTests" method="CopyToRef" time="0.0000046000000000000000035996" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.WriteSpan" type="System.Runtime.CompilerServices.UnsafeTests" method="WriteSpan" time="0.0000017000000000000000289509" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.WriteBytesIntoInt32" type="System.Runtime.CompilerServices.UnsafeTests" method="WriteBytesIntoInt32" time="0.0000026000000000000000941033" result="Pass" />
+    <test name="System.Runtime.CompilerServices.UnsafeTests.RefSubtractIntPtr" type="System.Runtime.CompilerServices.UnsafeTests" method="RefSubtractIntPtr" time="0.0000013000000000000000470517" result="Pass" />
+  </collection>
+  <collection total="1" passed="1" failed="0" skipped="0" name="Test collection for System.Collections.Tests.PriorityQueue_NonGeneric_Tests" time="0.000">
+    <test name="System.Collections.Tests.PriorityQueue_NonGeneric_Tests.PriorityQueue_DijkstraSmokeTest" type="System.Collections.Tests.PriorityQueue_NonGeneric_Tests" method="PriorityQueue_DijkstraSmokeTest" time="0.0000453000000000000033499245" result="Pass" />
+  </collection>
+</assembly>
