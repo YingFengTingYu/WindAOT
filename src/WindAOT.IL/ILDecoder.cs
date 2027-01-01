@@ -30,7 +30,11 @@ internal static class ILDecoder
 
     private static List<Instruction>? DecodeCore(ImmutableArray<byte> il, bool throwOnError)
     {
-        var result = new List<Instruction>();
+        // A token or branch and its surrounding single-byte operations
+        // average just over two bytes per instruction. Bound the initial
+        // allocation even for a huge switch or malformed method body.
+        int capacity = il.IsDefaultOrEmpty ? 0 : Math.Min(512, il.Length / 2 + 1);
+        var result = new List<Instruction>(capacity);
         var reader = new ILReader(il.AsSpan());
         while (reader.HasNext)
         {
