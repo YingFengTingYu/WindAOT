@@ -23,6 +23,7 @@ def main():
     mode=a.add_mutually_exclusive_group()
     mode.add_argument('--build-only',action='store_true',help='Inspect an Apple Mach-O without executing it')
     mode.add_argument('--simulator',metavar='UDID',help='Use simctl spawn on the only booted iOS simulator')
+    a.add_argument('--coreclr-host',type=Path,help='Use this dotnet executable for the desktop CoreCLR control only')
     a.add_argument('--nativeaot-control',action='store_true',help='Run the matching .NET 11.0.1 SDK NativeAOT control using the local NuGet cache')
     x=a.parse_args()
     platform,cpu=x.rid.split('-')
@@ -35,6 +36,11 @@ def main():
     if x.build_only and (not apple or x.gc_both or x.nativeaot_control):
         a.error('--build-only is for Apple targets without execution options')
     if x.nativeaot_control and mobile:a.error('The .NET NativeAOT SDK control requires a desktop RID')
+    if x.coreclr_host and (x.build_only or mobile or not x.coreclr_host.is_file()):
+        a.error('--coreclr-host requires an existing dotnet executable and a desktop run')
+    arch='x86_64' if cpu=='x64' else cpu
+    def apple_arch(image):
+        return subprocess.check_output(['xcrun','lipo','-archs',image],text=True).strip()
 
     def check_simulator():
         if x.simulator:
@@ -123,7 +129,18 @@ def main():
         search='DYLD_LIBRARY_PATH' if apple else 'LD_LIBRARY_PATH'
         for env in (host,wind):env[search]=str(dep/'native')+os.pathsep+env.get(search,'')
     if not x.build_only:
-        r['coreclr_matches_expected']=step('coreclr',['dotnet',dll],180)==EXPECTED_EXIT
+        # An ARM64 SDK can cross-compile x64. The same SDK host cannot
+        # load the x64 native companion for the managed control.
+        coreclr='dotnet'
+        if x.coreclr_host:
+            coreclr=x.coreclr_host.resolve()
+            r['coreclr_host_sha256']=sha(coreclr)
+            if apple:
+                # Invoke the RID-specific host directly. A system launcher
+                # strips DYLD_LIBRARY_PATH used by CMakeProjectReference.
+                r['coreclr_host_architectures']=apple_arch(coreclr).split()
+                if r['coreclr_host_architectures']!=[arch]:return finish('wrong-coreclr-host-architecture')
+        r['coreclr_matches_expected']=step('coreclr',[coreclr,dll],180)==EXPECTED_EXIT
         if mobile:r['coreclr_control_platform']='macOS host (diagnostic only)'
     if x.nativeaot_control:
         # Restore the SDK compiler from the user's pre-populated cache in
@@ -136,9 +153,11 @@ def main():
         args+=['-p:PublishAot=true','-p:RuntimeFrameworkVersion=11.0.1','-p:RuntimeIdentifier='+x.rid,
                '-p:ArtifactsPath='+str(out/'control-build'),'-p:RestoreSources='+str(out/'empty-feed'),
                '-p:PublishDir='+str(output)+'/', '-m:1','-nr:false']
+        if x.jobs==1:args.append('-p:IlcSingleThreaded=true')
         if step('nativeaot-publish',['dotnet','msbuild',project,'-restore','-t:Publish',*args],1800,control):
             return finish('nativeaot-control-build-failed')
         r['nativeaot_control_sha256']=sha(output/name)
+        if apple and apple_arch(output/name)!=arch:return finish('wrong-nativeaot-control-architecture')
         if step('nativeaot',[output/name],180,control)!=EXPECTED_EXIT:return finish('nativeaot-control-failed')
         r.pop('official_nativeaot_linux_control',None)
     # Use the same policy mapping as Windows official controls; no project-specific exception to assertions.
@@ -202,8 +221,7 @@ def main():
                 return finish('wrong-export-'+key)
             if selected and (key not in versions or normalized(versions[key])!=normalized(selected)):
                 return finish('wrong-mach-o-'+key)
-        arch='x86_64' if cpu=='x64' else cpu
-        if subprocess.check_output(['xcrun','lipo','-archs',exe],text=True).strip()!=arch:
+        if apple_arch(exe)!=arch:
             return finish('wrong-mach-o-architecture')
         if x.build_only:return finish('linked-only')
 

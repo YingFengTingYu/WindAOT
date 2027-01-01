@@ -78,15 +78,19 @@ python3 -B "$probe" --tool "$tool" --pack "$pack" --rid ios-arm64 \
 | macOS ARM64，WindAOT portable BCL | 12/12 | 12 | 10/12 |
 | macOS ARM64，重建 PAL，部署目标 12.0 | 12/12 | 在 12.5.1 与 27.2 各运行 12 项 | 每版 10/12 |
 | macOS ARM64，官方 .NET 11.0.1 NativeAOT 对照 | 12/12 | 12 | 12/12 |
-| macOS x64 | 13/13，另含 `HardwareIntrinsics/X64Baseline` | 0 | 待测 |
+| macOS x64，重建 PAL，部署目标 12.0 | 13/13，另含 `HardwareIntrinsics/X64Baseline` | 13，Rosetta 2 | 10/13 |
+| macOS x64，官方 .NET 11.0.1 NativeAOT 对照 | 13/13 | 13，Rosetta 2 | 13/13 |
 | iOS ARM64 模拟器，17.0 和 27.2 | 6/6 | 每版 6 | 每版 5/6 |
 | iOS x64 模拟器 | 6/6 | 0 | 待测 |
 | iOS ARM64 设备 | 6/6 | 0 | 待测 |
 
 主轮设置 `DOTNET_PROCESSOR_COUNT=2`。WindAOT 默认 GC、显式 STW 和增量 GC 的退出码逐项一致。macOS 通过 Baseline、UseSystemResourceKeys、PInvoke、Reflection、Reflection_FromUsage、AttributeTrimming、StackTraceMetadata、StackTraceMetadata_Stripped、DynamicGenerics 和 UnitTests。PInvoke 使用上游配套原生库。iOS 通过 AttributeTrimming、DynamicGenerics、Reflection、StackTraceMetadata 和 UnitTests。另六项在上游项目求值时声明不支持 Apple 移动目标，脚本仅记录排除原因。
 
-- `Exceptions` 在多核环境要求 `GCSettings.IsServerGC`，WindAOT 当前 GC 不提供 Server GC，该项返回 42。另设 `DOTNET_PROCESSOR_COUNT=1` 单独重跑，未改动的程序在三种模式下均返回 100。
-- `Preinitialization` 在两个 ARM64 目标都未通过。程序最后一组 BCL 检查通过反射寻找 NativeAOT CoreLib 私有类型 `ComWrappers+VtableImplementations`。本次使用的 CoreCLR 系 BCL 不包含它。macOS 记录为信号 6，模拟器进程记录为 134。未增加伪造类型或绕过断言。
+- `Exceptions` 在多核环境要求 `GCSettings.IsServerGC`，WindAOT 当前 GC 不提供 Server GC，macOS 两种架构均返回 42。另设 `DOTNET_PROCESSOR_COUNT=1` 单独重跑，未改动的程序在三种模式下均返回 100。对照进程应保留原项目的 `ServerGarbageCollection=true`，避免通过环境变量将其覆盖。两种架构的官方 NativeAOT 双核对照均返回 100。
+- `Preinitialization` 在 macOS 两种架构和 iOS ARM64 模拟器上均未通过。程序最后一组 BCL 检查通过反射寻找 NativeAOT CoreLib 私有类型 `ComWrappers+VtableImplementations`。本次使用的 CoreCLR 系 BCL 不包含它。macOS 记录为信号 6，模拟器进程记录为 134。未增加伪造类型或绕过断言。
+- `HardwareIntrinsics/X64Baseline` 首先要求程序大小在 1,116,160 到 1,536,000 字节之间。WindAOT 产物为 2,843,088 字节，返回 1，未执行后续 ISA 断言。官方 NativeAOT 产物为 1,423,480 字节并通过后续测试。
+
+在 macOS 27.2 Apple Silicon 主机上，先用 `xcrun lipo -archs` 确认 x64 程序和配套库为 `x86_64` 单切片，`arch -x86_64 /usr/sbin/sysctl -n sysctl.proc_translated` 返回 1。用 [Rosetta 2](https://support.apple.com/zh-cn/102527) 运行这批程序，未在 Intel 真机执行。SDK 使用 ARM64，另用 `--coreclr-host` 选择同一 CPU 架构的 x64 .NET 11.0.1 运行时来加载配套库。CoreCLR 的 JIT 输出仅供诊断，表中官方对照使用 `--nativeaot-control` 生成和执行的独立映像。
 
 在 [Monterey 虚拟机](#macos-monterey) 复核时，先以 `--min-os 12.0` 和[重建的外部包](../../tools/Bcl/Apple/) 构建 12 个程序及 `libPInvokeNative.dylib`。在 27.2 主机运行后，将同一批二进制文件复制到 12.5.1 虚拟机，逐个比对 SHA-256。两端各执行 39 次，包含双核 12 项的 3 种模式和单核 `Exceptions` 的 3 种模式。两版系统各项结果一致，`Preinitialization` 在主机的进程接口报告信号 6，在虚拟机的 shell 下记录为 134。哈希、版本和每项退出状态均保存在 [NativeAotResults.json](NativeAotResults.json)。
 
@@ -97,12 +101,18 @@ iOS 旧系统复核使用 iPhone 15 模拟器和 Apple 的 iOS 17.0 (21A328) 运
 ```sh
 runner=evaluation/NativeAotExpanded/check_smoke_current.py
 export DOTNET_PROCESSOR_COUNT=2
+unset DOTNET_gcServer COMPlus_gcServer
 python3 -B "$runner" --archive "$archive" --tool "$tool" --runtime-pack "$pack" \
   --project UnitTests/UnitTests --rid osx-arm64 --nativeaot-control --gc-both \
   --jobs 1 --out artifacts/unit-mac
 python3 -B "$runner" --archive "$archive" --tool "$tool" \
   --external-runtime-pack artifacts/pal-mac12 --min-os 12.0 --apple-sdk 27.3 \
   --project PInvoke/PInvoke --rid osx-arm64 --gc-both --jobs 1 --out artifacts/pinvoke-mac12
+# dotnet_x64 指向微软 macOS x64 运行时解压目录中的 dotnet。
+python3 -B "$runner" --archive "$archive" --tool "$tool" \
+  --external-runtime-pack artifacts/pal-mac12-x64 --min-os 12.0 --apple-sdk 27.3 \
+  --project PInvoke/PInvoke --rid osx-x64 --coreclr-host "$dotnet_x64" \
+  --nativeaot-control --gc-both --jobs 1 --out artifacts/pinvoke-mac12-x64
 python3 -B "$runner" --archive "$archive" --tool "$tool" --runtime-pack "$pack" \
   --project UnitTests/UnitTests --rid iossimulator-arm64 --simulator "$UDID" \
   --gc-both --jobs 1 --out artifacts/unit-simulator
