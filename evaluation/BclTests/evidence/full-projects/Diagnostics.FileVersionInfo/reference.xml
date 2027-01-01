@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly name="System.Diagnostics.FileVersionInfo.Tests.dll" environment="64-bit .NET .NET 11.0 [collection-per-class, non-parallel]" test-framework="xUnit.net 2.9.3.0" run-date="2027-01-01" run-time="14:02:02" total="8" passed="8" failed="0" skipped="0" time="0.190" errors="0">
+  <errors />
+  <collection total="8" passed="8" failed="0" skipped="0" name="Test collection for System.Diagnostics.Tests.FileVersionInfoTest" time="0.068">
+    <test name="System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_EmptyFVI" type="System.Diagnostics.Tests.FileVersionInfoTest" method="FileVersionInfo_EmptyFVI" time="0.0455860000000000015196732761" result="Pass" />
+    <test name="System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_RelativePath_CorrectFilePath" type="System.Diagnostics.Tests.FileVersionInfoTest" method="FileVersionInfo_RelativePath_CorrectFilePath" time="0.0028592999999999999492794611" result="Pass" />
+    <test name="System.Diagnostics.Tests.FileVersionInfoTest.Symlink_ValidFile_Succeeds" type="System.Diagnostics.Tests.FileVersionInfoTest" method="Symlink_ValidFile_Succeeds" time="0.0113272000000000008096412429" result="Pass" />
+    <test name="System.Diagnostics.Tests.FileVersionInfoTest.NonRegularFile_Throws" type="System.Diagnostics.Tests.FileVersionInfoTest" method="NonRegularFile_Throws" time="0.0029489999999999997985777878" result="Pass" />
+    <test name="System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_CustomManagedAssembly" type="System.Diagnostics.Tests.FileVersionInfoTest" method="FileVersionInfo_CustomManagedAssembly" time="0.0007244000000000000438760139" result="Pass" />
+    <test name="System.Diagnostics.Tests.FileVersionInfoTest.Symlink_InvalidFile_Throws" type="System.Diagnostics.Tests.FileVersionInfoTest" method="Symlink_InvalidFile_Throws" time="0.0033633999999999998967159520" result="Pass" />
+    <test name="System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_CurrentDirectory_FileNotFound" type="System.Diagnostics.Tests.FileVersionInfoTest" method="FileVersionInfo_CurrentDirectory_FileNotFound" time="0.0005467000000000000071304074" result="Pass" />
+    <test name="System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_NonExistentFile_FileNotFound" type="System.Diagnostics.Tests.FileVersionInfoTest" method="FileVersionInfo_NonExistentFile_FileNotFound" time="0.0003254999999999999972348508" result="Pass" />
+  </collection>
+</assembly>

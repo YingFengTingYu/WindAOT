@@ -1,0 +1,145 @@
+{
+  "project": "src/libraries/System.Diagnostics.FileVersionInfo/tests/System.Diagnostics.FileVersionInfo.Tests/System.Diagnostics.FileVersionInfo.Tests.csproj",
+  "assembly": "System.Diagnostics.FileVersionInfo.Tests",
+  "tfm": "net11.0-unix",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 5.88,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 1,
+      "elapsed": 9.69,
+      "log": "managed-build.log"
+    },
+    "build-support-projects": {
+      "exit": 0,
+      "elapsed": 15.66,
+      "log": "build-support-projects.log"
+    },
+    "managed-build-retry": {
+      "exit": 0,
+      "elapsed": 6.82,
+      "log": "managed-build-retry.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.72,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 69.63,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime": {
+      "exit": 0,
+      "elapsed": 1.43,
+      "log": "configure-shared-runtime.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 214.52,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.07,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "ba1541c9fe4a24d0636953b8f40f1cf0acc4ee8a7e3ffbdfbf06ac062156e966",
+  "input_path": "official-runtime/artifacts/bin/System.Diagnostics.FileVersionInfo.Tests/Release/net11.0-unix/publish/System.Diagnostics.FileVersionInfo.Tests.dll",
+  "reference": {
+    "assembly": {
+      "name": "System.Diagnostics.FileVersionInfo.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "14:02:02",
+      "total": "8",
+      "passed": "8",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.190",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_EmptyFVI": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_RelativePath_CorrectFilePath": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.Symlink_ValidFile_Succeeds": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.NonRegularFile_Throws": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_CustomManagedAssembly": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.Symlink_InvalidFile_Throws": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_CurrentDirectory_FileNotFound": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_NonExistentFile_FileNotFound": {
+        "Pass": 1
+      }
+    }
+  },
+  "elf_sha256": "2728577932eb8b0fe5d8b51a373a6df3ec4671950afcb4dc8664459ca2e23c38",
+  "native": {
+    "assembly": {
+      "name": "System.Diagnostics.FileVersionInfo.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "14:06:48",
+      "total": "8",
+      "passed": "8",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.002",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_EmptyFVI": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_RelativePath_CorrectFilePath": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.Symlink_ValidFile_Succeeds": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.NonRegularFile_Throws": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_CustomManagedAssembly": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.Symlink_InvalidFile_Throws": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_CurrentDirectory_FileNotFound": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.FileVersionInfoTest.FileVersionInfo_NonExistentFile_FileNotFound": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
