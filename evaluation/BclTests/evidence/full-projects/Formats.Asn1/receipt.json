@@ -1,0 +1,52 @@
+{
+  "reference": {
+    "name": "System.Formats.Asn1.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "14:46:47",
+    "total": "5481",
+    "passed": "5481",
+    "failed": "0",
+    "skipped": "0",
+    "time": "2.064",
+    "errors": "0"
+  },
+  "native": {
+    "name": "System.Formats.Asn1.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "14:45:43",
+    "total": "5481",
+    "passed": "5481",
+    "failed": "0",
+    "skipped": "0",
+    "time": "2.655",
+    "errors": "0"
+  },
+  "method_names_and_status_identical": true,
+  "main_commit": "624822382e9646d9a858f1934a7114fc10a05bef",
+  "scope": "Original test runner 5481/5481; CoreCLR default vector256 first reference had 27 architecture-dependent boundary argument differences; CoreCLR with AVX2 and AVX512F disabled matches native vector128 case names exactly. Original tests unchanged; three exact direct PAL import selectors, no default resolver changes.",
+  "reference_environment": {
+    "DOTNET_EnableAVX2": "0",
+    "DOTNET_EnableAVX512F": "0"
+  },
+  "direct_pinvoke": [
+    "libSystem.Native!SystemNative_MMap",
+    "libSystem.Native!SystemNative_MProtect",
+    "libSystem.Native!SystemNative_MUnmap"
+  ],
+  "files": {
+    "reference-vector128.xml": {
+      "b64len": 135132,
+      "xml_sha256": "da25c102e0b73b1b330168fc0d2abafea1574da938286300a6c2ffa864843f5b",
+      "gzip_sha256": "6424e80ad2a22b5cc1af44d6d62ccf7bb5fc336417c5a9ba441ead3a739d591d"
+    },
+    "native.xml": {
+      "b64len": 135568,
+      "xml_sha256": "b3497ff02991bf672c45b08ea8b6ab5f7aa138d61e5712f010805fe58b1a123a",
+      "gzip_sha256": "784da651ac55f29c3db5816957365f5ec692e2b535877ca9338013b0ee76a932"
+    }
+  }
+}
