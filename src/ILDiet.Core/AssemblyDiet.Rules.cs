@@ -621,20 +621,33 @@ internal sealed partial class AssemblyDiet
 
     private sealed class SummaryValue
     {
-        internal readonly List<TypeReference> Types = new();
-        internal readonly List<TypeReference> UnstructuredTypes = new();
-        internal readonly List<TypeReference[][]> TypeArrays = new();
-        internal readonly List<TypeReference> SymbolicGenericArrays = new();
-        internal readonly List<WrittenSymbolicGenericArray> WrittenSymbolicGenericArrays = new();
-        internal readonly List<IMemberDefinition> Members = new();
-        internal readonly List<TypeReference> AttributeTypes = new();
-        internal readonly List<ParameterDefinition> AttributeParameters = new();
-        internal readonly List<MethodReturnType> AttributeReturns = new();
-        internal readonly List<ModuleDefinition> Assemblies = new();
-        internal readonly List<TypeReference> SymbolicAssemblyOwners = new();
+        // A summary usually carries just one kind of evidence. Keep the
+        // other lists absent, including when merging two sparse summaries.
+        private List<TypeReference>? _types, _unstructuredTypes, _symbolicGenericArrays,
+            _attributeTypes, _symbolicAssemblyOwners;
+        private List<TypeReference[][]>? _typeArrays;
+        private List<WrittenSymbolicGenericArray>? _writtenSymbolicGenericArrays;
+        private List<IMemberDefinition>? _members;
+        private List<ParameterDefinition>? _attributeParameters;
+        private List<MethodReturnType>? _attributeReturns;
+        private List<ModuleDefinition>? _assemblies;
+        private List<string>? _strings;
+        private List<long>? _integers;
+
+        internal List<TypeReference> Types => _types ??= new();
+        internal List<TypeReference> UnstructuredTypes => _unstructuredTypes ??= new();
+        internal List<TypeReference[][]> TypeArrays => _typeArrays ??= new();
+        internal List<TypeReference> SymbolicGenericArrays => _symbolicGenericArrays ??= new();
+        internal List<WrittenSymbolicGenericArray> WrittenSymbolicGenericArrays => _writtenSymbolicGenericArrays ??= new();
+        internal List<IMemberDefinition> Members => _members ??= new();
+        internal List<TypeReference> AttributeTypes => _attributeTypes ??= new();
+        internal List<ParameterDefinition> AttributeParameters => _attributeParameters ??= new();
+        internal List<MethodReturnType> AttributeReturns => _attributeReturns ??= new();
+        internal List<ModuleDefinition> Assemblies => _assemblies ??= new();
+        internal List<TypeReference> SymbolicAssemblyOwners => _symbolicAssemblyOwners ??= new();
         internal bool ParameterTypesResolved;
-        internal readonly List<string> Strings = new();
-        internal readonly List<long> Integers = new();
+        internal List<string> Strings => _strings ??= new();
+        internal List<long> Integers => _integers ??= new();
         // A definition can stand for a formed generic type when its argument positions
         // have several alternatives. Its initializer is invocable only in a constructed view.
         internal HashSet<TypeDefinition>? ConstructedOwners;
@@ -647,44 +660,43 @@ internal sealed partial class AssemblyDiet
         internal bool Unknown, HasObjectOwners, HasOpenTypeSignatures, HasOpenMethodSignatures;
         internal bool HasNullValues, HasNonArrayArgumentValues;
         internal bool HasUnknownOwner => Unknown || HasObjectOwners;
+
+        private static void Append<T>(ref List<T>? target, List<T>? source)
+        {
+            if (source is { Count: > 0 })
+                (target ??= new(source.Count)).AddRange(source);
+        }
+
         internal void Add(SummaryValue other)
         {
-            Types.AddRange(other.Types); TypeArrays.AddRange(other.TypeArrays);
-            UnstructuredTypes.AddRange(other.UnstructuredTypes);
-            SymbolicGenericArrays.AddRange(other.SymbolicGenericArrays);
-            WrittenSymbolicGenericArrays.AddRange(other.WrittenSymbolicGenericArrays);
-            Members.AddRange(other.Members);
-            AddConstructedOwners(other);
-            AttributeTypes.AddRange(other.AttributeTypes);
-            AttributeParameters.AddRange(other.AttributeParameters);
-            AttributeReturns.AddRange(other.AttributeReturns);
-            Assemblies.AddRange(other.Assemblies); SymbolicAssemblyOwners.AddRange(other.SymbolicAssemblyOwners);
-            ParameterTypesResolved |= other.ParameterTypesResolved; Strings.AddRange(other.Strings); Integers.AddRange(other.Integers);
+            Append(ref _types, other._types);
+            Append(ref _typeArrays, other._typeArrays);
+            Append(ref _unstructuredTypes, other._unstructuredTypes);
+            Append(ref _symbolicGenericArrays, other._symbolicGenericArrays);
+            Append(ref _writtenSymbolicGenericArrays, other._writtenSymbolicGenericArrays);
+            Append(ref _attributeTypes, other._attributeTypes);
+            AddWrittenNonTypeState(other, includeNonArrayFlag: true);
             Unknown |= other.Unknown;
+            HasNullValues |= other.HasNullValues;
+        }
+
+        internal void AddWrittenNonTypeState(SummaryValue other, bool includeNonArrayFlag)
+        {
+            Append(ref _members, other._members);
+            AddConstructedOwners(other);
+            Append(ref _attributeParameters, other._attributeParameters);
+            Append(ref _attributeReturns, other._attributeReturns);
+            Append(ref _assemblies, other._assemblies);
+            Append(ref _symbolicAssemblyOwners, other._symbolicAssemblyOwners);
+            ParameterTypesResolved |= other.ParameterTypesResolved;
+            Append(ref _strings, other._strings);
+            Append(ref _integers, other._integers);
             HasObjectOwners |= other.HasObjectOwners;
             HasOpenTypeSignatures |= other.HasOpenTypeSignatures;
             HasOpenMethodSignatures |= other.HasOpenMethodSignatures;
-            HasNullValues |= other.HasNullValues;
-            HasNonArrayArgumentValues |= other.HasNonArrayArgumentValues;
+            if (includeNonArrayFlag)
+                HasNonArrayArgumentValues |= other.HasNonArrayArgumentValues;
         }
-    }
-
-    private static void CopyWrittenNonTypeState(SummaryValue target, SummaryValue source, bool includeNonArrayFlag)
-    {
-        target.Members.AddRange(source.Members);
-        target.AddConstructedOwners(source);
-        target.AttributeParameters.AddRange(source.AttributeParameters);
-        target.AttributeReturns.AddRange(source.AttributeReturns);
-        target.Assemblies.AddRange(source.Assemblies);
-        target.SymbolicAssemblyOwners.AddRange(source.SymbolicAssemblyOwners);
-        target.ParameterTypesResolved |= source.ParameterTypesResolved;
-        target.Strings.AddRange(source.Strings);
-        target.Integers.AddRange(source.Integers);
-        target.HasObjectOwners |= source.HasObjectOwners;
-        target.HasOpenTypeSignatures |= source.HasOpenTypeSignatures;
-        target.HasOpenMethodSignatures |= source.HasOpenMethodSignatures;
-        if (includeNonArrayFlag)
-            target.HasNonArrayArgumentValues |= source.HasNonArrayArgumentValues;
     }
 
     private static RValue SiteOperand(RSite site, sbyte slot) => slot switch
@@ -1217,10 +1229,10 @@ internal sealed partial class AssemblyDiet
                     if (slots[i].Definite && slots[i].Index > maxDefiniteIndex)
                         maxDefiniteIndex = slots[i].Index;
                 }
-                CopyWrittenNonTypeState(result, baseValue, includeNonArrayFlag: true);
-                CopyWrittenNonTypeState(result, anyValue, includeNonArrayFlag: false);
+                result.AddWrittenNonTypeState(baseValue, includeNonArrayFlag: true);
+                result.AddWrittenNonTypeState(anyValue, includeNonArrayFlag: false);
                 foreach (var slotValue in slotValues)
-                    CopyWrittenNonTypeState(result, slotValue, includeNonArrayFlag: false);
+                    result.AddWrittenNonTypeState(slotValue, includeNonArrayFlag: false);
                 result.Unknown |= baseValue.Unknown || anyValue.Unknown;
 
                 foreach (var vector in baseValue.TypeArrays)

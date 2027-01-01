@@ -1015,6 +1015,7 @@ internal sealed partial class CppEmitter
         ValidateObfuscationTargets(requireTarget: _c.SharedGenericsEnabled);
         if (splitBytes > 0)
             _c.PlanGvmInlining();
+        PlanShadowFrameOwners();
         // The real pass, and only it, fills the emitter's literal pool and the output —
         // and so it is the only one whose named symbols the linker will ever be handed,
         // which is why the audit is armed here and nowhere else.
@@ -1273,6 +1274,7 @@ internal sealed partial class CppEmitter
         o.Data.AppendLine($"// Source assembly: {asmName}");
         o.Data.AppendLine(GeneratedFiles.HeaderInclude);
         o.Data.AppendLine();
+        EmitShadowFrameOwners(o);
 
         // Managed type layouts go in the header (every TU needs the complete struct defs).
         // After EmitStructs: a P/Invoke entry point may pass/return a blittable value
@@ -1464,7 +1466,12 @@ internal sealed partial class CppEmitter
             baseAbiJson = AbiContract.ManifestJson(abiHash, vtableClasses, itfClasses,
                 genericInstantiations, _c.DefaultRefRecord);
         }
-        EmitAssemblyRegistry(o, forwardingScopes);
+        bool onlyFrameworkInterop = _backend is ConsoleBackend { Hosted: false }
+            && !_hotUpdateBase && !_c.IsHotUpdate && inlineCppBodies.Count == 0
+            && !_c.PInvokeCalls.Any(static m => !m.Module.IsTargetFramework)
+            && !_c.LazyPInvokeCaches.Values.Any(static m => !m.Module.IsTargetFramework)
+            && !compiledMethods.Any(static m => m.UnmanagedEntryPoint is not null);
+        EmitAssemblyRegistry(o, forwardingScopes, onlyFrameworkInterop);
         _c.ValidateReflectionMetadataFormats();
         FinishMetadataEncoding(o);
         EmitStringLiterals(o);
@@ -1585,6 +1592,8 @@ internal sealed partial class CppEmitter
             EmitCensusReport(o);
         if (inlineCppBodies.Count > 0)
             writeChunk(GeneratedFiles.InlineCpp, RenderInlineCppUnit(inlineCppBodies));
+        if (onlyFrameworkInterop)
+            writeChunk(GeneratedFiles.UnusedNativeLibraries, _c.UnusedNativeLibraries());
         if (_c.UsesPlatformIsa)
         {
             // The detector is app-specific: a runtime archive is shared across outputs,
@@ -7656,7 +7665,7 @@ internal sealed partial class CppEmitter
     /// conditional bound as the member tables: an attribute renders only when its ctor
     /// was reached (a recognized attribute read selects it), so a program that never
     /// reflects attributes gets name-only rows.</summary>
-    private void EmitAssemblyRegistry(CppOutput output, string[] forwardingScopes)
+    private void EmitAssemblyRegistry(CppOutput output, string[] forwardingScopes, bool closedResourceUsers)
     {
         if (_c.AssemblyReferencesUsed) EmitAssemblyReferences(output);
         var sb = output.Data;
@@ -7693,7 +7702,7 @@ internal sealed partial class CppEmitter
             {
                 // A module without a decodable assembly definition keeps a name-only row.
             }
-            var res = BuildManifestResourceTable(definitions, module, output.SplitData);
+            var res = BuildManifestResourceTable(definitions, module, output.SplitData, closedResourceUsers);
             // [assembly: NeutralResourcesLanguage(...)], read only when the program reads
             // manifest resources at all: EVERY BCL assembly declares this attribute, so an
             // unconditional read would lengthen the registry row of every program to carry
@@ -7766,9 +7775,9 @@ internal sealed partial class CppEmitter
     /// with or without the flag, so its null/empty stays truthful and needs no
     /// throw.</para></summary>
     private (string Expr, int Count, bool Dropped) BuildManifestResourceTable(
-        StringBuilder sb, Module module, bool external)
+        StringBuilder sb, Module module, bool external, bool closedResourceUsers)
     {
-        if (!_c.ManifestResourcesUsed)
+        if (!_c.ManifestResourcesUsed || (closedResourceUsers && !_c.MayReadResources(module)))
             return ("nullptr", 0, false);
         List<(string Name, byte[] Bytes)> blobs;
         try
@@ -7783,6 +7792,14 @@ internal sealed partial class CppEmitter
         }
         // Application ILLink removals are independent of the framework SR switch.
         blobs.RemoveAll(b => _c.OmitsResource(module, b.Name));
+        // RequireSet appends ".resources" to every base name. Without
+        // direct manifest access, no other framework payload is addressable.
+        // Keep a nonempty table when it carries the assembly's neutral
+        // culture and satellite fallback policy, even if no set exists.
+        static bool IsSet(string name) => name.EndsWith(".resources", StringComparison.Ordinal);
+        if (closedResourceUsers && module.IsTargetFramework && _c.OnlyKnownResourceManagers
+            && blobs.Exists(static b => IsSet(b.Name)))
+            blobs.RemoveAll(static b => !IsSet(b.Name));
         if (blobs.Count == 0)
             return ("nullptr", 0, false);
         bool dropped = _c.DropsManifestResources(module);

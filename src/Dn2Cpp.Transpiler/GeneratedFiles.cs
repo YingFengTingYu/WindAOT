@@ -13,11 +13,12 @@ internal static class GeneratedFiles
     internal const string InlineCpp = "generated_inlinecpp.cpp";
     internal const string PlatformIsa = "generated_platform_isa.cpp";
     internal const string FloatingPointMode = "generated-fp-mode.txt";
+    internal const string UnusedNativeLibraries = "generated-unused-libraries.txt";
     internal const string ObfuscationTargets = "obfuscation-targets.json";
 
     internal static string[] FixedNames => new[]
     {
-        Hot, HotFast, Fast, InlineCpp, PlatformIsa, Header, Primary, FloatingPointMode, ObfuscationTargets,
+        Hot, HotFast, Fast, InlineCpp, PlatformIsa, Header, Primary, FloatingPointMode, UnusedNativeLibraries, ObfuscationTargets,
     };
 
     private const string LegacyPrefix = "generated_";

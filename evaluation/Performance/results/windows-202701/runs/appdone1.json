@@ -1,0 +1,59 @@
+{
+  "input": "a3d1a3cb57874e5570720b9ebf6c01aa38126a101eba664768186e3c7a6546bb",
+  "native": "58b076013aaa2b53bcc6e0338ec8adbb390b7b453545af7a1152a16f1be5e274",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 12,
+  "variants": {
+    "g0": {
+      "sha256": "5125681e3308cc2104a20acd4b581fdb65bb8717d85c72b889690c133eb09241",
+      "tool": "0.3.0-preview.2+c1dc3eceefccee0bdde926d223044fa184ae05b1",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "safepage": {
+      "sha256": "41a30dddb0d430ecd568f97150ce38b6d1b78b09ffdeca36e53d14ffe4b49b10",
+      "tool": "0.3.0-preview.2+c1dc3eceefccee0bdde926d223044fa184ae05b1",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "safelit": {
+      "sha256": "3646a8496f0285f325532f8ecd8f7dcf3ab860461cbb77b5348bee5cfdd126c2",
+      "tool": "0.3.0-preview.2+c1dc3eceefccee0bdde926d223044fa184ae05b1",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "append": [
+      275111,
+      220088800
+    ]
+  },
+  "work": {
+    "append": 800
+  },
+  "median_ms": {
+    "append": {
+      "native": 51.00095,
+      "coreclr": 30.68225,
+      "g0": 154.22485,
+      "safepage": 85.1165,
+      "safelit": 86.41045
+    }
+  }
+}

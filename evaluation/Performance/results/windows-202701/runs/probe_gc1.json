@@ -1,0 +1,86 @@
+{
+  "input": "572369e580a0fa5957b6d2263dd11823bad0961f6d71622e4c38addec4ec5ef1",
+  "native": "4558e5f1daecfc5fad1c3f8cba22cdca62ebc538d67b4439ad4fb581953086b6",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 8,
+  "variants": {
+    "depfix": {
+      "sha256": "55f602be0a4d51dc2b64580c0f23dbdff84c30b917cc8bc1593473a910056079",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "gcfl": {
+      "sha256": "1ec676622da81b16e2141e354d81a0c535c1ae80a4d1d6053f024f0d23f271b4",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "alloc_small": [
+      524288,
+      251658240
+    ],
+    "alloc_medium": [
+      1048576,
+      671088640
+    ],
+    "alloc_large": [
+      1048576,
+      671088640
+    ],
+    "alloc_mixed": [
+      1089280,
+      697139200
+    ]
+  },
+  "work": {
+    "alloc_small": 480,
+    "alloc_medium": 640,
+    "alloc_large": 640,
+    "alloc_mixed": 640
+  },
+  "median_ms": {
+    "alloc_small": {
+      "native": 23.8703,
+      "coreclr": 22.583849999999998,
+      "depfix": 77.09270000000001,
+      "gcfl": 76.38415
+    },
+    "alloc_medium": {
+      "native": 24.697699999999998,
+      "coreclr": 22.8253,
+      "depfix": 116.2987,
+      "gcfl": 103.81875
+    },
+    "alloc_large": {
+      "native": 20.9187,
+      "coreclr": 22.089399999999998,
+      "depfix": 92.04245,
+      "gcfl": 92.98035
+    },
+    "alloc_mixed": {
+      "native": 23.867,
+      "coreclr": 24.04205,
+      "depfix": 111.21385000000001,
+      "gcfl": 101.59895
+    }
+  }
+}

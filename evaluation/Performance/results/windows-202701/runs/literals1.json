@@ -1,0 +1,86 @@
+{
+  "input": "08860a4cc9fb14502810bc4ab3e623daa416e0a70d7e5222a720d4e0dc337c4d",
+  "native": "c4f58e59cfc42bfc9c428bd79483c9ad0b93489f96532b62e903cdd6ba21e417",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 12,
+  "variants": {
+    "guardtrace": {
+      "sha256": "47cae3eb099f90002b56f891902542eef6dbe737530c4f8896ce9d970272871a",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "literal": {
+      "sha256": "3950f8a6593075e48f1800d2b139eafb1498c0247dca76ced56be4e4ddbb1b85",
+      "tool": "0.3.0-preview.2+c1dc3eceefccee0bdde926d223044fa184ae05b1",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "builder_short": [
+      -1770101170535484165,
+      -704284519054675258
+    ],
+    "builder_variable": [
+      197728,
+      334122736
+    ],
+    "builder_literals": [
+      197728,
+      334122736
+    ],
+    "builder_long": [
+      268244,
+      214933921
+    ]
+  },
+  "work": {
+    "builder_short": 6000,
+    "builder_variable": 2400,
+    "builder_literals": 2400,
+    "builder_long": 800
+  },
+  "median_ms": {
+    "builder_short": {
+      "native": 36.66615,
+      "coreclr": 25.6551,
+      "guardtrace": 38.5753,
+      "literal": 36.98155
+    },
+    "builder_variable": {
+      "native": 78.19415000000001,
+      "coreclr": 80.1362,
+      "guardtrace": 136.4365,
+      "literal": 135.10265
+    },
+    "builder_literals": {
+      "native": 66.656,
+      "coreclr": 29.343600000000002,
+      "guardtrace": 137.1619,
+      "literal": 91.7209
+    },
+    "builder_long": {
+      "native": 109.9148,
+      "coreclr": 106.904,
+      "guardtrace": 96.5187,
+      "literal": 95.14529999999999
+    }
+  }
+}

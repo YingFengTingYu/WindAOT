@@ -65,8 +65,21 @@ static void dn2cpp_sb_reserve_chunks(Dn2CppStringBuilder* sb, int32_t extra = 1)
 
 static thread_local Dn2CppSbFormatScope* t_sb_format_scope = nullptr;
 
+// Ordinary appends write the prefix. Finish the rest once, before a formatter
+// can see it, a shallow copy can share it, or a shrink can move previously
+// written characters into the tail. A formatter can reenter and resize.
+void dn2cpp_sb_initialize_tail(Dn2CppStringBuilder* sb)
+{
+    if (sb->tailPending)
+    {
+        std::fill(sb->buf + sb->length, sb->buf + sb->bufferSize, char16_t{});
+        sb->tailPending = 0;
+    }
+}
+
 char16_t* Dn2CppSbFormatScope::borrow(Dn2CppStringBuilder* sb)
 {
+    dn2cpp_sb_initialize_tail(sb);
     if (builder == nullptr)
     {
         previous = t_sb_format_scope;
@@ -84,6 +97,7 @@ void Dn2CppSbFormatScope::commit(Dn2CppStringBuilder* sb, int32_t newLength)
 {
     if (newLength < dn2cpp_sb_chunk_start(sb, sb->previousCount) || newLength > sb->capacity)
         dn2cpp_throw_sr0(&dn2cpp_argument_out_of_range_exception_type, DN2CPP_SR_CONCURRENT_OPERATIONS);
+    dn2cpp_sb_initialize_tail(sb);
     int32_t written = newLength - sb->length;
     if (retained && builder == sb && buffer != sb->buf && written > 0 && written <= available && start <= sb->length - written)
         std::memcpy(sb->buf + start, buffer + start, static_cast<size_t>(written) * sizeof(char16_t));
@@ -96,22 +110,19 @@ Dn2CppSbFormatScope::~Dn2CppSbFormatScope()
         t_sb_format_scope = previous;
 }
 
-static char16_t* dn2cpp_sb_buffer(int32_t capacity, int32_t length = 0)
+static char16_t* dn2cpp_sb_buffer(int32_t capacity)
 {
     static char16_t empty;
     if (capacity == 0)
         return &empty;
-    auto* buffer = static_cast<char16_t*>(dn2cpp_alloc_atomic(static_cast<size_t>(capacity) * sizeof(char16_t)));
-    // TryFormat can observe the unused tail through RemainingCurrentChunk.
-    std::fill(buffer + length, buffer + capacity, char16_t{});
-    return buffer;
+    return static_cast<char16_t*>(dn2cpp_alloc_atomic(static_cast<size_t>(capacity) * sizeof(char16_t)));
 }
 
 // A removal can make any earlier chunk the first one. Clear reuses that
 // chunk's capacity without allocating, even after an explicit Capacity shrink.
 static int32_t dn2cpp_sb_required_buffer_size(const Dn2CppStringBuilder* sb, int32_t size)
 {
-    if (size < sb->bufferSize)
+    if (size < static_cast<int32_t>(sb->bufferSize))
         for (int32_t i = 0; i < sb->previousCount; ++i)
             size = std::max(size, sb->previousChunks[i].capacity);
     return size;
@@ -119,11 +130,12 @@ static int32_t dn2cpp_sb_required_buffer_size(const Dn2CppStringBuilder* sb, int
 
 static void dn2cpp_sb_resize_buffer(Dn2CppStringBuilder* sb, int32_t size)
 {
-    auto* buf = dn2cpp_sb_buffer(size, sb->length);
+    auto* buf = dn2cpp_sb_buffer(size);
     if (sb->length != 0)
         std::memcpy(buf, sb->buf, static_cast<size_t>(sb->length) * sizeof(char16_t));
     dn2cpp_gc_store_ref(&sb->buf, buf);
     sb->bufferSize = size;
+    sb->tailPending = size > sb->length;
 }
 
 // CLR inserts can raise the reported Capacity by one. Reserve storage
@@ -131,10 +143,11 @@ static void dn2cpp_sb_resize_buffer(Dn2CppStringBuilder* sb, int32_t size)
 static void dn2cpp_sb_grow(Dn2CppStringBuilder* sb, int32_t capacity, int32_t newChunkCapacity = 0)
 {
     int32_t size = std::max(capacity, newChunkCapacity);
-    if (size > sb->bufferSize)
+    int32_t current = static_cast<int32_t>(sb->bufferSize);
+    if (size > current)
     {
-        int32_t extra = std::min(sb->bufferSize, INT32_MAX - sb->bufferSize);
-        int32_t reserve = std::min(sb->maxCapacity, sb->bufferSize + extra);
+        int32_t extra = std::min(current, INT32_MAX - current);
+        int32_t reserve = std::min(sb->maxCapacity, current + extra);
         dn2cpp_sb_resize_buffer(sb, std::max(size, reserve));
     }
     sb->capacity = capacity;
@@ -272,6 +285,7 @@ Dn2CppStringBuilder* dn2cpp_sb_move_chunks(Dn2CppStringBuilder* source)
     moved->length = source->length;
     moved->capacity = source->capacity;
     moved->bufferSize = source->bufferSize;
+    moved->tailPending = source->tailPending;
     moved->maxCapacity = source->maxCapacity;
     dn2cpp_gc_store_ref(&moved->buf, source->buf);
     dn2cpp_gc_store_ref(&moved->previousChunks, source->previousChunks);
@@ -280,6 +294,7 @@ Dn2CppStringBuilder* dn2cpp_sb_move_chunks(Dn2CppStringBuilder* source)
     source->length = 0;
     source->capacity = 0;
     source->bufferSize = 0;
+    source->tailPending = 0;
     source->previousCount = 0;
     source->previousSlots = 0;
     dn2cpp_gc_store_ref(&source->previousChunks, static_cast<Dn2CppSbChunk*>(nullptr));
@@ -427,6 +442,7 @@ Dn2CppStringBuilder* dn2cpp_sb_clear(Dn2CppStringBuilder* sb)
         sb->capacity = std::max(dn2cpp_sb_preserved_capacity(sb), sb->previousChunks[0].capacity);
         sb->previousCount = 0;
     }
+    dn2cpp_sb_initialize_tail(sb);
     sb->length = 0;
     return sb;
 }
@@ -523,6 +539,7 @@ Dn2CppStringBuilder* dn2cpp_sb_remove(Dn2CppStringBuilder* sb, int32_t start, in
     }
     std::memmove(sb->buf + start, sb->buf + start + count,
                  static_cast<size_t>(sb->length - start - count) * sizeof(char16_t));
+    dn2cpp_sb_initialize_tail(sb);
     sb->length -= count;
     return sb;
 }
@@ -650,7 +667,7 @@ Dn2CppStringBuilder* dn2cpp_sb_replace_chars(Dn2CppStringBuilder* sb, const char
         dn2cpp_throw_out_of_memory();
     int32_t capacity = sb->capacity + (delta > 0 ? static_cast<int32_t>(delta) : 0);
     int32_t bufferSize = dn2cpp_sb_required_buffer_size(sb, delta > 0 ? std::max(capacity, 16) : capacity);
-    auto* dst = dn2cpp_sb_buffer(bufferSize, sb->length + static_cast<int32_t>(delta));
+    auto* dst = dn2cpp_sb_buffer(bufferSize);
     Dn2CppSbReplacementGroup single{};
     auto* groups = &single;
     if (delta != 0 && sb->previousCount != 0)
@@ -691,6 +708,7 @@ Dn2CppStringBuilder* dn2cpp_sb_replace_chars(Dn2CppStringBuilder* sb, const char
     sb->length = w;
     sb->capacity = reported;
     sb->bufferSize = bufferSize;
+    sb->tailPending = bufferSize > w;
     return sb;
 }
 
@@ -867,6 +885,8 @@ void dn2cpp_sb_set_length(Dn2CppStringBuilder* sb, int32_t value)
         dn2cpp_sb_grow(sb, capacity);
         sb->previousCount = chunk;
     }
+    if (value < sb->length)
+        dn2cpp_sb_initialize_tail(sb);
     sb->length = value;
 }
 

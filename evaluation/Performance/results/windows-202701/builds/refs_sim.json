@@ -1,0 +1,57 @@
+{
+  "inputs": {
+    "MoleWorld.Simulation.dll": "fa639713641fe61f66416bae56986b9b7c216340e14b8962587ec364032615d3",
+    "WindPerf.dll": "e0cb26b273039123719fd6a1890724dc54fde5dc3cb6f581485bf51355685ce0"
+  },
+  "sdk": "11.0.101",
+  "samples": [
+    {
+      "round": 1,
+      "engine": "coreclr",
+      "seconds": 0.3476,
+      "output_bytes": 1073664
+    },
+    {
+      "round": 1,
+      "engine": "native",
+      "seconds": 5.0546,
+      "output_bytes": 3817472
+    },
+    {
+      "round": 2,
+      "engine": "native",
+      "seconds": 5.1293,
+      "output_bytes": 3817472
+    },
+    {
+      "round": 2,
+      "engine": "coreclr",
+      "seconds": 0.3614,
+      "output_bytes": 1073664
+    },
+    {
+      "round": 3,
+      "engine": "coreclr",
+      "seconds": 0.3836,
+      "output_bytes": 1073664
+    },
+    {
+      "round": 3,
+      "engine": "native",
+      "seconds": 4.9858,
+      "output_bytes": 3817472
+    },
+    {
+      "round": 4,
+      "engine": "native",
+      "seconds": 5.087,
+      "output_bytes": 3817472
+    },
+    {
+      "round": 4,
+      "engine": "coreclr",
+      "seconds": 0.3413,
+      "output_bytes": 1073664
+    }
+  ]
+}

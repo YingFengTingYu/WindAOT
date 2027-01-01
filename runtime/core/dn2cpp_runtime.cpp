@@ -295,6 +295,15 @@ Dn2CppObject* dn2cpp_object_memberwise_clone(Dn2CppObject* obj)
     // Every allocation route refuses an allocation-unsupported type, so no such
     // instance reaches here.
     const Dn2CppTypeInfo* t = obj->type;
+    // Shallow copies share the character buffer, but their Length and
+    // initialization state diverge. Finish the tail before aliasing it.
+    if (t == &dn2cpp_stringbuilder_type)
+    {
+        // Concurrent shallow clones can observe the same pending tail.
+        static auto& gate = dn2cpp_never_destroyed<std::mutex>();
+        std::lock_guard<std::mutex> lock(gate);
+        dn2cpp_sb_initialize_tail(static_cast<Dn2CppStringBuilder*>(obj));
+    }
     if (t == &dn2cpp_string_type)
     {
         auto* s = reinterpret_cast<Dn2CppString*>(obj);

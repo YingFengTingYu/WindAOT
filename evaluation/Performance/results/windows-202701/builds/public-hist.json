@@ -1,0 +1,40 @@
+{
+  "methods": 8637,
+  "il_bytes": 568108,
+  "instructions": 241552,
+  "baseline": {
+    "slots": 658804,
+    "retained": 346676,
+    "arrays": 26069,
+    "grows": 17432,
+    "large": 3
+  },
+  "half": {
+    "slots": 396477,
+    "retained": 340766,
+    "arrays": 9777,
+    "grows": 1140,
+    "large": 3
+  },
+  "five8": {
+    "slots": 387501,
+    "retained": 366998,
+    "arrays": 8972,
+    "grows": 335,
+    "large": 3
+  },
+  "thirds": {
+    "slots": 398762,
+    "retained": 383189,
+    "arrays": 8812,
+    "grows": 175,
+    "large": 3
+  },
+  "full": {
+    "slots": 539950,
+    "retained": 528686,
+    "arrays": 8656,
+    "grows": 19,
+    "large": 3
+  }
+}

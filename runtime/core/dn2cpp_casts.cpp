@@ -1093,10 +1093,11 @@ const void** dn2cpp_resolve_interface(const Dn2CppTypeInfo* t, const Dn2CppTypeI
 // Keep exact/variant dispatch first. A static miss may still be served
 // by the interface returned for this instance. Never cache that result
 // under the receiver's type. The original object remains the DIM's this.
-const void** dn2cpp_resolve_interface(Dn2CppObject* obj, const Dn2CppTypeInfo* itf)
+DN2CPP_NOINLINE static const void** dn2cpp_resolve_instance_interface_slow(
+    Dn2CppObject* obj, const Dn2CppTypeInfo* itf)
 {
     dn2cpp_null_check(obj);
-    if (const void** slots = dn2cpp_try_resolve_interface(obj->type, itf))
+    if (const void** slots = dn2cpp_unhinted_interface_slots(obj->type, itf))
         return slots;
     if (dn2cpp_dynamic_receiver(obj->type, itf))
     {
@@ -1104,6 +1105,16 @@ const void** dn2cpp_resolve_interface(Dn2CppObject* obj, const Dn2CppTypeInfo* i
         return dn2cpp_resolve_interface(dn2cpp_type_info_or_null(impl), itf);
     }
     dn2cpp_interface_dispatch_failed(obj->type, itf);
+}
+
+// A successful row hint needs no frame, saved registers or dynamic lookup.
+// Keep the null check on the slow path so a null receiver still throws.
+const void** dn2cpp_resolve_interface(Dn2CppObject* obj, const Dn2CppTypeInfo* itf)
+{
+    if (obj != nullptr)
+        if (const void** slots = dn2cpp_hinted_interface_slots(obj->type, itf))
+            return slots;
+    return dn2cpp_resolve_instance_interface_slow(obj, itf);
 }
 
 // Array covariance: is an array whose element type-info is `se` assignable to
@@ -1516,6 +1527,20 @@ static DN2CPP_FORCE_INLINE Dn2CppObject* dn2cpp_type_test(Dn2CppObject* obj, con
 Dn2CppObject* dn2cpp_isinst(Dn2CppObject* obj, const Dn2CppTypeInfo* ti)
 {
     return dn2cpp_type_test(obj, ti, false);
+}
+
+Dn2CppObject* Dn2CppIsInstSite::remember(Dn2CppObject* obj, const Dn2CppTypeInfo* ti)
+{
+    auto* result = dn2cpp_isinst(obj, ti);
+    // A dynamic receiver can change its answer on every invocation. Verify
+    // this here even if the contract was discovered after emitting the site.
+    if (g_dynamic_contract == nullptr || (ti->flags & DN2CPP_TF_INTERFACE) == 0)
+    {
+        auto& slot = result != nullptr ? yes : no;
+        if (slot.load(std::memory_order_relaxed) == nullptr)
+            slot.store(obj->type, std::memory_order_relaxed);
+    }
+    return result;
 }
 
 Dn2CppObject* dn2cpp_castclass(Dn2CppObject* obj, const Dn2CppTypeInfo* ti)

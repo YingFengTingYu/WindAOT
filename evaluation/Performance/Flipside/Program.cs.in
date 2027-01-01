@@ -1,0 +1,9 @@
+using Flipside.Game;
+
+TrackContent.LoadInstalled();
+if (args is ["replay"])
+    ReplayChecks.Run();
+else if (args is ["perf", .. var tracks])
+    PerformanceChecks.Run(tracks);
+else
+    throw new ArgumentException("Use replay or perf [track ...].");

@@ -1,0 +1,59 @@
+{
+  "input": "ed49d1e2c192eaa42b7ec70e44d3c1e9cec40a20b835d172b426c189dc687bee",
+  "native": "cd7f287f2fffa5fc9afdbdea2d40397c09c6e795c33af852d44d2f12b60326f1",
+  "affinity": 15,
+  "incremental": 1,
+  "rounds": 10,
+  "variants": {
+    "depfix": {
+      "sha256": "cdf47ceafda8071dd6c908e40e34fdce1b8ca75d8901e9ce5dfc569f200412e7",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "gc72": {
+      "sha256": "9773e185534ae2fe0254744cd25ab9b5e7dde43f5c02efdeccc24ac0116dc802",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "gc96": {
+      "sha256": "910468ec4588a688d9310de55d5835cc4fbadb40a5b1cdac02871bc858cca089",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "alloc_threads": [
+      1041408,
+      666501120
+    ]
+  },
+  "work": {
+    "alloc_threads": 640
+  },
+  "median_ms": {
+    "alloc_threads": {
+      "native": 29.518500000000003,
+      "coreclr": 29.0489,
+      "depfix": 256.7315,
+      "gc72": 238.02625,
+      "gc96": 199.90135
+    }
+  }
+}

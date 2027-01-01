@@ -16,6 +16,14 @@ snapshot as a development-only alternate backend, selected with
 
 ## Local modifications
 
+- `include/gc_tiny_fl.h` defaults to 96 thread-local size classes when
+  WindAOT enables `DN2CPP_GC_MEDIUM_LISTS` on Windows desktop x64 with
+  16-byte granules and normal heap blocks. Each thread keeps an extra
+  1,136 bytes of list heads and can retain additional free objects.
+  An explicit `GC_TINY_FREELISTS` setting still takes precedence.
+  `include/private/gc_priv.h` checks that the lists fit the small-object
+  size map. Other platforms and the upstream collector keep their defaults.
+
 - `mark.c` also invokes the existing empty mark stack callback after parallel
   marking and respects mark stack invalidation in that callback. This lets
   DependentHandle processing submit another round of ordinary tracing.

@@ -1,0 +1,95 @@
+{
+  "input": "a3d1a3cb57874e5570720b9ebf6c01aa38126a101eba664768186e3c7a6546bb",
+  "native": "58b076013aaa2b53bcc6e0338ec8adbb390b7b453545af7a1152a16f1be5e274",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 10,
+  "variants": {
+    "depfix": {
+      "sha256": "f5d974b8f2ffbf0ee874652a2f6d97f1af5b24d55909ac63f098a556d3446b22",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "gcfl": {
+      "sha256": "dfda71b0c3b25f328d647e55f31e5b63bf14cc15ba3424ec05c6cfa13f84459c",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "sbtail": {
+      "sha256": "b7506af5397fc84b1d1af27e86cd955de543ede20b6c0028e7c904d64758d7a1",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "newarray": [
+      100000,
+      800000000
+    ],
+    "append": [
+      275111,
+      220088800
+    ],
+    "binarytrees": [
+      14985902,
+      29971804
+    ],
+    "addarray": [
+      1,
+      6000
+    ]
+  },
+  "work": {
+    "newarray": 8000,
+    "append": 800,
+    "binarytrees": 2,
+    "addarray": 6000
+  },
+  "median_ms": {
+    "newarray": {
+      "native": 27.965400000000002,
+      "coreclr": 27.9958,
+      "depfix": 140.39075,
+      "gcfl": 125.82255,
+      "sbtail": 141.00639999999999
+    },
+    "append": {
+      "native": 50.2432,
+      "coreclr": 30.3597,
+      "depfix": 177.27275,
+      "gcfl": 176.59535,
+      "sbtail": 154.68630000000002
+    },
+    "binarytrees": {
+      "native": 148.69209999999998,
+      "coreclr": 103.61885000000001,
+      "depfix": 244.15929999999997,
+      "gcfl": 242.7023,
+      "sbtail": 244.61165
+    },
+    "addarray": {
+      "native": 77.81954999999999,
+      "coreclr": 78.00075,
+      "depfix": 129.41165,
+      "gcfl": 129.0617,
+      "sbtail": 128.82315
+    }
+  }
+}

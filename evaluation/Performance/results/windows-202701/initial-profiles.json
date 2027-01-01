@@ -1,0 +1,136 @@
+{
+  "public/main/append": {
+    "sha256": "29aaef8dad2f1491e24025bda0ea84a0184cf131ecfa9a8ba23c3860cafe8506",
+    "samples": 2161,
+    "top_symbols": {
+      "<outside executable>": 773,
+      "memcpy_repmovs": 342,
+      "memset_repstos": 303,
+      "memcpy": 227,
+      "GC_mark_from": 157,
+      "dn2cpp_sb_append_chars": 118,
+      "dn2cpp_copy_chars": 64,
+      "dn2cpp_sb_append_str": 47,
+      "memset": 16,
+      "PublicWork_Run": 13,
+      "GC_apply_to_all_blocks": 11,
+      "GC_push_all_eager": 8,
+      "GC_mark_some_inner": 7,
+      "dn2cpp_sb_ensure": 7,
+      "GC_cond_register_dynamic_libraries": 6,
+      "GC_promote_black_lists": 6,
+      "GC_cond_add_roots": 6,
+      "GC_allochblk_nth": 5,
+      "GC_page_was_dirty": 5
+    }
+  },
+  "public/main/binarytrees": {
+    "sha256": "29aaef8dad2f1491e24025bda0ea84a0184cf131ecfa9a8ba23c3860cafe8506",
+    "samples": 5951,
+    "top_symbols": {
+      "GC_malloc": 1172,
+      "<outside executable>": 941,
+      "TreeNode_itemCheck": 838,
+      "GC_mark_from": 543,
+      "TreeNode_bottomUpTree": 447,
+      "GC_build_fl": 357,
+      "GC_end_stubborn_change": 312,
+      "dn2cpp_gc_write_barrier_slow": 304,
+      "GC_dirty_inner": 254,
+      "GC_allochblk_nth": 196,
+      "dn2cpp_alloc": 104,
+      "GC_push_next_marked_dirty": 66,
+      "memset": 51,
+      "malloc_kind_slow": 43,
+      "memcpy_repmovs": 35,
+      "GC_install_header": 27,
+      "GC_allochblk": 26,
+      "GC_reclaim_block": 16,
+      "memset_repstos": 15
+    }
+  },
+  "public/main/isinst": {
+    "sha256": "29aaef8dad2f1491e24025bda0ea84a0184cf131ecfa9a8ba23c3860cafe8506",
+    "samples": 3025,
+    "top_symbols": {
+      "dn2cpp_isinst": 2487,
+      "PublicWork_Run": 504,
+      "<outside executable>": 34
+    }
+  },
+  "sim/main/fields": {
+    "sha256": "21df4376c2dafb9188d3e0509d7a966e82abaf4b32d7f47693b210201aec93d0",
+    "samples": 3703,
+    "top_symbols": {
+      "HashSet_1_FindItemIndex": 1042,
+      "Dictionary_2_FindValue": 930,
+      "WalkSearch__ctor": 421,
+      "<outside executable>": 177,
+      "AliceCell_GetHashCode": 130,
+      "FarmGame_IsWalkBlocked": 114,
+      "FarmGame_IsReservedSlot": 112,
+      "FarmGame_OutsideSouthWalk": 77,
+      "FarmMap_IsWalkTerrainBlocked": 59,
+      "dn2cpp_resolve_interface": 59,
+      "GC_mark_from": 56,
+      "memset": 33,
+      "GC_reclaim_generic": 19,
+      "FarmGame_FieldPath": 19,
+      "GC_malloc": 18,
+      "GC_malloc_atomic": 12,
+      "GC_push_marked2": 11,
+      "GC_mark_and_push": 10,
+      "HashSet_1_AddIfNotPresent": 9
+    }
+  },
+  "sim/main/quests": {
+    "sha256": "21df4376c2dafb9188d3e0509d7a966e82abaf4b32d7f47693b210201aec93d0",
+    "samples": 4478,
+    "top_symbols": {
+      "<outside executable>": 752,
+      "ManorCatalog_LevelAt": 397,
+      "dn2cpp_resolve_interface": 258,
+      "GC_malloc": 232,
+      "GC_mark_from": 221,
+      "BinaryWriter_Write": 146,
+      "GC_end_stubborn_change": 102,
+      "memset": 99,
+      "BinaryReader_ReadInt32": 97,
+      "dn2cpp_gc_write_barrier_slow": 95,
+      "GC_build_fl": 88,
+      "dn2cpp_string_equals": 87,
+      "GC_reclaim_generic": 80,
+      "BinaryReader_InternalRead": 80,
+      "FarmGame_CanOfferDaily": 59,
+      "GC_malloc_atomic": 59,
+      "dn2cpp_isinst": 53,
+      "FarmGame_TryLoad": 50,
+      "memcmp": 45
+    }
+  },
+  "game/baseline/game": {
+    "sha256": "7923deaba9366803a2229613421b95233ab2ee5f34ca7d6c77b95a6900a941fb",
+    "samples": 32819,
+    "top_symbols": {
+      "Fix_op_Multiply": 6953,
+      "Fix__ctor": 3344,
+      "Fix_get_FitsInt64": 2100,
+      "FixedNumbers_SinReduced": 1091,
+      "FixedNumbers_RoundSmall": 926,
+      "b2PolygonShape_Support": 777,
+      "Fix_op_Implicit": 707,
+      "b2RevoluteJoint_SolveVelocityConstraints": 653,
+      "Fix_get_IsNaN": 633,
+      "b2Distance_ComputeGeneric": 595,
+      "b2RevoluteJoint_Offset": 455,
+      "b2RevoluteJoint_SolvePositionConstraints": 444,
+      "Fix_op_LessThan": 412,
+      "b2PolygonShape_ComputeAABB": 398,
+      "RaceSession_Interpolate": 316,
+      "b2RevoluteJoint_UpdatePivot": 316,
+      "Fix_op_Division": 294,
+      "b2Sweep_GetXForm": 279,
+      "<outside executable>": 277
+    }
+  }
+}

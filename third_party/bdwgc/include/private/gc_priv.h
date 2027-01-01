@@ -889,6 +889,11 @@ EXTERN_C_BEGIN
 /*  allocated directly with allchblk(), by rounding to the next */
 /*  multiple of HBLKSIZE).                                      */
 #define CPP_MAXOBJBYTES (CPP_HBLKSIZE/2)
+#if defined(DN2CPP_GC_MEDIUM_LISTS) \
+    && (GC_TINY_FREELISTS - 1) * GC_GRANULE_BYTES > CPP_MAXOBJBYTES
+  /* GC_init_size_map initializes every tiny size, including overrides. */
+# error Tiny free lists exceed the small object size map
+#endif
 #define MAXOBJBYTES ((size_t)CPP_MAXOBJBYTES)
 #define CPP_MAXOBJWORDS BYTES_TO_WORDS(CPP_MAXOBJBYTES)
 #define MAXOBJWORDS ((size_t)CPP_MAXOBJWORDS)

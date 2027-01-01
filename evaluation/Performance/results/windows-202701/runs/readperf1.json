@@ -1,0 +1,70 @@
+{
+  "input": "f43f9798e589667eca6350d6b66a0c54de2606f62c04b864964f4ea9b3bc2f01",
+  "native": "7764087f631d112e10e059f042d672ce32dfc2c4508fc7574854dc94534da143",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 12,
+  "variants": {
+    "g0": {
+      "sha256": "0a7b2e59f66e55c129f1d3620ae55259584af1a4d10c3b438cf0996a9f1d8e57",
+      "tool": "0.3.0-preview.2+c1dc3eceefccee0bdde926d223044fa184ae05b1",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "respack": {
+      "sha256": "e49bdb744d39ee79fe3efc766fa2e46f39e3fa9298d6493b46f0700cca5182a3",
+      "tool": "0.3.0-preview.2+c1dc3eceefccee0bdde926d223044fa184ae05b1",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "packcas": {
+      "sha256": "654c6f374276699a8ea936f3b44dc52b4dd2b6496471a7d7b476253ffbb6813a",
+      "tool": "0.3.0-preview.2+5f239c77e1c4e0f1c71db103a344f9eae6003180",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "native_unavailable": "SDK NativeAOT 11.0.1 does not include System.Private.CoreLib.Strings.resources in this image",
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "manifest": [
+      200636602114,
+      3313193330159897568
+    ],
+    "resmanager": [
+      21000149,
+      1104749311473318672
+    ]
+  },
+  "work": {
+    "manifest": 1200,
+    "resmanager": 10000
+  },
+  "median_ms": {
+    "manifest": {
+      "coreclr": 0.14115,
+      "g0": 28.2609,
+      "respack": 28.3567,
+      "packcas": 324.27995
+    },
+    "resmanager": {
+      "coreclr": 0.57805,
+      "g0": 47.5261,
+      "respack": 47.90625,
+      "packcas": 47.2976
+    }
+  }
+}

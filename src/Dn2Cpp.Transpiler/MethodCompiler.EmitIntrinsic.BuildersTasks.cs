@@ -348,6 +348,9 @@ internal sealed partial class MethodCompiler
                 string sb = PopBuilderReceiver();
                 string call = pt switch
                 {
+                    // Keep large, variable and empty appends on the shared path.
+                    { IsString: true } when arg.StrLiteral is { Length: > 0 and <= 64 } text
+                        => $"dn2cpp_sb_append_literal<{text.Length}>({sb}, {Cast(arg, "Dn2CppString*")})",
                     { IsString: true } => $"dn2cpp_sb_append_str({sb}, {Cast(arg, "Dn2CppString*")})",
                     { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char } => $"dn2cpp_sb_append_char({sb}, (char16_t)({arg.Expr}))",
                     // uint shares the I4 stack slot but must format unsigned — the

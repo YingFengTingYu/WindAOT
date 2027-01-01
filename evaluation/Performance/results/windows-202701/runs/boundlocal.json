@@ -1,0 +1,108 @@
+{
+  "input": "6fa1f9713d19478d02b0dd78ff8e80f42a75f5d1e7b48e8b07fed96f9d2e922e",
+  "native": "b13f73b8ee1793d09d6bc32cd3a91ac612b845abbd941e7ebad18dbdfb1c27ae",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 10,
+  "variants": {
+    "policy": {
+      "sha256": "2a2a7aea5cae436a4e840742dd8fe53a48fe28e0d6494f0bd346c910299e37bb",
+      "tool": "0.3.0-preview.2+974f33cc1e17a58867e0d7de76f5a153c3fd05a7",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "bounds": {
+      "sha256": "63076b72d9c64ea0b2576e2d8f7e216fd54dfb21b6fb65027f6374ce9fcd0835",
+      "tool": "0.3.0-preview.2+974f33cc1e17a58867e0d7de76f5a153c3fd05a7",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "sparse": [
+      7907037609357627008,
+      -7987132963241731264
+    ],
+    "fft": [
+      1821503167132223250,
+      674127066708228950
+    ],
+    "lu": [
+      4297677362462767336,
+      1031195981137163072
+    ],
+    "sor": [
+      1804804060035789882,
+      -3927516825678286003
+    ],
+    "spectral": [
+      1272239984921274734,
+      1621206879779854384
+    ],
+    "fannkuch": [
+      73196219626,
+      -6232885705648878546
+    ]
+  },
+  "work": {
+    "sparse": 160,
+    "fft": 35,
+    "lu": 136,
+    "sor": 64,
+    "spectral": 4,
+    "fannkuch": 3
+  },
+  "median_ms": {
+    "sparse": {
+      "native": 394.33754999999996,
+      "coreclr": 338.92285000000004,
+      "policy": 629.3481999999999,
+      "bounds": 621.7559
+    },
+    "fft": {
+      "native": 402.58450000000005,
+      "coreclr": 438.09065,
+      "policy": 449.7772,
+      "bounds": 431.2195
+    },
+    "lu": {
+      "native": 441.94485,
+      "coreclr": 444.0508,
+      "policy": 546.0418999999999,
+      "bounds": 560.85755
+    },
+    "sor": {
+      "native": 487.1693,
+      "coreclr": 489.39855,
+      "policy": 517.48365,
+      "bounds": 516.51415
+    },
+    "spectral": {
+      "native": 578.75455,
+      "coreclr": 576.6575,
+      "policy": 569.52395,
+      "bounds": 584.04315
+    },
+    "fannkuch": {
+      "native": 438.8983,
+      "coreclr": 437.99435,
+      "policy": 462.82860000000005,
+      "bounds": 434.92425000000003
+    }
+  }
+}

@@ -1,0 +1,487 @@
+{
+  "seed": {
+    "core_build_ms": 1059.212,
+    "core_il_bytes": 11776,
+    "core_managed_bytes": 4160512.0,
+    "native_publish_ms": 9662.517,
+    "native_exe_bytes": 8872448,
+    "native_sha256": "cb9fe5f6626848fa539d3a7513e47ec105b5bbd836605051917f52f3009886ff",
+    "replay_source": "0d8678810916c7077e605595d6e6bb1e9e5d706f8bff6a080b0c48f7f02b8e83",
+    "performance_source": "ce5977ad5286f457e6af3801cfcbb6b2c509e21c9359f12f57c87e3aae79b8e2",
+    "manifest_sha256": "b54f7ad7f0d9dba037d8eb11ccc09cec75d30184c5d4e081cc5f75c30515da3d",
+    "manifest_count": 32,
+    "assemblies": {
+      "Flipside.Checks.dll": "7f515ba55868b0b860f5266a91794effc6c9aeaed8bed24ad30778a85f6d0517",
+      "Flipside.Game.dll": "5abc8e2cdec80de24d717d0d434e71a2e132a302ad9b7d4b4e98c77b09177d02",
+      "Markdig.dll": "c438c1b57432c18b5ca7b7ec41ea3b2486f303d9ca761e28e114d6c84822871f",
+      "NLayer.dll": "2cb48f87143445245a8161e9a823a83aa5b369dccae977a2311d0b42685caffa",
+      "StbImageSharp.dll": "0ff268f51876e7924192c70a164bac8da402ed0a3ca30e9d2a2840e7f0deda84",
+      "StbImageWriteSharp.dll": "70921000beb9ca762a8acdb93ac6f6c39db8a351a6fa12aca3eddbc652855f04",
+      "StbTrueTypeSharp.dll": "4ae517ff01487ec3e16ab100215da7a87530618211882c2275df0a53e5f66711",
+      "WindEngine.dll": "19e3bb5b4de288f5965a782463be82e75731f95fcf1efb8b3ced5bdae024928e",
+      "ZstdSharp.dll": "b285bb9f59928becb8e048bf2a75e872f6555f8773d7b72386a9f77f447f425c"
+    }
+  },
+  "variants": {
+    "baseline": {
+      "tool": "0.3.0-preview.2+e1075bea4b6640269ab02bba02cd804e3cce2bb5",
+      "jobs": 3,
+      "export_ms": 54090.955,
+      "configure_ms": 3462.812,
+      "compile_ms": 109337.683,
+      "cpp_files": 68,
+      "cpp_bytes": 67875926.0,
+      "header_bytes": 13706093.0,
+      "exe_bytes": 20307968,
+      "sha256": "7923deaba9366803a2229613421b95233ab2ee5f34ca7d6c77b95a6900a941fb"
+    },
+    "res": {
+      "tool": "0.3.0-preview.2+5e6d406030ef6f218b31fb4a4e7b63dbc965b4f4",
+      "jobs": 3,
+      "export_ms": 44525.527,
+      "configure_ms": 5242.317,
+      "compile_ms": 157914.952,
+      "cpp_files": 66,
+      "cpp_bytes": 66407621.0,
+      "header_bytes": 13703421.0,
+      "exe_bytes": 19864064,
+      "sha256": "57a5786a4e922bc9b7363cacb2fb5ab21dbccb8e7260f1858d6558c17e52a9e8"
+    },
+    "leaf": {
+      "tool": "0.3.0-preview.2+5e6d406030ef6f218b31fb4a4e7b63dbc965b4f4",
+      "jobs": 3,
+      "export_ms": 99704.1236,
+      "configure_ms": 7208.828,
+      "compile_ms": 155568.556,
+      "cpp_files": 66,
+      "cpp_bytes": 66407621.0,
+      "header_bytes": 13674372.0,
+      "exe_bytes": 19789824,
+      "sha256": "93daa504f3dd5367b918f4db8c9ecf9c65bb980adf49a7e32476cb013959f072"
+    }
+  },
+  "pack": {
+    "rid": "win-x64",
+    "version": "11.0.1-windaot.coreclr.win-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "E7A157049D2E94D373715E97336AED6004E64C88BD5D0AFAF7D2EE3B83B4F45E",
+    "contract": "windaot-v1",
+    "managedSha256": "b56b98d0ad754af5ea8a4899b4439df33ba947d7448dcd7fc2e17deb6a40e3a4",
+    "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+  },
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "jobs": 3,
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 6,
+  "tracks": [
+    1,
+    6,
+    9,
+    13,
+    15
+  ],
+  "orders": [
+    [
+      "baseline",
+      "leaf",
+      "res"
+    ],
+    [
+      "res",
+      "baseline",
+      "leaf"
+    ],
+    [
+      "leaf",
+      "res",
+      "baseline"
+    ],
+    [
+      "res",
+      "leaf",
+      "baseline"
+    ],
+    [
+      "leaf",
+      "baseline",
+      "res"
+    ],
+    [
+      "baseline",
+      "res",
+      "leaf"
+    ]
+  ],
+  "replay": {
+    "core": "All 2660 ticks match the reference on both axles and four wheels. Final state 239D3D68.",
+    "native": "All 2660 ticks match the reference on both axles and four wheels. Final state 239D3D68.",
+    "baseline": "All 2660 ticks match the reference on both axles and four wheels. Final state 239D3D68.",
+    "res": "All 2660 ticks match the reference on both axles and four wheels. Final state 239D3D68.",
+    "leaf": "All 2660 ticks match the reference on both axles and four wheels. Final state 239D3D68."
+  },
+  "answers": {
+    "1": {
+      "solo": "7F152E70",
+      "split": "28502632"
+    },
+    "6": {
+      "solo": "4452294F",
+      "split": "61349534"
+    },
+    "9": {
+      "solo": "73B2B6D9",
+      "split": "28A5BD99"
+    },
+    "13": {
+      "solo": "BEA2C483",
+      "split": "D914B22F"
+    },
+    "15": {
+      "solo": "31F3988B",
+      "split": "3E13BB6E"
+    }
+  },
+  "medians": {
+    "1-solo": {
+      "baseline": {
+        "tick_ms": 1.496,
+        "tick_p95_ms": 2.7145,
+        "tick_bytes": 65.0,
+        "draw_ms": 0.041,
+        "draw_p95_ms": 0.054,
+        "draw_bytes": 177.0,
+        "process_ms": 2965.1982,
+        "peak_bytes": 24424448.0
+      },
+      "leaf": {
+        "tick_ms": 0.963,
+        "tick_p95_ms": 1.7595,
+        "tick_bytes": 65.0,
+        "draw_ms": 0.0275,
+        "draw_p95_ms": 0.037,
+        "draw_bytes": 177.0,
+        "process_ms": 1893.6242499999998,
+        "peak_bytes": 24397824.0
+      },
+      "res": {
+        "tick_ms": 1.5034999999999998,
+        "tick_p95_ms": 2.737,
+        "tick_bytes": 65.0,
+        "draw_ms": 0.042499999999999996,
+        "draw_p95_ms": 0.0545,
+        "draw_bytes": 177.0,
+        "process_ms": 2972.2911999999997,
+        "peak_bytes": 24428544.0
+      }
+    },
+    "1-split": {
+      "baseline": {
+        "tick_ms": 1.0675,
+        "tick_p95_ms": 1.859,
+        "tick_bytes": 21.0,
+        "draw_ms": 0.058499999999999996,
+        "draw_p95_ms": 0.07100000000000001,
+        "draw_bytes": 62.0,
+        "process_ms": 2965.1982,
+        "peak_bytes": 24424448.0
+      },
+      "leaf": {
+        "tick_ms": 0.65,
+        "tick_p95_ms": 1.129,
+        "tick_bytes": 21.0,
+        "draw_ms": 0.0375,
+        "draw_p95_ms": 0.045,
+        "draw_bytes": 62.0,
+        "process_ms": 1893.6242499999998,
+        "peak_bytes": 24397824.0
+      },
+      "res": {
+        "tick_ms": 1.0295,
+        "tick_p95_ms": 1.7614999999999998,
+        "tick_bytes": 21.0,
+        "draw_ms": 0.055,
+        "draw_p95_ms": 0.067,
+        "draw_bytes": 62.0,
+        "process_ms": 2972.2911999999997,
+        "peak_bytes": 24428544.0
+      }
+    },
+    "6-solo": {
+      "res": {
+        "tick_ms": 1.7494999999999998,
+        "tick_p95_ms": 2.5004999999999997,
+        "tick_bytes": 60.0,
+        "draw_ms": 0.0805,
+        "draw_p95_ms": 0.0955,
+        "draw_bytes": 6.0,
+        "process_ms": 3481.3875,
+        "peak_bytes": 27672576.0
+      },
+      "baseline": {
+        "tick_ms": 1.767,
+        "tick_p95_ms": 2.5780000000000003,
+        "tick_bytes": 60.0,
+        "draw_ms": 0.0825,
+        "draw_p95_ms": 0.0935,
+        "draw_bytes": 6.0,
+        "process_ms": 3494.30895,
+        "peak_bytes": 27664384.0
+      },
+      "leaf": {
+        "tick_ms": 1.1404999999999998,
+        "tick_p95_ms": 1.71,
+        "tick_bytes": 60.0,
+        "draw_ms": 0.059,
+        "draw_p95_ms": 0.068,
+        "draw_bytes": 6.0,
+        "process_ms": 2288.36705,
+        "peak_bytes": 27652096.0
+      }
+    },
+    "6-split": {
+      "res": {
+        "tick_ms": 1.1524999999999999,
+        "tick_p95_ms": 1.68,
+        "tick_bytes": 15.0,
+        "draw_ms": 0.125,
+        "draw_p95_ms": 0.139,
+        "draw_bytes": 13.0,
+        "process_ms": 3481.3875,
+        "peak_bytes": 27672576.0
+      },
+      "baseline": {
+        "tick_ms": 1.142,
+        "tick_p95_ms": 1.6515,
+        "tick_bytes": 15.0,
+        "draw_ms": 0.125,
+        "draw_p95_ms": 0.139,
+        "draw_bytes": 13.0,
+        "process_ms": 3494.30895,
+        "peak_bytes": 27664384.0
+      },
+      "leaf": {
+        "tick_ms": 0.734,
+        "tick_p95_ms": 1.0405,
+        "tick_bytes": 15.0,
+        "draw_ms": 0.093,
+        "draw_p95_ms": 0.105,
+        "draw_bytes": 13.0,
+        "process_ms": 2288.36705,
+        "peak_bytes": 27652096.0
+      }
+    },
+    "9-solo": {
+      "leaf": {
+        "tick_ms": 0.685,
+        "tick_p95_ms": 1.1175000000000002,
+        "tick_bytes": 144.0,
+        "draw_ms": 0.0625,
+        "draw_p95_ms": 0.072,
+        "draw_bytes": 6.0,
+        "process_ms": 1393.57145,
+        "peak_bytes": 24858624.0
+      },
+      "res": {
+        "tick_ms": 1.057,
+        "tick_p95_ms": 1.7494999999999998,
+        "tick_bytes": 144.0,
+        "draw_ms": 0.0835,
+        "draw_p95_ms": 0.097,
+        "draw_bytes": 6.0,
+        "process_ms": 2073.7566500000003,
+        "peak_bytes": 24891392.0
+      },
+      "baseline": {
+        "tick_ms": 1.072,
+        "tick_p95_ms": 1.766,
+        "tick_bytes": 144.0,
+        "draw_ms": 0.0835,
+        "draw_p95_ms": 0.0975,
+        "draw_bytes": 6.0,
+        "process_ms": 2082.8012,
+        "peak_bytes": 24887296.0
+      }
+    },
+    "9-split": {
+      "leaf": {
+        "tick_ms": 0.3705,
+        "tick_p95_ms": 0.6045,
+        "tick_bytes": 16.0,
+        "draw_ms": 0.1085,
+        "draw_p95_ms": 0.118,
+        "draw_bytes": 177.0,
+        "process_ms": 1393.57145,
+        "peak_bytes": 24858624.0
+      },
+      "res": {
+        "tick_ms": 0.571,
+        "tick_p95_ms": 0.942,
+        "tick_bytes": 16.0,
+        "draw_ms": 0.1375,
+        "draw_p95_ms": 0.1525,
+        "draw_bytes": 177.0,
+        "process_ms": 2073.7566500000003,
+        "peak_bytes": 24891392.0
+      },
+      "baseline": {
+        "tick_ms": 0.565,
+        "tick_p95_ms": 0.9470000000000001,
+        "tick_bytes": 16.0,
+        "draw_ms": 0.1375,
+        "draw_p95_ms": 0.152,
+        "draw_bytes": 177.0,
+        "process_ms": 2082.8012,
+        "peak_bytes": 24887296.0
+      }
+    },
+    "13-solo": {
+      "res": {
+        "tick_ms": 3.0425,
+        "tick_p95_ms": 3.848,
+        "tick_bytes": 54.0,
+        "draw_ms": 0.081,
+        "draw_p95_ms": 0.0965,
+        "draw_bytes": 6.0,
+        "process_ms": 6881.298199999999,
+        "peak_bytes": 27254784.0
+      },
+      "leaf": {
+        "tick_ms": 1.8845,
+        "tick_p95_ms": 2.3735,
+        "tick_bytes": 54.0,
+        "draw_ms": 0.056,
+        "draw_p95_ms": 0.067,
+        "draw_bytes": 6.0,
+        "process_ms": 4423.55025,
+        "peak_bytes": 27209728.0
+      },
+      "baseline": {
+        "tick_ms": 2.966,
+        "tick_p95_ms": 3.6965,
+        "tick_bytes": 54.0,
+        "draw_ms": 0.0785,
+        "draw_p95_ms": 0.092,
+        "draw_bytes": 6.0,
+        "process_ms": 6855.8124,
+        "peak_bytes": 27236352.0
+      }
+    },
+    "13-split": {
+      "res": {
+        "tick_ms": 2.5645,
+        "tick_p95_ms": 3.3175,
+        "tick_bytes": 102.0,
+        "draw_ms": 0.1345,
+        "draw_p95_ms": 0.154,
+        "draw_bytes": 119.0,
+        "process_ms": 6881.298199999999,
+        "peak_bytes": 27254784.0
+      },
+      "leaf": {
+        "tick_ms": 1.6555,
+        "tick_p95_ms": 2.1639999999999997,
+        "tick_bytes": 102.0,
+        "draw_ms": 0.0995,
+        "draw_p95_ms": 0.116,
+        "draw_bytes": 119.0,
+        "process_ms": 4423.55025,
+        "peak_bytes": 27209728.0
+      },
+      "baseline": {
+        "tick_ms": 2.5905,
+        "tick_p95_ms": 3.3485,
+        "tick_bytes": 102.0,
+        "draw_ms": 0.1355,
+        "draw_p95_ms": 0.1545,
+        "draw_bytes": 119.0,
+        "process_ms": 6855.8124,
+        "peak_bytes": 27236352.0
+      }
+    },
+    "15-solo": {
+      "leaf": {
+        "tick_ms": 0.5445,
+        "tick_p95_ms": 0.83,
+        "tick_bytes": 52.0,
+        "draw_ms": 0.05,
+        "draw_p95_ms": 0.0575,
+        "draw_bytes": 6.0,
+        "process_ms": 1160.3617,
+        "peak_bytes": 24838144.0
+      },
+      "baseline": {
+        "tick_ms": 0.8405,
+        "tick_p95_ms": 1.332,
+        "tick_bytes": 52.0,
+        "draw_ms": 0.068,
+        "draw_p95_ms": 0.0785,
+        "draw_bytes": 6.0,
+        "process_ms": 1744.13735,
+        "peak_bytes": 24870912.0
+      },
+      "res": {
+        "tick_ms": 0.835,
+        "tick_p95_ms": 1.3319999999999999,
+        "tick_bytes": 52.0,
+        "draw_ms": 0.0685,
+        "draw_p95_ms": 0.0795,
+        "draw_bytes": 6.0,
+        "process_ms": 1734.5263,
+        "peak_bytes": 24879104.0
+      }
+    },
+    "15-split": {
+      "leaf": {
+        "tick_ms": 0.3405,
+        "tick_p95_ms": 0.657,
+        "tick_bytes": 61.0,
+        "draw_ms": 0.08549999999999999,
+        "draw_p95_ms": 0.099,
+        "draw_bytes": 13.0,
+        "process_ms": 1160.3617,
+        "peak_bytes": 24838144.0
+      },
+      "baseline": {
+        "tick_ms": 0.526,
+        "tick_p95_ms": 1.0510000000000002,
+        "tick_bytes": 61.0,
+        "draw_ms": 0.114,
+        "draw_p95_ms": 0.131,
+        "draw_bytes": 13.0,
+        "process_ms": 1744.13735,
+        "peak_bytes": 24870912.0
+      },
+      "res": {
+        "tick_ms": 0.5235000000000001,
+        "tick_p95_ms": 1.043,
+        "tick_bytes": 61.0,
+        "draw_ms": 0.113,
+        "draw_p95_ms": 0.1305,
+        "draw_bytes": 13.0,
+        "process_ms": 1734.5263,
+        "peak_bytes": 24879104.0
+      }
+    }
+  }
+}

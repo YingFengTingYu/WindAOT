@@ -1,0 +1,64 @@
+{
+  "input": "ed49d1e2c192eaa42b7ec70e44d3c1e9cec40a20b835d172b426c189dc687bee",
+  "native": "cd7f287f2fffa5fc9afdbdea2d40397c09c6e795c33af852d44d2f12b60326f1",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 12,
+  "variants": {
+    "nosite": {
+      "sha256": "3ae3228cb2d3036f7b94a5160348c2312785b6889d368113232119db699800a7",
+      "tool": "0.3.0-preview.2",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "fmt2": {
+      "sha256": "5e74f71eb83ecc3a0b2a332b1a2a891f4e6b88d134dfe0fa23591130a6302c5c",
+      "tool": "0.3.0-preview.2+a7bc5df653d6f3a6a6f902decf46d36724022b81",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "builder_short": [
+      -1770101170535484165,
+      -704284519054675258
+    ],
+    "builder_format": [
+      -1770101170535484165,
+      -704284519054675258
+    ]
+  },
+  "work": {
+    "builder_short": 6000,
+    "builder_format": 6000
+  },
+  "median_ms": {
+    "builder_short": {
+      "native": 36.84635,
+      "coreclr": 25.50985,
+      "nosite": 41.72735,
+      "fmt2": 41.21995
+    },
+    "builder_format": {
+      "native": 56.289500000000004,
+      "coreclr": 49.12295,
+      "nosite": 92.31755,
+      "fmt2": 96.23635
+    }
+  }
+}

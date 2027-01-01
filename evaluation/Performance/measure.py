@@ -11,9 +11,34 @@ import re
 from statistics import median
 import subprocess
 import time
+from process_metrics import run_process
 
 WORK = dict(nbody=100, trees=9, fannkuch=3, spectral=4, lru=160,
             fft=35, sor=64, monte=1300, sparse=160, lu=136)
+PUBLIC = dict(binarytrees=2, matmult=600, addarray=6000, newarray=8000,
+              interface=5000, virtual=5000, delegate=400, isinst=500, covariance=300,
+              monitor=6000, interlocked=2400, append=800, indexof=6000)
+PROBES = dict(cast_same=3000, cast_alternate=3000, cast_cycle=3000, cast_mixed=3000, cast_short=3000,
+              alloc_small=480, alloc_medium=640, alloc_large=640, alloc_mixed=640,
+              alloc_dense=640, alloc_threads=640, builder_short=6000, builder_format=6000,
+              builder_literals=2400, builder_variable=2400, dispatch_same=4000,
+              builder_long=800, builder_reuse=800, builder_edit=800, builder_index=220,
+              dispatch_mixed=2500, dispatch_short=4000)
+SIMULATION = dict(fields=100, quests=100)
+RESOURCES = dict(manifest=1200, resmanager=10000)
+
+
+def engine_orders(labels, balanced):
+    # In the CoreCLR-inclusive comparison each block of n rounds gives
+    # each of the n engines every position once, even with four engines.
+    if not balanced:
+        return list(permutations(labels))
+    labels = list(labels)
+    result = []
+    for tail in permutations(labels[1:]):
+        order = (labels[0], *tail)
+        result.extend(order[i:] + order[:i] for i in range(len(order)))
+    return result
 
 
 def digest(path):
@@ -65,8 +90,12 @@ def pin(mask):
 def sample(command, name, work, incremental):
     env = dict(os.environ, DN2CPP_GC_INCREMENTAL=str(incremental))
     start = time.perf_counter_ns()
-    proc = subprocess.run([*command, name, str(work)], env=env, capture_output=True, timeout=120,
-                          text=True, errors="replace")
+    args = [*command, name, str(work)]
+    if os.name == "nt":
+        proc, peak = run_process(args, env=env)
+    else:
+        proc = subprocess.run(args, env=env, capture_output=True, timeout=120, text=True, errors="replace")
+        peak = None
     wall = time.perf_counter_ns() - start
     fields = proc.stdout.strip().split()
     if proc.returncode or len(fields) != 9 or fields[:3] != ["PERF", name, str(work)]:
@@ -76,7 +105,7 @@ def sample(command, name, work, incremental):
     if min(ticks, frequency) <= 0 or min(allocated, gc) < 0:
         raise ValueError(fields)
     return dict(warm=warm, result=result, ticks=ticks, frequency=frequency, ms=ticks * 1000 / frequency,
-                allocated=allocated, collections=gc, wall_ms=wall / 1e6)
+                allocated=allocated, collections=gc, wall_ms=wall / 1e6, peak_bytes=peak)
 
 
 def main():
@@ -87,8 +116,19 @@ def main():
     parser.add_argument("--rounds", type=int, default=6)
     parser.add_argument("--incremental", type=int, choices=(0, 1), default=0)
     parser.add_argument("--mask", type=lambda x: int(x, 0), default=0)
-    parser.add_argument("--cases", nargs="+", choices=WORK)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--cases", nargs="+", choices=WORK | PUBLIC | PROBES | SIMULATION | RESOURCES)
+    group.add_argument("--public", action="store_true", help="Run all cases from Public/prepare.py")
+    group.add_argument("--probes", action="store_true", help="Run all supplemental distribution probes")
+    group.add_argument("--simulation", action="store_true", help="Run the offline MoleWorld simulation checks")
+    parser.add_argument("--coreclr", action="store_true", help="Time CoreCLR alongside native images")
+    parser.add_argument("--native-unavailable", metavar="REASON",
+                        help="Use CoreCLR for a supplemental probe unsupported by the SDK image")
     args = parser.parse_args()
+    if args.native_unavailable is not None and not (
+            args.native_unavailable.strip() and args.coreclr and args.cases
+            and set(args.cases) <= (PROBES | RESOURCES).keys()):
+        parser.error("A missing NativeAOT control requires a reason, --coreclr and explicit supplemental cases.")
     root = args.root.resolve()
     if args.rounds < 1 or len(args.variants) > 3 or len(set(args.variants)) != len(args.variants):
         parser.error("Use one to three distinct WindAOT variants and at least one round.")
@@ -102,11 +142,23 @@ def main():
             "-O", "--instruction-set:x86-64-v2", "--targetarch:x64", "--targetos:win"} <= set(options):
         raise ValueError("NativeAOT inputs or compilation flags disagree")
     commands = {"native": [native]}
+    if args.coreclr:
+        commands["coreclr"] = ["dotnet", oracle]
+        os.environ["DOTNET_TieredCompilation"] = "0"
     meta = dict(input=il, native=digest(native), affinity=args.mask, incremental=args.incremental,
-                rounds=args.rounds, variants={})
+                rounds=args.rounds, variants={}, coreclr=args.coreclr)
+    if args.native_unavailable:
+        del commands["native"]
+        meta["native_unavailable"] = args.native_unavailable
+    refs = {p.name: digest(p) for p in (root / "frozen").glob("*.dll") if p.name != oracle.name}
+    if refs:
+        ilc = {p.name: p for p in (Path(x[3:].strip('"')) for x in options if x.startswith("-r:"))}
+        if any(digest(oracle.parent / name) != sha or digest(ilc[name]) != sha for name, sha in refs.items()):
+            raise ValueError("NativeAOT references differ from the frozen managed inputs")
+        meta["references"] = refs
     pack = None
     for label in args.variants:
-        if label == "native" or not label.isidentifier():
+        if label in ("native", "coreclr") or not label.isidentifier():
             parser.error("Use a short identifier distinct from native for each WindAOT build.")
         folder = root / label
         data = json.loads((folder / "project/windaot.json").read_bytes())
@@ -114,6 +166,9 @@ def main():
         if meta.setdefault("settings", flags) != flags:
             raise ValueError("Compare the same compiler and build settings.")
         current = data["runtimePack"]
+        local = {item["Name"] + ".dll": item["Sha256"].lower() for item in data["assemblies"][1:]}
+        if local != refs:
+            raise ValueError(f"{label} managed references differ from the frozen inputs")
         if (data["assemblies"][0]["Sha256"].lower() != il or current["rid"] != "win-x64"
                 or current["baseVersion"] != "11.0.1" or current["origin"] != "source"
                 or not data["invariantGlobalization"] or not data["ilDiet"]
@@ -124,23 +179,24 @@ def main():
         commands[label] = [exe]
         meta["variants"][label] = dict(sha256=digest(exe), tool=data["version"],
                                       coreLib=current["coreLibSha256"])
-    cases = args.cases or list(WORK)
+    work = WORK | PUBLIC | PROBES | SIMULATION | RESOURCES
+    cases = args.cases or list(PUBLIC if args.public else PROBES if args.probes else SIMULATION if args.simulation else WORK)
     if len(set(cases)) != len(cases):
         parser.error("Duplicate cases.")
     answers = {}
     for name in cases:
-        ref = sample(["dotnet", oracle], name, WORK[name], 0)
+        ref = sample(["dotnet", oracle], name, work[name], 0)
         answers[name] = [ref["warm"], ref["result"]]
     # Three-way comparisons visit all six orders once per six rounds.
     # Rotate the starting workload too. Timings never overlap.
-    orders = list(permutations(commands))
+    orders = engine_orders(commands, args.coreclr)
     meta["answers"] = answers
-    meta["work"] = {n: WORK[n] for n in cases}
+    meta["work"] = {n: work[n] for n in cases}
     args.output.mkdir(parents=True)
     summary = {name: {label: [] for label in commands} for name in cases}
     with (args.output / "samples.csv").open("x", newline="") as f:
         cols = ["round", "case", "order", "engine", "work", "warm", "result", "ticks", "frequency",
-                "ms", "allocated", "collections", "wall_ms"]
+                "ms", "allocated", "collections", "wall_ms", "peak_bytes"]
         rows = csv.DictWriter(f, fieldnames=cols)
         rows.writeheader()
         for r in range(args.rounds):
@@ -148,10 +204,10 @@ def main():
             for name in cases[start:] + cases[:start]:
                 order = orders[(r + cases.index(name)) % len(orders)]
                 for pos, label in enumerate(order):
-                    s = sample(commands[label], name, WORK[name], args.incremental)
+                    s = sample(commands[label], name, work[name], args.incremental)
                     if [s["warm"], s["result"]] != answers[name]:
                         raise ValueError(f"{name} {label} result mismatch {s} vs {answers[name]}")
-                    rows.writerow(dict(round=r+1, case=name, order=pos+1, engine=label, work=WORK[name], **s))
+                    rows.writerow(dict(round=r+1, case=name, order=pos+1, engine=label, work=work[name], **s))
                     summary[name][label].append(s["ms"])
                     f.flush()
             print(f"verified {r+1}/{args.rounds} rounds", flush=True)

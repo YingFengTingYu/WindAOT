@@ -21,6 +21,9 @@
 #include <type_traits>
 #include <limits>
 #include <string>
+#if defined(_MSVC_STL_VERSION)
+#include <algorithm>
+#endif
 #include "dn2cpp_atomic_word.h"
 #include "dn2cpp_metadata.h"
 #include "dn2cpp_wide_product.h"
@@ -5149,8 +5152,14 @@ struct Dn2CppTraceMethod
 struct Dn2CppTraceSite
 {
     const Dn2CppTraceMethod* diagnostic;
+    // A source location and a shared name prefix are mutually exclusive.
+    // Sequence point lines are nonnegative. Reuse the same three words so
+    // PDB and diagnostic entries keep their original size and layout.
+    enum { NamePrefix = -1 };
     const char* file;
     int32_t line;
+    const char* owner() const { return line == NamePrefix ? file : nullptr; }
+    const char* source_file() const { return line == NamePrefix ? nullptr : file; }
 };
 struct Dn2CppShadowEntry
 {
@@ -5869,6 +5878,29 @@ const Dn2CppTypeInfo* dn2cpp_dispatch_interface_of(const Dn2CppTypeInfo* t, cons
 [[noreturn]] void dn2cpp_itf_slot_missing_anon();
 [[noreturn]] void dn2cpp_itf_slot_missing_named(const char* slotDesc, const void* slotFn);
 Dn2CppObject* dn2cpp_isinst(Dn2CppObject* obj, const Dn2CppTypeInfo* ti);
+// Each IL site has one static target. Cache only immortal type identities,
+// never a managed object. Hits need no other data from the publishing thread.
+struct Dn2CppIsInstSite
+{
+    Dn2CppAtomicConstPtr<Dn2CppTypeInfo> yes{nullptr}, no{nullptr};
+
+    // The emitter may pack a constant type into an array. C++11 does
+    // not permit an array element address as a template argument.
+    DN2CPP_FORCE_INLINE Dn2CppObject* test(Dn2CppObject* obj, const Dn2CppTypeInfo* target)
+    {
+        if (obj == nullptr)
+            return nullptr;
+        auto* source = obj->type;
+        auto* match = yes.load(std::memory_order_relaxed);
+        if (source != nullptr && source == match) return obj;
+        auto* miss = no.load(std::memory_order_relaxed);
+        if (source != nullptr && source == miss) return nullptr;
+        return match != nullptr && miss != nullptr
+            ? dn2cpp_isinst(obj, target) : remember(obj, target);
+    }
+private:
+    Dn2CppObject* remember(Dn2CppObject* obj, const Dn2CppTypeInfo* ti);
+};
 // The pure (source type-info, target type-info) decision behind dn2cpp_isinst,
 // cached per pair: base chain + interface rows, generic variance, and the array
 // arms (array-to-array element covariance, System.Array, the non-generic and
@@ -6860,8 +6892,31 @@ int32_t dn2cpp_math_ilogb_f(float x);
 // Math.BigMul (64-bit overloads): the full 128-bit product — the high half is
 // returned, the low half goes through *low. The signed form yields the true
 // signed high half, not the unsigned product's.
+template <typename T>
+inline T* dn2cpp_null_check(T* obj);
+
+// Keep the null check for managed byrefs. A local output can be kept in
+// a register once the native full-width multiply is visible to the caller.
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) \
+    && !defined(__clang__) && !defined(__SIZEOF_INT128__) && !defined(DN2CPP_PORTABLE_WIDE)
+#define DN2CPP_INLINE_BIGMUL
+DN2CPP_FORCE_INLINE uint64_t dn2cpp_math_bigmul_u64(uint64_t a, uint64_t b, uint64_t* low)
+{
+    unsigned __int64 hi;
+    *dn2cpp_null_check(low) = _umul128(a, b, &hi);
+    return hi;
+}
+
+DN2CPP_FORCE_INLINE int64_t dn2cpp_math_bigmul_i64(int64_t a, int64_t b, int64_t* low)
+{
+    __int64 hi;
+    *dn2cpp_null_check(low) = _mul128(a, b, &hi);
+    return hi;
+}
+#else
 uint64_t dn2cpp_math_bigmul_u64(uint64_t a, uint64_t b, uint64_t* low);
 int64_t dn2cpp_math_bigmul_i64(int64_t a, int64_t b, int64_t* low);
+#endif
 
 // Double/Single.SinPi/CosPi/TanPi/SinCosPi: sin/cos/tan of pi*x computed on
 // the fractional turn position — faithful ports of the BCL's managed
@@ -6912,7 +6967,17 @@ float dn2cpp_interlocked_exchange_r4(float* loc, float value);
 double dn2cpp_interlocked_exchange_r8(double* loc, double value);
 int64_t dn2cpp_interlocked_read_i8(int64_t* loc);   // Interlocked.Read: seq_cst 64-bit load
 void dn2cpp_interlocked_membarrier_processwide();   // Interlocked.MemoryBarrierProcessWide
-int32_t dn2cpp_interlocked_add_i4(int32_t* loc, int32_t value);
+// Keep the full sequentially consistent operation visible at the call site.
+// Interlocked.Add returns the new value and wraps even in a checked context.
+DN2CPP_FORCE_INLINE int32_t dn2cpp_interlocked_add_i4(int32_t* loc, int32_t value)
+{
+#if defined(_MSC_VER) && !defined(__clang__)
+    long previous = _InterlockedExchangeAdd(reinterpret_cast<volatile long*>(loc), value);
+    return static_cast<int32_t>(static_cast<uint32_t>(previous) + static_cast<uint32_t>(value));
+#else
+    return __atomic_add_fetch(loc, value, __ATOMIC_SEQ_CST);
+#endif
+}
 int64_t dn2cpp_interlocked_add_i8(int64_t* loc, int64_t value);
 int8_t dn2cpp_interlocked_or_i1(int8_t* loc, int8_t value);      // fetch_or: returns original
 int16_t dn2cpp_interlocked_or_i2(int16_t* loc, int16_t value);
@@ -8436,6 +8501,16 @@ DN2CPP_NOINLINE int32_t dn2cpp_scan_first(const T* p, int32_t start, int32_t cou
                 return start + i;
         return -1;
     }
+#if defined(_MSVC_STL_VERSION)
+    // MSVC unrolls the block reduction into scalar compares. Its STL has
+    // vectorized find for contiguous integral ranges with a bounded tail.
+    if (Equal && std::is_integral<T>::value && !std::is_same<T, bool>::value)
+    {
+        const T* end = p + count;
+        const T* match = std::find(p, end, value);
+        return match == end ? -1 : start + static_cast<int32_t>(match - p);
+    }
+#endif
     while (i < count - 16 && !dn2cpp_scan_block_any<Equal>(p + i, value))
         i += 16;
     if (i > count - 16)
@@ -11049,11 +11124,15 @@ struct Dn2CppStringBuilder : Dn2CppObject
     int32_t length;
     int32_t capacity;
     int32_t maxCapacity;
-    int32_t bufferSize;
+    // Capacity is in [0, INT32_MAX]. Share its word with the flag so
+    // small builders do not pay for a second length or extra padding.
+    uint32_t bufferSize : 31;
+    uint32_t tailPending : 1;
     Dn2CppSbChunk* previousChunks;
     int32_t previousCount;
     int32_t previousSlots;
 };
+void dn2cpp_sb_initialize_tail(Dn2CppStringBuilder* sb);
 // TryFormat borrows the current chunk and can reenter the same builder.
 struct Dn2CppSbFormatScope
 {
@@ -11078,6 +11157,19 @@ Dn2CppStringBuilder* dn2cpp_sb_new_str_cap(Dn2CppString* s, int32_t capacity);
 Dn2CppStringBuilder* dn2cpp_sb_new_str_range(Dn2CppString* value, int32_t startIndex, int32_t length, int32_t capacity);
 Dn2CppStringBuilder* dn2cpp_sb_move_chunks(Dn2CppStringBuilder* source);
 Dn2CppStringBuilder* dn2cpp_sb_append_str(Dn2CppStringBuilder* sb, Dn2CppString* s);
+// A small literal gives the optimizer a fixed copy size. Leave growth,
+// reentrant formatting and any substituted string to the normal routine.
+template<int32_t Count>
+inline Dn2CppStringBuilder* dn2cpp_sb_append_literal(Dn2CppStringBuilder* sb, Dn2CppString* s)
+{
+    if (s != nullptr && s->length == Count && sb->buf != nullptr && Count <= sb->capacity - sb->length)
+    {
+        std::memmove(sb->buf + sb->length, s->chars, Count * sizeof(char16_t));
+        sb->length += Count;
+        return sb;
+    }
+    return dn2cpp_sb_append_str(sb, s);
+}
 Dn2CppStringBuilder* dn2cpp_sb_append_str_range(Dn2CppStringBuilder* sb, Dn2CppString* value,
                                             int32_t startIndex, int32_t count);
 Dn2CppStringBuilder* dn2cpp_sb_append_char(Dn2CppStringBuilder* sb, char16_t c);

@@ -1,0 +1,77 @@
+{
+  "public/main": {
+    "cpp": 6917995,
+    "header": 1113399,
+    "exe": 2633728
+  },
+  "public/res": {
+    "cpp": 5172398,
+    "header": 1110967,
+    "exe": 2104320
+  },
+  "game/baseline": {
+    "cpp": 67875926,
+    "header": 13706093,
+    "exe": 20307968
+  },
+  "game/res": {
+    "cpp": 66407621,
+    "header": 13703421,
+    "exe": 19864064
+  },
+  "game/leaf": {
+    "cpp": 66407621,
+    "header": 13674372,
+    "exe": 19789824
+  },
+  "public/prexml": {
+    "cpp": 5172795,
+    "header": 1110967,
+    "exe": 2106368
+  },
+  "public/policy": {
+    "cpp": 4924131,
+    "header": 1110967,
+    "exe": 2036736
+  },
+  "game/prexml": {
+    "cpp": 66408318,
+    "header": 13674372,
+    "exe": 19787776
+  },
+  "game/onlysets": {
+    "cpp": 65852717,
+    "header": 13674372,
+    "exe": 19626496
+  },
+  "sim/sitefix": {
+    "cpp": 27258319,
+    "header": 6288846,
+    "exe": 5868032
+  },
+  "sim/onlysets": {
+    "cpp": 27258319,
+    "header": 6288846,
+    "exe": 5868544
+  },
+  "game/slot": {
+    "cpp": 66408318,
+    "header": 13674372,
+    "exe": 19787264
+  },
+  "game/compact": {
+    "cpp": 66337053,
+    "header": 13554332,
+    "exe": 18944000
+  },
+  "sim/keyfix": {
+    "cpp": 27224287,
+    "header": 6319956,
+    "exe": 5867008
+  },
+  "sim/ifsink": {
+    "cpp": 27258319,
+    "header": 6288846,
+    "exe": 5868032
+  }
+}
