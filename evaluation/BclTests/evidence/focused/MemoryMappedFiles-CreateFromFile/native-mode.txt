@@ -1,0 +1,9 @@
+PASS InvalidArguments_Path
+PASS InvalidArguments_Mode
+PASS InvalidArguments_Mode_Truncate
+PASS InvalidArguments_Access
+PASS InvalidArguments_FileStream
+PASS InvalidArguments_SafeFileHandle
+PASS FileDoesNotExist_OpenFileMode
+PASS FileAlreadyExists
+PASS FileSizeExpandsToCapacity
