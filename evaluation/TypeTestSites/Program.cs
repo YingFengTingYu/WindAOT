@@ -23,10 +23,14 @@ for (int i = 0; i < workers.Length; ++i)
 ready.Set();
 foreach (var worker in workers) worker.Join();
 CheckCollections([new List<Point>(), new Point[1], null, new List<int>(), new A()]);
+object strings = new List<string>(), objects = new List<object>();
 for (int i = 0; i < 128; ++i)
 {
     Check(items);
     CheckArrays(arrays);
+    if (!Match<string>(strings) || Match<object>(strings)
+        || !Match<object>(objects) || Match<string>(objects))
+        throw new Exception("Shared generic type test changed target");
 }
 #if DYNAMIC_RECEIVER
 var receiver = new Alternating();
@@ -34,6 +38,17 @@ CheckDynamic(receiver);
 if (receiver.Calls != 64) throw new Exception("Skipped dynamic interface callback");
 #endif
 Console.WriteLine("Type tests passed");
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static bool Match<T>(object value)
+{
+    // A single shared generic body can test multiple target types.
+    int hits = 0;
+    for (int i = 0; i < 16; ++i)
+        if (value is ICollection<T>) ++hits;
+    if (hits != 0 && hits != 16) throw new Exception("Inconsistent type test");
+    return hits == 16;
+}
 
 [MethodImpl(MethodImplOptions.NoInlining)]
 static void CheckCollections(object?[] items)
