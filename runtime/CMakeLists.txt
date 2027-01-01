@@ -692,6 +692,13 @@ else()
             # existing GC_no_dls path for WindAOT's explicit image roots.
             target_compile_definitions(dn2cpp_gc PRIVATE GC_WIND_MUSL)
         endif()
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "bionic")
+            # This is a Bionic libc ABI, even when the application's OS is
+            # Linux and __ANDROID__ is intentionally absent. Reuse the
+            # collector's Bionic pthread, data-start and loader handling;
+            # do not enable Android/JNI in generated application code.
+            target_compile_definitions(dn2cpp_gc PUBLIC HOST_ANDROID=1)
+        endif()
         # Both collectors keep SPARC register-window flushing and stack
         # clearing in a separate assembly file. Probe the collector compiler
         # so that auto exports also work with an alias for the target CPU.
@@ -832,7 +839,9 @@ else()
         # let the static codec inherit the runtime's hidden-visibility policy.
         target_compile_definitions(dn2cpp_zstd PRIVATE ZSTD_DISABLE_ASM
             ZSTDLIB_VISIBLE= ZSTDERRORLIB_VISIBLE= ZDICTLIB_VISIBLE=)
-        if(ANDROID)
+        if(ANDROID OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "bionic"))
+            # Bionic NDK profiles do not necessarily declare GNU qsort_r.
+            # Use the same existing Zstd fallback as Android.
             target_compile_definitions(dn2cpp_zstd PRIVATE ZSTD_USE_C90_QSORT=1)
         endif()
         list(APPEND _rt_export_targets dn2cpp_zstd)

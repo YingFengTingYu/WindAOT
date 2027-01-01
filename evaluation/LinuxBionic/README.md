@@ -63,3 +63,16 @@ passed twice, with `thread_exception=2 ptr=8 long=8 dlopen=42 kernel=Linux
 Android mounts; it does not prove the separate AOSP embedded host CRT format
 on ARM64. The static NDK ARM64 control still fails the TLS alignment check;
 no runtime source has been changed to hide that failure.
+
+The detailed ARM64 control's verified source provenance, outputs and
+reproducers are in `arm64-control/`. Both dynamic control runs passed.
+A separate static native-TLS experiment established the alignment cause;
+it does not change the dynamic toolchain or WindAOT runtime.
+
+The first WindAOT native runtime compilation exposed that the collector's
+non-Android configuration assumes pthread cancellation APIs that do not exist
+in Bionic. The Bionic Linux build now selects the collector's existing
+Bionic ABI path (`HOST_ANDROID=1` on the GC target only). Both x64/ARM64 GC
+objects compiled after that change. The application remains Linux (no JNI or
+Android host); glibc and musl compiler definitions are unchanged. Full native
+libraries and end-to-end application tests are still in progress.
