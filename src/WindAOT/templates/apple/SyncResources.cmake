@@ -18,24 +18,27 @@ if(folder STREQUAL "/Contents/Resources")
     if(IS_SYMLINK "${root}/Contents" OR IS_SYMLINK "${root}${folder}")
         message(FATAL_ERROR "Unexpected bundle resource path: ${root}${folder}")
     endif()
+    set(info "${root}/Contents/Info.plist")
     string(APPEND root "${folder}")
 elseif(folder STREQUAL "" AND NOT executable STREQUAL "")
+    set(info "${root}/Info.plist")
     string(TOLOWER "${executable}" binary)
     if(binary IN_LIST reserved)
         message(FATAL_ERROR "Executable name conflicts with the resource manifest")
     endif()
     list(APPEND reserved "${binary}" info.plist pkginfo embedded.mobileprovision _codesignature contents resources frameworks)
-    if(NOT xcode AND deviceFamily)
-        # Xcode sets this in ProcessInfoPlistFile. Other generators start
-        # from CMake's expanded plist and apply the same family before signing.
-        if(IS_SYMLINK "${root}/Info.plist")
-            message(FATAL_ERROR "Unexpected link at ${root}/Info.plist")
-        endif()
-        execute_process(COMMAND /usr/bin/plutil -replace UIDeviceFamily -json "[${deviceFamily}]"
-            "${root}/Info.plist" COMMAND_ERROR_IS_FATAL ANY)
-    endif()
 else()
     message(FATAL_ERROR "Unexpected bundle resource layout")
+endif()
+
+if(NOT xcode AND deviceFamily)
+    # Xcode sets this in ProcessInfoPlistFile. Other generators start
+    # from CMake's expanded plist and apply the same family before signing.
+    if(IS_SYMLINK "${info}")
+        message(FATAL_ERROR "Unexpected link at ${info}")
+    endif()
+    execute_process(COMMAND /usr/bin/plutil -replace UIDeviceFamily -json "[${deviceFamily}]"
+        "${info}" COMMAND_ERROR_IS_FATAL ANY)
 endif()
 
 # Apply the exporter's path rules to newly added files and the old manifest.
