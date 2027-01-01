@@ -21,6 +21,14 @@ foreach (var key in map.Keys)
         throw new Exception("Lost a distinct key");
 if (!collisions.SetEquals(set)) throw new Exception("Different key sets");
 
+var narrow = new NarrowKey(sbyte.MinValue, char.MaxValue, ulong.MaxValue);
+var same = narrow with { Code = '\uffff' };
+if (!same.Equals(narrow) || same.GetHashCode() != narrow.GetHashCode()
+    || same.Equals(narrow with { Delta = sbyte.MaxValue })
+    || same.Equals(narrow with { Code = (char)0 })
+    || same.Equals(narrow with { Id = uint.MaxValue }))
+    throw new Exception("Narrow or high-word field lost");
+
 var token = new Token(char.MaxValue, ulong.MaxValue, long.MinValue);
 if (!token.Matches(token) || token.Matches(token with { Id = 1 })
     || !Compare(new Pair<string?>(null, 7), new Pair<string?>(null, 7))
@@ -33,6 +41,7 @@ static bool Compare<T>(Pair<T> left, Pair<T> right) =>
     EqualityComparer<Pair<T>>.Default.Equals(left, right);
 
 readonly record struct Position(int X, int Y, bool Enabled);
+readonly record struct NarrowKey(sbyte Delta, char Code, ulong Id);
 readonly record struct Pair<T>(T Value, int Index);
 readonly record struct Token(char Code, ulong Id, long Balance)
 {
