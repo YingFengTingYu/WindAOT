@@ -49,11 +49,13 @@ advapi32.dll	LsaOpenPolicy	5.1	https://learn.microsoft.com/en-us/windows/win32/a
 advapi32.dll	OpenProcessToken	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openprocesstoken
 advapi32.dll	OpenThreadToken	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openthreadtoken
 advapi32.dll	RegCloseKey	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regclosekey
+advapi32.dll	RegCreateKeyExW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regcreatekeyexw
 advapi32.dll	RegDeleteValueW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regdeletevaluew
 advapi32.dll	RegEnumKeyExW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regenumkeyexw
 advapi32.dll	RegEnumValueW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regenumvaluew
 advapi32.dll	RegNotifyChangeKeyValue	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regnotifychangekeyvalue
 advapi32.dll	RegOpenKeyExW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeyexw
+advapi32.dll	RegQueryInfoKeyW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regqueryinfokeyw
 advapi32.dll	RegQueryValueExW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regqueryvalueexw
 advapi32.dll	RegSetValueExW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regsetvalueexw
 advapi32.dll	RevertToSelf	5.1	https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-reverttoself
@@ -89,6 +91,7 @@ bcrypt.dll	BCryptKeyDerivation	6.2	https://learn.microsoft.com/en-us/windows/win
 bcrypt.dll	BCryptOpenAlgorithmProvider	6.0	https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptopenalgorithmprovider
 bcrypt.dll	BCryptSetProperty	6.0	https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptsetproperty
 bcrypt.dll	BCryptSignHash	6.0	https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptsignhash
+bcrypt.dll	BCryptVerifySignature	6.0	https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptverifysignature
 iphlpapi.dll	ConvertInterfaceLuidToIndex	6.0	https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-convertinterfaceluidtoindex
 iphlpapi.dll	ConvertInterfaceNameToLuidW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-convertinterfacenametoluidw
 iphlpapi.dll	GetAdaptersAddresses	5.1	https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getadaptersaddresses
@@ -168,6 +171,7 @@ kernel32.dll	FlsFree	6.0	https://learn.microsoft.com/en-us/windows/win32/api/fib
 kernel32.dll	FlsGetValue	6.0	https://learn.microsoft.com/en-us/windows/win32/api/fibersapi/nf-fibersapi-flsgetvalue
 kernel32.dll	FlsSetValue	6.0	https://learn.microsoft.com/en-us/windows/win32/api/fibersapi/nf-fibersapi-flssetvalue
 kernel32.dll	FlushFileBuffers	5.1	https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-flushfilebuffers
+kernel32.dll	FlushProcessWriteBuffers	6.0	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-flushprocesswritebuffers
 kernel32.dll	FlushViewOfFile	5.1	https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-flushviewoffile
 kernel32.dll	FormatMessageW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-formatmessagew
 kernel32.dll	FreeEnvironmentStringsW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-freeenvironmentstringsw
@@ -288,6 +292,7 @@ kernel32.dll	LoadLibraryExW	5.1	https://learn.microsoft.com/en-us/windows/win32/
 kernel32.dll	LoadLibraryW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryw
 kernel32.dll	LocalAlloc	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-localalloc
 kernel32.dll	LocalFree	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-localfree
+kernel32.dll	LocalReAlloc	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-localrealloc
 kernel32.dll	LocaleNameToLCID	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-localenametolcid
 kernel32.dll	MapViewOfFile	5.1	https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffile
 kernel32.dll	MoveFileExW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw
@@ -297,6 +302,7 @@ kernel32.dll	OpenMutexW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/
 kernel32.dll	OpenProcess	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openprocess
 kernel32.dll	OpenSemaphoreW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-opensemaphorew
 kernel32.dll	OpenThread	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openthread
+kernel32.dll	OutputDebugStringW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/debugapi/nf-debugapi-outputdebugstringw
 kernel32.dll	QueryDepthSList	5.1	https://learn.microsoft.com/en-us/windows/win32/api/interlockedapi/nf-interlockedapi-querydepthslist
 kernel32.dll	QueryDosDeviceW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-querydosdevicew
 kernel32.dll	QueryFullProcessImageNameW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew
@@ -391,8 +397,21 @@ ole32.dll	CoGetApartmentType	6.1	https://learn.microsoft.com/en-us/windows/win32
 ole32.dll	CoInitializeEx	5.1	https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-coinitializeex
 ole32.dll	CoTaskMemAlloc	5.1	https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cotaskmemalloc
 ole32.dll	CoTaskMemFree	5.1	https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cotaskmemfree
+ole32.dll	CoTaskMemRealloc	5.1	https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cotaskmemrealloc
 ole32.dll	CoUninitialize	5.1	https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-couninitialize
 ole32.dll	CoWaitForMultipleHandles	5.1	https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cowaitformultiplehandles
 user32.dll	MessageBoxA	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messageboxa
 ws2_32.dll	FreeAddrInfoExW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-freeaddrinfoexw
+ws2_32.dll	FreeAddrInfoW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-freeaddrinfow
 ws2_32.dll	GetAddrInfoExCancel	6.2	https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfoexcancel
+ws2_32.dll	GetAddrInfoExOverlappedResult	6.2	https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfoexoverlappedresult
+ws2_32.dll	GetAddrInfoExW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfoexw
+ws2_32.dll	GetAddrInfoW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfow
+ws2_32.dll	GetNameInfoW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getnameinfow
+ws2_32.dll	WSAConnect	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaconnect
+ws2_32.dll	WSAEventSelect	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaeventselect
+ws2_32.dll	WSAGetOverlappedResult	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsagetoverlappedresult
+ws2_32.dll	WSAIoctl	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaioctl
+ws2_32.dll	WSARecv	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsarecv
+ws2_32.dll	WSASend	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsasend
+ws2_32.dll	WSASocketW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsasocketw

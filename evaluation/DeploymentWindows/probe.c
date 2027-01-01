@@ -1,7 +1,7 @@
 // The test only links these images. Taking addresses creates real IAT entries.
 #define WINVER 0x0A00
 #define _WIN32_WINNT 0x0A00
-#ifdef ASYNC_IMPORTS
+#if defined(ASYNC_IMPORTS) || defined(XP_IMPORTS) || defined(VISTA_IMPORTS)
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
@@ -31,8 +31,29 @@ int main(void)
     target = (FARPROC)CoGetApartmentType;
     target = (FARPROC)CreateThreadpoolWork;
     target = (FARPROC)GetLogicalProcessorInformation;
+#elif defined(XP_IMPORTS)
+    FARPROC volatile target = (FARPROC)GetAddrInfoW;
+    target = (FARPROC)FreeAddrInfoW;
+    target = (FARPROC)GetNameInfoW;
+    target = (FARPROC)WSAConnect;
+    target = (FARPROC)WSAEventSelect;
+    target = (FARPROC)WSAGetOverlappedResult;
+    target = (FARPROC)WSAIoctl;
+    target = (FARPROC)WSARecv;
+    target = (FARPROC)WSASend;
+    target = (FARPROC)WSASocketW;
+    target = (FARPROC)LocalReAlloc;
+    target = (FARPROC)OutputDebugStringW;
+    target = (FARPROC)RegCreateKeyExW;
+    target = (FARPROC)RegQueryInfoKeyW;
+    target = (FARPROC)CoTaskMemRealloc;
+#elif defined(VISTA_IMPORTS)
+    FARPROC volatile target = (FARPROC)GetAddrInfoExW;
+    target = (FARPROC)FlushProcessWriteBuffers;
+    target = (FARPROC)BCryptVerifySignature;
 #elif defined(ASYNC_IMPORTS)
     FARPROC volatile target = (FARPROC)GetAddrInfoExCancel;
+    target = (FARPROC)GetAddrInfoExOverlappedResult;
     target = (FARPROC)FreeAddrInfoExW;
     target = (FARPROC)BCryptKeyDerivation;
     target = (FARPROC)SetThreadpoolWait;

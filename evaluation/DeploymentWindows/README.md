@@ -61,6 +61,17 @@ A similarly named import from another module remains unverified.
 and related DLL search functions require Windows 8 for the ordinary link contract.
 Microsoft describes a separate runtime lookup path on older systems with KB2533623.
 
+The XP and Vista fixtures separate synchronous name resolution from the
+extended Winsock APIs. The requirements section for
+[GetAddrInfoExW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfoexw)
+lists XP. For a static import we checked the actual Ws2_32.dll export
+tables. XP SP3 x86 and XP Professional x64 SP2 export `GetAddrInfoW`,
+`FreeAddrInfoW` and `GetNameInfoW`. Neither exports `GetAddrInfoExW`.
+The Vista reference DLLs have the extended entry point. To repeat the
+comparison, run the [offline export check](../WindowsLegacy/README.md)
+on `xp.exe` and `vista.exe` from the linker tests with each x64 reference
+directory. These fixtures are for inspection only.
+
 The async fixture tests different requirements within one DLL. The desktop API
 [FreeAddrInfoExW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-freeaddrinfoexw)
 is available from Vista, while

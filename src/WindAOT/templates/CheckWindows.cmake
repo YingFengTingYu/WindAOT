@@ -152,8 +152,8 @@ minimum(advapi32.dll 5.1 AdjustTokenPrivileges CreateProcessWithLogonW CreateWel
     GetTokenInformation GetWindowsAccountDomainSid ImpersonateLoggedOnUser InitializeAcl
     InitializeSecurityDescriptor LookupPrivilegeValueW LsaClose LsaFreeMemory LsaLookupNames2
     LsaLookupSids LsaNtStatusToWinError LsaOpenPolicy OpenProcessToken OpenThreadToken RegCloseKey
-    RegDeleteValueW RegEnumKeyExW RegEnumValueW RegNotifyChangeKeyValue RegOpenKeyExW
-    RegQueryValueExW RegSetValueExW RevertToSelf SetEntriesInAclW SetSecurityDescriptorDacl
+    RegCreateKeyExW RegDeleteValueW RegEnumKeyExW RegEnumValueW RegNotifyChangeKeyValue RegOpenKeyExW
+    RegQueryInfoKeyW RegQueryValueExW RegSetValueExW RevertToSelf SetEntriesInAclW SetSecurityDescriptorDacl
     SetSecurityDescriptorGroup SetSecurityDescriptorOwner SetSecurityDescriptorSacl SetThreadToken)
 minimum(advapi32.dll 6.0 AddMandatoryAce)
 minimum(api-ms-win-core-synch-l1-2-0.dll 6.2 WaitOnAddress WakeByAddressAll WakeByAddressSingle)
@@ -164,7 +164,7 @@ minimum(bcrypt.dll 6.0 BCryptCloseAlgorithmProvider BCryptCreateHash BCryptDecry
     BCryptDestroyHash BCryptDestroyKey BCryptDuplicateHash BCryptEncrypt BCryptExportKey
     BCryptFinalizeKeyPair BCryptFinishHash BCryptGenRandom BCryptGenerateKeyPair
     BCryptGenerateSymmetricKey BCryptGetProperty BCryptHashData BCryptImportKey
-    BCryptImportKeyPair BCryptOpenAlgorithmProvider BCryptSetProperty BCryptSignHash)
+    BCryptImportKeyPair BCryptOpenAlgorithmProvider BCryptSetProperty BCryptSignHash BCryptVerifySignature)
 minimum(iphlpapi.dll 5.1 GetAdaptersAddresses GetNetworkParams GetPerAdapterInfo)
 minimum(iphlpapi.dll 6.0 ConvertInterfaceLuidToIndex ConvertInterfaceNameToLuidW)
 minimum(kernel32.dll 10.0 GetTempPath2W GetThreadDescription GetUserDefaultGeoName
@@ -196,8 +196,8 @@ minimum(kernel32.dll 5.1 AssignProcessToJobObject BindIoCompletionCallback Cance
     InitializeSListHead InterlockedFlushSList InterlockedPopEntrySList InterlockedPushEntrySList
     IsDebuggerPresent IsProcessorFeaturePresent IsValidCodePage IsValidLocale IsWow64Process
     LCMapStringW LeaveCriticalSection LoadLibraryExA LoadLibraryExW LoadLibraryW LocalAlloc
-    LocalFree MapViewOfFile MoveFileExW MultiByteToWideChar OpenFileMappingW OpenMutexW
-    OpenProcess OpenSemaphoreW OpenThread QueryDepthSList QueryDosDeviceW
+    LocalFree LocalReAlloc MapViewOfFile MoveFileExW MultiByteToWideChar OpenFileMappingW OpenMutexW
+    OpenProcess OpenSemaphoreW OpenThread OutputDebugStringW QueryDepthSList QueryDosDeviceW
     QueryInformationJobObject QueryPerformanceCounter QueryPerformanceFrequency RaiseException
     ReadConsoleW ReadDirectoryChangesW ReadFile RegisterWaitForSingleObject ReleaseMutex
     ReleaseSemaphore RemoveDirectoryW ResetEvent ResumeThread RtlCaptureContext RtlUnwind
@@ -214,7 +214,7 @@ minimum(kernel32.dll 6.0 AcquireSRWLockExclusive CancelIoEx CancelSynchronousIo 
     CompareStringEx CreateEventExW CreateMutexExW CreateSemaphoreExW CreateThreadpool
     CreateThreadpoolIo CreateThreadpoolTimer CreateThreadpoolWait CreateThreadpoolWork
     DeleteProcThreadAttributeList EnumCalendarInfoExEx EnumSystemLocalesEx EnumTimeFormatsEx
-    FindNLSStringEx FlsAlloc FlsFree FlsGetValue FlsSetValue GetCalendarInfoEx
+    FindNLSStringEx FlsAlloc FlsFree FlsGetValue FlsSetValue FlushProcessWriteBuffers GetCalendarInfoEx
     GetCurrentProcessorNumber GetDynamicTimeZoneInformation GetFileInformationByHandleEx
     GetFinalPathNameByHandleW GetLocaleInfoEx GetProcessIdOfThread GetSystemDefaultLocaleName
     GetThreadId GetTickCount64 GetTimeZoneInformationForYear GetUserDefaultLocaleName
@@ -234,12 +234,16 @@ minimum(kernel32.dll 6.2 AddDllDirectory CreateFile2 GetCurrentThreadStackLimits
     SetDefaultDllDirectories SetProcessInformation)
 minimum(kernel32.dll 6.3 DiscardVirtualMemory)
 minimum(ntdll.dll 5.1 RtlInitUnicodeString RtlNtStatusToDosError)
-minimum(ole32.dll 5.1 CoCreateGuid CoInitializeEx CoTaskMemAlloc CoTaskMemFree CoUninitialize
+minimum(ole32.dll 5.1 CoCreateGuid CoInitializeEx CoTaskMemAlloc CoTaskMemFree CoTaskMemRealloc CoUninitialize
     CoWaitForMultipleHandles)
 minimum(ole32.dll 6.1 CoGetApartmentType)
 minimum(user32.dll 5.1 MessageBoxA)
-minimum(ws2_32.dll 6.0 FreeAddrInfoExW)
-minimum(ws2_32.dll 6.2 GetAddrInfoExCancel)
+# These are PE export floors. XP SP3 x86 and XP SP2 x64 have the
+# synchronous W exports but no GetAddrInfoExW entry in Ws2_32.dll.
+minimum(ws2_32.dll 5.1 FreeAddrInfoW GetAddrInfoW GetNameInfoW WSAConnect WSAEventSelect
+    WSAGetOverlappedResult WSAIoctl WSARecv WSASend WSASocketW)
+minimum(ws2_32.dll 6.0 FreeAddrInfoExW GetAddrInfoExW)
+minimum(ws2_32.dll 6.2 GetAddrInfoExCancel GetAddrInfoExOverlappedResult)
 
 # Major.minor cannot describe service pack or build prerequisites.
 set(note_DecodePointer "XP SP2")

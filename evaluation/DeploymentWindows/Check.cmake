@@ -39,8 +39,12 @@ list(LENGTH declared count)
 message(STATUS "Verified ${count} deployment table references")
 
 function(link_probe name mode)
+    set(subsystem 6.01)
+    if(mode MATCHES "^(XP|VISTA)_IMPORTS$")
+        set(subsystem 5.02)
+    endif()
     execute_process(COMMAND "${cl}" /nologo /MT /O1 /GS- "/D${mode}" "/Fe${name}.exe" "/Fo${name}.obj"
-        "${here}/probe.c" /link /nologo /SUBSYSTEM:CONSOLE,6.01 ${ARGN}
+        "${here}/probe.c" /link /nologo /SUBSYSTEM:CONSOLE,${subsystem} ${ARGN}
         WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
 endfunction()
 
@@ -108,16 +112,29 @@ expect(legacy.exe x64 6.0 fail "direct kernel32.dll!ResolveLocaleName requires W
     "direct ole32.dll!CoGetApartmentType requires Windows 6.1")
 expect(legacy.exe x64 6.1 pass "direct 11, delay 0, unverified 0")
 
+link_probe(xp XP_IMPORTS /NODEFAULTLIB /ENTRY:main /OSVERSION:5.2
+    kernel32.lib ole32.lib advapi32.lib ws2_32.lib)
+expect(xp.exe x64 5.2 pass "direct 15, delay 0, unverified 0")
+link_probe(vista VISTA_IMPORTS /NODEFAULTLIB /ENTRY:main /OSVERSION:5.2
+    kernel32.lib ws2_32.lib bcrypt.lib)
+expect(vista.exe x64 5.2 fail "direct ws2_32.dll!GetAddrInfoExW requires Windows 6.0"
+    "direct kernel32.dll!FlushProcessWriteBuffers requires Windows 6.0"
+    "direct bcrypt.dll!BCryptVerifySignature requires Windows 6.0")
+expect(vista.exe x64 6.0 pass "direct 3, delay 0, unverified 0")
+link_probe(vista_delay VISTA_IMPORTS kernel32.lib ws2_32.lib bcrypt.lib delayimp.lib /DELAYLOAD:ws2_32.dll)
+expect(vista_delay.exe x64 5.2 fail "delay ws2_32.dll!GetAddrInfoExW requires Windows 6.0")
+
 # The DNS cancellation and key derivation entry points have a higher
 # floor than the other imports from the same two modules.
 link_probe(async ASYNC_IMPORTS /NODEFAULTLIB /ENTRY:main kernel32.lib bcrypt.lib ws2_32.lib iphlpapi.lib)
 expect(async.exe x64 6.1 fail "direct ws2_32.dll!GetAddrInfoExCancel requires Windows 6.2"
+    "direct ws2_32.dll!GetAddrInfoExOverlappedResult requires Windows 6.2"
     "direct bcrypt.dll!BCryptKeyDerivation requires Windows 6.2")
-expect(async.exe x64 6.2 pass "direct 6, delay 0, unverified 0")
+expect(async.exe x64 6.2 pass "direct 7, delay 0, unverified 0")
 link_probe(async_delay ASYNC_IMPORTS kernel32.lib bcrypt.lib ws2_32.lib iphlpapi.lib
     delayimp.lib /DELAYLOAD:ws2_32.dll)
 expect(async_delay.exe x64 6.1 fail "delay ws2_32.dll!GetAddrInfoExCancel requires Windows 6.2")
-expect(async_delay.exe x64 6.2 pass "delay 2")
+expect(async_delay.exe x64 6.2 pass "delay 3")
 
 # Importing a familiar name from an unrelated DLL must not assign an OS floor.
 file(WRITE "${OUT}/private.def" "LIBRARY PrivateFixture.dll\nEXPORTS\n BCryptHash\n ByOrdinal @12 NONAME\n")
