@@ -131,6 +131,23 @@ counts, allocation patterns and outputs are defined in this directory. These
 numbers apply only to these inputs. The earlier Linux experiments had a different
 compiler and host and their exact managed binary was unavailable.
 
+## Windows DLL rebuilds
+
+In an x64 developer shell, give the delay-load check a fresh directory and
+two CLI builds in differently named folders. It freezes the ByRefArrays
+IL, native companion and an executable host with a direct import. It also
+adds the host's symbol to the generated import manifests.
+
+```powershell
+python -B evaluation/Performance/delay_compare.py "$PWD/artifacts/delay" ./artifacts/old/windaot.dll ./artifacts/new/windaot.dll --rounds 8 --jobs 4 --verify-last
+```
+
+The JSON records configure and build times separately, including changes
+to the hook, archive and linked executable. The final variant also checks
+symbol edits, Windows module aliases, DLL replacement, recovery of a
+missing import library and an unchanged build. The program must return
+100 before and after these edits with incremental GC both off and on.
+
 ## Build once and compare
 
 Run in an x64 MSVC developer PowerShell with CMake, Ninja, Python 3.10+,

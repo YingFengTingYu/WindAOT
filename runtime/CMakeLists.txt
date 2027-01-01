@@ -1804,6 +1804,17 @@ if(DN2CPP_APP_DIR)
         separate_arguments(DN2CPP_APP_LINK_LIBS_LIST NATIVE_COMMAND "${DN2CPP_APP_LINK_LIBS}")
     endif()
 
+    if(WIN32)
+        # Track both edits and creation/removal when reusing a build tree.
+        file(GLOB _dn2cpp_import_manifests CONFIGURE_DEPENDS
+            "${DN2CPP_APP_DIR}/pinvoke-libs.txt"
+            "${DN2CPP_APP_DIR}/pinvoke-symbols.txt"
+            "${DN2CPP_APP_DIR}/native-assets.txt")
+        if(_dn2cpp_import_manifests)
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_dn2cpp_import_manifests})
+        endif()
+    endif()
+
     if(EXISTS "${DN2CPP_APP_DIR}/pinvoke-libs.txt"
             AND NOT (EMSCRIPTEN AND (DN2CPP_GDEXTENSION OR DN2CPP_SHARED OR DN2CPP_DOTNET_MODULE)))
         file(STRINGS "${DN2CPP_APP_DIR}/pinvoke-libs.txt" DN2CPP_PINVOKE_LIBS)
@@ -2023,6 +2034,8 @@ if(DN2CPP_APP_DIR)
 
             set(_dn2cpp_unresolved_pinvoke_libs "")
             set(_dn2cpp_windows_delay_names "")
+            set(_dn2cpp_windows_delay_libs "")
+            set(_dn2cpp_windows_delay_keys "")
             set(_dn2cpp_static_native_assets "")
             set(_dn2cpp_windows_dll_keys "")
             if(WIN32)
@@ -2097,13 +2110,21 @@ if(DN2CPP_APP_DIR)
                             message(FATAL_ERROR
                                 "dn2cpp: package-native Windows DLL linking requires pinvoke-symbols.txt")
                         endif()
+                        # Manifest tokens can differ only in case and still
+                        # identify one packaged DLL on Windows.
+                        if(_dn2cpp_pinvoke_key IN_LIST _dn2cpp_windows_delay_keys)
+                            continue()
+                        endif()
+                        list(APPEND _dn2cpp_windows_delay_keys "${_dn2cpp_pinvoke_key}")
                         get_filename_component(_dn2cpp_delay_name "${_dn2cpp_matching_asset}" NAME)
-                        set(_dn2cpp_delay_def
-                            "${CMAKE_CURRENT_BINARY_DIR}/dn2cpp-delay-${_dn2cpp_pinvoke_lib}.def")
-                        set(_dn2cpp_delay_lib
-                            "${CMAKE_CURRENT_BINARY_DIR}/dn2cpp-delay-${_dn2cpp_pinvoke_lib}.lib")
+                        set(_dn2cpp_delay_base "${CMAKE_CURRENT_BINARY_DIR}/dn2cpp-delay-${_dn2cpp_pinvoke_key}")
+                        set(_dn2cpp_delay_def "${_dn2cpp_delay_base}.def")
+                        if(CMAKE_CONFIGURATION_TYPES)
+                            string(APPEND _dn2cpp_delay_base "-$<CONFIG>")
+                        endif()
+                        set(_dn2cpp_delay_lib "${_dn2cpp_delay_base}.lib")
                         set(_dn2cpp_delay_def_text "LIBRARY \"${_dn2cpp_delay_name}\"\nEXPORTS\n")
-                        set(_dn2cpp_delay_symbol_count 0)
+                        set(_dn2cpp_delay_exports "")
                         file(STRINGS "${DN2CPP_APP_DIR}/pinvoke-symbols.txt" _dn2cpp_pinvoke_symbols)
                         foreach(_dn2cpp_pinvoke_symbol_line IN LISTS _dn2cpp_pinvoke_symbols)
                             string(REPLACE "\t" ";" _dn2cpp_pinvoke_symbol_parts
@@ -2112,29 +2133,38 @@ if(DN2CPP_APP_DIR)
                             if(_dn2cpp_pinvoke_symbol_part_count EQUAL 2)
                                 list(GET _dn2cpp_pinvoke_symbol_parts 0 _dn2cpp_pinvoke_symbol_module)
                                 list(GET _dn2cpp_pinvoke_symbol_parts 1 _dn2cpp_pinvoke_symbol_name)
-                                if(_dn2cpp_pinvoke_symbol_module STREQUAL _dn2cpp_pinvoke_lib
+                                _dn2cpp_pinvoke_module_key(_dn2cpp_symbol_key "${_dn2cpp_pinvoke_symbol_module}")
+                                if(_dn2cpp_symbol_key STREQUAL _dn2cpp_pinvoke_key
+                                        AND NOT _dn2cpp_pinvoke_symbol_name IN_LIST _dn2cpp_delay_exports
                                         AND _dn2cpp_pinvoke_symbol_name MATCHES "^[A-Za-z_][A-Za-z0-9_]*$")
                                     string(APPEND _dn2cpp_delay_def_text "    ${_dn2cpp_pinvoke_symbol_name}\n")
-                                    math(EXPR _dn2cpp_delay_symbol_count "${_dn2cpp_delay_symbol_count} + 1")
+                                    list(APPEND _dn2cpp_delay_exports "${_dn2cpp_pinvoke_symbol_name}")
                                 endif()
                             endif()
                         endforeach()
+                        list(LENGTH _dn2cpp_delay_exports _dn2cpp_delay_symbol_count)
                         if(_dn2cpp_delay_symbol_count EQUAL 0)
                             message(FATAL_ERROR
                                 "dn2cpp: pinvoke-symbols.txt contains no exports for ${_dn2cpp_pinvoke_lib}")
                         endif()
-                        file(WRITE "${_dn2cpp_delay_def}" "${_dn2cpp_delay_def_text}")
                         _dn2cpp_windows_delay_machine(_dn2cpp_windows_lib_machine "${_dn2cpp_matching_asset}")
-                        execute_process(COMMAND "${CMAKE_AR}" /nologo
-                            "/def:${_dn2cpp_delay_def}" "/out:${_dn2cpp_delay_lib}"
-                            "/machine:${_dn2cpp_windows_lib_machine}"
-                            RESULT_VARIABLE _dn2cpp_delay_lib_result
-                            OUTPUT_VARIABLE _dn2cpp_delay_lib_output
-                            ERROR_VARIABLE _dn2cpp_delay_lib_error)
-                        if(NOT _dn2cpp_delay_lib_result EQUAL 0 OR NOT EXISTS "${_dn2cpp_delay_lib}")
-                            message(FATAL_ERROR
-                                "dn2cpp: failed to construct an import library for ${_dn2cpp_delay_name}: ${_dn2cpp_delay_lib_output}${_dn2cpp_delay_lib_error}")
+                        # lib.exe reads only the .def, not the DLL. Keep its
+                        # input timestamp stable and let the build recover a
+                        # missing archive without requiring a manual configure.
+                        file(CONFIGURE OUTPUT "${_dn2cpp_delay_def}" CONTENT "@_dn2cpp_delay_def_text@" @ONLY)
+                        set(_dn2cpp_delay_inputs "${_dn2cpp_delay_def}")
+                        if(IS_ABSOLUTE "${CMAKE_AR}")
+                            list(APPEND _dn2cpp_delay_inputs "${CMAKE_AR}")
                         endif()
+                        add_custom_command(OUTPUT "${_dn2cpp_delay_lib}"
+                            BYPRODUCTS "${_dn2cpp_delay_base}.exp"
+                            COMMAND "${CMAKE_AR}" /nologo
+                                "/def:${_dn2cpp_delay_def}" "/out:${_dn2cpp_delay_lib}"
+                                "/machine:${_dn2cpp_windows_lib_machine}"
+                            DEPENDS ${_dn2cpp_delay_inputs}
+                            COMMENT "Creating delay import library for ${_dn2cpp_delay_name}"
+                            VERBATIM)
+                        list(APPEND _dn2cpp_windows_delay_libs "${_dn2cpp_delay_lib}")
                         target_link_libraries(${DN2CPP_APP_NAME} PRIVATE "${_dn2cpp_delay_lib}" delayimp)
                         target_link_options(${DN2CPP_APP_NAME} PRIVATE "/DELAYLOAD:${_dn2cpp_delay_name}")
                         list(APPEND _dn2cpp_windows_delay_names "${_dn2cpp_delay_name}")
@@ -2196,6 +2226,8 @@ if(DN2CPP_APP_DIR)
                 endif()
             endif()
             if(_dn2cpp_windows_delay_names)
+                add_custom_target(${DN2CPP_APP_NAME}_delay_imports DEPENDS ${_dn2cpp_windows_delay_libs})
+                add_dependencies(${DN2CPP_APP_NAME} ${DN2CPP_APP_NAME}_delay_imports)
                 set(_dn2cpp_delay_hook "${CMAKE_CURRENT_BINARY_DIR}/dn2cpp_delay_hook.cpp")
                 set(_dn2cpp_delay_hook_text [=[
 #include <windows.h>
@@ -2242,7 +2274,7 @@ static FARPROC WINAPI dn2cpp_delay_hook(unsigned notification, PDelayLoadInfo in
 
 extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
 ]=])
-                file(WRITE "${_dn2cpp_delay_hook}" "${_dn2cpp_delay_hook_text}")
+                file(CONFIGURE OUTPUT "${_dn2cpp_delay_hook}" CONTENT "@_dn2cpp_delay_hook_text@" @ONLY)
                 target_sources(${DN2CPP_APP_NAME} PRIVATE "${_dn2cpp_delay_hook}")
             endif()
             set(DN2CPP_PINVOKE_LIBS ${_dn2cpp_unresolved_pinvoke_libs})
