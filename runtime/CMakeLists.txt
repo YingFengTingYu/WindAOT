@@ -1279,10 +1279,10 @@ else()
         endif()
     endforeach()
     # The Unix file PAL exposes Int64 offsets and timestamps even on ILP32.
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT DN2CPP_LINUX_LIBC STREQUAL "bionic" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
         set_property(SOURCE ${DN2CPP_PLATFORM_SRCS} APPEND PROPERTY
             COMPILE_DEFINITIONS _FILE_OFFSET_BITS=64 _TIME_BITS=64)
-    elseif(ANDROID AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    elseif((ANDROID OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "bionic")) AND CMAKE_SIZEOF_VOID_P EQUAL 4)
         # Bionic supports large file offsets but retains its ILP32 time_t.
         set_property(SOURCE ${DN2CPP_PLATFORM_SRCS} APPEND PROPERTY
             COMPILE_DEFINITIONS _FILE_OFFSET_BITS=64)

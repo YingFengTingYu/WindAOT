@@ -1,0 +1,26 @@
+Generated disposable RSA and EC identities, two roots and an intermediate.
+PASS native-stock rsa TLS1.2 ok sync
+PASS native-stock rsa TLS1.2 ok async
+PASS native-stock rsa TLS1.3 ok sync
+PASS native-stock rsa TLS1.3 ok async
+PASS native-stock ec TLS1.2 ok sync
+PASS native-stock ec TLS1.2 ok async
+PASS native-stock ec TLS1.3 ok sync
+PASS native-stock ec TLS1.3 ok async
+PASS stock-native rsa TLS1.2 ok sync
+PASS stock-native rsa TLS1.2 ok async
+PASS stock-native rsa TLS1.3 ok sync
+PASS stock-native rsa TLS1.3 ok async
+PASS stock-native ec TLS1.2 ok sync
+PASS stock-native ec TLS1.2 ok async
+PASS stock-native ec TLS1.3 ok sync
+PASS stock-native ec TLS1.3 ok async
+PASS native-native rsa TLS1.2 ok sync
+PASS native-native rsa TLS1.2 ok async
+PASS native-native rsa TLS1.3 ok sync
+PASS native-native rsa TLS1.3 ok async
+PASS native-native ec TLS1.2 ok sync
+PASS native-native ec TLS1.2 ok async
+PASS native-native ec TLS1.3 ok sync
+PASS native-native ec TLS1.3 ok async
+Public SslStream 24/24

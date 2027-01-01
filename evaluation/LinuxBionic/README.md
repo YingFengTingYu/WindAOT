@@ -121,3 +121,36 @@ least five collections. UnixCrypto tests SHA256 and RSA sign/verify using the
 portable backend; it does not prove SslStream. The x64 execution used the AOSP
 host embedded loader directly on the cloud Linux CPU; ARM64 used the official
 Bionic userspace under QEMU. SslStream is still being validated.
+
+## TLS positive interoperability (64-bit)
+
+The existing `PortableTLS/Managed` Probe and fixture generator were used
+unchanged: RSA and EC identities, TLS 1.2 and 1.3, sync and async, native-stock,
+stock-native and native-native. Both modes cover payload delivery and orderly
+TLS closure. Each architecture passed **24/24** cases (`tls/*-positive.log`).
+The x64 AOSP embedded host CRT requires actual Bionic timezone data; the first
+run without `ANDROID_TZDATA_ROOT` passed only 8/24, with the Bionic libc abort
+`make_path: ANDROID_TZDATA_ROOT not set!`. Use the official Android 15 tzdata
+from `platform/system/timezone` tag `android-15.0.0_r1`,
+`output_data/iana/tzdata`, Git blob `7f21189a6c4cd471bd65720e9a3904966245986e`,
+placed under `$ANDROID_TZDATA_ROOT/etc/tz/tzdata` in the target environment.
+The environment variable is per-process, not a global trust or timezone change.
+No SSL certificate verification was disabled. ARM64 device userspace needed no
+host timezone override. This is positive interoperability, not comprehensive
+negative certificate-policy verification.
+
+## 32-bit BCL and native runtime construction
+
+The locked source CoreLibs `corelib-arm.json` and `corelib-x86.json` use Linux
+CoreCLR target definitions, not Android managed framework assemblies. The
+four-target pack verifies 199 files in two shared layers. No official 32-bit
+Linux-Bionic runtime pack is assumed: the generated project selects WindAOT's
+built-in Unix PAL. TargetProfiles tests pass. Both 32-bit native runtime
+archives build successfully with Bionic's actual ILP32 `time_t` and 64-bit
+file offsets. The independent `time64-preflight.c` control demonstrated
+`statx` and `utimensat_time64` on both AOSP Bionic device userlands via QEMU:
+4,294,967,314-byte sparse file, timestamp 2,272,233,845, `sizeof(time_t)=4`.
+The Linux/Bionic-only PAL now selects those kernel interfaces where available,
+with checked Bionic time32 fallbacks on older kernels. Android app behavior,
+glibc, musl and 64-bit Bionic PAL paths are unchanged. Actual 32-bit WindAOT
+application regression is pending.

@@ -27,4 +27,6 @@ x64 validation fixture is available from `evaluation/LinuxBionic/prepare_host_x6
 in the WindAOT source repository. The host SDK mode uses the AOSP embedded
 linker and no PT_INTERP. Use the matching Bionic shared-library directory for
 execution; do not add glibc libraries to that directory. The NDK mode instead
-uses `/system/bin/linker64` for Bionic userspaces with that interpreter.
+uses `/system/bin/linker64` (64-bit) or `/system/bin/linker` (32-bit).
+ARM32 selects ARMv7 softfp, not Linux ARM hard-float. AOSP embedded host SDK
+mode remains x64/ARM64 only.

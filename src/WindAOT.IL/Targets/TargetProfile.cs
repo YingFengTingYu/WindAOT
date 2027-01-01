@@ -196,8 +196,8 @@ internal sealed class TargetProfile
             throw new ArgumentException("--linux-libc glibc, musl or bionic requires --platform linux.");
         if (linuxLibc is "musl" or "bionic" && minOS != null)
             throw new ArgumentException("--min-os sets a glibc symbol-version ceiling, not a non-glibc version.");
-        if (linuxLibc == "bionic" && architecture is not ("x64" or "arm64"))
-            throw new ArgumentException("Linux Bionic requires the explicit x64 or arm64 target.");
+        if (linuxLibc == "bionic" && architecture is not ("x64" or "arm64" or "x86" or "arm32"))
+            throw new ArgumentException("Linux Bionic requires an explicit x64, arm64, x86 or arm32 target.");
         if (linuxLibc == "musl" && architecture is not ("x64" or "arm64" or "x86" or "arm32" or "riscv64" or "s390x" or "ppc64le" or "ppc64" or "loongarch64" or "armv5" or "armv6" or "mips64" or "mips64le" or "mips32le" or "mips32" or "riscv32" or "ppc32" or "sh4"))
             throw new ArgumentException("The experimental musl targets are x64, arm64, x86, arm32, riscv64, s390x, ppc64le, ppc64, loongarch64, armv5, armv6, mips64, mips64le, mips32le, mips32, riscv32, ppc32 and sh4.");
         if (platform != "windows" && (windowsModel ?? windowsSdk ?? windowsToolset ?? windowsFamily) != null)
@@ -218,6 +218,7 @@ internal sealed class TargetProfile
             "x64" => (TargetCpu.X64, windows ? "win64" : "sysv-amd64", "x86-64"),
             "arm64" => (TargetCpu.Arm64, windows ? "windows-arm64" : "aapcs64", "armv8-a"),
             "arm32" when windows => (TargetCpu.Arm32, "windows-armnt", "armv7-thumb2-vfpv3-d32-neon"),
+            "arm32" when linuxLibc == "bionic" => (TargetCpu.Arm32, "aapcs32-softfp", "armv7-a"),
             "arm32" when !windows => (TargetCpu.Arm32, "aapcs32", "arm"),
             "ppc64" when !windows => (TargetCpu.Ppc64, linuxLibc == "musl" ? "ppc64-elfv2" : "ppc64", "powerpc64"),
             "ppc64le" when !windows => (TargetCpu.Ppc64le, "ppc64le", "powerpc64le"),

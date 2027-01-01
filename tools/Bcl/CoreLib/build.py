@@ -27,7 +27,7 @@ TARGETS = (
     "linux-mips32le", "linux-sparc64", "linux-armv5", "linux-mips64",
     "linux-mips64le", "linux-sh4", "linux-loongarch32", "win-arm",
     "linux-musl-x64", "linux-musl-arm64", "linux-musl-x86", "linux-musl-arm", "linux-musl-riscv64", "linux-musl-s390x", "linux-musl-ppc64le", "linux-musl-ppc64", "linux-musl-loongarch64", "linux-musl-armv5", "linux-musl-armv6", "linux-musl-mips64", "linux-musl-mips64le", "linux-musl-mips32le", "linux-musl-mips32", "linux-musl-riscv32", "linux-musl-ppc32", "linux-musl-sh4",
-    "linux-bionic-x64", "linux-bionic-arm64",
+    "linux-bionic-x64", "linux-bionic-arm64", "linux-bionic-x86", "linux-bionic-arm",
 )
 # CPU -> (pointer bits, System.Runtime.InteropServices.Architecture member, value).
 # -1 is WindAOT's unknown Architecture, never substituted with a different CPU.
