@@ -45,7 +45,8 @@ def main():
     first = out / "stage"
     root = out / "moved external pack"
     manifest = root / "windaot-runtime.json"
-    targets = ("win-x64", "linux-x64", "android-arm64", "linux-arm")
+    apple = ("ios-arm64", "iossimulator-arm64")
+    targets = ("win-x64", "linux-x64", "android-arm64", "linux-arm", *apple)
     run("stage", [*producer, "stage", args.source.resolve(strict=True), first, *targets])
     # A different label on a project-built, delay-signed fixture changes both
     # the actual CoreLib product identity and the aggregate IL digest.
@@ -78,12 +79,57 @@ def main():
                     "Expected the external product identity to survive ILDiet")
 
     raw = out / "vendor"
-    run("official-stage", [*producer, "stage", args.official.resolve(strict=True), raw, "linux-x64"])
+    run("official-stage", [*producer, "stage", args.official.resolve(strict=True), raw, "linux-x64", *apple])
     if args.openssl_pal:
         dynamic = raw / "targets/linux-x64/native/libSystem.Security.Cryptography.Native.OpenSsl.so"
         shutil.copyfile(args.openssl_pal, dynamic)
     run("official-seal", [*producer, "seal", raw, "example.vendor", "11.0.1"])
     convert("official-linux-x64", "linux-x64", raw)
+    # arm64 device and simulator images have the same CPU and Darwin
+    # ReadyToRun machine code. A new digest cannot authorize swapping them.
+    for label, directory, reason in (("official", raw, "cannot be used as"), ("source", root, "WindAOT.Target")):
+        phone, simulator = apple
+        candidate = directory / "targets" / phone
+        peer = directory / "targets" / simulator
+        catalogue = directory / manifest.name
+        saved = catalogue.read_bytes()
+        verify = [*producer, "verify", directory]
+        for file, expected in ((candidate / "managed" / core, reason),
+                               (candidate / "native/libSystem.Native.a", "Mach-O ABI")):
+            data = file.read_bytes()
+            try:
+                shutil.copyfile(peer / file.relative_to(candidate), file)
+                updated = json.loads(saved)
+                entry = updated["targets"][phone]
+                if file.name == core:
+                    rows = {f.name: digest(f) for f in file.parent.glob("*.dll")}
+                    entry.update(coreLibSha256=rows[core], managedSha256=inventory(rows),
+                                 implementationVersion=updated["targets"][simulator]["implementationVersion"])
+                else:
+                    entry["native"][file.name] = digest(file)
+                catalogue.write_text(json.dumps(updated), encoding="utf-8")
+                run(f"{label}-wrong-apple-{file.parent.name}-resealed", verify, expected)
+            finally:
+                file.write_bytes(data)
+                catalogue.write_bytes(saved)
+        run(label + "-apple-restored", verify)
+    # A declared and correctly hashed System.Native archive can still depend
+    # on minipal. A vendor omitting it must supply a self-contained archive.
+    companion = root / "targets/ios-arm64/native/libaotminipal.a"
+    saved = manifest.read_bytes()
+    content = companion.read_bytes()
+    try:
+        changed = json.loads(saved)
+        entry = changed["targets"]["ios-arm64"]
+        companion.unlink()
+        del entry["native"][companion.name]
+        entry["capabilities"].remove("minipal")
+        manifest.write_text(json.dumps(changed), encoding="utf-8")
+        run("missing-apple-minipal", [*command, *flags("ios-arm64"), "--external-runtime-pack", root],
+            "Supply a matching libaotminipal.a")
+    finally:
+        companion.write_bytes(content)
+        manifest.write_bytes(saved)
     if args.openssl_pal:
         selected = convert("vendor-openssl", "linux-x64", raw, ("--crypto-backend", "openssl"))
         require(selected["openSslLibrarySha256"] == digest(dynamic), "Wrong dynamic provider identity")

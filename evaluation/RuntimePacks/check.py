@@ -12,7 +12,15 @@ def flags(rid):
         abi = rid.removeprefix("windaot-experimental-android-")
         sdk = ["--min-os", "35"] if abi == "riscv64" else ["--ndk-version", "16.1.4479499", "--min-os", "21"]
         return ["--platform", "android", "--abi", abi, *sdk]
-    os_name, cpu = rid.split("-")
+    os_name, cpu = rid.rsplit("-", 1)
+    if os_name in ("linux-musl", "linux-bionic"):
+        return ["--platform", "linux", "--linux-libc", os_name.removeprefix("linux-"),
+                "--target", "arm32" if cpu == "arm" else cpu]
+    if os_name in ("ios", "iossimulator"):
+        return ["--platform", "ios", "--abi", "simulator" if os_name == "iossimulator" else "device",
+                "--target", "arm32" if cpu == "arm" else cpu]
+    if os_name == "osx":
+        return ["--platform", "macos", "--target", cpu]
     return ["--platform", "windows" if os_name == "win" else os_name,
             "--target", "arm32" if cpu == "arm" else cpu]
 
@@ -59,7 +67,8 @@ def main():
             "Missing, unknown or duplicate target")
     out.mkdir(parents=True)
     command = ["dotnet", tool] if tool.suffix == ".dll" else [tool]
-    common = ["--check", "--invariant-globalization", "true", "--portable-http", "--jobs", "2"]
+    common = ["--check", "--invariant-globalization", "true", "--portable-http",
+              "--jobs", os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or "2"]
     if external or args.runtime_pack:
         common.extend(["--external-runtime-pack" if external else "--runtime-pack", bundle])
     if args.no_ildiet:
@@ -67,11 +76,23 @@ def main():
     before = digest(image)
     env = dict(os.environ, NUGET_PACKAGES=str(out / "empty-cache"))
     results = []
+    missing_pal = []
     for rid in selected:
         directory = out / rid
         with (out / (rid + ".log")).open("xb") as log:
             result = subprocess.run([*command, image, *common, *flags(rid), "--report", directory],
                                     cwd=out, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=180)
+        # The audited 32-bit Apple source builds supply managed IL only. They
+        # cannot pass a native import check without a matching external PAL.
+        if rid in ("osx-x86", "ios-arm", "ios-armv6") and (
+                origin == "source" or external and "libSystem.Native.a" not in targets[rid]["native"]):
+            text = (out / (rid + ".log")).read_text(encoding="utf-8", errors="replace")
+            reason = f"The selected {rid} pack lacks libSystem.Native.a"
+            require(result.returncode == 2 and reason in text and digest(image) == before,
+                    f"Expected explicit missing Apple PAL for {rid}, see {rid}.log")
+            missing_pal.append(rid)
+            print("NO PAL", rid, "verified missing archive diagnostic", flush=True)
+            continue
         require(result.returncode == 0, f"Conversion failed for {rid}, see {rid}.log")
         report = json.loads((directory / "summary.json").read_bytes())
         pack, profile = report["runtimePack"], report["targetProfile"]
@@ -99,19 +120,31 @@ def main():
                     and pack["runtimeCommit"] == lock["runtimeCommit"] and pack["vmrCommit"] == lock["vmrCommit"],
                     f"Locked identity drift for {rid}")
             native = lock["packages"].get(rid, {}).get("native", {})
+        os_name = rid.split("-")[0]
+        if os_name in ("osx", "ios", "iossimulator"):
+            sdk, platform = {"osx": ("macosx", 1), "ios": ("iphoneos", 2),
+                             "iossimulator": ("iphonesimulator", 7)}[os_name]
+            if not external:
+                native = lock["packages"]["nativeaot." + rid]["native"]
+            require(pack["palSha256"] == native and profile["libc"] == "libSystem"
+                    and profile["sdkName"] == sdk and profile["machPlatform"] == platform
+                    and profile["simulator"] == (os_name == "iossimulator"), f"Wrong Apple ABI or PAL for {rid}")
         require(report["passedStaticAnalysis"] and digest(image) == report["inputs"][0]["sha256"].lower() == before
                 and report["ilDiet"] != args.no_ildiet, f"Input or analysis drift for {rid}")
         metrics = report["measurement"]
         require(metrics["runStatus"] == "completed" and metrics["symbolAuditStatus"] == "executed"
                 and metrics["failedBodyCount"] == metrics["recordedGapCount"] == "0", f"Incomplete check for {rid}")
         if rid.startswith("linux-"):
+            libc = rid.split("-")[1] if rid.count("-") == 2 else "glibc"
+            require(profile["libc"] == libc, f"Wrong Linux libc for {rid}")
             dynamic = native.get("libSystem.Security.Cryptography.Native.OpenSsl.so")
             require(pack.get("openSslLibrarySha256") == dynamic, f"Unexpected OpenSSL PAL identity for {rid}")
         results.append({"rid": rid, "profile": profile, "pack": pack, "measurement": report["measurement"]})
         print("PASS", rid, profile["dataModel"], profile["byteOrder"], pack["managedSha256"][:12], flush=True)
-    require(len({r["pack"]["coreLibSha256"] for r in results}) == len(selected), "Reused a foreign CoreLib")
+    require(len({r["pack"]["coreLibSha256"] for r in results}) + len(missing_pal) == len(selected),
+            "Reused a foreign CoreLib")
     require(digest(catalogue) == stamp, "Catalogue changed during the matrix")
-    (out / "matrix.json").write_text(json.dumps(dict(input=before, results=results), indent=2) + "\n",
+    (out / "matrix.json").write_text(json.dumps(dict(input=before, results=results, missingPal=missing_pal), indent=2) + "\n",
                                      encoding="utf-8")
     print("PASS", len(results), origin, "static conversions, one input", before)
 

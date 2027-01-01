@@ -13,10 +13,7 @@ internal sealed partial class MethodCompiler
         if (!indirect && !autoLayout)
             return false;
 
-        var reader = callee.Module.Reader;
-        bool disabled = reader.IsAssembly && reader.GetAssemblyDefinition().GetCustomAttributes().Any(h =>
-            Compilation.AttributeTypeName(reader, reader.GetCustomAttribute(h)) ==
-                "System.Runtime.CompilerServices.DisableRuntimeMarshallingAttribute");
+        bool disabled = Compilation.RuntimeMarshallingDisabled(callee.Module.Reader);
 
         // Array elements have a separate marshaller. Do not infer its behavior
         // from a value's layout. Enums use their underlying integer type,

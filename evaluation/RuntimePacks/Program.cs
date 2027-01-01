@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
@@ -33,6 +34,108 @@ static bool Legacy(TargetProfile p) => p.System == TargetSystem.Android &&
 static RuntimePack Open(TargetProfile p, string dir) =>
     RuntimePack.ResolveTarget(p, dir, legacy: Legacy(p), invariant: true);
 
+static void CheckApple(string root)
+{
+    using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "windaot-runtime.json")));
+    bool external = doc.RootElement.GetProperty("format").GetString() == RuntimePack.ExternalFormat;
+    RuntimePack Read(TargetProfile target) => RuntimePack.ResolveTarget(target, root, external: external);
+    var mobile = TargetProfile.Resolve("ios", "arm64", "device", null);
+    var simulator = TargetProfile.Resolve("ios", "arm64", "simulator", null);
+    var tmp = Directory.CreateTempSubdirectory("WindAOT-apple-");
+    try
+    {
+        string imports = Path.Combine(tmp.FullName, "apple-pal-imports.txt");
+        File.WriteAllLines(imports, ["libSystem.Native\tSystemNative_Read",
+            "libSystem.Globalization.Native\tGlobalizationNative_ToAscii",
+            "libSystem.Security.Cryptography.Native.Apple\tAppleCryptoNative_GetRandomBytes",
+            "libSystem.Net.Security.Native\tNetSecurityNative_AcceptSecContext"]);
+        foreach (var (rid, min) in new[] { ("osx-arm64", "14.0"), ("osx-x64", "14.0"),
+            ("ios-arm64", "13.0"), ("iossimulator-arm64", "14.0"), ("iossimulator-x64", "13.0") })
+        {
+            var p = RuntimePack.ExternalProfile(rid);
+            var pack = Read(p);
+            Require(pack.NativeLibraries.Count == 5, "Missing Apple PAL for " + rid);
+            Require(pack.Selection(p)!.AppleSimulator == p.Apple!.Simulator, "Wrong simulator selection " + rid);
+            var floor = TargetProfile.Resolve(p.RidOS, p.Architecture, null, min);
+            pack.ValidateApplePal(tmp.FullName, floor);
+            if (rid != "iossimulator-arm64") // The ABI itself already requires iOS 14.0.
+                Reject(() => pack.Selection(TargetProfile.Resolve(p.RidOS, p.Architecture, null,
+                    min == "14.0" ? "13.9" : "12.9")), "--min-os " + min);
+            pack.Verify();
+        }
+        var phone = Read(mobile);
+        Reject(() => phone.Selection(simulator), "cannot be used");
+        File.WriteAllText(imports, "libSystem.Native\tSystemNative_NotAnExport\n");
+        Reject(() => phone.ValidateApplePal(tmp.FullName, mobile), "Missing Apple PAL export");
+        File.WriteAllText(imports, "libSystem.Native\tGlobalizationNative_ToAscii\n");
+        Reject(() => phone.ValidateApplePal(tmp.FullName, mobile), "Missing Apple PAL export");
+        string path = phone.NativeLibraries.Single(p => Path.GetFileName(p) == "libSystem.Native.a");
+        var bytes = File.ReadAllBytes(path);
+        Reject(() => ApplePackPal.Read(bytes, path, simulator), "Mach-O ABI");
+        Reject(() => ApplePackPal.Read(bytes, path, Desktop("macos", "arm64")), "Mach-O ABI");
+        Reject(() => ApplePackPal.Read(bytes, path, Desktop("iossimulator", "x64")), "Mach-O ABI");
+        Reject(() => ApplePackPal.Read(bytes.AsSpan(0, bytes.Length - 1), path, mobile), "Mach-O ABI");
+        // A compatible first object cannot hide a different final member.
+        int last = bytes.AsSpan().LastIndexOf(new byte[] { 0xcf, 0xfa, 0xed, 0xfe, 12, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0 });
+        Require(last > 0, "Expected a little-endian arm64 MH_OBJECT member");
+        bytes[last + 8] = 2; // arm64e
+        Reject(() => ApplePackPal.Read(bytes, path, mobile), "Mach-O ABI");
+    }
+    finally { tmp.Delete(recursive: true); }
+    Console.WriteLine("PASS Apple device and simulator PALs, deployment floors, imports and mixed archives");
+}
+
+if (args is ["--apple", var appleRoot])
+{
+    CheckApple(Path.GetFullPath(appleRoot));
+    return;
+}
+
+if (args is ["--apple-objects"])
+{
+    // Exercise legacy LC_VERSION_MIN_* records with actual compiler output.
+    // These freestanding objects need no headers, SDK or runtime library.
+    var tmp = Directory.CreateTempSubdirectory("WindAOT-MachO-");
+    try
+    {
+        void Xcrun(params string[] arguments)
+        {
+            var command = new ProcessStartInfo("xcrun") { WorkingDirectory = tmp.FullName };
+            foreach (var arg in arguments) command.ArgumentList.Add(arg);
+            using var process = Process.Start(command)!;
+            process.WaitForExit();
+            Require(process.ExitCode == 0, "Failed to run xcrun " + string.Join(" ", arguments));
+        }
+        const string archive = "libSystem.Native.a";
+        File.WriteAllText(Path.Combine(tmp.FullName, "width.c"),
+            "unsigned SystemNative_MeasurePointerWidth(void) { return sizeof(void *); }\n");
+        var fixtures = new[]
+        {
+            ("osx-x86", "i386-apple-macos10.9", "10.9.0"),
+            ("ios-armv6", "armv6-apple-ios4.2", "4.2.0"),
+            ("ios-arm", "armv7-apple-ios8.0", "8.0.0"),
+            ("iossimulator-x64", "x86_64-apple-ios8.0-simulator", "8.0.0")
+        };
+        foreach (var (rid, triple, floor) in fixtures)
+        {
+            Xcrun("clang", "-target", triple, "-ffreestanding", "-nostdinc", "-isysroot", "/",
+                "-c", "width.c", "-o", "width.o");
+            Xcrun("ar", "-rcs", archive, "width.o");
+            var bytes = File.ReadAllBytes(Path.Combine(tmp.FullName, archive));
+            var pal = ApplePackPal.Read(bytes, archive, RuntimePack.ExternalProfile(rid));
+            Require(pal.Minimum == Version.Parse(floor) && pal.Symbols.Contains("SystemNative_MeasurePointerWidth"),
+                "Wrong Mach-O version or missing test export for " + rid);
+            foreach (var (other, _, _) in fixtures)
+                if (rid != other)
+                    Reject(() => ApplePackPal.Read(bytes, archive, RuntimePack.ExternalProfile(other)), "Mach-O ABI");
+            File.Delete(Path.Combine(tmp.FullName, archive));
+            Console.WriteLine($"PASS {rid} Mach-O object and archive, min {floor} (no link or execution)");
+        }
+    }
+    finally { tmp.Delete(recursive: true); }
+    return;
+}
+
 static string? Requested(string json)
 {
     using var doc = JsonDocument.Parse(json);
@@ -57,9 +160,18 @@ foreach (string cpu in new[] { "x86", "x64", "arm64", "arm32" }) profiles.Add(De
 foreach (string cpu in new[] { "x86", "x64", "arm32", "arm64", "armv6", "ppc64le", "ppc64", "ppc32",
     "s390x", "riscv64", "riscv32", "mips32", "mips32le", "loongarch64", "sparc64",
     "armv5", "mips64", "mips64le", "sh4", "loongarch32" })
+{
     profiles.Add(Desktop("linux", cpu));
+    if (cpu is not ("sparc64" or "loongarch32"))
+        profiles.Add(TargetProfile.Resolve("linux", cpu, null, null, linuxLibc: "musl"));
+    if (cpu is "x86" or "x64" or "arm32" or "arm64")
+        profiles.Add(TargetProfile.Resolve("linux", cpu, null, null, linuxLibc: "bionic"));
+}
 foreach (string abi in new[] { "arm64-v8a", "armeabi-v7a", "x86", "x86_64", "armeabi", "mips", "mips64", "riscv64" })
     profiles.Add(Android(abi));
+foreach (string rid in new[] { "osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64", "iossimulator-x64",
+    "osx-x86", "ios-arm", "ios-armv6" })
+    profiles.Add(RuntimePack.ExternalProfile(rid));
 
 const string Manifest = "windaot-runtime.json";
 var win = Desktop("windows", "x64");
@@ -107,7 +219,9 @@ foreach (string root in args.Select(Path.GetFullPath))
     var doc = JsonNode.Parse(json)!.AsObject();
     var targets = doc["targets"]!.AsObject();
     bool source = targets["win-x64"]!["origin"]!.GetValue<string>() == "source";
-    Require(targets.Count == (source ? profiles.Count : 9), "Expected a complete locked target collection");
+    int expected = profiles.Count(p => source || RuntimeBaseline.HasOfficial(p.ImplementationIdentifier!));
+    Require(targets.Count == expected, "Expected a complete locked target collection");
+    CheckApple(root);
     var linuxPack = Open(linux, root);
     var contractVersion = new Version(11, 0, 0, 0);
     linuxPack.RequireReference("app", "System.Runtime", contractVersion, 0xb03f5f7f11d50a3a, true);
@@ -118,6 +232,12 @@ foreach (string root in args.Select(Path.GetFullPath))
     Reject(() => linuxPack.RequireReference("app", "System.Private.CoreLib", contractVersion, null, false),
         "Framework reference mismatch");
     Reject(() => linuxPack.Selection(Desktop("linux", "arm64")), "cannot be used");
+    foreach (var libc in new[] { "musl", "bionic" })
+    {
+        var other = TargetProfile.Resolve("linux", "x64", null, null, linuxLibc: libc);
+        Reject(() => linuxPack.Selection(other), "cannot be used");
+        Reject(() => Open(other, root).Selection(linux), "cannot be used");
+    }
     Reject(() => Open(win, root).Selection(win, CryptoProvider.MbedTls), "Linux target");
     Require(linuxPack.Selection(linux, CryptoProvider.MbedTls)!.Identity !=
         linuxPack.Selection(linux, CryptoProvider.OpenSsl)!.Identity, "Distinct provider identities");
@@ -135,7 +255,7 @@ foreach (string root in args.Select(Path.GetFullPath))
         Require(pack.Rid == rid && pack.Flavor == "CoreCLR" && pack.SourceBuilt == source && pack.Bundled, rid);
         Require(pack.Assemblies.Count == 181 && pack.NativeNotices().All(File.Exists), rid);
         Require(pack.NativeLibraries.Count == (!RuntimeBaseline.HasOfficial(rid) || p.System == TargetSystem.Windows
-            ? 0 : p.System == TargetSystem.Linux ? 3 : 4), "Wrong PAL " + rid);
+            ? 0 : p.IsApple ? 5 : p.System == TargetSystem.Linux ? 3 : 4), "Wrong PAL " + rid);
         Require(pack.Assemblies.ContainsKey("System.Runtime.Numerics"), "Missing numerics " + rid);
         foreach (string path in pack.Assemblies.Values)
             if (path != pack.CoreLibPath) layerPaths.Add(Path.GetDirectoryName(path)!);
@@ -143,6 +263,8 @@ foreach (string root in args.Select(Path.GetFullPath))
         var reader = pe.GetMetadataReader();
         Require(TargetFrameworkAssets.RuntimePackVersion(reader) == pack.Version, "Wrong CoreLib version " + rid);
         var selection = pack.Selection(p)!;
+        Require(selection.Cpu == p.Cpu && selection.PointerBits == p.PointerBits, "CPU selection " + rid);
+        Require(selection.AppleSimulator == rid.StartsWith("iossimulator-", StringComparison.Ordinal), "Simulator ABI " + rid);
         Require(identities.Add(selection.Identity), "Shared target identity " + rid);
         var inputs = new[] { typeof(Program).Assembly.Location, pack.CoreLibPath, pack.Assemblies["System.Console"] };
         Require(selection.Classify(inputs, p.Platform).SetEquals([1, 2]), "Membership " + rid);
@@ -167,7 +289,8 @@ foreach (string root in args.Select(Path.GetFullPath))
         }
         pack.Verify();
     }
-    Require(identities.Count == targets.Count && layerPaths.Count == (source ? 4 : 9), "Layer or RID coverage");
+    int expectedLayers = source ? 1 + profiles.Select(p => p.RidOS).Distinct().Count() : expected;
+    Require(identities.Count == targets.Count && layerPaths.Count == expectedLayers, "Layer or RID coverage");
     Reject(() => RuntimePack.ResolveTarget(arm, root, sdkVersion: "11.0.999"), "SDK");
     var sdk = RuntimePack.ResolveTarget(arm, root, sdkVersion: RuntimeBaseline.Version);
     Require(sdk.MatchesAndroidSdk("android-arm64", RuntimeBaseline.Version) &&

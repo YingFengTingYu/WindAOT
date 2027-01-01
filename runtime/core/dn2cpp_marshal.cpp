@@ -4,7 +4,7 @@
 
 #include "dn2cpp_core.h"
 #include "dn2cpp_utf8_internal.h"
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 #include "platform/posix/dn2cpp_library_names.h"
 #endif
 #include <algorithm>
@@ -19,10 +19,9 @@
 #if defined(__linux__) && defined(__GLIBC__)
 #include <gnu/lib-names.h>
 #endif
-#if defined(DN2CPP_USE_BOEHM_GC) && defined(__APPLE__)
-#include <dlfcn.h>          // dladdr — locate the image holding the runtime
-#include <mach-o/getsect.h> // getsegmentdata — its __DATA segment bounds
-#include <mach-o/loader.h>  // mach_header_64
+#if defined(__APPLE__)
+#include <mach-o/loader.h>
+#include <signal.h>
 #endif
 #include <cstdio>   // File read/write (fopen/fread/fwrite)
 #include <cerrno>   // File.Delete errno/ENOENT
@@ -1068,7 +1067,7 @@ void dn2cpp_pinvoke_sb_from_buffer(Dn2CppStringBuilder* sb, void* buf, int32_t u
 // Only a SetLastError P/Invoke writes the slot — the transpiler does not emit a
 // capture for plain P/Invokes — so Marshal.GetLastWin32Error reflects the most
 // recent one.
-static thread_local int32_t g_dn2cpp_last_pinvoke_error = 0;
+DN2CPP_THREAD_SLOT(int32_t, g_dn2cpp_last_pinvoke_error)
 
 void dn2cpp_pinvoke_clear_last_error(void)
 {
@@ -1087,15 +1086,18 @@ void dn2cpp_pinvoke_clear_last_error(void)
 void dn2cpp_pinvoke_capture_last_error(void)
 {
 #ifdef _WIN32
-    g_dn2cpp_last_pinvoke_error = static_cast<int32_t>(::GetLastError());
+    const int32_t captured = static_cast<int32_t>(::GetLastError());
 #else
-    g_dn2cpp_last_pinvoke_error = static_cast<int32_t>(errno);
+    const int32_t captured = static_cast<int32_t>(errno);
 #endif
+    // Resolving a slot can allocate on first access. Read the OS error first,
+    // independently of the evaluation order of assignment operands in C++11.
+    g_dn2cpp_last_pinvoke_error() = captured;
 }
 
-void dn2cpp_pinvoke_set_last_error(int32_t e) { g_dn2cpp_last_pinvoke_error = e; }
+void dn2cpp_pinvoke_set_last_error(int32_t e) { g_dn2cpp_last_pinvoke_error() = e; }
 
-int32_t dn2cpp_marshal_get_last_error(void) { return g_dn2cpp_last_pinvoke_error; }
+int32_t dn2cpp_marshal_get_last_error(void) { return g_dn2cpp_last_pinvoke_error(); }
 
 // See the header: the real GetProcAddress/dlsym behind NativeLibrary.GetSymbol's
 // QCall. Export/symbol names are always ASCII, so the UTF-8 narrowing of the
@@ -1126,6 +1128,40 @@ void dn2cpp_pin_native_library()
     HMODULE module;
     if (!::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
             &address, &module))
+        dn2cpp_fail("Could not pin the managed native library");
+}
+#elif defined(__APPLE__)
+// NativeAOT PalUnix::ConfigureSignals lets a failed socket/pipe write
+// reach managed code as EPIPE. Only Apple program entry points call this.
+// Leave any signal policy installed by the application intact.
+void dn2cpp_apple_configure_process()
+{
+    struct sigaction action{};
+    if (::sigaction(SIGPIPE, nullptr, &action) != 0)
+        dn2cpp_fail("Could not query SIGPIPE handling");
+    if (action.sa_handler != SIG_DFL)
+        return;
+    action.sa_handler = SIG_IGN;
+    action.sa_flags = 0;
+    sigemptyset(&action.sa_mask);
+    if (::sigaction(SIGPIPE, &action, nullptr) != 0)
+        dn2cpp_fail("Could not configure SIGPIPE handling");
+}
+
+// A library export may be linked into an executable or loaded as a dylib.
+// Only the latter needs an extra dyld reference. Hold it for process life,
+// since background threads and the collector outlive the caller's handle.
+void dn2cpp_pin_native_library()
+{
+    static const bool pinned = [] {
+        Dl_info info{};
+        if (!::dladdr(reinterpret_cast<void*>(&dn2cpp_pin_native_library), &info) || !info.dli_fbase)
+            return false;
+        if (static_cast<const mach_header*>(info.dli_fbase)->filetype == MH_EXECUTE)
+            return true;
+        return info.dli_fname && ::dlopen(info.dli_fname, RTLD_LAZY | RTLD_LOCAL | RTLD_NOLOAD);
+    }();
+    if (!pinned)
         dn2cpp_fail("Could not pin the managed native library");
 }
 #endif
@@ -1178,7 +1214,11 @@ static void* dn2cpp_native_load_exact(const std::string& name, uint32_t flags = 
 #endif
 #else
     (void)flags;
-#if defined(__linux__)
+#if defined(__APPLE__)
+    // System.Native's pal_dynamicload maps this exact name on Darwin.
+    if (name == "libc")
+        return ::dlopen("/usr/lib/libc.dylib", RTLD_LAZY | RTLD_LOCAL);
+#elif defined(__linux__)
     // Match System.Native's pal_dynamicload.c at the actual loader boundary.
     // On glibc, libc.so can be a linker script. Preserve resolver priority
     // and explicit paths, and select the target libc's loadable soname.
@@ -1209,7 +1249,7 @@ static void* dn2cpp_native_load_self()
 #endif
 }
 
-#if !defined(__linux__)
+#if !defined(__linux__) && !defined(__APPLE__)
 static std::vector<std::string> dn2cpp_native_candidates(const std::string& name)
 {
     if (name.find('/') != std::string::npos)
@@ -1224,15 +1264,6 @@ static std::vector<std::string> dn2cpp_native_candidates(const std::string& name
 #ifdef _WIN32
     if (name.size() < 4 || name.substr(name.size() - 4) != ".dll")
         candidates.push_back(name + ".dll");
-#elif defined(__APPLE__)
-    bool dylib = name.size() >= 6 && name.substr(name.size() - 6) == ".dylib";
-    if (!dylib)
-    {
-        candidates.push_back("lib" + name + ".dylib");
-        candidates.push_back(name + ".dylib");
-    }
-    if (name.rfind("lib", 0) != 0)
-        candidates.push_back("lib" + name);
 #else
     bool so = name.find(".so") != std::string::npos;
     if (!so)
@@ -1297,9 +1328,14 @@ static void* dn2cpp_native_load_candidates(const std::string& name,
         || (searchPathValue & assemblyDirectory) != 0;
     bool assemblyOnly = searchPathHasValue != 0
         && searchPathValue == assemblyDirectory;
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
+#if defined(__APPLE__)
+    const char* suffix = ".dylib";
+#else
+    const char* suffix = ".so";
+#endif
     return dn2cpp_search_so(name, assemblyFirst ? dn2cpp_native_app_base_directory() : std::string(),
-        assemblyOnly, [](const std::string& candidate) { return dn2cpp_native_load_exact(candidate); });
+        assemblyOnly, [](const std::string& candidate) { return dn2cpp_native_load_exact(candidate); }, suffix);
 #else
     std::vector<std::string> candidates = dn2cpp_native_candidates(name);
     if (assemblyFirst)

@@ -12,6 +12,7 @@
     <InternalsVisibleTo Include="windaot" />
     <InternalsVisibleTo Include="ILDiet.Core" />
     <InternalsVisibleTo Include="ILDecoding" />
+    <InternalsVisibleTo Include="RuntimePacks" />
     <InternalsVisibleTo Include="TargetProfiles" />
   </ItemGroup>
 </Project>

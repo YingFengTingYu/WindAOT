@@ -610,6 +610,7 @@ internal sealed partial class Compilation
             "win" => "windows",
             var value => value,
         };
+        _appleSimulator = options.VerifiedFramework?.AppleSimulator == true;
         _targetLibc = options.TargetLibc;
         UsePortableMemoryMaps = !CoreIntrinsicTypeMaps.UseWindowsPlatform(_targetOS);
         if (options.UseFrameworkHttp && !SupportsSocketPal)
@@ -664,6 +665,7 @@ internal sealed partial class Compilation
         _bclResourcePaths = options.TargetFrameworkPaths;
         _verifiedFramework = options.VerifiedFramework is not null;
         TargetPointerBits = options.VerifiedFramework?.PointerBits;
+        _targetCpu = options.VerifiedFramework?.Cpu ?? TargetCpu.Auto;
         _manifestResourceRoots = new HashSet<string>(
             options.ManifestResourceRoots ?? Array.Empty<string>(), StringComparer.Ordinal);
         _directPInvokes = new HashSet<string>(
@@ -671,10 +673,8 @@ internal sealed partial class Compilation
         // Snapshot before Build(): the reachability drain consults IsBoundedMethod.
         _backendBoundedMethods = options.Backend is null
             ? new() : new(options.Backend.AdditionalBoundedMethods);
-        // Windows and Linux can run the framework IL for all three CPU times.
-        // Keep the previous cut on other and unspecified targets. On macOS
-        // MapTime needs libSystem's mach_timebase_info and a nonzero divisor.
-        if (_targetOS is not ("windows" or "linux"))
+        // macOS MapTime uses libSystem's mach_timebase_info.
+        if (_targetOS is not ("windows" or "linux" or "osx"))
             _backendBoundedMethods.Add(("System.Diagnostics.Process", "get_TotalProcessorTime"));
         _genericRoots = options.HotupdateRefs;
         SharedGenericsEnabled = options.SharedGenerics;
@@ -7233,13 +7233,8 @@ internal sealed partial class Compilation
         string rawEntryPoint = import.Name.IsNil ? reader.GetString(md.Name) : reader.GetString(import.Name);
         string entryPoint = rawEntryPoint;
 
-        // Darwin [f]setattrlist take a `struct attrlist*` whose leading u_short
-        // pair the emitted managed AttrList layout cannot reproduce (sub-int32
-        // struct fields are emitted at int32 width), so a direct libc bind would
-        // hand the kernel a misaligned attribute bitmap (EINVAL — FileStatus's
-        // macOS creation-time restore hits it on every mtime set that predates
-        // the file's birthtime). Route them to runtime shims that convert the
-        // layout (runtime/core/platform/posix/dn2cpp_system_native.cpp).
+        // Centralize the Darwin attrlist ABI, including its two 16-bit
+        // fields and the size_t/options widths, in the POSIX bridge.
         if (moduleName == "libc" && entryPoint is "setattrlist" or "fsetattrlist")
             entryPoint = "dn2cpp_" + entryPoint;
 
@@ -7475,8 +7470,13 @@ internal sealed partial class Compilation
     /// directory part, a shared-library extension (<c>.so[.N]</c> / <c>.dylib</c> /
     /// <c>.dll</c>) and a leading <c>lib</c>, mirroring how the .NET loader probes names
     /// (so <c>"libz.so.1"</c>, <c>"z"</c> and <c>"libz"</c> all map to <c>z</c>).</summary>
-    private static string? LinkLibToken(string module)
+    private string? LinkLibToken(string module)
     {
+        // Apple frameworks and the archived PAL are resolved from the SDK
+        // and the verified pack respectively. Neither is a -l search token.
+        if (TargetsApple && (ApplePalModule(module) != null || AppleFramework(module) != null
+            || module is "/usr/lib/libSystem.dylib" or "/usr/lib/libSystem.B.dylib"))
+            return null;
         string name = Path.GetFileName(module);
         int so = name.IndexOf(".so", StringComparison.Ordinal);
         if (so >= 0)
@@ -7556,7 +7556,7 @@ internal sealed partial class Compilation
         // Platform-specific declarations can remain reachable in portable
         // assemblies. An implicit Windows import library cannot be a required
         // Unix link input. Keep the ordinary resolver and its call-time errors.
-        if (_targetOS is "linux" or "android" or "osx" or "freebsd"
+        if (_targetOS is "linux" or "android" or "osx" or "ios" or "freebsd"
             && pinv.ModuleName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             return false;
         // Match WindowsDateData's feature probe. An explicit direct binding
@@ -7567,6 +7567,14 @@ internal sealed partial class Compilation
             return _tlsRoute == ManagedCryptoRoute.MbedTls && assembly == "DnSecurity";
         bool framework = IsFrameworkAssemblyName(assembly)
             || assembly is "DnZlib" or "DnBrotli" or "DnZstd" or "DnHttp";
+        if (TargetsApple && method.Module.IsTargetFramework)
+        {
+            if (ApplePalModule(pinv.ModuleName) is { } pal)
+                return !InvariantGlobalization || pal != "libSystem.Globalization.Native";
+            if (pinv.ModuleName is "/usr/lib/libSystem.dylib" or "/usr/lib/libSystem.B.dylib"
+                or "/System/Library/Frameworks/Network.framework/Network")
+                return true;
+        }
         return framework && (IsRuntimeProvidedPInvokeModule(pinv.ModuleName)
             || IsRuntimeProvidedPInvokeEntry(pinv.ModuleName, pinv.RawEntryPoint));
     }

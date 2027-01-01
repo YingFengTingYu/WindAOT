@@ -152,7 +152,7 @@ bool install(int sig, bool passive = false)
     }
 
     struct sigaction action = {};
-    ::sigemptyset(&action.sa_mask);
+    sigemptyset(&action.sa_mask);
     action.sa_flags = SA_RESTART | (sig == SIGCHLD ? SA_NOCLDSTOP : 0);
     action.sa_handler = notify;
     d.installed = ::sigaction(sig, &action, &d.previous) == 0;

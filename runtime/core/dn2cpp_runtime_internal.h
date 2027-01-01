@@ -110,6 +110,23 @@ void dn2cpp_sync_ctx_release();
 // (dn2cpp_format.cpp) The same for the buffers kept for interpolated strings.
 void dn2cpp_isb_pool_release();
 
+#ifdef WINDAOT_LOCKED_APPLE_PAL
+// Match the .NET Apple thread contract. A pool covering the entire worker
+// lifetime would retain temporary Foundation objects until process exit.
+// Drain around each unit of managed work, including exceptional returns.
+extern "C" void* SystemNative_CreateAutoreleasePool();
+extern "C" void SystemNative_DrainAutoreleasePool(void* pool);
+class Dn2CppAutoreleasePool
+{
+    void* pool;
+public:
+    Dn2CppAutoreleasePool() : pool(SystemNative_CreateAutoreleasePool()) {}
+    ~Dn2CppAutoreleasePool() { SystemNative_DrainAutoreleasePool(pool); }
+    Dn2CppAutoreleasePool(const Dn2CppAutoreleasePool&) = delete;
+    Dn2CppAutoreleasePool& operator=(const Dn2CppAutoreleasePool&) = delete;
+};
+#endif
+
 // RAII Boehm-GC registration for a spawned std::thread (Thread.Start, the Task.Run
 // worker pool). The main thread is implicitly registered by GC_INIT; every other
 // thread that touches GC pointers must register before its first allocation and
@@ -121,20 +138,20 @@ void dn2cpp_isb_pool_release();
 // stays, so std::thread's ctor throws at runtime — an intended loud degrade.
 struct Dn2CppGCThread
 {
-    static thread_local bool active; // runtime-spawned, including dedicated timers and finalizers
+    DN2CPP_THREAD_SLOT(bool, active) // runtime-spawned, including dedicated timers and finalizers
 #if defined(DN2CPP_USE_BOEHM_GC) && defined(GC_THREADS)
     bool registered = false;
 #endif
     Dn2CppGCThread()
     {
-        active = true;
+        active() = true;
 #if defined(DN2CPP_USE_BOEHM_GC) && defined(GC_THREADS)
         struct GC_stack_base sb;
         if (GC_get_stack_base(&sb) == GC_SUCCESS)
             registered = (GC_register_my_thread(&sb) == GC_SUCCESS);
-#ifdef GC_WIND_COOPERATIVE
+#if defined(GC_WIND_COOPERATIVE) || defined(WINDAOT_LOCKED_APPLE_PAL)
         if (!registered && !GC_thread_is_registered())
-            dn2cpp_fail("failed to register a cooperative GC thread");
+            dn2cpp_fail("failed to register a managed GC thread");
 #endif
 #endif
     }
@@ -148,7 +165,7 @@ struct Dn2CppGCThread
         dn2cpp_threadstatic_release();
         dn2cpp_sync_ctx_release();
         dn2cpp_isb_pool_release();
-        active = false;
+        active() = false;
 #if defined(DN2CPP_USE_BOEHM_GC) && defined(GC_THREADS)
         if (registered)
             GC_unregister_my_thread();

@@ -43,6 +43,7 @@ def verify(root, rid):
 def check(args):
     controls = read(args.official / "windaot-runtime.json")["targets"] if args.official else {}
     checked = 0
+    mismatches = []
     for rid in args.targets:
         candidate = verify(args.out, rid)
         if args.repeat:
@@ -53,12 +54,20 @@ def check(args):
             reference = args.official / "layers" / info["layers"][0] / DLL
             require(sha(reference) == info["coreLib"], f"{rid}: corrupt official reference")
             dotnet = args.dotnet_root / ("dotnet.exe" if os.name == "nt" else "dotnet")
-            subprocess.run([dotnet, "exec", "--fx-version", "11.0.1", args.out / "tools/CoreLibTools.dll",
-                            "compare", args.out / rid / DLL, reference], check=True)
+            result = subprocess.run([dotnet, "exec", "--fx-version", "11.0.1", args.out / "tools/CoreLibTools.dll",
+                                     "compare", args.out / rid / DLL, reference])
             checked += 1
+            # Record every independent control, without counting a declaration
+            # mismatch as a successful verification or ignoring the failure.
+            if result.returncode:
+                mismatches.append(rid)
+                print("FAIL", rid, "official comparison", result.returncode, flush=True)
+                continue
         print("PASS", rid, candidate["sha256"], flush=True)
     require(not args.official or checked, "No matching official controls")
-    print(f"Checked {len(args.targets)} builds, {checked} official controls")
+    summary = f", {checked - len(mismatches)}/{checked} official controls matched" if checked else ""
+    print(f"Checked {len(args.targets)} builds{summary}", flush=True)
+    require(not mismatches, "Failed official CoreLib comparisons: " + ", ".join(mismatches))
 
 
 if __name__ == "__main__":

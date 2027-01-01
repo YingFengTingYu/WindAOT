@@ -16,8 +16,15 @@ $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [
 if ($Out.StartsWith($prefixDir, $comparison)) {
     throw 'Choose an output path outside the tool directory.'
 }
-if ((!$IsWindows -and !$IsLinux) -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
-    throw 'Package the tool on a Windows or Linux x64 host.'
+$cpu = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+if ($IsMacOS -and $cpu -in 'arm64','x64') {
+    $platform = 'macos'
+    $rid = "osx-$cpu"
+} elseif (($IsWindows -or $IsLinux) -and $cpu -eq 'x64') {
+    $platform = if ($IsWindows) { 'windows' } else { 'linux' }
+    $rid = if ($IsWindows) { 'win-x64' } else { 'linux-x64' }
+} else {
+    throw 'Package the tool on Windows x64, Linux x64 or macOS arm64/x64.'
 }
 $exe = if ($IsWindows) { 'windaot.exe' } else { 'windaot' }
 if ([IO.Path]::GetFileName($Tool) -notin $exe,'windaot.dll' -or
@@ -47,8 +54,9 @@ $payload += Get-ChildItem -LiteralPath $templates -File -Recurse | ForEach-Objec
     "templates/" + [IO.Path]::GetRelativePath($templates, $_.FullName).Replace('\', '/')
 }
 if ($standalone) {
-    # VerifyPackage has already checked the complete, flat framework directory.
-    $payload += Get-ChildItem -LiteralPath "$homeDir/framework" -File | ForEach-Object { "framework/$($_.Name)" }
+    if ([IO.File]::ReadAllText("$homeDir/framework/windaot-rid.txt").Trim() -cne $rid) {
+        throw "The native tool must contain the $rid framework."
+    }
     $licenses = "$homeDir/licenses"
     if (Test-Path -LiteralPath $licenses -PathType Container) {
         # Match the runfile licenses emitted by ProjectFiles.AddRuntime.
@@ -72,13 +80,22 @@ if ($standalone) {
         }
     }
 }
+# VerifyPackage has validated the flat host framework, any macOS archives
+# and any complete locked pack. Keep all their original relative paths.
+foreach ($directory in 'framework','packs') {
+    if ($directory -eq 'framework' -and !$standalone) { continue }
+    if (!(Test-Path -LiteralPath "$homeDir/$directory")) { continue }
+    $payload += Get-ChildItem -LiteralPath "$homeDir/$directory" -File -Recurse -Force | ForEach-Object {
+        [IO.Path]::GetRelativePath($homeDir, $_.FullName).Replace('\', '/')
+    }
+}
 foreach ($name in $payload) {
     $source = Get-Item -LiteralPath "$homeDir/$name"
     if ($source.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link: $name" }
     $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName("$bundle/$name"))
     [IO.File]::Copy($source.FullName, "$bundle/$name")
 }
-$guide = if ($IsWindows) { 'TOOL.md' } else { 'TOOL-linux.md' }
+$guide = if ($IsWindows) { 'TOOL.md' } else { "TOOL-$platform.md" }
 Copy-Item -LiteralPath "$root/LICENSE" -Destination $bundle
 Copy-Item -LiteralPath "$PSScriptRoot/$guide" -Destination "$bundle/TOOL.md"
 # Export an SDK project from an installed kit without a source checkout.
@@ -111,15 +128,22 @@ foreach ($file in $files) {
 }
 $variant = if ($standalone) { '-native' } else { '' }
 $entries = $files + "$bundle/SHA256SUMS"
-if ($IsLinux) {
-    $archive = "$Out/$prefix-linux-x64$variant.tar.gz"
+if (!$IsWindows) {
+    $archive = "$Out/$prefix-$rid$variant.tar.gz"
     $names = foreach ($file in $entries) { [IO.Path]::GetRelativePath($bundle, $file) }
-    & chmod 644 -- @entries
+    & chmod 644 @entries
     if ($LASTEXITCODE) { throw 'Cannot set package file permissions.' }
-    & chmod 755 -- "$bundle/$exe"
+    & chmod 755 "$bundle/$exe"
     if ($LASTEXITCODE) { throw 'Cannot set launcher permissions.' }
-    & tar --create --gzip --file $archive --directory $bundle --owner=0 --group=0 --numeric-owner '--mtime=@946684800' -- @names
-    if ($LASTEXITCODE) { throw 'Linux archive creation failed.' }
+    if ($IsMacOS) {
+        # BSD tar has no GNU --mtime. Normalize only the staged files.
+        $stamp = [DateTimeOffset]::FromUnixTimeSeconds(946684800).UtcDateTime
+        foreach ($file in $entries) { [IO.File]::SetLastWriteTimeUtc($file, $stamp) }
+        & /usr/bin/tar -czf $archive --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname wheel -C $bundle -- @names
+    } else {
+        & tar --create --gzip --file $archive --directory $bundle --owner=0 --group=0 --numeric-owner '--mtime=@946684800' -- @names
+    }
+    if ($LASTEXITCODE) { throw "$platform archive creation failed." }
 } else {
     $archive = "$Out/$prefix-win-x64$variant.zip"
     $zip = [IO.Compression.ZipFile]::Open($archive,[IO.Compression.ZipArchiveMode]::Create)
@@ -141,7 +165,7 @@ if ($IncludeSource) {
     if ($LASTEXITCODE) { throw 'Source export failed.' }
 }
 $test = "$Out/解压验证 tool"
-if ($IsLinux) {
+if (!$IsWindows) {
     $null = [IO.Directory]::CreateDirectory($test)
     & tar --extract --gzip --file $archive --directory $test
     if ($LASTEXITCODE) { throw 'Linux archive extraction failed.' }
@@ -218,15 +242,14 @@ Assert-WindManifest $test
 $packaged = "$test/$exe"
 $actual = & $packaged --version
 if ($LASTEXITCODE -ne 0 -or $actual -cne $version) { throw 'Packaged launcher version mismatch.' }
-$platform = if ($IsWindows) { 'windows' } else { 'linux' }
 $inputHash = (Get-FileHash -LiteralPath "$test/example/Portability.dll").Hash
-$options = @("$test/example/Portability.dll",'--platform',$platform,'--target','x64')
+$options = @("$test/example/Portability.dll",'--platform',$platform,'--target',$cpu)
 & $packaged @options --check --report "$Out/check" *> "$Out/package-check.log"
 if ($LASTEXITCODE) { throw 'Packaged executable could not verify the included example.' }
 $summary = Get-Content -LiteralPath "$Out/check/summary.json" -Raw | ConvertFrom-Json
 if (!$summary.passedStaticAnalysis -or $summary.tool -cne $version -or $summary.platform -cne $platform -or
-    $summary.target -cne 'x64' -or $summary.inputs[0].sha256 -ne $inputHash) { throw "Unexpected $platform check report." }
-if ($IsLinux) { $options += '-o',"$Out/project" }
+    $summary.target -cne $cpu -or $summary.inputs[0].sha256 -ne $inputHash) { throw "Unexpected $platform check report." }
+if (!$IsWindows) { $options += '-o',"$Out/project" }
 else { $options += '--windows-project',"$Out/example.zip" }
 if ($standalone) {
     & $packaged @options *> "$Out/package-export.log"
@@ -234,15 +257,15 @@ if ($standalone) {
     & dotnet "$test/windaot.dll" @options *> "$Out/package-export.log"
 }
 if ($LASTEXITCODE) { throw 'Packaged tool could not generate the example project.' }
-if ($IsLinux) {
+if (!$IsWindows) {
     Assert-WindManifest "$Out/project"
     foreach ($file in 'DnZlib.NOTICES.txt','DnZstd.NOTICES.txt') {
         if ((Get-FileHash -LiteralPath "$Out/project/runfiles/licenses/$file").Hash -ne (Get-FileHash -LiteralPath "$test/$file").Hash) {
-            throw "Missing or stale Linux project notice $file"
+            throw "Missing or stale $platform project notice $file"
         }
     }
     $info = Get-Content -LiteralPath "$Out/project/windaot.json" -Raw | ConvertFrom-Json
-    if (!(Test-Path -LiteralPath "$Out/project/generated/generated.cpp" -PathType Leaf)) { throw 'Missing Linux example source.' }
+    if (!(Test-Path -LiteralPath "$Out/project/generated/generated.cpp" -PathType Leaf)) { throw "Missing $platform example source." }
 } else {
     $info = Read-WindWindowsProject "$Out/example.zip"
 }

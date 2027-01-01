@@ -85,6 +85,7 @@ internal sealed partial class RuntimePack
     {
         if (profile.ImplementationIdentifier != Rid)
             throw new InvalidDataException($"Framework {Rid} cannot be used for target {profile.ImplementationIdentifier}.");
+        if (profile.IsApple) CheckAppleDeployment(profile);
         if (crypto == CryptoProvider.OpenSsl && profile.System == TargetSystem.Linux && OpenSslLibrarySha256 == null)
             throw new InvalidDataException($"The {Rid} runtime pack lacks a declared dynamic OpenSSL PAL ({OpenSslLibrary}).");
         var tls = crypto.TlsRoute(profile.Platform, tlsProvider);
@@ -97,7 +98,8 @@ internal sealed partial class RuntimePack
             throw new InvalidDataException("Explicit TLS providers require a verified CoreCLR pack.");
         return Origin == "legacy" ? null :
             new(profile.Platform, $"{RuntimeBaseline.Contract}/{Origin}/{Rid}/{Version}/{ManagedSha256}/{crypto.NativeBackend()}/{tls.NativeTls()}",
-                _assemblies, _hashes, crypto, tlsProvider) { PointerBits = profile.PointerBits };
+                _assemblies, _hashes, crypto, tlsProvider)
+                { PointerBits = profile.PointerBits, Cpu = profile.Cpu, AppleSimulator = profile.Apple?.Simulator == true };
     }
     internal static string? Installed => FindInstalledPack(AppContext.BaseDirectory);
 
@@ -211,6 +213,19 @@ internal sealed partial class RuntimePack
             }
             LoadLayer(FrameworkDirectory, package.GetProperty("managed").GetString()!, exact: false);
             RequireDigest(CoreLibSha256, package.GetProperty("coreLib"), Rid);
+            if (profile.IsApple)
+            {
+                CaptureGroup(root, package.GetProperty("notices"), exact: false);
+                var pal = RuntimeBaseline.Package("nativeaot." + Rid).GetProperty("native");
+                if (FrameworkDirectory == root)
+                    _native = CaptureGroup(Path.Combine(root, "native"), pal, profile);
+                else
+                {
+                    _applePackageRoot = FindAppleNativePackage();
+                    _native = CaptureGroup(Path.Combine(_applePackageRoot, Version, "runtimes", Rid, "native"),
+                        pal, profile, exact: false);
+                }
+            }
             return;
         }
 
@@ -231,11 +246,12 @@ internal sealed partial class RuntimePack
         _notices = Path.Combine(target, "notices");
         string donor = SourceBuilt ? RuntimeBaseline.Layer(profile.RidOS).GetProperty("source").GetString()! : Rid;
         CaptureGroup(_notices, RuntimeBaseline.Package(donor).GetProperty("notices"));
-        if (!legacy && RuntimeBaseline.HasOfficial(Rid) && profile.System is TargetSystem.Android or TargetSystem.Linux)
+        if (!legacy && RuntimeBaseline.HasOfficial(Rid) &&
+            (profile.IsApple || profile.System is TargetSystem.Android or TargetSystem.Linux))
         {
-            string key = profile.System == TargetSystem.Linux ? "nativeaot." + Rid : Rid;
+            string key = profile.System == TargetSystem.Android ? Rid : "nativeaot." + Rid;
             _native = CaptureGroup(Path.Combine(target, "native"), RuntimeBaseline.Package(key).GetProperty("native"),
-                profile.System == TargetSystem.Android ? profile : null);
+                profile);
             if (profile.System == TargetSystem.Android)
                 GlobalizationLibrary = Path.Combine(target, "native", "libSystem.Globalization.Native.so");
         }
@@ -265,7 +281,7 @@ internal sealed partial class RuntimePack
             throw new InvalidDataException($"CoreLib metadata does not match {Rid} ({profile.DataModel}, {profile.Endian}).");
     }
 
-    private string[] CaptureGroup(string directory, JsonElement group, TargetProfile? android = null)
+    private string[] CaptureGroup(string directory, JsonElement group, TargetProfile? profile = null, bool exact = true)
     {
         var paths = new List<string>();
         foreach (var entry in group.EnumerateObject())
@@ -273,12 +289,14 @@ internal sealed partial class RuntimePack
             string file = Path.Combine(directory, entry.Name);
             byte[] bytes = Capture(file);
             RequireDigest(_hashes[file], entry.Value, file);
-            if (android != null)
-                AndroidPackPal.Check(bytes, entry.Name, (System.Runtime.InteropServices.Architecture)android.ArchitectureCode,
-                    android.AndroidApi);
+            if (profile?.System == TargetSystem.Android)
+                AndroidPackPal.Check(bytes, entry.Name, (System.Runtime.InteropServices.Architecture)profile.ArchitectureCode,
+                    profile.AndroidApi);
+            if (profile?.IsApple == true)
+                _applePal.Add(entry.Name, ApplePackPal.Read(bytes, file, profile));
             paths.Add(file);
         }
-        if (Directory.GetFileSystemEntries(directory).Length != paths.Count)
+        if (exact && Directory.GetFileSystemEntries(directory).Length != paths.Count)
             throw new InvalidDataException($"Unexpected assets in {directory}.");
         return paths.ToArray();
     }
@@ -341,7 +359,7 @@ internal sealed partial class RuntimePack
         {
             if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException($"Runtime pack contains a symbolic link: {current}");
-            if (current == Root) return;
+            if (current == Root || current == _applePackageRoot) return;
         }
         throw new InvalidDataException($"Runtime pack path escaped its root: {path}");
     }

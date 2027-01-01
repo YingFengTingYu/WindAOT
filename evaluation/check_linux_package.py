@@ -46,15 +46,29 @@ LEGACY_FILES = (
 CONSOLE_STYLES = ("templates/android/app/src/main/res/values/styles.xml",
                   "templates/android/app/src/main/res/values-v21/styles.xml")
 RUNTIME_CMAKE = "runtime/CMakeLists.txt"
+APPLE_FILES = (
+    "templates/build-apple.md", "templates/AppleSdk.targets", "templates/AppleSdk.cmake",
+    "templates/AppleSdkEmbed.cmake",
+    "templates/apple/Apple.cmake", "templates/apple/AppleTarget.cmake", "templates/apple/CheckMachO.cmake",
+    "templates/apple/ManagedMain.m", "templates/apple/UIKitConsole.m",
+    "templates/apple/PackageIPA.cmake", "templates/apple/SyncResources.cmake",
+    "templates/apple/StaticLibrary.cmake",
+)
+APPLE_RUNTIME_FILES = (
+    "runtime/cmake/dn2cpp_apple_pal.cmake",
+    "runtime/core/dn2cpp_objc_marshal.h", "runtime/core/dn2cpp_objc_marshal.inc",
+    "runtime/core/platform/posix/dn2cpp_setattrlist.cpp",
+)
 JAVA_MARSHAL_FILES = ("runtime/core/dn2cpp_java_marshal.h", "runtime/core/dn2cpp_java_marshal.cpp")
 BUILD_MODULES = ("runtime/cmake/WindConfiguration.cmake", "runtime/cmake/WindSymbols.cmake")
 SPARC_FILES = ("third_party/bdwgc/sparc_mach_dep.S", "third_party/bdwgc-upstream/sparc_mach_dep.S")
-POSIX_HEADERS = {
+RUNTIME_HEADERS = {
+    "runtime/core/dn2cpp_core.h": "runtime/core/dn2cpp_thread_local.h",
     "runtime/core/platform/posix/dn2cpp_system_native.cpp": "runtime/core/platform/posix/dn2cpp_futex_linux.h",
     "runtime/core/dn2cpp_marshal.cpp": "runtime/core/platform/posix/dn2cpp_library_names.h",
 }
-RUNTIME_FILES = (RUNTIME_CMAKE, *JAVA_MARSHAL_FILES, *BUILD_MODULES, *SPARC_FILES,
-                 *POSIX_HEADERS, *POSIX_HEADERS.values())
+RUNTIME_FILES = (RUNTIME_CMAKE, *JAVA_MARSHAL_FILES, *APPLE_RUNTIME_FILES, *BUILD_MODULES, *SPARC_FILES,
+                 *RUNTIME_HEADERS, *RUNTIME_HEADERS.values())
 LIBRARY_FILES = (
     "templates/build-android-library.md", "templates/android-library/BUILD.md",
     "templates/android-library/gradle.properties", "templates/android-library/settings.gradle",
@@ -142,6 +156,12 @@ def check_sdk(actual, native, android_host, cmake=b"", *, runtime=None):
         if required or any(k in actual for k in group):
             deployment += group
             required = True
+    # A package built on another host can still export Apple CMake sources.
+    # Older packages predate the Apple PAL and all of these templates.
+    apple = (b"WINDAOT_LOCKED_APPLE_PAL" in cmake or b"dn2cpp_apple_pal.cmake" in build
+             or any(name in actual for name in APPLE_FILES))
+    if apple:
+        deployment += APPLE_FILES
     for name in SDK_FILES + deployment + (FRAMEWORK_FILES if native else ()):
         require(name in actual, f"Missing SDK file {name}")
         require(actual[name] != empty, f"Empty SDK file {name}")
@@ -155,6 +175,10 @@ def check_sdk(actual, native, android_host, cmake=b"", *, runtime=None):
         check_runtime(RUNTIME_CMAKE, *JAVA_MARSHAL_FILES)
         require(b"DN2CPP_JAVA_MARSHAL" in build and b"dn2cpp_java_marshal.cpp" in build,
                 f"Missing JavaMarshal build rules in {RUNTIME_CMAKE}")
+    if apple:
+        check_runtime(RUNTIME_CMAKE, *APPLE_RUNTIME_FILES)
+        require(b"dn2cpp_apple_pal.cmake" in build and b"WINDAOT_LOCKED_APPLE_PAL" in cmake,
+                "Missing Apple PAL build rules")
     # The same source ZIP serves all targets on both hosts. Follow the
     # packaged rules and includes, independently of the compiler version.
     for module in BUILD_MODULES:
@@ -165,7 +189,7 @@ def check_sdk(actual, native, android_host, cmake=b"", *, runtime=None):
         for assembly in SPARC_FILES:
             if assembly.encode() in build or Path(assembly).parent.as_posix().encode() + b'"' in build:
                 check_runtime(assembly)
-    for source, header in POSIX_HEADERS.items():
+    for source, header in RUNTIME_HEADERS.items():
         if header in runtime or Path(header).name.encode() in runtime.get(source, b""):
             check_runtime(source, header)
 

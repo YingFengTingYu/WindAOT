@@ -183,3 +183,53 @@ RejectWindows("x86", "uwp", "10.0.22621.0", "6.3");
 RejectWindows("x86", "uwp", "8.1");
 RejectWindows("x86", "phone-silverlight");
 Console.WriteLine("PASS Windows application profiles");
+
+foreach (var (os, arch, abi, rid, sdk, mach) in new[]
+{
+    ("macos", "arm64", "macos", "osx-arm64", "macosx", 1),
+    ("osx", "x64", "macos", "osx-x64", "macosx", 1),
+    ("ios", "arm64", "device", "ios-arm64", "iphoneos", 2),
+    ("ios", "arm64", "simulator", "iossimulator-arm64", "iphonesimulator", 7),
+    ("ios", "x64", "simulator", "iossimulator-x64", "iphonesimulator", 7)
+})
+{
+    var p = TargetProfile.Resolve(os, arch, abi, "15.0", appleSdk: "16.2");
+    Require(p.IsApple && p.RuntimeIdentifier == rid && p.ImplementationIdentifier == rid);
+    Require(p.Apple is { SdkVersion: "16.2" } && p.Apple.MachPlatform == mach && p.Apple.SdkName == sdk);
+    Require(p.Apple!.Simulator == (abi == "simulator") && p.Libc == "libSystem" && !p.Experimental);
+    Require(p.Endian == ByteOrder.Little && p.CLongBits == 64 && p.PointerBits == 64 && p.DataModel == "LP64");
+    Require(TargetProfile.Resolve(os, null, rid, null).Abi == p.Abi);
+    Require(TargetProfile.Resolve(os, null, p.Abi, null).RuntimeIdentifier == rid);
+}
+Require(TargetProfile.Resolve("iossimulator", null, null, null).RuntimeIdentifier == "iossimulator-arm64");
+Require(TargetProfile.Resolve("ios", "armv7", "ios-arm", null).Abi == "ios-armv7");
+Require(TargetProfile.Resolve("ios", "x86_64", "iossimulator-x64", null).Abi == "iossimulator-x86_64");
+Require(TargetProfile.Resolve("macos", "i386", "osx-x86", null).Experimental);
+Require(TargetProfile.Resolve("ios", "armv7", "device", "9.0") is
+    { Experimental: true, PointerBits: 32, RuntimeIdentifier: "ios-arm", Abi: "ios-armv7" });
+Require(TargetProfile.Resolve("ios", "armv6", null, null) is
+    { Experimental: true, DataModel: "ILP32", RuntimeIdentifier: "ios-armv6", Apple.NativeArchitecture: "armv6" });
+Require(TargetProfile.Resolve("macos", "x86", null, null) is
+    { Experimental: true, CLongBits: 32, RuntimeIdentifier: "osx-x86", Apple.NativeArchitecture: "i386" });
+Reject("ios", "x64", "device", null);
+Reject("ios", "arm64", "iossimulator-x64", null);
+Reject("ios", "arm64", "simulator", "13.0");
+Reject("iossimulator", "arm64", "device", null);
+Reject("ios", "arm32", "simulator", null);
+Reject("ios", "arm32", null, "11.0");
+Reject("ios", "armv6", null, "5.0");
+Reject("macos", "x86", null, "10.15");
+Reject("macos", "arm64", null, "10.15");
+Reject("macos", "x64", "device", null);
+Reject("macos", "x64", null, "12.01");
+Reject("ios", "arm64", null, "16");
+Reject("ios", "arm64", null, "15.1.2.3");
+foreach (string platform in new[] { "tvos", "watchos", "visionos" })
+    Reject(platform, "arm64", null, null);
+foreach (string sdk in new[] { "15.0", "16.00", "macosx", "16.0.1.1" })
+{
+    try { TargetProfile.Resolve("ios", "arm64", "device", "16.0", appleSdk: sdk); }
+    catch (ArgumentException) { continue; }
+    throw new InvalidOperationException("Accepted incompatible SDK " + sdk);
+}
+Console.WriteLine("PASS Apple target profiles");

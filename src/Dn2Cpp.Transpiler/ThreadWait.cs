@@ -52,7 +52,7 @@ internal sealed partial class Compilation
 
     internal void NoteUnixInvalidWait()
     {
-        if (!TargetsLinux || UnixInvalidWait is not null) return;
+        if (!UsesUnixWaitSubsystem || UnixInvalidWait is not null) return;
         var core = Modules.FirstOrDefault(m => m.AssemblyName == "System.Private.CoreLib");
         if (core is null || RawMetadataDefinition(core, "System.Threading.WaitHandle") is not { } handle)
             return;

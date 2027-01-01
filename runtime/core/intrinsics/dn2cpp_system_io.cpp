@@ -23,8 +23,14 @@
 #include <cstring>    // std::memcpy / std::strlen
 #include <memory>     // Close the stream if encoding or writing throws.
 #include <cstdio>     // File read/write (fopen/fread/fwrite/fclose)
-#if defined(__linux__)
-#include <mutex>
+#if defined(__APPLE__)
+#if __has_include(<crt_externs.h>)
+#include <crt_externs.h> // _NSGetEnviron also works inside a dylib
+#else
+// Older iPhoneOS SDKs export this through libSystem but omit crt_externs.h.
+extern "C" char*** _NSGetEnviron(void);
+#endif
+#elif defined(__linux__)
 #include <unistd.h> // environ
 #endif
 #include <cerrno>     // errno / ENOENT / EACCES / EISDIR (preserved across the PAL fs calls)
@@ -813,7 +819,7 @@ int32_t dn2cpp_env_is_64_bit_os()
 #endif
 }
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 
 // The Unix CoreLib QCalls expose nul-terminated UTF-16 data, including
 // Win32-style error numbers for the library-generated last-error stub.
@@ -842,7 +848,12 @@ char16_t* dn2cpp_env_block()
         std::vector<char> bytes;
         {
             std::lock_guard<std::mutex> lock(dn2cpp_environment_lock());
-            for (char** p = ::environ; p && *p; ++p)
+#if defined(__APPLE__)
+            char** environment = *_NSGetEnviron();
+#else
+            char** environment = ::environ;
+#endif
+            for (char** p = environment; p && *p; ++p)
             {
                 size_t n = std::strlen(*p) + 1;
                 if (n > INT32_MAX - bytes.size()) return nullptr;
@@ -931,7 +942,7 @@ Dn2CppString* dn2cpp_env_get_variable(Dn2CppString* name)
     }
 #else
     std::string n = dn2cpp_path_to_utf8(name, "variable");
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
     std::string value;
     {
         std::lock_guard<std::mutex> lock(dn2cpp_environment_lock());

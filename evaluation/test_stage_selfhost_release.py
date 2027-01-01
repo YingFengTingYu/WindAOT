@@ -195,9 +195,24 @@ class StageTests(unittest.TestCase):
             *package_check.DEPLOYMENT_FILES, package_check.ARGUMENTS, *package_check.ACTIVITY_FILES,
             *package_check.ENTRY_FILES, "templates/AndroidHost.h", *package_check.LIBRARY_FILES,
             *package_check.ANDROID_SDK_FILES, *package_check.LEGACY_FILES, *package_check.CONSOLE_STYLES,
-            package_check.CMAKE_TEMPLATE)}
+            *package_check.APPLE_FILES, package_check.CMAKE_TEMPLATE)}
         runtime = {name: (root / name).read_bytes() for name in package_check.RUNTIME_FILES}
         return files, runtime
+
+    def test_apple_templates_and_pal_travel_together(self):
+        files, runtime = self.android_sdk()
+        complete = {**files, package_check.RUNTIME: runtime_zip(runtime)}
+        for platform in ("windows", "linux"):
+            for name in package_check.APPLE_FILES:
+                with self.subTest(platform=platform, name=name):
+                    self.package(platform, changes={k: v for k, v in complete.items() if k != name})
+                    self.rejected("Missing SDK file " + name)
+                    self.package(platform, changes={**complete, name: b""})
+                    self.rejected("Empty SDK file " + name)
+            self.package(platform, changes={k: v for k, v in complete.items() if k not in package_check.APPLE_FILES})
+            self.rejected("Missing SDK file " + package_check.APPLE_FILES[0])
+            self.package(platform, changes=complete)
+        release.stage(self.win, self.lin, self.out)
 
     def test_sdk_capture_tools(self):
         files, runtime = self.android_sdk()

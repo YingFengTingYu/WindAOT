@@ -78,6 +78,16 @@ foreach ($component in 'DnZlib','DnZstd') {
 
 $compiler = 'windaot.dll','Dn2Cpp.Transpiler.dll','ILCompiler.DependencyAnalysisFramework.dll',
     'ILDiet.Core.dll','WindAOT.IL.dll','Mono.Cecil.dll'
+$bundled = Test-Path -LiteralPath "$folder/packs"
+if ($bundled) {
+    # The example exercises one RID. Verify every packaged layer and PAL,
+    # including targets that cannot execute on this host.
+    $python = Get-Command -Name python3,python -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (!$python) { throw 'Checking a bundled runtime pack requires Python 3.9 or newer.' }
+    & $python.Source -B "$Source/tools/Bcl/pack.py" verify "$folder/packs"
+    if ($LASTEXITCODE) { throw 'Invalid bundled runtime pack.' }
+}
 if ($standalone) {
     try {
         $null = [Reflection.AssemblyName]::GetAssemblyName($entryPoint.FullName)
@@ -96,10 +106,30 @@ if ($standalone) {
         if (!(Test-Path -LiteralPath "$framework/$name" -PathType Leaf) -or
             !(Get-Item -LiteralPath "$framework/$name").Length) { throw "Missing framework file $name" }
     }
+    $lock = Get-Content -LiteralPath "$Source/src/WindAOT/Targets/net11.0.lock.json" -Raw | ConvertFrom-Json -AsHashtable
+    $rid = [IO.File]::ReadAllText("$framework/windaot-rid.txt").Trim()
+    if (!$lock.packages[$rid].coreLib -or
+        (Get-FileHash -LiteralPath "$framework/System.Private.CoreLib.dll").Hash -ne $lock.packages[$rid].coreLib) {
+        throw "The framework CoreLib does not match the locked RID '$rid'."
+    }
+    $apple = !$bundled -and $rid -cin 'osx-arm64','osx-x64'
     foreach ($item in Get-ChildItem -LiteralPath $framework -Force) {
-        if (!$item.PSIsContainer -and $item.Name -in $notices) { continue }
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link: $($item.Name)" }
+        if (!$item.PSIsContainer -and $item.Name -cin ($notices + 'windaot-rid.txt')) { continue }
+        if ($apple -and $item.PSIsContainer -and $item.Name -ceq 'native') { continue }
         if ($item.PSIsContainer -or $item.Extension -ne '.dll') { throw "Unexpected framework file $($item.Name)" }
         Assert-PackageAssembly $item.FullName
+    }
+    if ($apple) {
+        $pal = $lock.packages["nativeaot.$rid"].native
+        $archives = @(Get-ChildItem -LiteralPath "$framework/native" -Force)
+        if (!$pal.Count -or $archives.Count -ne $pal.Count) { throw "Incomplete Apple PAL for $rid." }
+        foreach ($item in $archives) {
+            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                (Get-FileHash -LiteralPath $item.FullName).Hash -ne $pal[$item.Name]) {
+                throw "Invalid Apple PAL for $rid at $($item.Name)."
+            }
+        }
     }
 } else {
     foreach ($name in $compiler) { Assert-PackageAssembly "$folder/$name" }

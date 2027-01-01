@@ -45,7 +45,7 @@ def main():
                   f"-DDN2CPP_RUNTIME_EXPORT={path}", **expect)
 
     # A copied project's line endings and source location are not ABI changes.
-    headers = ("dn2cpp_core.h", "dn2cpp_metadata.h", "dn2cpp_cpu_features.h")
+    headers = ("dn2cpp_core.h", "dn2cpp_metadata.h", "dn2cpp_cpu_features.h", "dn2cpp_thread_local.h")
     for header in headers:
         path = producer / "runtime/core" / header
         data = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")

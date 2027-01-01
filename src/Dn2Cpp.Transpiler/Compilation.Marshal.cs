@@ -34,6 +34,11 @@ internal enum MarshalVerdict
 
 internal sealed partial class Compilation
 {
+    internal static bool RuntimeMarshallingDisabled(MetadataReader reader) =>
+        reader.IsAssembly && reader.GetAssemblyDefinition().GetCustomAttributes().Any(h =>
+            AttributeTypeName(reader, reader.GetCustomAttribute(h)) ==
+                "System.Runtime.CompilerServices.DisableRuntimeMarshallingAttribute");
+
     // Respect the explicit target for allocation and CharSet.Auto. A caller
     // without a target keeps the platform default used for P/Invoke imports.
     internal bool UseWindowsMarshalling => CoreIntrinsicTypeMaps.UseWindowsPlatform(_targetOS);

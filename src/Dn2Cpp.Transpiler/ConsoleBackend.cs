@@ -7,8 +7,8 @@ namespace Dn2Cpp;
 internal sealed class ConsoleBackend : IEmitBackend
 {
     internal bool CustomNativeMain { get; init; }
-    internal bool WindowsLibrary { get; init; }
-    internal bool Hosted => CustomNativeMain || WindowsLibrary;
+    internal bool NativeLibrary { get; init; }
+    internal bool Hosted => CustomNativeMain || NativeLibrary;
 
     public string RuntimeHeader => "dn2cpp.h";
 
@@ -18,10 +18,10 @@ internal sealed class ConsoleBackend : IEmitBackend
 
     public void EmitEpilogue(CppEmitter emitter, StringBuilder sb, IReadOnlyList<MethodInfo> cctors)
     {
-        if (WindowsLibrary)
+        if (NativeLibrary)
         {
             if (emitter.EntryPoint != null)
-                throw new NotSupportedException("A Windows library cannot have a managed Main.");
+                throw new NotSupportedException("A native library cannot have a managed Main.");
             EmitHostInitialization(emitter, sb, cctors);
             return;
         }
@@ -49,7 +49,9 @@ internal sealed class ConsoleBackend : IEmitBackend
         if (CustomNativeMain)
         {
             EmitHostInitialization(emitter, sb, cctors);
-            sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int __cdecl __managed__Main(int argc, wchar_t** argv)");
+            sb.AppendLine(emitter.TargetsApple
+                ? "extern \"C\" DN2CPP_RT_EXPORT int __managed__Main(int argc, char** argv)"
+                : "extern \"C\" DN2CPP_RT_EXPORT int __cdecl __managed__Main(int argc, wchar_t** argv)");
         }
         else
             EmitConsoleSignature(emitter, sb, sta, needsArgv);
@@ -76,14 +78,15 @@ internal sealed class ConsoleBackend : IEmitBackend
         // NativeAOT initializes COM before module constructors. A shared
         // library inherits its caller's apartment. Release our own reference
         // when leaving this scope, before main_exit skips native destructors.
-        if (!CustomNativeMain)
-            sb.AppendLine("#if defined(_WIN32) && !defined(DN2CPP_SHARED) && !defined(_WIN32_WCE)");
-        sb.AppendLine($"        Dn2CppWindowsApartment __apartment({(sta ? "true" : "false")});");
-        if (!CustomNativeMain)
+        if (!emitter.TargetsApple)
         {
-            sb.AppendLine("#endif");
-            EmitStartup(emitter, sb, cctors);
+            if (!CustomNativeMain)
+                sb.AppendLine("#if defined(_WIN32) && !defined(DN2CPP_SHARED) && !defined(_WIN32_WCE)");
+            sb.AppendLine($"        Dn2CppWindowsApartment __apartment({(sta ? "true" : "false")});");
+            if (!CustomNativeMain) sb.AppendLine("#endif");
         }
+        if (!CustomNativeMain)
+            EmitStartup(emitter, sb, cctors);
         // The entry point runs with no IL caller, so main triggers its type's initializer;
         // inside the handler, a throwing one is unhandled as in .NET.
         if (emitter.EntryInitializer is { } entryInitializer)
@@ -102,6 +105,8 @@ internal sealed class ConsoleBackend : IEmitBackend
             if (emitter.HasProcessExit)
                 sb.AppendLine("        __rc = dn2cpp_notify_process_exit(__rc);");
             sb.AppendLine("        dn2cpp_thread_finish_waits();");
+            if (emitter.TargetsApple)
+                sb.AppendLine("        dn2cpp_apple_shutdown_process();");
             sb.AppendLine("        return __rc;");
             EmitHostFailure(sb);
             sb.AppendLine("}");
@@ -126,13 +131,18 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine("}");
     }
 
-    internal static void EmitHostFailure(StringBuilder sb, string indent = "    ")
+    internal static void EmitHostFailure(StringBuilder sb, string indent = "    ", bool allowNativePropagation = false)
     {
         sb.Append(indent).AppendLine("} catch (Dn2CppException& ex) {");
         sb.Append(indent).AppendLine("    dn2cpp_report_unhandled_exception(ex.obj);");
         sb.Append(indent).AppendLine("    dn2cpp_fail(\"Unhandled managed exception at a native entry point\");");
-        sb.Append(indent).AppendLine("} catch (...) {");
-        sb.Append(indent).AppendLine("    dn2cpp_fail(\"Unhandled native exception at a managed entry point\");");
+        // ObjectiveCMarshal can intentionally translate a managed failure
+        // into a native exception for the caller of an exported method.
+        if (!allowNativePropagation)
+        {
+            sb.Append(indent).AppendLine("} catch (...) {");
+            sb.Append(indent).AppendLine("    dn2cpp_fail(\"Unhandled native exception at a managed entry point\");");
+        }
         sb.Append(indent).AppendLine("}");
     }
 
@@ -159,6 +169,8 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine("#ifdef DN2CPP_SHARED");
         sb.AppendLine("    dn2cpp_pin_native_library();");
         sb.AppendLine("#endif");
+        if (CustomNativeMain && emitter.TargetsApple)
+            sb.AppendLine("    dn2cpp_apple_configure_process();");
         sb.AppendLine("    Dn2CppTaskEntryScope scope;");
         sb.AppendLine("    dn2cpp_set_native_callback_gc_registration(1);");
         if (CustomNativeMain)
@@ -170,9 +182,9 @@ internal sealed class ConsoleBackend : IEmitBackend
             static void dn2cpp_initialize_host()
             {
                 // A module initializer can call back into the same image.
-                static thread_local bool starting = false;
+                DN2CPP_LOCAL_THREAD_VALUE(bool, starting);
                 if (starting) return;
-                static const bool ready = []() {
+                static const bool ready = [&]() {
                     starting = true;
                     try {
                         dn2cpp_initialize_image();

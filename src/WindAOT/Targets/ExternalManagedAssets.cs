@@ -90,7 +90,8 @@ internal static class ExternalManagedAssets
             TargetCpu.Arm32 => 0x01c4, TargetCpu.Arm64 => 0xaa64,
             _ => throw new BadImageFormatException($"Use IL-only external assemblies for {p.ImplementationIdentifier}.")
         };
-        int os = p.System == TargetSystem.Windows ? 0 : 0x7b79;
+        // ReadyToRun XORs the COFF CPU value with the target OS signature.
+        int os = p.System == TargetSystem.Windows ? 0 : p.IsApple ? 0x4644 : 0x7b79;
         if (((int)machine ^ os) != cpu || header.Size < 4 ||
             pe.GetSectionData(header.RelativeVirtualAddress).GetReader().ReadUInt32() != 0x00525452)
             throw new BadImageFormatException($"ReadyToRun image '{name}' does not match {p.ImplementationIdentifier}.");
@@ -133,6 +134,12 @@ internal static class ExternalManagedAssets
         Literal("System.OperatingSystem", "IsWindows", win ? 1 : 0);
         Literal("System.OperatingSystem", "IsAndroid", p.System == TargetSystem.Android ? 1 : 0);
         Literal("System.OperatingSystem", "IsLinux", p.System == TargetSystem.Linux ? 1 : 0);
+        if (p.IsApple)
+        {
+            Literal("System.OperatingSystem", "IsMacOS", p.System == TargetSystem.MacOS ? 1 : 0);
+            Literal("System.OperatingSystem", "IsIOS", p.System == TargetSystem.IOS ? 1 : 0);
+            Literal("System.OperatingSystem", "IsMacCatalyst", 0);
+        }
         Literal(interop + "RuntimeInformation", "get_ProcessArchitecture", p.ArchitectureCode);
         foreach (string type in new[] { "System.IntPtr", "System.UIntPtr", interop + "NFloat" })
             Literal(type, "get_Size", width);

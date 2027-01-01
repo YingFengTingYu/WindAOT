@@ -519,9 +519,9 @@ size_t dn2cpp_pal_malloc_usable_size(void* ptr)
 namespace
 {
 #if defined(__APPLE__)
-    // ── Frame-entry derivation, macOS ────────────────────────────────────────
+    // ── Frame-entry derivation, Darwin ───────────────────────────────────────
     //
-    // The contract wants each frame's function ENTRY address, and on macOS the
+    // The contract wants each frame's function ENTRY address, and on Darwin the
     // one source that answers exactly is LC_FUNCTION_STARTS: the linker-emitted
     // list of every function start in the image (ULEB128 deltas from __TEXT),
     // kept by `strip` — it lives beside the other LINKEDIT metadata the loader
@@ -567,8 +567,19 @@ namespace
             if (dladdr(reinterpret_cast<void*>(&dn2cpp_pal_backtrace), &di) == 0
                 || di.dli_fbase == nullptr)
                 return;
-            const auto* hdr = static_cast<const mach_header_64*>(di.dli_fbase);
-            if (hdr->magic != MH_MAGIC_64)
+#ifdef __LP64__
+            using Header = mach_header_64;
+            using Segment = segment_command_64;
+            using Section = section_64;
+            constexpr uint32_t magic = MH_MAGIC_64, segment = LC_SEGMENT_64;
+#else
+            using Header = mach_header;
+            using Segment = segment_command;
+            using Section = section;
+            constexpr uint32_t magic = MH_MAGIC, segment = LC_SEGMENT;
+#endif
+            const auto* hdr = static_cast<const Header*>(di.dli_fbase);
+            if (hdr->magic != magic)
                 return;
             uintptr_t textVm = 0, linkVm = 0;
             uint64_t linkFileOff = 0;
@@ -579,14 +590,14 @@ namespace
             for (uint32_t i = 0; i < hdr->ncmds; i++)
             {
                 const auto* lc = reinterpret_cast<const load_command*>(p);
-                if (lc->cmd == LC_SEGMENT_64)
+                if (lc->cmd == segment)
                 {
-                    const auto* seg = reinterpret_cast<const segment_command_64*>(p);
+                    const auto* seg = reinterpret_cast<const Segment*>(p);
                     if (std::strncmp(seg->segname, "__TEXT", 16) == 0)
                     {
                         textVm = static_cast<uintptr_t>(seg->vmaddr);
                         haveText = true;
-                        const auto* sec = reinterpret_cast<const section_64*>(seg + 1);
+                        const auto* sec = reinterpret_cast<const Section*>(seg + 1);
                         for (uint32_t s = 0; s < seg->nsects; s++, sec++)
                             if (std::strncmp(sec->sectname, "__text", 16) == 0)
                             {

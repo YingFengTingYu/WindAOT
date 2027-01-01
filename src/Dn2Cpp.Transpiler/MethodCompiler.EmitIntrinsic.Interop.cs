@@ -1350,6 +1350,11 @@ internal sealed partial class MethodCompiler
             }
             return;
         }
+        if (CoreIntrinsics.IsObjectiveCMarshal(callee))
+        {
+            EmitObjectiveCMarshal(callee);
+            return;
+        }
         if (TryEmitGcMemmoveMarshalPrimitive(callee))
             return;
         if (TryEmitRandomBytesEntryAssemblyPrimitive(callee))

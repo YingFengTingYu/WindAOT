@@ -1,8 +1,9 @@
 // Native CultureData queries, following the ICU contracts in dotnet/runtime's
 // System.Globalization.Native/pal_locale.c and pal_localeStringData.c.
-#ifndef DN2CPP_INVARIANT_GLOBALIZATION
+#if !defined(DN2CPP_INVARIANT_GLOBALIZATION) && !defined(WINDAOT_LOCKED_APPLE_PAL)
 #include "platform/dn2cpp_icu_locale.h"
 #include "dn2cpp_android_globalization.h"
+#include "dn2cpp_collator_cache.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -66,7 +67,6 @@ namespace
 // UTF-16 code units. No development headers or import library are required.
 constexpr int32_t localeCapacity = 157;
 static_assert(sizeof(char16_t) == 2, "ICU requires UTF-16 code units");
-using Collator = std::shared_ptr<void>;
 
 #ifdef DN2CPP_ANDROID_ICU
 }
@@ -512,41 +512,6 @@ Collator openCollator(const CollationApi& api, const char16_t* name, int32_t len
 }
 
 #endif
-
-// Published collators are immutable. Keep a bounded number of locales live,
-// with a lease across calls so eviction cannot invalidate an in-flight read.
-template<typename Open>
-Collator acquire(const char16_t* name, int32_t length, bool ignoreCase, Open open)
-{
-    struct Entry
-    {
-        std::u16string name;
-        bool ignoreCase = false;
-        Collator handle;
-    };
-    struct Cache
-    {
-        std::mutex mutex;
-        Entry entries[16];
-        unsigned next = 0;
-    };
-    // Process-lifetime cache, also available to late managed finalizers.
-    static Cache* const cache = new Cache;
-    std::lock_guard<std::mutex> lock(cache->mutex);
-    for (const auto& entry : cache->entries)
-        if (entry.handle && entry.ignoreCase == ignoreCase && entry.name.size() == static_cast<size_t>(length)
-            && (length == 0 || std::memcmp(entry.name.data(), name, static_cast<size_t>(length) * sizeof(char16_t)) == 0))
-            return entry.handle;
-    auto handle = open();
-    if (handle)
-    {
-        Entry& entry = cache->entries[cache->next++ % 16];
-        entry.name.assign(name, static_cast<size_t>(length));
-        entry.ignoreCase = ignoreCase;
-        entry.handle = handle;
-    }
-    return handle;
-}
 
 #if defined(_WIN32)
 // On older Windows, fall back to the same NLS entry points as CompareInfo.Nls.

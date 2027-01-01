@@ -7,6 +7,7 @@ public sealed class TrimmingDescriptorFile
 {
     internal string Origin { get; }
     internal LinkNode Document { get; }
+    internal bool SuppressMissingTypeWarnings { get; init; }
     public string FileName => Path.GetFileName(Origin);
     public string Sha256 { get; }
 

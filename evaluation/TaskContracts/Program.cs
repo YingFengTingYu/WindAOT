@@ -33,6 +33,26 @@ internal static class Program
         Console.WriteLine("lock released");
     }
 
+    private static async Task<(long?, long)> WideResult(long? first, long second)
+    {
+        await Task.CompletedTask;
+        return (first, second);
+    }
+
+    private static void ResultWidths()
+    {
+        var zero = Task.FromResult(default((long, long)));
+        Check(ReferenceEquals(zero, Task.FromResult((0L, 0L))));
+        Check(!ReferenceEquals(zero, Task.FromResult((0L, 1L))));
+        // A nullable Int64 followed by a second Int64 exceeds the BCL's
+        // widest cached result. Neither zero nor a nonzero value can alias it.
+        var first = WideResult(null, 0);
+        var second = WideResult(null, 0);
+        Check(!ReferenceEquals(first, second));
+        Check(first.Result.Item1 == null && first.Result.Item2 == 0);
+        Check(WideResult(17, -23).Result == (17L, -23L));
+    }
+
     private static void Unwrap()
     {
         var outer = new TaskCompletionSource<Task<int>>();
@@ -125,6 +145,7 @@ internal static class Program
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         ThreadPoolIdentity.Run();
+        ResultWidths();
         Scalars();
         Unwrap();
         DelegateCancellation.Run();

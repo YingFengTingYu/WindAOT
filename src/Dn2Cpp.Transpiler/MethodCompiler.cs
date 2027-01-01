@@ -725,7 +725,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         };
         // COFF concatenates .text$ subsections in lexical order across all
         // translation units. Only numeric ranks are included in native code.
-        if (m.Module.MethodOrder is { } order && order.TryGetValue(m.Handle, out int rank))
+        if (!m.Module.Owner.TargetsApple && m.Module.MethodOrder is { } order && order.TryGetValue(m.Handle, out int rank))
             qual += $"DN2CPP_CODE_SEG(\".text$0{rank:X8}\") ";
         string convention = m.IsUnmanagedCallersOnly ? m.Module.Owner.CallbackConvention(m) : "";
         return $"{qual}{ret} {convention}{m.CppName}({string.Join(", ", ps)})";
@@ -1434,6 +1434,8 @@ internal sealed partial class MethodCompiler : IEvalStack
         {
             sb.AppendLine($"    {NativeCallbackEntry(_c)}");
             sb.AppendLine($"    Dn2CppNativeCallbackScope __nativeCallback((void*)&{_method.CppName});");
+            // Raw function pointers bypass the named export wrapper.
+            if (_c.TargetsApple) sb.AppendLine("    try {");
         }
         if (_nativeTask)
             sb.AppendLine("    Dn2CppNativeTaskScope __nativeTask;");
@@ -1480,6 +1482,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             sb.AppendLine("#endif");
         if (synchronized)
             sb.AppendLine("    });");
+        if (_method.IsUnmanagedCallersOnly && _c.TargetsApple)
+            sb.AppendLine("    } catch (Dn2CppException& error) { dn2cpp_objc_propagate(error.obj); throw; }");
         sb.AppendLine("}");
         return sb.ToString();
     }
@@ -4178,7 +4182,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 var iot = ResolveStorageTypeToken(insn.Token);
                 TaintIfCanonAnyValue(iot, "initobj");
                 string mt = CppTypes.StorageOf(iot);
-                var p = Pop();
+                var p = PopIndirectAddress();
                 string zero = CppTypes.ZeroInitExpr(mt);
                 if (_c.ContainsVectorStorage(iot) || p.DirectStorage != mt)
                     CopyToAddress(mt, p.Expr, zero, release: false, p.WholeSlotStorage);
@@ -4191,7 +4195,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 TaintIfCanonAnyValue(t, "ldobj");
                 string ct = CppTypes.Of(t);
                 string mt = CppTypes.StorageOf(t);
-                var p = Pop();
+                var p = PopIndirectAddress();
                 bool copy = _c.ContainsVectorStorage(t) || p.DirectStorage != mt;
                 StackKind kind = CppTypes.KindOf(t);
                 if (kind == StackKind.Ref)
@@ -4211,7 +4215,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 string ct = CppTypes.Of(t);
                 string mt = CppTypes.StorageOf(t);
                 var val = Pop();
-                var p = Pop();
+                var p = PopIndirectAddress();
                 bool refs = t.ContainsGcReferences() && StoresReference(val);
                 // Concrete stores also write a Vector2/3 into float storage that
                 // need not be aligned for, or contain, an object of the vector type.

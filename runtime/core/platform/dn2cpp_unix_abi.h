@@ -18,6 +18,9 @@ static_assert(sizeof(void*) == 4 && sizeof(off_t) == 8 && sizeof(time_t) == 4,
 // Some ABIs already have 64-bit off_t and time_t with 32-bit pointers.
 static_assert(sizeof(void*) == 4 || sizeof(void*) == 8, "Linux requires 32- or 64-bit pointers");
 static_assert(sizeof(off_t) == 8 && sizeof(time_t) == 8, "Linux requires 64-bit file offsets and timestamps");
+#elif defined(__APPLE__)
+static_assert(sizeof(void*) == 4 || sizeof(void*) == 8, "Darwin requires 32- or 64-bit pointers");
+static_assert(sizeof(off_t) == 8, "Darwin requires 64-bit file offsets");
 #elif !defined(__EMSCRIPTEN__)
 static_assert(sizeof(void*) == 8, "The native Unix PAL requires 64-bit pointers");
 #endif
@@ -51,12 +54,11 @@ struct Dn2CppPalTimeSpec
 static_assert(sizeof(Dn2CppPalTimeSpec) == 16, "managed TimeSpec is 16 bytes");
 static_assert(offsetof(Dn2CppPalTimeSpec, tv_nsec) == 8, "TvNsec at 8");
 
-// Interop.libc.AttrList widens Darwin's two leading shorts to int32 fields.
-// The Darwin bridge repacks them before passing the list to libc.
+// Interop.libc.AttrList is sequential. Its first two fields are UInt16.
 struct Dn2CppLibcAttrList
 {
-    int32_t bitmapCount;
-    int32_t reserved;
+    uint16_t bitmapCount;
+    uint16_t reserved;
     uint32_t commonAttr;
     uint32_t volAttr;
     uint32_t dirAttr;

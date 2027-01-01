@@ -117,6 +117,11 @@ internal static partial class CoreIntrinsics
         bool compare = method.Name == (core ? "CompareStringCore" : "Compare");
         if (!compare && method.Name != (core ? "GetHashCodeOfStringCore" : "GetHashCode"))
             return false;
+        // iOS CoreLib validates hybrid CompareOptions and strips symbols
+        // before calling Foundation. Its helpers use the managed culture
+        // name directly and do not require an ICU SortHandle.
+        if (core && method.Module.Owner.UseAppleHybridDateData)
+            return false;
         var cls = method.DeclaringClass;
         if (method.Module != cls.Module || method.Rva == 0 || method.IsStatic || method.IsSynthetic
             || method.Handle.IsNil || !IsInvariantCompareInfoType(cls)

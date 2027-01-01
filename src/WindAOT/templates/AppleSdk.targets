@@ -1,0 +1,64 @@
+<Project>
+  <!-- Run after project declarations and before the Apple workload picks a
+       runtime. Publishing properties must not flow into portable references
+       or other frameworks visited during NuGet restore. -->
+  <PropertyGroup Condition="'$(MSBuildProjectFullPath)' == '$(_WindAppleProject)' And '$(TargetFramework)' == '$(_WindAppleFramework)'">
+    <PublishAot>true</PublishAot>
+    <_IsPublishing>true</_IsPublishing>
+    <RuntimeIdentifiers />
+  </PropertyGroup>
+  <!-- ResolveNativeReferences enumerates a reference's parent directory.
+       Keep a reference in the project root from losing that directory. -->
+  <Target Name="WindAOTAbsoluteNativeReferences" BeforeTargets="_ExpandNativeReferences"
+          Condition="'$(MSBuildProjectFullPath)' == '$(_WindAppleProject)' And '@(NativeReference)' != ''">
+    <ItemGroup>
+      <_WindNativeReference Include="@(NativeReference->'%(FullPath)')" />
+      <NativeReference Remove="@(NativeReference)" />
+      <NativeReference Include="@(_WindNativeReference)" />
+    </ItemGroup>
+  </Target>
+  <!-- Stop at the macios handoff to the native compiler. Retain its source
+       generators, resource compilers, ILLink steps and managed registrar. -->
+  <Target Name="WindAOTAppleCapture" DependsOnTargets="
+      _CopyResourcesToBundle;
+      _CompileCoreMLModels;
+      _CreatePkgInfo;
+      _CreateAssetPackManifestMobile;
+      _SmeltMetal;
+      _TemperMetal;
+      _DetectAppManifest;
+      _ReadAppManifest;
+      _WriteAppManifest;
+      _ResolveAppExtensionReferences;
+      _ExtendAppExtensionReferences;
+      _ComputeLinkerArguments;
+      _PrepareAssemblies;
+      _SetDynamicRegistrationSupportedFeature;
+      _SetSmartEnumConversionsRootDescriptor;
+      _SetTrimExportAttributesFeature;
+      _ComputeFrameworkFilesToPublish;
+      _ComputeDynamicLibrariesToPublish;
+      ComputeFilesToPublish;
+      _LoadLinkerOutput;
+      _ComputeNativeExecutableInputs;
+      _XamarinComputeIlcCompileInputs;
+      _ComputeLinkerProperties;
+      _ComputeLinkNativeExecutableInputs">
+    <Error Condition="'$(_XamarinRuntime)' != 'NativeAOT' or '@(IlcCompileInput)' == '' or '@(_CompileNativeExecutableFile)' == '' or '@(_XamarinMainLibraries)' == ''"
+           Text="The .NET Apple SDK did not provide the managed registrar and native application entry." />
+    <!-- Export the template and CustomEntitlements together. Running
+         CompileEntitlements without a profile would permanently replace
+         AppIdentifierPrefix and TeamIdentifierPrefix with empty strings. -->
+    <PropertyGroup>
+      <_WindHasSigningSettings Condition="'$(_SpecifiedCodesignKey)$(CodesignProvision)$(DevelopmentTeam)$(CodesignTeamIdentifier)$(CodesignKeychain)$(ProvisioningType)' != ''">true</_WindHasSigningSettings>
+      <_WindEntitlements>$(CodesignEntitlements)</_WindEntitlements>
+      <!-- Build also schedules Codesign, CreateIpa, _CreateInstaller and
+           Archive after _CreateAppBundle. CreateIpa compiles entitlements
+           even when BuildIpa and EnableCodeSigning are false. This isolated
+           build has no native executable or provisioning profile. -->
+      <CodesignDependsOn />
+      <_CanArchive>false</_CanArchive>
+      <CreatePackage>false</CreatePackage>
+    </PropertyGroup>
+  </Target>
+</Project>

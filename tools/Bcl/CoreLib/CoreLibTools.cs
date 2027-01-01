@@ -93,8 +93,10 @@ static class CoreLibTools
             Check(Convert.ToInt32(Field(Interop + "Architecture", name).Constant) == architecture, "Architecture");
         Check(module.GetType(Interop + "Architecture").Fields.Count(f => f.Name.StartsWith("Wind", StringComparison.Ordinal))
             == (architecture >= 100 ? 1 : 0), "Unexpected private enum");
-        foreach (var (os, id) in new[] { ("Linux", "linux"), ("Android", "android"), ("Windows", "win") })
-            Check(Literal(Get("System.OperatingSystem", "Is" + os)) == (platform == id ? 1 : 0), "OperatingSystem.Is" + os);
+        string osName = platform == "iossimulator" ? "ios" : platform;
+        foreach (var (os, id) in new[] { ("Linux", "linux"), ("Android", "android"), ("Windows", "win"),
+                     ("MacOS", "osx"), ("IOS", "ios"), ("MacCatalyst", "maccatalyst") })
+            Check(Literal(Get("System.OperatingSystem", "Is" + os)) == (osName == id ? 1 : 0), "OperatingSystem.Is" + os);
         foreach (string type in new[] { "System.IntPtr", "System.UIntPtr", Interop + "NFloat" })
             Check(Literal(Get(type, "get_Size")) == bytes, type + ".Size");
         Check(Field(Interop + "CLong", "_value").FieldType.FullName == (windows ? "System.Int32" : "System.IntPtr"), "CLong");

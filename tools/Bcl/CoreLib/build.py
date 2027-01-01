@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tarfile
 import xml.etree.ElementTree as ET
 
@@ -26,6 +27,8 @@ TARGETS = (
     "linux-ppc64le", "linux-ppc64", "linux-riscv32", "linux-ppc32", "linux-mips32",
     "linux-mips32le", "linux-sparc64", "linux-armv5", "linux-mips64",
     "linux-mips64le", "linux-sh4", "linux-loongarch32", "win-arm",
+    "osx-x64", "osx-arm64", "ios-arm64", "iossimulator-arm64", "iossimulator-x64",
+    "osx-x86", "ios-arm", "ios-armv6",
     "linux-musl-x64", "linux-musl-arm64", "linux-musl-x86", "linux-musl-arm", "linux-musl-riscv64", "linux-musl-s390x", "linux-musl-ppc64le", "linux-musl-ppc64", "linux-musl-loongarch64", "linux-musl-armv5", "linux-musl-armv6", "linux-musl-mips64", "linux-musl-mips64le", "linux-musl-mips32le", "linux-musl-mips32", "linux-musl-riscv32", "linux-musl-ppc32", "linux-musl-sh4",
     "linux-bionic-x64", "linux-bionic-arm64", "linux-bionic-x86", "linux-bionic-arm",
 )
@@ -66,9 +69,16 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def sha256(stream):
+    h = hashlib.sha256()
+    for block in iter(lambda: stream.read(1024 * 1024), b""):
+        h.update(block)
+    return h.hexdigest()
+
+
 def sha(path):
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        return sha256(stream)
 
 
 def inventory(root, files):
@@ -98,7 +108,7 @@ def extract(archive, src, digest):
              "src/coreclr/nativeaot/Runtime.Base/src/System/Runtime/ExceptionIDs.cs"}
     print("Checking and unpacking dotnet/runtime", REV, flush=True)
     with archive.open("rb") as stream:
-        require(hashlib.file_digest(stream, "sha256").hexdigest() == digest, f"Unexpected archive: {archive}")
+        require(sha256(stream) == digest, f"Unexpected archive: {archive}")
         stream.seek(0)
         with tarfile.open(fileobj=stream, mode="r|gz") as tar:
             for member in tar:
@@ -210,7 +220,7 @@ def build(args):
     il = linker / "illink.dll"
     lock_data = (HERE / "toolchain.json").read_bytes()
     lock = json.loads(lock_data)
-    host_id = "win-x64" if os.name == "nt" else "linux-x64"
+    host_id = "win-x64" if os.name == "nt" else "osx-arm64" if sys.platform == "darwin" else "linux-x64"
     for root, files in [(sdk, lock[host_id]), (linker, lock["linker"]), (pack, lock["refPack"][host_id])]:
         for name, expected in files.items():
             require(sha(root / name) == expected, f"Unexpected toolchain file: {root / name}")
@@ -282,6 +292,9 @@ def build(args):
         bits, name, number = ARCH[cpu]
         windows = platform == "win"
         android = platform == "android"
+        osx = platform == "osx"
+        ios = platform in ("ios", "iossimulator")
+        linux = platform == "linux" or android
         big = cpu in BIG_ENDIAN
         metadata = dict(Target=target, PointerBits=bits, ByteOrder="big" if big else "little",
                         DataModel="ILP32" if bits == 32 else "LLP64" if windows else "LP64",
@@ -293,7 +306,8 @@ def build(args):
         # Match eng/RuntimeIdentifier.props. Android enables both OS conditions.
         props = dict(ImportDirectoryBuildProps=False, ImportDirectoryBuildTargets=False, NetCoreAppCurrent="net11.0",
                      TargetOS="windows" if windows else platform, TargetsWindows=windows, TargetsAndroid=android,
-                     TargetsLinux=not windows, TargetsUnix=not windows, FeatureMono=False, FeatureDynamicCodeCompiled=True,
+                     TargetsLinux=linux, TargetsOSX=osx, TargetsiOS=ios, TargetsiOSSimulator=platform == "iossimulator",
+                     TargetsUnix=not windows, FeatureMono=False, FeatureDynamicCodeCompiled=not ios,
                      Configuration="Release", Platform=cpu, TargetArchitecture=cpu, RuntimeFlavor="CoreCLR",
                      Is64Bit=bits == 64, IsBigEndian=big, LibrariesProjectRoot=str(libraries) + "/",
                      CoreClrProjectRoot=str(src / "src/coreclr") + "/", CoreLibSharedDir=str(core) + "/",
@@ -314,13 +328,18 @@ def build(args):
         digest = inventory(src, inputs)
         defines = plan["Properties"]["DefineConstants"].split(";")
         symbol = "TARGET_" + {"x64": "AMD64", "ppc64le": "POWERPC64"}.get(cpu, cpu.upper())
-        expected = {"TARGET_WINDOWS"} if windows else {"TARGET_UNIX", "TARGET_LINUX"}
+        expected = {"TARGET_WINDOWS"} if windows else {"TARGET_UNIX"}
+        if linux:
+            expected.add("TARGET_LINUX")
+        if osx or ios:
+            expected.update(("TARGET_APPLE", "TARGET_OSX" if osx else "TARGET_IOS"))
         if android:
             expected.add("TARGET_ANDROID")
         expected.add(f"TARGET_{bits}BIT")
         if cpu in CORECLR_CPU:
             expected.add(symbol)
         require({s for s in defines if s.startswith("TARGET_")} == expected and ("BIGENDIAN" in defines) == big
+                and ("FEATURE_DYNAMIC_CODE_COMPILED" in defines) == (not ios)
                 and "CORECLR" in defines and "MONO" not in defines, f"Unexpected platform definitions {defines}")
         sources = items["Compile"]
         exclusions = () if cpu in CORECLR_CPU else VM_EH

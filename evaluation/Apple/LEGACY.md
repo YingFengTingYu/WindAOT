@@ -1,0 +1,188 @@
+# 历史 Apple SDK 与 32 位移植
+
+普通 `net11.0` 输入可以使用工作负载未覆盖的 SDK。这里用 [BclAbi](../BclAbi/Program.cs) 验证历史 ABI 到最终 IPA 的路径，用[跨平台原生库夹具](../WindowsNativeLibrary/) 验证静态归档和 C++ 宿主。仓库不附带 Apple SDK、第三方历史二进制库或签名材料。
+
+## 准备外部包
+
+先按 [portable BCL 文档](../../tools/Bcl/README.md#apple-平台与-portable-bcl) 构建所需 RID 的源码包，令 `bundle` 指向该目录。`ios-armv6`、`ios-arm` 和 `osx-x86` 提供托管实现，启用程序实际调用的原生功能还需要同一 ABI 的 PAL。设备 SDK 的路径用 `sysroot` 指定，`archive` 为同一提交的 [.NET 源码归档](../../tools/Bcl/Apple/README.md#输入)。
+
+### 从固定源码构建基础 PAL
+
+`--minimal` 生成独立的外部包，包含内存、errno、随机数及自动释放池接口。它适用于依赖较少的程序和原生库，需要 `--invariant-globalization true`。macOS 上的 `Console.WriteLine` 还需要文件和终端接口，可用 `--minimal --with-io` 构建。缺少符号时导出器会指出具体依赖。完整的全球化、文件、网络和加密功能请选用相应部署目标的[五库 PAL](../../tools/Bcl/Apple/) 或自备外部包。
+
+`minimal.py` 在单独的构建目录编译 .NET 的四个 System.Native 源文件和 minipal 的随机数实现。开启 `--with-io` 后还会编译平台对应的 I/O 源文件，并用 `-force_load` 链接所有归档成员。早期 SDK 没有 CommonRandom，临时源码改用 Security 的 [SecRandomCopyBytes](https://developer.apple.com/documentation/security/secrandomcopybytes(_:_:_:))。失败时仍返回上游的失败码。最终链接和静态库的 `.rsp` 均保留相应的 Framework 依赖。
+
+`tool` 指向编译好的 WindAOT 命令行程序。下面的命令要求所选的五个 RID 都在 `bundle` 中。只验证其中一种时可以仅准备对应 RID 并执行相应命令。
+
+```sh
+set -e
+export CMAKE_BUILD_PARALLEL_LEVEL=1
+dotnet build tools/Bcl/External -c Release -o artifacts/legacy-producer
+producer="$PWD/artifacts/legacy-producer/External.dll"
+work=$(mktemp -d)
+build_pal() {
+  python3 -B tools/Bcl/Apple/build.py --minimal --archive "$archive" \
+    --bundle "$bundle" --producer "$producer" "$@"
+}
+build_pal --target ios-arm --target ios-arm64 --min-os 7.0 --sysroot "$sysroot" --out "$work/ios7"
+build_pal --target ios-armv6 --min-os 4.2 --sysroot "$sysroot" --out "$work/ios4"
+build_pal --target osx-x86 --min-os 10.9 --out "$work/i386"
+build_pal --target osx-arm64 --min-os 12.0 --out "$work/mac"
+pack="$work/ios7"
+```
+
+### 使用现有的原生 PAL
+
+如果已有配套实现，可改用以下命令封装。`pal` 下的 `arm/` 和 `arm64/` 分别含对应版本的 `libSystem.Native.a` 和 `libaotminipal.a`。运行前按实际路径设置变量。脚本只替换新建暂存目录中的原生文件。
+
+```sh
+set -e
+dotnet build tools/Bcl/External -c Release -o artifacts/legacy-producer
+producer="$PWD/artifacts/legacy-producer/External.dll"
+work=$(mktemp -d)
+pack="$work/pack"
+dotnet "$producer" stage "$bundle" "$pack" ios-arm ios-arm64
+for arch in arm arm64; do
+  libs="$pack/targets/ios-$arch/native"
+  if test -d "$libs"; then mv "$libs" "$work/stock-$arch"; fi
+  mkdir "$libs"
+  cp "$pal/$arch/libSystem.Native.a" "$pal/$arch/libaotminipal.a" "$libs/"
+done
+dotnet "$producer" seal "$pack" local-ios-legacy 11.0.1
+dotnet "$producer" verify "$pack"
+```
+
+封装时请保留所用组件的许可声明，另行核实来源。以上两个归档仅覆盖本探针所需的原生依赖，示例启用 `--invariant-globalization true`。使用区域性、证书、TLS 等功能时须补齐相应平台实现和系统依赖。
+
+## 构建检查
+
+`sysroot` 是本机的 `iPhoneOS9.3.sdk` 绝对路径。若旧 SDK 没有所需的 libc++ 头文件，可以用 `--libcxx` 单独指定。链接仍使用所选 SDK 的库。新版本标头可能警告目标已超出其支持范围，链接成功不能证明运行时兼容性。
+
+```sh
+export CMAKE_BUILD_PARALLEL_LEVEL=1
+headers="$(xcrun --sdk iphoneos --show-sdk-path)/usr/include/c++/v1"
+for cpu in armv7 arm64; do
+  python3 -B evaluation/Apple/check_legacy.py --tool "$tool" --external "$pack" \
+    --sysroot "$sysroot" --libcxx "$headers" --target "$cpu" --min-os 7.0
+done
+```
+
+[脚本](check_legacy.py) 从 SDK 元数据读取版本并显式传给 `--apple-sdk`，随后将 `-DCMAKE_OSX_SYSROOT="$sysroot"` 传给 Ninja 生成器。它检查外部包、指针宽度、UIKit 入口、CPU、设备平台、部署版本、实际链接的 SDK、Info.plist 及 IPA 内容。运行结束删除本次导出与编译目录。检查不触发签名、安装或设备启动。
+
+如果当前 SDK 只有可用的头文件，`--archive-only` 指定 `--apple-output static` 和 `-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`，逐个检查归档内的 Mach-O 对象、平台、版本及所需符号。选择这一模式不会放宽对最终链接产物的检查。`--run-host` 则使用可执行的本机架构，以 `.a` 和 `.rsp` 直接链接独立 C++ 宿主，在两种 GC 模式下从原生线程调用托管导出。
+
+```sh
+macsdk="$(xcrun --sdk macosx --show-sdk-path)"
+check_legacy() {
+  python3 -B evaluation/Apple/check_legacy.py --tool "$tool" "$@"
+}
+check_legacy --archive-only --external "$work/ios4" --sysroot "$sysroot" \
+  --target armv6 --min-os 4.2 --libcxx "$headers"
+check_legacy --archive-only --external "$work/i386" --sysroot "$macsdk" \
+  --target i386 --min-os 10.9
+check_legacy --run-host --external "$work/mac" --sysroot "$macsdk" \
+  --target arm64 --min-os 12.0
+```
+
+### 在新 Mac 上交叉链接 i386
+
+`--link-host` 把已链接并检查过的 C++ 宿主保存到一个新文件，便于在另一台 Mac 或兼容的模拟环境中运行。本次使用 Apple 的 macOS 10.13 SDK、配套的 libc++ 头文件和 ld64-305。新 Xcode 的 `ld` 虽然列出了 i386，但实际链接拒绝该架构。旧版链接器是 x86_64 程序，在 Apple 芯片上通过 Rosetta 执行。
+
+下面的 `tc` 指向独立的 CommandLineTools 目录，保留原始的 `usr/bin`、`usr/lib`、`usr/include` 和 `SDKs` 结构。使用与实际链接器版本匹配的 `-mlinker-version` 让 Clang 生成旧版 ld64 支持的选项。
+
+```sh
+mac13="$tc/SDKs/MacOSX10.13.sdk"
+build_pal --target osx-x86 --sdk 10.13 --sysroot "$mac13" --min-os 10.9 --out "$work/mac13"
+(
+  export LDFLAGS="-fuse-ld=\"$tc/usr/bin/ld\" -mlinker-version=305"
+  check_legacy --external "$work/mac13" --sysroot "$mac13" \
+    --libcxx "$tc/usr/include/c++/v1" --target i386 --min-os 10.9 \
+    --link-host "$work/native-host-i386"
+
+  build_pal --target osx-x86 --with-io --sysroot "$mac13" --min-os 10.9 --out "$work/mac13-io"
+  dotnet build evaluation/BclAbi -c Release -o "$work/managed"
+  "$tool" "$work/managed/BclAbi.dll" --platform macos --target x86 --min-os 10.9 \
+    --apple-sdk 10.13 --apple-output executable --apple-sign off --invariant-globalization true \
+    --external-runtime-pack "$work/mac13-io" -o "$work/cli"
+  export CXXFLAGS="-nostdinc++ -isystem \"$tc/usr/include/c++/v1\""
+  export OBJCXXFLAGS="$CXXFLAGS"
+  cmake -S "$work/cli" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_OSX_SYSROOT="$mac13"
+  cmake --build "$work/build" --target app
+  xcrun otool -l "$work/build/bin/BclAbi" | grep -A4 LC_VERSION_MIN_MACOSX
+)
+```
+
+其他命令行探针也能沿用上面的编译步骤。将项目名和输入 DLL 换成下表对应的项目，每次使用新的输出目录。直接导出 `GenericReflectionCalls.dll` 时，附加 `--rdxml evaluation/GenericReflectionCalls/rd.xml`。在客机的可写临时目录里分别设置 `DN2CPP_GC_INCREMENTAL=0` 和 `1` 启动各程序。要构建 x64 对照组，将包的目标改为 `osx-x64`，`check_legacy.py` 选择 `--target x86_64`，WindAOT 选择 `--target x64`。
+
+### 单独检查 UIKit 入口
+
+如果只有 SDK 和编译器，可以单独检查两个 Objective-C 入口。下例对 ARMv6 生成目标文件，并检查 Mach-O 版本、CPU、入口和导入。该模式不需要 PAL，也不编译 C++ 运行时或链接应用。
+
+```sh
+python3 -B evaluation/Apple/check_legacy.py --hosts-only --sysroot "$sysroot" \
+  --target armv6 --min-os 3.1
+```
+
+UIKit 控制台把两个阻塞读取器和托管入口分配给独立的 `NSThread`，通过主线程更新界面。部署版本早于 iOS 4 时直接把控制器的视图挂载到窗口上。使用 iPhoneOS 9.3 SDK 并启用 `-Werror=unguarded-availability`，ARMv6 的 iOS 2.0、3.1、4.2 两种入口均通过目标文件检查。基础 PAL 需要 `posix_memalign`，最低 iOS 3.0。添加 `--with-io` 还需要 iOS 3.2 引入的 pthread 接口及可链接的 SDK。该 SDK 缺少 ARMv6 链接库。
+
+## 线程存储
+
+[Clang 的 Darwin 目标](https://github.com/llvm/llvm-project/blob/main/clang/lib/Basic/Targets/OSTargets.h) 按系统、架构和设备类型分别决定是否支持原生线程局部变量。CMake 使用实际选定的 CPU、部署版本和 SDK 编译、链接一个 `thread_local` 探针。支持时沿用编译器提供的存储。缺少支持时，自带 GC 选择 pthread 接口，运行时与生成的标量 `[ThreadStatic]` 共用[每个映像一个 pthread 键的实现](../../runtime/core/dn2cpp_thread_local.h)。
+
+每个线程的存储独立。退出时先按逆序析构有清理逻辑的对象，期间保留标量槽，便于外部线程注销和释放固定根。包含托管引用的 `[ThreadStatic]` 仍保存在由 GC 扫描的块中。Apple 动态库首次进入托管代码前保持对映像的引用，避免宿主关闭句柄后仍有线程引用已卸载的析构函数。
+
+在支持原生线程存储的 Mac 上，可用以下命令单独覆盖 pthread 路径。`modern` 指向包含本机 RID 的现代锁定包。库宿主会反复从新建的原生线程进入托管代码，检查 GC 后的标量与托管对象，随后验证线程退出后的隔离性。
+
+```sh
+python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
+  --rid osx-arm64 --run --libraries --pthread-tls
+```
+
+## 本轮记录
+
+首先使用固定的 .NET 11.0.1 源码、各目标自建的 portable CoreLib 和 `--minimal` 生成外部包。iOS 测试使用 iPhoneOS 9.3 SDK，C++11 头文件来自较新的 iPhoneOS SDK。macOS 使用 SDK 27.3，另外使用 SDK 10.13 交叉链接 i386。编译器为 Apple Clang 21。
+
+| CPU 与最低系统 | 编译和归档 | 最终链接 | 实际执行 |
+| --- | --- | --- | --- |
+| ARMv6，iOS 4.2 | 123 个对象通过 | 未链接，SDK 没有对应的系统库，还需要兼容的原子操作实现 | 未运行 |
+| i386，macOS 10.9 | 124 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、八个 CLI 通过 | Mojave 10.14.6 模拟环境，两种 GC 均通过 |
+| x64，macOS 10.9 | 136 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、三个 CLI 通过 | Mojave 10.14.6 模拟环境和 macOS 27.2 Rosetta，两种 GC 均通过 |
+| ARMv7，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
+| ARM64，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
+| ARM64，macOS 12.0 | 124 个对象通过 | 仅用导出的 `.a` 和 `.rsp` 链接通过 | macOS 27.2 上原生宿主，两种 GC 均通过 |
+
+还用 `--minimal --with-io` 重建了五种 PAL，包含系统架构查询、环境变量、字符串格式化和目录查询。macOS i386、x64、ARM64 和 iOS ARMv7、ARM64 逐个通过 `-force_load` 全成员链接和 `-Wl,-fatal_warnings` 检查。核对后两者的导入表，均未引用 `fork`、`execve`、`openat`、`mkdirat` 或 `unlinkat`。两种 iOS 架构另用该包完成了 `BclAbi` 的应用链接和未签名 IPA 检查。macOS ARM64 以部署版本 12.0 生成的 `BclAbi` 在主机的两种 GC 下均返回 0。
+
+### macOS i386 实跑
+
+在 Apple 芯片上通过社区项目 [Virtual Intel Mac 2.3.3](https://github.com/nfzerox/VirtualIntelMacOnAppleSilicon/releases/tag/2.3.3) 模拟 1 个 Intel CPU、4 GiB 内存。用 Apple 签名的安装包和该项目的安装器建立 macOS Mojave 10.14.6（18G103）测试机。关闭网络和共享目录，通过只读光盘传入产物。客机 `uname -mp` 返回 `x86_64 i386`。在客机中核对 SHA-256 和 `file` 的架构后，i386 共执行 19 次，x64 共执行 9 次，全部得到预期返回值。每种架构包含一次原生 C++ 对照。下表为 i386 的结果。
+
+| 程序 | 验证内容 | 结果 |
+| --- | --- | --- |
+| 原生 C++11 对照 | 指针宽度为 4，运算结果为 42 | 返回 0 |
+| [静态库宿主](NativeHost.cpp) | `--minimal`，打印 `PASS Apple native library` | 两种 GC 均返回 0 |
+| [BclAbi](../BclAbi/Program.cs) | `--minimal --with-io`，小端序，指针、C long 和 NFloat 均为 4 字节 | 两种 GC 均返回 0 |
+| [SharedThreadStatics](../SharedThreadStatics/Program.cs) | 同一外部包，检查泛型和线程局部数据 | 两种 GC 均返回 0 |
+| [RuntimePlatform](../RuntimePlatform/Program.cs) | 直接与反射读取进程、系统架构及指针宽度 | 两种 GC 均返回 0，进程 X86、系统 X64、RID `osx-x86` |
+| [GenericReflectionCalls](../GenericReflectionCalls/Program.cs) | 使用项目的运行时指令，七项泛型反射检查通过 | 两种 GC 均返回 100 |
+| [MappedFilePortable](../MappedFilePortable/Program.cs) | 映射视图可见性和写回 | 两种 GC 均返回 0 |
+| [AsyncFiles](../AsyncFiles/Program.cs) | 异步读写和文件清理 | 两种 GC 均返回 0 |
+| [ArrayGcChecks](../ArrayGcChecks/Program.cs) | 92 项检查，65,536 个链接、4,096 个已存引用 | 两种 GC 均返回 0 |
+| [TaskContracts](../TaskContracts/Program.cs) | 线程池、延续、取消、计时器和异步结果宽度 | 两种 GC 均返回 0 |
+
+x64 对照使用上表的前五个程序，原生宿主也使用 `--minimal --with-io`。相同的 x64 文件在客机和 [Rosetta](https://support.apple.com/zh-cn/102527) 下均返回 0。`RuntimePlatform` 都报告 X64 进程和 `osx-x64`，系统架构在客机中为 X64，在 Rosetta 下为 Arm64。
+
+这组结果仅覆盖该模拟环境。客机使用模拟器配套的启动和显示组件，Intel 硬件与原生系统的签名策略未验证。10.9 是 Mach-O 记录的部署下限。Apple 恢复服务未授权下载 Mavericks，因此 10.9 未实跑。
+
+### 既有外部 PAL
+
+另用现有的历史 System.Native 与 minipal 归档进行设备构建。下表为这些外部实现的结果。
+
+| 架构 | 最低系统 | 编译和链接 | 镜像与包 | 实际执行 |
+| --- | --- | --- | --- | --- |
+| ARMv7 | 7.0 | 通过 | `LC_VERSION_MIN_IPHONEOS`、pthread、IPA 完整性通过 | 未运行 |
+| ARM64 | 7.0 | 通过 | 同上，另验证 Mach-O 检查能拒绝把该镜像当作模拟器程序 | 未运行 |
+| ARMv7 | 9.0 | 通过 | 原生线程存储、IPA 完整性通过 | 未运行 |
+
+另在 macOS ARM64 上选择 pthread 存储执行仓库的 [SharedThreadStatics](../SharedThreadStatics/Program.cs)，两种 GC 模式均通过。此项检查了泛型共享、静态初始化、线程本地标量、托管引用和 GC 后的值。它不能代替在旧版 iOS 上运行。

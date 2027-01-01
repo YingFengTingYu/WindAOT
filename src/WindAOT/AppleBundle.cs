@@ -1,0 +1,181 @@
+using System.Xml;
+using System.Xml.Linq;
+using Dn2Cpp;
+
+namespace WindAOT;
+
+internal sealed partial class AppleExport
+{
+    internal static void ValidateResources(IEnumerable<string> runfiles, TargetProfile profile, string app)
+    {
+        // A flat iOS bundle containing a root Resources/ or Contents/
+        // directory is interpreted as a different CFBundle layout. macOS
+        // resources already live below Contents/Resources.
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "WindResources.sha256" };
+        if (profile.System == TargetSystem.IOS)
+        {
+            if (reserved.Contains(app))
+                throw new InvalidDataException("Executable name conflicts with the resource manifest.");
+            reserved.UnionWith([app, "Info.plist", "PkgInfo", "embedded.mobileprovision", "_CodeSignature",
+                "Contents", "Resources", "Frameworks"]);
+        }
+        foreach (string path in runfiles)
+        {
+            if (path.IndexOfAny([';', '$', '"']) >= 0)
+                throw new InvalidDataException($"Unsupported Apple bundle resource name: {path}");
+            string top = path.Split('/', 2)[0];
+            if (reserved.Contains(top))
+                throw new InvalidDataException($"Reserved bundle resource path: {top}. Use a different top-level name such as Assets.");
+        }
+    }
+
+    internal void Write(string directory, ProjectFiles files, Arguments options, string app)
+    {
+        var profile = options.Profile;
+        var templates = Path.Combine(AppContext.BaseDirectory, "templates", "apple");
+        void Copy(string file) => files.Add(Path.Combine(templates, file), "apple/" + file);
+        Copy("Apple.cmake");
+        Copy("AppleTarget.cmake");
+        Copy("CheckMachO.cmake");
+        if (!Library && Entry != "sdk")
+        {
+            if (Entry == "console")
+            {
+                var console = Model.ConsoleHost!;
+                files.Add(Path.Combine(templates, console.Source), "apple/ConsoleMain.m");
+                Frameworks.AddRange(console.Frameworks);
+            }
+            else Copy("ManagedMain.m");
+        }
+        if (Bundle)
+        {
+            Copy("SyncResources.cmake");
+            if (Model.DeviceIpa) Copy("PackageIPA.cmake");
+        }
+        if (Product == "static")
+            Copy("StaticLibrary.cmake");
+
+        options.AppleSdk?.Write(directory);
+        string generated = Path.Combine(directory, "generated");
+        Frameworks.AddRange(File.ReadAllLines(Path.Combine(generated, "apple-frameworks.txt")));
+        string[] selected = Frameworks.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        Frameworks.Clear();
+        foreach (string name in selected)
+        {
+            ValidateFramework(name);
+            Frameworks.Add(name);
+        }
+        foreach (string path in NativeFiles)
+            files.Add(path, "apple/native/" + Path.GetFileName(path));
+        if (Entitlements != null) files.Add(Entitlements, "apple/Entitlements.plist");
+        if (Bundle)
+        {
+            string output = Directory.CreateDirectory(Path.Combine(directory, "apple")).FullName;
+            WritePlist(Path.Combine(output, "Info.plist"), app, profile);
+        }
+    }
+
+    private void WritePlist(string output, string app, TargetProfile profile)
+    {
+        // Preserve application-owned keys (including nested dictionaries,
+        // URL schemes and privacy usages). The selected slice owns identity,
+        // executable, platform and deployment. Never resolve external entities.
+        XElement root;
+        if (InfoPlist == null) root = new XElement("dict");
+        else
+        {
+            try
+            {
+                using var reader = XmlReader.Create(InfoPlist, new XmlReaderSettings
+                    { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null });
+                var plist = XDocument.Load(reader).Root;
+                if (plist?.Name != "plist" || plist.Elements().ToArray() is not [var dict] || dict.Name != "dict")
+                    throw new InvalidDataException("Info.plist requires one root dictionary.");
+                root = dict;
+            }
+            catch (XmlException error)
+            {
+                throw new InvalidDataException($"Expected an XML Info.plist: {error.Message}", error);
+            }
+        }
+        var values = new Dictionary<string, XElement>(StringComparer.Ordinal);
+        var entries = root.Elements().ToArray();
+        for (int i = 0; i < entries.Length; i += 2)
+        {
+            if (i + 1 == entries.Length || entries[i].Name != "key" || entries[i + 1].Name == "key"
+                || !values.TryAdd(entries[i].Value, entries[i + 1]))
+                throw new InvalidDataException("Malformed or duplicate Info.plist key.");
+        }
+        if (Identifier == null && values.TryGetValue("CFBundleIdentifier", out var id) &&
+            id.Value is not ("$(PRODUCT_BUNDLE_IDENTIFIER)" or "${PRODUCT_BUNDLE_IDENTIFIER}"))
+            Identifier = id.Value;
+        Identifier ??= "org.windaot." + app.Replace('_', '-').Replace('.', '-');
+        ValidateIdentifier(Identifier);
+
+        static XElement Text(string value) => new("string", value);
+        static XElement Dict(string key, XElement value) => new("dict", new XElement("key", key), value);
+        void Set(string key, XElement value) => values[key] = value;
+        values.TryAdd("CFBundleName", Text(app));
+        values.TryAdd("CFBundleShortVersionString", Text("1.0"));
+        values.TryAdd("CFBundleVersion", Text("1"));
+        values.TryAdd("CFBundleDevelopmentRegion", Text("en"));
+        Set("CFBundleIdentifier", Text(Identifier));
+        Set("CFBundleExecutable", Text(app));
+        Set("CFBundleInfoDictionaryVersion", Text("6.0"));
+        Set("CFBundlePackageType", Text("APPL"));
+        values.Remove("MinimumOSVersion");
+        values.Remove("LSMinimumSystemVersion");
+        Set(Model.MinimumKey, Text(profile.MinOS!));
+        Set("CFBundleSupportedPlatforms", new XElement("array", Text(Model.PlatformName)));
+        if (profile.System == TargetSystem.MacOS)
+        {
+            values.Remove("UIDeviceFamily");
+            values.TryAdd("NSHighResolutionCapable", new XElement("true"));
+        }
+        else if (profile.System == TargetSystem.IOS)
+        {
+            Set("LSRequiresIPhoneOS", new XElement("true"));
+            values.TryAdd("UIDeviceFamily", new XElement("array", new XElement("integer", 1), new XElement("integer", 2)));
+            var families = values["UIDeviceFamily"].Elements().ToArray();
+            if (values["UIDeviceFamily"].Name != "array" || families.Length == 0 ||
+                families.Any(e => e.Name != "integer" || e.Value is not ("1" or "2")) ||
+                families.Select(e => e.Value).Distinct().Count() != families.Length)
+                throw new InvalidDataException("UIDeviceFamily must contain iPhone (1), iPad (2) or both.");
+            DeviceFamily = string.Join(",", families.Select(e => e.Value));
+            // Xcode owns this key through TARGETED_DEVICE_FAMILY. Other
+            // generators apply the same selection to the built bundle.
+            values.Remove("UIDeviceFamily");
+            int? sdkMajor = profile.Apple!.SdkVersion is { } sdk ? AppleTarget.VersionNumber(sdk, "--apple-sdk").Major : null;
+            if (sdkMajor is not < 14 && !values.ContainsKey("UILaunchStoryboardName"))
+                values.TryAdd("UILaunchScreen", new XElement("dict"));
+            if (Entry == "console")
+            {
+                // The console host is built without scene APIs on pre-13 SDKs.
+                values.Remove("UIApplicationSceneManifest");
+                if (sdkMajor is not < 13)
+                {
+                    var scene = Dict("UISceneDelegateClassName", Text("WindConsoleScene"));
+                    scene.Add(new XElement("key", "UISceneConfigurationName"), Text("Console"));
+                    var manifest = Dict("UISceneConfigurations", Dict("UIWindowSceneSessionRoleApplication", new XElement("array", scene)));
+                    manifest.Add(new XElement("key", "UIApplicationSupportsMultipleScenes"), new XElement("false"));
+                    Set("UIApplicationSceneManifest", manifest);
+                }
+                values.Remove("UIMainStoryboardFile");
+                values.Remove("NSMainNibFile");
+            }
+        }
+        var data = new XElement("dict");
+        foreach (var (key, value) in values)
+            data.Add(new XElement("key", key), value);
+        var result = new XDocument(
+            new XDocumentType("plist", "-//Apple//DTD PLIST 1.0//EN", "http://www.apple.com/DTDs/PropertyList-1.0.dtd", null),
+            new XElement("plist", new XAttribute("version", "1.0"), data));
+        // MACOSX_BUNDLE_INFO_PLIST is a CMake template. Keep literal MSBuild
+        // tokens and user text intact through CMake's configure_file pass.
+        using var bytes = new MemoryStream();
+        using (var writer = XmlWriter.Create(bytes, new XmlWriterSettings { Indent = true, Encoding = new System.Text.UTF8Encoding(false) }))
+            result.Save(writer);
+        string xml = System.Text.Encoding.UTF8.GetString(bytes.ToArray());
+        File.WriteAllText(output, xml.Replace("$", "&#36;").Replace("@", "&#64;"));
+    }
+}

@@ -1230,7 +1230,7 @@ internal sealed partial class CppEmitter
         o.Header.AppendLine("#pragma once");
         o.Header.AppendLine($"#include \"{_backend.RuntimeHeader}\"");
         o.Header.AppendLine("#include \"dn2cpp_endian.h\"");
-        if (_c.Modules.Any(m => m.MethodOrder is not null))
+        if (!_c.TargetsApple && _c.Modules.Any(m => m.MethodOrder is not null))
         {
             o.Header.AppendLine("#if defined(_MSC_VER)");
             o.Header.AppendLine("#define DN2CPP_CODE_SEG(name) __declspec(code_seg(name))");
@@ -1315,7 +1315,16 @@ internal sealed partial class CppEmitter
         {
             bool custom = _factoryPrototypes.TryGetValue(m, out var pooledGvmPrototype);
             string prototype = custom ? pooledGvmPrototype! : MethodCompiler.Signature(m, inlineCycles.Contains(m.CppName));
-            if (declarations is null || custom || m.InlineCppBody is not null || m.IsUnmanagedCallersOnly)
+            if (_c.TargetsApple && m.Module.MethodOrder is { } order && order.TryGetValue(m.Handle, out int rank))
+            {
+                // Give ld a stable Mach-O name independent of C++ mangling.
+                // The numeric rank comes from the original MethodDef, before
+                // trimming. Order files never root unreachable methods.
+                string label = $"wind$ordered${rank:X8}";
+                _c.AppleMethodOrder.Add(rank, "_" + label);
+                o.Header.Append(prototype).Append(" DN2CPP_PINVOKE_ASM(\"").Append(label).AppendLine("\");");
+            }
+            else if (declarations is null || custom || m.InlineCppBody is not null || m.IsUnmanagedCallersOnly)
                 o.Header.Append(prototype).AppendLine(";");
             else
                 declarations.Add(o.Header, m.CppName, prototype, MethodCompiler.EmitsInline(m),
@@ -1486,6 +1495,7 @@ internal sealed partial class CppEmitter
 
         EmitDelegateAdapters(o);
         EmitDelegateInvokers(o);
+        if (_c.TargetsApple) EmitObjectiveCExceptionHandler(o);
         EmitDelegateReflBinds(o);
         // After the delegate invokers (which the pool thunks call) and before the
         // method bodies (whose Marshal fn-ptr intrinsics AND delegate-typed P/Invoke
@@ -1536,9 +1546,15 @@ internal sealed partial class CppEmitter
             .Where(m => m.IsStatic && m.Name == ".cctor" && m == m.DeclaringClass.StaticCctor)
             .ToList();
         var cctorSet = new HashSet<MethodInfo>(allCctors);
+        // A platform SDK can place its registrar in an application dependency
+        // named Microsoft.*. Match the explicit native roots used by discovery,
+        // otherwise its module initializer gets compiled but never invoked.
+        bool HasStartupInitializer(Module module) =>
+            !Compilation.IsFrameworkAssemblyName(module.AssemblyName) ||
+            (_c.TargetsApple && _c.IsUserModule(module) && _c.SuppliesNativeExports(module));
         foreach (var cls in _c.Classes
             .Where(c => c.Name == "<Module>" && c.MembersReady
-                && !Compilation.IsFrameworkAssemblyName(c.Module.AssemblyName)
+                && HasStartupInitializer(c.Module)
                 && (c.InvalidStaticCctor ?? c.BodilessStaticCctor) is not null)
             .OrderBy(c => (c.InvalidStaticCctor ?? c.BodilessStaticCctor)!.CppName, StringComparer.Ordinal))
         {
@@ -1549,7 +1565,7 @@ internal sealed partial class CppEmitter
         var modDepth = ModuleInitDepths();
         var startupCctors = allCctors
             .Where(m => m.DeclaringClass.Name == "<Module>"
-                && !Compilation.IsFrameworkAssemblyName(m.DeclaringClass.Module.AssemblyName))
+                && HasStartupInitializer(m.DeclaringClass.Module))
             .OrderBy(m => modDepth.GetValueOrDefault(m.DeclaringClass.Module, 0))
             .ThenBy(m => m.CppName, StringComparer.Ordinal)
             .ToList();
@@ -3491,12 +3507,22 @@ internal sealed partial class CppEmitter
             .ToList();
         if (_backend is AndroidLibraryBackend library)
             library.ValidateExports(exports);
-        if (_backend is ConsoleBackend { WindowsLibrary: true } && exports.Count == 0)
-            throw new NotSupportedException("A Windows library requires a named [UnmanagedCallersOnly(EntryPoint = ...)] method.");
+        if (_backend is ConsoleBackend { NativeLibrary: true } && exports.Count == 0)
+            throw new NotSupportedException("A native library requires a named [UnmanagedCallersOnly(EntryPoint = ...)] method.");
 
         var byName = new Dictionary<string, MethodInfo>();
         foreach (var m in exports)
         {
+            if (_c.TargetsApple && _backend is ConsoleBackend { NativeLibrary: true } &&
+                (m.Signature.GenericParameterCount != 0 || m.DeclaringClass.GenericArity != 0 ||
+                 !NativeType(m.Signature.ReturnType, true) || m.Signature.ParameterTypes.Any(t => !NativeType(t, false))))
+                throw new NotSupportedException($"Apple export '{m.UnmanagedEntryPoint}' requires a non-generic blittable signature.");
+            // NativeAOT's disabled marshaller uses the CLR storage width
+            // for every primitive, including one-byte bool and UTF-16 char.
+            bool NativeType(TypeDesc type, bool result) =>
+                CppTypes.NativeAbiType(type, isReturn: result) != null || CppTypes.IsBlittableStruct(type) ||
+                (type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean or PrimitiveTypeCode.Char }
+                    && Compilation.RuntimeMarshallingDisabled(m.Module.Reader));
             if (_backend is ConsoleBackend { Hosted: true } &&
                 (!IsBareCIdentifier(m.UnmanagedEntryPoint!) || m.UnmanagedEntryPoint is "__managed__Main" or "main" or "wmain"))
                 throw new NotSupportedException($"Invalid or reserved native host export '{m.UnmanagedEntryPoint}'.");
@@ -3512,6 +3538,8 @@ internal sealed partial class CppEmitter
             }
         }
 
+        if (_c.TargetsApple && _backend is ConsoleBackend { NativeLibrary: true })
+            _c.AppleExports = exports.Select(m => "_" + m.UnmanagedEntryPoint).ToArray();
         return exports;
     }
 
@@ -3540,6 +3568,7 @@ internal sealed partial class CppEmitter
         // The managed stack promotes sub-word values to int32. A native
         // host passes the actual width, including the sign of small integers.
         string ExportType(TypeDesc type) => host ? CppTypes.StorageOf(type) : CppTypes.Of(type);
+        int appleIndex = 0;
         foreach (var m in exports)
         {
             var ps = m.Signature.ParameterTypes.Select((p, i) => $"{ExportType(p)} a{i}").ToList();
@@ -3558,12 +3587,21 @@ internal sealed partial class CppEmitter
             }
             if (host)
             {
-                sb.AppendLine($"DN2CPP_UCO_EXPORT {ret} {m.UnmanagedEntryPoint}({string.Join(", ", ps)})");
+                if (_c.TargetsApple)
+                {
+                    // Keep C++ keywords and C library declarations out of the
+                    // generated identifier namespace. Mach-O symbols use '_'.
+                    string prototype = $"DN2CPP_UCO_EXPORT {ret} windaot_export_{appleIndex++}({string.Join(", ", ps)})";
+                    sb.AppendLine($"{prototype} DN2CPP_PINVOKE_ASM(\"{m.UnmanagedEntryPoint}\");");
+                    sb.AppendLine(prototype);
+                }
+                else
+                    sb.AppendLine($"DN2CPP_UCO_EXPORT {ret} {m.UnmanagedEntryPoint}({string.Join(", ", ps)})");
                 sb.AppendLine("{");
                 sb.AppendLine("    dn2cpp_initialize_host();");
                 sb.AppendLine("    try {");
                 sb.AppendLine($"        {guard}{(m.Signature.ReturnType.IsVoid ? "" : "return ")}{call};");
-                ConsoleBackend.EmitHostFailure(sb);
+                ConsoleBackend.EmitHostFailure(sb, allowNativePropagation: _objectiveCExceptionHandler);
                 sb.AppendLine("}");
                 continue;
             }
@@ -4187,6 +4225,7 @@ internal sealed partial class CppEmitter
     internal MethodInfo? EntryPoint => _c.EntryPoint;
     internal MethodInfo? ProcessStartupHooks => _c.ProcessStartupHooks;
     internal bool TargetsAndroid => _c.TargetsAndroid;
+    internal bool TargetsApple => _c.TargetsApple;
 
     /// <summary>All loaded types, exposed so a backend epilogue can discover the
     /// classes it needs to register (e.g. the Godot backend's export tables).</summary>
@@ -8501,6 +8540,8 @@ internal sealed partial class CppEmitter
                     sb.AppendLine("    }");
                     sb.AppendLine("    catch (Dn2CppException& __ex)");
                     sb.AppendLine("    {");
+                    if (_objectiveCExceptionHandler)
+                        sb.AppendLine("        dn2cpp_objc_propagate(__ex.obj);");
                     sb.AppendLine("        dn2cpp_report_boundary_exception(__ex.obj, \"a native delegate callback\");");
                     sb.AppendLine("        dn2cpp_fail(\"native delegate callback: unhandled managed exception\");");
                     sb.AppendLine("    }");
@@ -9567,7 +9608,8 @@ internal sealed partial class CppEmitter
             // One C++11 local static for the whole image. The Unix CoreLib
             // settings initializer would terminate the process on a missing ICU.
             sb.AppendLine("#if defined(DN2CPP_HAS_GLOBALIZATION_PAL)");
-            string loader = _c.TargetsAndroid ? "dn2cpp_android_load_icu" : "GlobalizationNative_LoadICU";
+            string loader = _c.TargetsAndroid ? "dn2cpp_android_load_icu"
+                : _c.TargetsApple && _c.UseIcuDateData ? "dn2cpp_apple_load_icu" : "GlobalizationNative_LoadICU";
             sb.AppendLine($"extern \"C\" int32_t {loader}();");
             sb.AppendLine("inline bool dn2cpp_calendar_icu_available() {");
             sb.AppendLine($"    static const bool available = {loader}() != 0;");
@@ -9603,12 +9645,35 @@ internal sealed partial class CppEmitter
                     && pinv.EntryPoint.StartsWith("CryptoNative_", StringComparison.Ordinal)
                     && IsBareCIdentifier(pinv.EntryPoint)
                     ? EmitCryptoProviderImport(pinv, alias, ret, ps)
+                    : _c.TargetsApple && m.Module.IsTargetFramework && m.Module.AssemblyName == "System.Net.Security"
+                        && pinv.ModuleName is "libSystem.Security.Cryptography.Native.Apple" or "System.Security.Cryptography.Native.Apple"
+                    ? EmitAppleCryptoImport(pinv, alias, ret, ps)
                     : EmitPInvokeDecl(pinv, alias, ret, ps);
         }
         sb.AppendLine("// ---- P/Invoke native entry points ----");
         foreach (var kv in decls.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             sb.AppendLine(kv.Value);
         sb.AppendLine();
+    }
+
+    // Network.framework dispatches cancellation asynchronously, even when
+    // the managed caller is synchronously disposing its connection. Keep the
+    // original symbol in the import contract and pass it to the scheduler.
+    private static string EmitAppleCryptoImport(PInvokeInfo pinv, string alias, string ret, string[] parameters)
+    {
+        string? adapter = pinv.EntryPoint switch
+        {
+            "AppleCryptoNative_Init" when ret == "int32_t" && parameters is ["void*", "void*", "void*"] => "init",
+            "AppleCryptoNative_NwConnectionStart" when ret == "int32_t" && parameters is ["intptr_t", "intptr_t"] => "start",
+            "AppleCryptoNative_NwConnectionCancel" when ret == "void" && parameters is ["intptr_t"] => "cancel",
+            _ => null
+        };
+        if (adapter == null) return EmitPInvokeDecl(pinv, alias, ret, parameters);
+        string raw = alias + "_pal";
+        string signature = string.Join(", ", parameters.Select((p, i) => p + " arg" + i));
+        string args = string.Join(", ", parameters.Select((_, i) => "arg" + i));
+        return EmitPInvokeDecl(pinv, raw, ret, parameters) + "\n"
+            + $"inline {ret} {alias}({signature}) {{ return dn2cpp_apple_nw_{adapter}(&{raw}, {args}); }}";
     }
 
     // WindAOT pins this choice to the managed provider in the exported project.
@@ -9791,9 +9856,8 @@ internal sealed partial class CppEmitter
         // /alternatename directive resolves the otherwise-undefined alias to whatever
         // exports EntryPoint; `#pragma comment(linker, ...)` appends it to this TU's
         // .drectve section, so no CMake change is needed.
-        // clang-cl also uses MSVC x86 stack cleanup and COFF decoration.
-        // An asm label without the stdcall suffix loses both.
-        return "#if defined(_MSC_VER) && defined(_M_IX86)\n"
+        // Both clang-cl and MinGW use Win32 stack cleanup and COFF decoration.
+        return "#if (defined(_MSC_VER) && defined(_M_IX86)) || (defined(__MINGW32__) && defined(__i386__))\n"
             + EmitX86Import(pinv, alias, ret, parameters, paramList)
             + "#elif defined(_MSC_VER) && !defined(__clang__)\n"
             + $"extern \"C\" {ret} {alias}({paramList});\n"
@@ -9834,8 +9898,15 @@ internal sealed partial class CppEmitter
             default:
                 return $"#error \"Unsupported Win32 calling convention in {pinv.EntryPoint}\"\n";
         }
-        return $"extern \"C\" {ret} {convention} {alias}({paramList});\n"
-            + $"#pragma comment(linker, \"/alternatename:_{alias}{suffix}=_{pinv.EntryPoint}{suffix}\")\n";
+        // The asm label already receives the leading underscore from
+        // __USER_LABEL_PREFIX__. It still needs the stdcall byte count.
+        string declaration = $"extern \"C\" {ret} {convention} {alias}({paramList})";
+        return "#if defined(_MSC_VER)\n"
+            + declaration + ";\n"
+            + $"#pragma comment(linker, \"/alternatename:_{alias}{suffix}=_{pinv.EntryPoint}{suffix}\")\n"
+            + "#else\n"
+            + declaration + $" DN2CPP_PINVOKE_ASM(\"{pinv.EntryPoint}{suffix}\");\n"
+            + "#endif\n";
     }
 
     private void EmitStructs(StringBuilder sb)
@@ -10234,7 +10305,7 @@ internal sealed partial class CppEmitter
         if (gap.Wide == 0 || gap.Narrow == 0)
             sb.AppendLine(gap.Wide > 0 ? "#if INTPTR_MAX == INT64_MAX" : "#if INTPTR_MAX == INT32_MAX");
         if (copy)
-            sb.AppendLine($"        std::memcpy(bits + (reinterpret_cast<const uint8_t*>(&value.{name}) - static_cast<const uint8_t*>(root)), value.{name}, sizeof(value.{name}));");
+            sb.AppendLine($"        dn2cpp_task_copy_result_bytes(bits, root, value.{name}, sizeof(value.{name}));");
         else
         {
             string size = gap.Wide > 0 && gap.Narrow > 0
@@ -10963,8 +11034,26 @@ internal sealed partial class CppEmitter
             // GC-visible block above); non-GC statics stay unmarked so they waste no
             // scanned bytes.
             string root = !f.IsThreadStatic && f.Type.ContainsGcReferences() ? "DN2CPP_GC_STATIC_ROOT " : "";
+            var data = o.BeginDataBlock();
+            bool appleThreadLocal = f.IsThreadStatic && TargetsApple;
+            if (appleThreadLocal)
+            {
+                // Older Darwin deployment targets lack native TLVs. An external
+                // inline accessor gives all TUs the same slot identity, with an
+                // addressable lvalue for ldsflda and by-ref interop.
+                o.Header.AppendLine("#ifdef DN2CPP_PTHREAD_TLS");
+                o.Header.AppendLine($"inline {t}& tls_{f.CppStaticName}() {{ using T = {t}; DN2CPP_LOCAL_THREAD_VALUE(T, value); return value; }}");
+                o.Header.AppendLine($"#define {f.CppStaticName} (tls_{f.CppStaticName}())");
+                o.Header.AppendLine("#else");
+                data.AppendLine("#ifndef DN2CPP_PTHREAD_TLS");
+            }
             o.Header.AppendLine($"{storage}extern {t} {f.CppStaticName};");
-            o.BeginDataBlock().AppendLine($"{root}DN2CPP_MAYBE_UNUSED {storage}{t} {f.CppStaticName} = {StaticInitialValue(f, t)};");
+            data.AppendLine($"{root}DN2CPP_MAYBE_UNUSED {storage}{t} {f.CppStaticName} = {StaticInitialValue(f, t)};");
+            if (appleThreadLocal)
+            {
+                o.Header.AppendLine("#endif");
+                data.AppendLine("#endif");
+            }
         }
         if (gcThreadStatics.Count > 0)
         {

@@ -22,9 +22,14 @@ ANDROID_CRYPTO = ("libSystem.Security.Cryptography.Native.Android.so",
                   "libSystem.Security.Cryptography.Native.Android.jar")
 LINUX = ("libSystem.Native.a", "libSystem.Globalization.Native.a",
          "libSystem.Security.Cryptography.Native.OpenSsl.a")
-SOURCES = {"win": "win-x64", "linux": "linux-x64", "android": "android-arm64"}
+APPLE = ("libaotminipal.a", "libSystem.Native.a", "libSystem.Globalization.Native.a",
+         "libSystem.Security.Cryptography.Native.Apple.a", "libSystem.Net.Security.Native.a")
+APPLE_TARGETS = ("osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64", "iossimulator-x64")
+SOURCES = {"win": "win-x64", "linux": "linux-x64", "android": "android-arm64",
+           "osx": "osx-arm64", "ios": "ios-arm64", "iossimulator": "iossimulator-arm64"}
 CONTROLS = ("win-x64", "win-x86", "win-arm64", "linux-x64", "linux-arm", "linux-arm64",
-            "android-arm", "android-arm64", "android-x64", "linux-musl-x64", "linux-musl-arm64", "linux-musl-arm", "linux-bionic-x64", "linux-bionic-arm64")
+            "android-arm", "android-arm64", "android-x64", *APPLE_TARGETS,
+            "linux-musl-x64", "linux-musl-arm64", "linux-musl-arm", "linux-bionic-x64", "linux-bionic-arm64")
 HEADER = ("version", "tfm", "runtimeCommit", "vmrCommit", "contract")
 FORMAT = "windaot-runtime-v1"
 
@@ -97,8 +102,12 @@ def package(args, lock, suffix, *, audit=False):
 
 
 def sha512(file):
+    # Xcode's command-line tools can still ship Python 3.9 without file_digest.
+    h = hashlib.sha512()
     with file.open("rb") as f:
-        return base64.b64encode(hashlib.file_digest(f, "sha512").digest()).decode()
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    return base64.b64encode(h.digest()).decode()
 
 
 def payload(nupkg, lock, suffix):
@@ -128,6 +137,8 @@ def payload(nupkg, lock, suffix):
             # OPENSSL is a separately deployed, lazy PAL. Pin it to the CoreCLR
             # runtime package. AUTO archives come from the NativeAOT package.
             pal = LINUX if aot else ("libSystem.Security.Cryptography.Native.OpenSsl.so",)
+        if aot and rid in APPLE_TARGETS:
+            pal = APPLE
         return libraries, {name: z.read(native + name) for name in pal}, {name: z.read(name) for name in NOTICES}
 
 
@@ -239,7 +250,7 @@ def native_package(rid):
     if rid in CONTROLS:
         if rid.startswith("android-"):
             return rid
-        if rid.startswith("linux-"):
+        if rid.startswith("linux-") or rid in APPLE_TARGETS:
             return "nativeaot." + rid
     return None
 

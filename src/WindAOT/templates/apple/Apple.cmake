@@ -1,0 +1,171 @@
+# Select a single SDK, ABI and deployment target before CMake enables any
+# language. Never let Xcode select a different runtime pack via "active arch".
+set(_wind_root "${CMAKE_CURRENT_SOURCE_DIR}")
+set(_wind_manifest "${_wind_root}/windaot.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_wind_manifest}")
+file(READ "${_wind_manifest}" _wind_json)
+foreach(_key IN ITEMS sdk sdkName sdkVersion nativeArchitecture cmakeSystem minOS machPlatform simulator)
+    string(JSON _wind_${_key} GET "${_wind_json}" targetProfile ${_key})
+endforeach()
+foreach(_key IN ITEMS product entry bundleIdentifier deviceFamily ipa team sign provision entitlements)
+    string(JSON _wind_${_key} GET "${_wind_json}" apple ${_key})
+endforeach()
+string(JSON _wind_app GET "${_wind_json}" app)
+string(JSON _wind_http GET "${_wind_json}" httpTransport)
+function(_wind_require variable value)
+    if(DEFINED ${variable} AND NOT "${${variable}}" STREQUAL "${value}")
+        message(FATAL_ERROR "${variable}=${${variable}} conflicts with this export (${value}). Use a fresh build directory.")
+    endif()
+endfunction()
+
+find_program(_wind_xcrun xcrun REQUIRED)
+function(_wind_sdk_info selector flag output)
+    execute_process(COMMAND "${_wind_xcrun}" --sdk "${selector}" "${flag}"
+        RESULT_VARIABLE status OUTPUT_VARIABLE value OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(NOT status EQUAL 0 OR NOT value)
+        message(FATAL_ERROR "Cannot resolve the requested Apple SDK ${selector}. Check DEVELOPER_DIR and xcodebuild -showsdks.")
+    endif()
+    set(${output} "${value}" PARENT_SCOPE)
+endfunction()
+if(_wind_sdkVersion AND IS_ABSOLUTE "${CMAKE_OSX_SYSROOT}")
+    # A separately installed SDK need not be registered with Xcode. Use
+    # its own identity, never the version of xcrun's default platform.
+    set(_wind_sdk_path "${CMAKE_OSX_SYSROOT}")
+    if(EXISTS "${_wind_sdk_path}/SDKSettings.json")
+        file(READ "${_wind_sdk_path}/SDKSettings.json" _wind_settings)
+        string(JSON _wind_sdk_version GET "${_wind_settings}" Version)
+        string(JSON _wind_canonical GET "${_wind_settings}" CanonicalName)
+    else()
+        foreach(key IN ITEMS Version CanonicalName)
+            execute_process(COMMAND /usr/libexec/PlistBuddy -c "Print :${key}" "${_wind_sdk_path}/SDKSettings.plist"
+                OUTPUT_VARIABLE _field_${key} OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+        endforeach()
+        set(_wind_sdk_version "${_field_Version}")
+        set(_wind_canonical "${_field_CanonicalName}")
+    endif()
+    if(NOT _wind_sdk_version MATCHES "^[0-9]+[.][0-9]+([.][0-9]+)?$" OR
+       NOT _wind_canonical STREQUAL "${_wind_sdkName}${_wind_sdk_version}")
+        message(FATAL_ERROR "CMAKE_OSX_SYSROOT identifies ${_wind_canonical}, expected ${_wind_sdk}.")
+    endif()
+else()
+    _wind_sdk_info("${_wind_sdk}" --show-sdk-path _wind_sdk_path)
+    _wind_sdk_info("${_wind_sdk}" --show-sdk-version _wind_sdk_version)
+endif()
+if((_wind_sdkVersion AND NOT _wind_sdk_version VERSION_EQUAL _wind_sdkVersion)
+   OR _wind_sdk_version VERSION_LESS _wind_minOS)
+    message(FATAL_ERROR "SDK ${_wind_sdk_version} cannot satisfy ${_wind_sdk} for deployment ${_wind_minOS}.")
+endif()
+if(EXISTS "${_wind_sdk_path}/SDKSettings.json")
+    file(READ "${_wind_sdk_path}/SDKSettings.json" _wind_settings)
+    string(JSON _wind_floor ERROR_VARIABLE _missing GET "${_wind_settings}"
+        SupportedTargets "${_wind_sdkName}" MinimumDeploymentTarget)
+    if(NOT _missing AND _wind_minOS VERSION_LESS _wind_floor)
+        if(_wind_product STREQUAL "static" AND CMAKE_TRY_COMPILE_TARGET_TYPE STREQUAL "STATIC_LIBRARY")
+            # A cross toolchain can supply headers for an older ABI without
+            # shipping a linker or the corresponding system library slice.
+            message(WARNING "Compiling an unlinked archive below ${_wind_sdk}'s deployment floor (${_wind_floor}). Verify the final link and API availability with a compatible SDK.")
+        else()
+            message(FATAL_ERROR "${_wind_sdk} requires deployment >= ${_wind_floor}. Select an older compatible Xcode/SDK or re-export.")
+        endif()
+    endif()
+endif()
+if(CMAKE_OSX_SYSROOT)
+    if(IS_ABSOLUTE "${CMAKE_OSX_SYSROOT}")
+        set(_wind_requested_path "${CMAKE_OSX_SYSROOT}")
+    else()
+        _wind_sdk_info("${CMAKE_OSX_SYSROOT}" --show-sdk-path _wind_requested_path)
+    endif()
+    file(REAL_PATH "${_wind_requested_path}" _wind_requested)
+    file(REAL_PATH "${_wind_sdk_path}" _wind_resolved)
+    if(NOT _wind_requested STREQUAL _wind_resolved)
+        message(FATAL_ERROR "CMAKE_OSX_SYSROOT conflicts with the exported SDK ${_wind_sdk}.")
+    endif()
+endif()
+_wind_require(CMAKE_SYSTEM_NAME "${_wind_cmakeSystem}")
+_wind_require(CMAKE_OSX_ARCHITECTURES "${_wind_nativeArchitecture}")
+_wind_require(CMAKE_OSX_DEPLOYMENT_TARGET "${_wind_minOS}")
+if(NOT _wind_cmakeSystem STREQUAL "Darwin")
+    set(CMAKE_SYSTEM_NAME "${_wind_cmakeSystem}" CACHE STRING "Target system")
+endif()
+set(CMAKE_OSX_SYSROOT "${_wind_sdk_path}" CACHE PATH "Target SDK" FORCE)
+set(CMAKE_OSX_ARCHITECTURES "${_wind_nativeArchitecture}" CACHE STRING "Target CPU")
+set(CMAKE_OSX_DEPLOYMENT_TARGET "${_wind_minOS}" CACHE STRING "Minimum OS")
+set(CMAKE_XCODE_ATTRIBUTE_ONLY_ACTIVE_ARCH NO)
+set(CMAKE_XCODE_ATTRIBUTE_SUPPORTED_PLATFORMS "${_wind_sdkName}")
+set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
+set(CMAKE_XCODE_ATTRIBUTE_ENABLE_USER_SCRIPT_SANDBOXING NO)
+set(CMAKE_XCODE_ATTRIBUTE_SUPPORTS_MACCATALYST NO)
+set(CMAKE_XCODE_ATTRIBUTE_SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD NO)
+set(WINDAOT_LOCKED_APPLE_PAL ON)
+set(WINDAOT_APPLE_STATIC OFF)
+set(_wind_shared OFF)
+if(_wind_product STREQUAL "static")
+    set(WINDAOT_APPLE_STATIC ON)
+elseif(_wind_product STREQUAL "dylib")
+    set(_wind_shared ON)
+endif()
+if(DN2CPP_GDEXTENSION OR DN2CPP_DOTNET_MODULE OR (DN2CPP_SHARED AND NOT _wind_shared))
+    message(FATAL_ERROR "Use the application model selected with --apple-output.")
+endif()
+set(DN2CPP_SHARED ${_wind_shared} CACHE BOOL "" FORCE)
+if(_wind_http STREQUAL "framework")
+    # Framework HTTP depends on System.Native and Apple's TLS PAL.
+    set(DN2CPP_USE_CURL OFF CACHE BOOL "Optional portable HTTP transport")
+endif()
+if(CMAKE_GENERATOR STREQUAL "Xcode")
+    # Each export has exactly one SDK. CMake would otherwise leak a
+    # literal ${EFFECTIVE_PLATFORM_NAME} into $<TARGET_FILE:...> for
+    # embedded targets when generating build-phase command arguments.
+    set_property(GLOBAL PROPERTY XCODE_EMIT_EFFECTIVE_PLATFORM_NAME OFF)
+    # Xcode applies the prefix header to all languages in a target. Native
+    # host files must not include the generated C++ header as Objective-C.
+    set(DN2CPP_PCH OFF CACHE BOOL "Use generated C++ PCH" FORCE)
+endif()
+
+include("${_wind_root}/apple/AppleTarget.cmake")
+
+macro(wind_apple_validate)
+    if(NOT APPLE OR NOT CMAKE_SYSTEM_NAME STREQUAL _wind_cmakeSystem OR
+       NOT CMAKE_OSX_ARCHITECTURES STREQUAL _wind_nativeArchitecture OR
+       NOT CMAKE_OSX_DEPLOYMENT_TARGET VERSION_EQUAL _wind_minOS OR
+       NOT WINDAOT_MIN_OS VERSION_EQUAL _wind_minOS)
+        message(FATAL_ERROR "The Apple toolchain conflicts with the exported target profile.")
+    endif()
+    enable_language(OBJC OBJCXX)
+    set(CMAKE_OBJCXX_STANDARD 11)
+    set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
+    set(CMAKE_OBJCXX_EXTENSIONS OFF)
+    include(CheckCXXSourceCompiles)
+    if(_wind_machPlatform EQUAL 1)
+        set(_wind_condition "TARGET_OS_MAC && !TARGET_OS_IPHONE")
+    elseif(_wind_machPlatform EQUAL 7)
+        set(_wind_condition "TARGET_OS_IPHONE && TARGET_OS_SIMULATOR")
+    elseif(_wind_machPlatform EQUAL 2)
+        set(_wind_condition "TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR")
+    else()
+        message(FATAL_ERROR "Unsupported Apple platform.")
+    endif()
+    unset(_wind_apple_abi CACHE)
+    check_cxx_source_compiles("
+        #include <TargetConditionals.h>
+        #ifndef TARGET_OS_SIMULATOR
+        #define TARGET_OS_SIMULATOR TARGET_IPHONE_SIMULATOR
+        #endif
+        #if !defined(__APPLE__) || !(${_wind_condition}) || TARGET_OS_MACCATALYST || TARGET_OS_TV || TARGET_OS_WATCH || TARGET_OS_VISION
+        #error Wrong SDK or ABI
+        #endif
+        int main() { return 0; }" _wind_apple_abi)
+    if(NOT _wind_apple_abi)
+        message(FATAL_ERROR "Compiler target does not match ${_wind_sdk} and ${_wind_nativeArchitecture}.")
+    endif()
+    if(NOT EXISTS "${_wind_sdk_path}/SDKSettings.json" AND CMAKE_C_COMPILER_ID MATCHES "Clang$")
+        # Clang no longer reads SDKSettings.plist. Without the checked
+        # version it may emit "sdk n/a" even for a versioned SDK symlink.
+        execute_process(COMMAND "${CMAKE_C_COMPILER}" -cc1 --help
+            OUTPUT_VARIABLE _wind_frontend_options ERROR_QUIET)
+        if(_wind_frontend_options MATCHES "-target-sdk-version=")
+            add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:SHELL:-Xclang -target-sdk-version=${_wind_sdk_version}>")
+        endif()
+        unset(_wind_frontend_options)
+    endif()
+endmacro()

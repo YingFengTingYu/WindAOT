@@ -28,6 +28,7 @@
 #include "dn2cpp_metadata.h"
 #include "dn2cpp_wide_product.h"
 #include "dn2cpp_process_architecture.h"
+#include "dn2cpp_thread_local.h"
 
 template<class T, size_t N>
 constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
@@ -121,10 +122,11 @@ constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
 #define DN2CPP_LIST_VERSION_ALIGN
 #endif
 
-// Some Linux ILP32 ABIs give native wide fields four-byte alignment.
+// Some Linux and Darwin ILP32 ABIs give native wide fields four-byte alignment.
 // Managed storage requires eight. Keep native interop packing unchanged
 // and preserve the existing Android x86 rule and MSVC explicit layouts.
-#if defined(__linux__) && (defined(__i386__) || (!defined(__ANDROID__) && UINTPTR_MAX == UINT32_MAX))
+#if (defined(__linux__) && (defined(__i386__) || (!defined(__ANDROID__) && UINTPTR_MAX == UINT32_MAX))) \
+    || (defined(__APPLE__) && UINTPTR_MAX == UINT32_MAX)
 #define DN2CPP_MANAGED_WIDE_ALIGN alignas(8)
 #else
 #define DN2CPP_MANAGED_WIDE_ALIGN
@@ -563,6 +565,8 @@ struct Dn2CppTypeReflection
 // Value-type vector retention is independent of the element's own layout.
 #define DN2CPP_TA_VECTOR_METADATA_ONLY 0x4000000
 #define DN2CPP_TA_VECTOR_UNALLOCATED 0x8000000
+// ObjectiveCTrackedTypeAttribute on this declaration. Subclasses inherit tracking.
+#define DN2CPP_TA_OBJC_TRACKED 0x10000000
 
 constexpr Dn2CppTypeReflection dn2cpp_empty_type_reflection{};
 
@@ -4812,8 +4816,11 @@ inline TTo dn2cpp_convert_to_integer_native(TFrom v)
     if (sizeof(TTo) >= 4)
     {
         // The compiler folds a constant through the checks, not through an instruction.
+        // C++11 instantiates both branches even for byte and short targets.
+        // Instantiate a valid instruction width for their unreachable branch.
+        using Width = typename std::conditional<(sizeof(TTo) >= 4), TTo, int32_t>::type;
         if (!DN2CPP_IS_KNOWN_CONSTANT(v))
-            return dn2cpp_trunc_sat<TTo>(v);
+            return static_cast<TTo>(dn2cpp_trunc_sat<Width>(v));
     }
 #endif
     // 2^(bits-1) for signed / 2^bits for unsigned targets: TTo's max itself may
@@ -5172,7 +5179,16 @@ struct Dn2CppShadowStack
     int32_t cap;          // allocated capacity (0 if allocation failed: count-only mode)
     Dn2CppShadowEntry* frames; // never GC-scanned, malloc-managed
 };
+#ifdef DN2CPP_PTHREAD_TLS
+inline Dn2CppShadowStack*& dn2cpp_shadow_slot()
+{
+    DN2CPP_LOCAL_THREAD_VALUE(Dn2CppShadowStack*, slot);
+    return slot;
+}
+#define dn2cpp_shadow_tls (dn2cpp_shadow_slot())
+#else
 DN2CPP_CONSTINIT extern thread_local Dn2CppShadowStack* dn2cpp_shadow_tls;
+#endif
 Dn2CppShadowStack* dn2cpp_shadow_stack_acquire();
 
 // Whether this image was transpiled with --shadow-stack. The runtime library is
@@ -6349,8 +6365,16 @@ int32_t dn2cpp_marshal_get_last_error(void);
 // way. Reached from Path.GetTempPath's win-x64 GetTempPath2W feature probe (via
 // NativeLibrary.TryGetExport/GetExport).
 void* dn2cpp_native_library_get_symbol(void* handle, Dn2CppString* symbolName);
-#if defined(_WIN64) && !defined(DN2CPP_WINDOWS_APP)
+#if (defined(_WIN64) && !defined(DN2CPP_WINDOWS_APP)) || defined(__APPLE__)
 void dn2cpp_pin_native_library();
+#endif
+#if defined(__APPLE__)
+void dn2cpp_apple_configure_process();
+// macOS exports supply this per image, according to the reachable PAL imports.
+void dn2cpp_apple_shutdown_process();
+int32_t dn2cpp_apple_nw_init(int32_t (*initialize)(void*, void*, void*), void* status, void* write, void* challenge);
+int32_t dn2cpp_apple_nw_start(int32_t (*start)(intptr_t, intptr_t), intptr_t connection, intptr_t context);
+void dn2cpp_apple_nw_cancel(void (*cancel)(intptr_t), intptr_t connection);
 #endif
 
 // NativeAOT-style native-library binding. Resolver registrations are keyed by the
@@ -7503,7 +7527,8 @@ int32_t dn2cpp_semaphore_remove_async_waiter(Dn2CppObject* semaphore, Dn2CppTask
     size_t previousOffset, size_t nextOffset);
 Dn2CppObject* dn2cpp_event_new(int32_t initial, int32_t manualReset, const Dn2CppTypeInfo* ti);
 void dn2cpp_event_init(Dn2CppObject* receiver, int32_t initial, int32_t manualReset);
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
+#define DN2CPP_UNIX_WAIT_HANDLES 1
 // These callbacks enter the same CoreLib that allocated the Unix wait handle.
 // Only the managed factory can register a new raw handle with the runtime.
 struct Dn2CppUnixWaitCallbacks
@@ -8207,7 +8232,7 @@ void        dn2cpp_http2_call_free(Dn2CppHttp2Call* c);
 // null when unset (matching .NET). CurrentDirectory get/set map to getcwd/chdir;
 // Directory.Exists is true only for a directory (false for missing/file/null).
 Dn2CppString* dn2cpp_env_get_variable(Dn2CppString* name);
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 char16_t* dn2cpp_env_block();
 int32_t dn2cpp_env_free_block(void* data);
 int32_t dn2cpp_env_set_wide(const char16_t* name, const char16_t* value);
@@ -9604,13 +9629,24 @@ struct Dn2CppTaskResultCacheBits
     uint8_t bytes[16];
 };
 
+// The caller rejects large result types before walking their fields. Keep
+// each emitted copy within the cache as well, even when a nested field's
+// offset is already larger than the entire buffer in the target ABI.
+inline void dn2cpp_task_copy_result_bytes(uint8_t* bits, const void* root, const void* field, size_t width)
+{
+    const size_t offset = reinterpret_cast<uintptr_t>(field) - reinterpret_cast<uintptr_t>(root);
+    constexpr size_t capacity = sizeof(Dn2CppTaskResultCacheBits::bytes);
+    if (offset > capacity || width > capacity - offset)
+        dn2cpp_fail("Invalid cached Task result layout");
+    std::memcpy(bits + offset, field, width);
+}
+
 // Modeled storage arrays preserve managed bytes outside declared fields.
 template <typename T>
 inline auto dn2cpp_task_copy_declared_result_bits(uint8_t* bits, const void* root, const T& value, int)
     -> decltype(value.__explicit_pad, bool())
 {
-    std::memcpy(bits + (reinterpret_cast<const uint8_t*>(&value.__explicit_pad)
-        - static_cast<const uint8_t*>(root)), value.__explicit_pad, sizeof(value.__explicit_pad));
+    dn2cpp_task_copy_result_bytes(bits, root, value.__explicit_pad, sizeof(value.__explicit_pad));
     return true;
 }
 
@@ -9618,8 +9654,7 @@ template <typename T>
 inline auto dn2cpp_task_copy_declared_result_bits(uint8_t* bits, const void* root, const T& value, long)
     -> decltype(value.__struct_size_pad, bool())
 {
-    std::memcpy(bits + (reinterpret_cast<const uint8_t*>(&value.__struct_size_pad)
-        - static_cast<const uint8_t*>(root)), value.__struct_size_pad, sizeof(value.__struct_size_pad));
+    dn2cpp_task_copy_result_bytes(bits, root, value.__struct_size_pad, sizeof(value.__struct_size_pad));
     return true;
 }
 
@@ -9633,8 +9668,7 @@ template <typename T>
 inline auto dn2cpp_task_copy_fixed_result_bits(uint8_t* bits, const void* root, const T& value, int)
     -> decltype(value.__fixedbuffer_pad, void())
 {
-    std::memcpy(bits + (reinterpret_cast<const uint8_t*>(&value.__fixedbuffer_pad)
-        - static_cast<const uint8_t*>(root)), value.__fixedbuffer_pad, sizeof(value.__fixedbuffer_pad));
+    dn2cpp_task_copy_result_bytes(bits, root, value.__fixedbuffer_pad, sizeof(value.__fixedbuffer_pad));
 }
 
 template <typename T>

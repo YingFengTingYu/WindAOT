@@ -421,21 +421,16 @@ else()
     set(_dn2cpp_threads Threads::Threads)
 endif()
 
-# ── iOS arm ───────────────────────────────────────────────────────────────────
-# The iOS target needs no source-level divergence: the POSIX PAL, pthreads and
-# the vendored Boehm GC (TARGET_OS_IPHONE arms in gcconfig.h, Mach stop-world)
-# all compile and run unchanged, so the caller only retargets the configure
-# with -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos|iphonesimulator.
-# Two constraints live with the caller / here:
-#   - CMAKE_OSX_DEPLOYMENT_TARGET must be >= 16.3: the formatting core uses the
-#     floating-point std::to_chars overloads, which Apple's libc++ marks
-#     unavailable before iOS 16.3 (the gates' iOS axis passes 16.3).
-#   - Console executables must stay plain Mach-O binaries — CMake wraps
-#     add_executable into an .app bundle on iOS by default, but app packaging
-#     is the Godot export's concern, and `simctl spawn` runs a plain binary on
-#     a simulator directly.
+# Ordinary iOS console builds are suitable for simctl spawn. Applications
+# explicitly enable MACOSX_BUNDLE on their own target in the export.
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set(CMAKE_MACOSX_BUNDLE OFF)
+endif()
+if(WINDAOT_LOCKED_APPLE_PAL)
+    if(NOT APPLE OR DN2CPP_PAL_REFERENCE)
+        message(FATAL_ERROR "The Apple runtime pack requires the target Apple PAL.")
+    endif()
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_apple_pal.cmake")
 endif()
 
 # ── ELF dead-strip prerequisite ───────────────────────────────────────────────
@@ -591,7 +586,7 @@ set(_dn2cpp_explicit_runtime OFF)
 if(DN2CPP_RUNTIME_EXPORT)
     set(_dn2cpp_explicit_runtime ON)
 elseif(DN2CPP_CRYPTO_BACKEND STREQUAL "AUTO" AND DN2CPP_TLS_PROVIDER STREQUAL "SYSTEM" AND NOT DN2CPP_INVARIANT_GLOBALIZATION AND NOT DN2CPP_PREDEFINED_CULTURES_ONLY AND NOT DN2CPP_OPENSSL_PAL
-       AND NOT DN2CPP_JAVA_MARSHAL AND NOT _dn2cpp_android_crypto)
+       AND NOT DN2CPP_JAVA_MARSHAL AND NOT _dn2cpp_android_crypto AND NOT WINDAOT_LOCKED_APPLE_PAL)
     dn2cpp_use_prebuilt_runtime(DN2CPP_RUNTIME_EXPORT)
 endif()
 if(DN2CPP_RUNTIME_EXPORT)
@@ -627,7 +622,8 @@ if(DN2CPP_RUNTIME_EXPORT)
         message(FATAL_ERROR "Imported runtime has a different Android crypto PAL. Build a matching runtime or omit DN2CPP_RUNTIME_EXPORT.")
     endif()
     get_target_property(_runtime_defs dn2cpp::dn2cpp_runtime INTERFACE_COMPILE_DEFINITIONS)
-    foreach(_flag IN ITEMS DN2CPP_INVARIANT_GLOBALIZATION DN2CPP_PREDEFINED_CULTURES_ONLY DN2CPP_JAVA_MARSHAL)
+    foreach(_flag IN ITEMS DN2CPP_INVARIANT_GLOBALIZATION DN2CPP_PREDEFINED_CULTURES_ONLY DN2CPP_JAVA_MARSHAL
+                           WINDAOT_LOCKED_APPLE_PAL)
         if((${_flag} AND NOT "${_flag}" IN_LIST _runtime_defs)
            OR (NOT ${_flag} AND "${_flag}" IN_LIST _runtime_defs))
             message(FATAL_ERROR "Imported runtime has a different ${_flag}. Build a matching runtime or omit DN2CPP_RUNTIME_EXPORT.")
@@ -649,6 +645,13 @@ if(DN2CPP_RUNTIME_EXPORT)
         set_property(TARGET CURL::win32_winsock PROPERTY INTERFACE_LINK_LIBRARIES ws2_32)
     endif()
 else()
+    if(APPLE)
+        # Probe the compiler with the real CPU and deployment target. The
+        # same SDK can have TLV support on ARM64 but not on ARMv7.
+        include(CheckCXXSourceCompiles)
+        check_cxx_source_compiles("static thread_local int value;
+            int main() { return ++value; }" DN2CPP_HAS_APPLE_THREAD_LOCAL)
+    endif()
     # The vendored Highway headers do not recognize every Linux compiler
     # target. Let those targets use the existing scalar vector implementation.
     if(DN2CPP_USE_HIGHWAY AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -768,8 +771,10 @@ else()
                     target_compile_definitions(dn2cpp_gc PRIVATE HAVE_BUILTIN_UNWIND_INIT)
                 endif()
             endif()
-            if(NOT WIN32)
-                # Apple and Android would get a pthread key instead, whose destructor
+            if(APPLE AND NOT DN2CPP_HAS_APPLE_THREAD_LOCAL)
+                target_compile_definitions(dn2cpp_gc PRIVATE USE_PTHREAD_SPECIFIC)
+            elseif(NOT WIN32)
+                # Modern Apple and Android would get a pthread key instead, whose destructor
                 # outlives an unloaded library. Windows compilers select their own kind.
                 target_compile_definitions(dn2cpp_gc PRIVATE USE_COMPILER_TLS)
             endif()
@@ -1210,7 +1215,18 @@ else()
     # cannot decide that per app.
     list(REMOVE_ITEM DN2CPP_INTRINSIC_SRCS
         "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_cpu_features.cpp")
-    if(DN2CPP_PAL_REFERENCE)
+    if(WINDAOT_LOCKED_APPLE_PAL)
+        # The target pack supplies SystemNative_* and AppleCryptoNative_*.
+        # Only WindAOT's own POSIX abstractions and layout bridges are needed.
+        list(REMOVE_ITEM DN2CPP_INTRINSIC_SRCS
+            "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_apple_crypto_digest.cpp"
+            "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp")
+        set(DN2CPP_PLATFORM_SRCS
+            "${DN2CPP_ROOT}/runtime/core/platform/posix/dn2cpp_pal_posix.cpp"
+            "${DN2CPP_ROOT}/runtime/core/platform/posix/dn2cpp_file_write_posix.cpp"
+            "${DN2CPP_ROOT}/runtime/core/platform/posix/dn2cpp_mmap_posix.cpp"
+            "${DN2CPP_ROOT}/runtime/core/platform/posix/dn2cpp_setattrlist.cpp")
+    elseif(DN2CPP_PAL_REFERENCE)
         # The reference PAL: platform/reference/ replaces the host's PAL
         # implementation and NOTHING ELSE changes — the exact claim
         # docs/PORTING.md makes to a porter ("add platform/<target>/ plus a
@@ -1272,6 +1288,9 @@ else()
         # semantics apply unchanged: the ~180 KB of anchors is pulled in only because
         # dn2cpp_http2_stream.cpp's object references the symbol.
         ${DN2CPP_CA_BUNDLE_SRC})
+    if(APPLE AND NOT DN2CPP_HAS_APPLE_THREAD_LOCAL)
+        target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_PTHREAD_TLS)
+    endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "musl")
         # musl does not define a public libc macro; publish the verified export
         # target contract to runtime headers and consumers.
@@ -1290,7 +1309,7 @@ else()
     else()
         target_sources(dn2cpp_runtime PRIVATE "${DN2CPP_ROOT}/runtime/core/dn2cpp_interp.cpp")
     endif()
-    foreach(_flag IN ITEMS DN2CPP_INVARIANT_GLOBALIZATION DN2CPP_PREDEFINED_CULTURES_ONLY)
+    foreach(_flag IN ITEMS DN2CPP_INVARIANT_GLOBALIZATION DN2CPP_PREDEFINED_CULTURES_ONLY WINDAOT_LOCKED_APPLE_PAL)
         if(${_flag})
             target_compile_definitions(dn2cpp_runtime PUBLIC ${_flag})
         endif()
@@ -1630,6 +1649,11 @@ if(DN2CPP_APP_DIR)
         # hand-authored, not derived. DN2CPP_APP_NAME stays the target name only.
         set_target_properties(${DN2CPP_APP_NAME} PROPERTIES OUTPUT_NAME dn2cpp)
         target_link_libraries(${DN2CPP_APP_NAME} PRIVATE dn2cpp::dn2cpp_runtime dn2cpp::dn2cpp_godot)
+    elseif(WINDAOT_LOCKED_APPLE_PAL AND WINDAOT_APPLE_STATIC)
+        # The Apple export combines these objects and the selected runtime
+        # archives for a native host. A static image must not dlopen itself.
+        add_library(${DN2CPP_APP_NAME} STATIC ${DN2CPP_APP_SRCS})
+        target_link_libraries(${DN2CPP_APP_NAME} PRIVATE dn2cpp::dn2cpp_runtime)
     elseif(DN2CPP_SHARED)
         # Plain shared library (no Godot runtime): a native host dlopens it, runs
         # the generated `main` once to initialize the runtime, and calls the
@@ -2348,6 +2372,11 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
             endforeach()
             set(DN2CPP_PINVOKE_LIBS ${_dn2cpp_unresolved_explicit_pinvoke_libs})
         endif()
+        if(WINDAOT_LOCKED_APPLE_PAL)
+            # The runtime already publishes libobjc. CoreLib also imports
+            # objc_msgSend directly, which would otherwise add a second -lobjc.
+            list(REMOVE_ITEM DN2CPP_PINVOKE_LIBS objc)
+        endif()
         # WindowsApp.lib provides the device-family API contracts. Linking
         # extra desktop import libraries here would defeat its link checks.
         if(DN2CPP_PINVOKE_LIBS AND NOT WINDOWS_STORE AND NOT WIND_WINDOWS_MODEL)
@@ -2369,6 +2398,9 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
     # order, after the pinvoke-libs.txt tokens above.
     if(DN2CPP_APP_LINK_LIBS_LIST)
         target_link_libraries(${DN2CPP_APP_NAME} PRIVATE ${DN2CPP_APP_LINK_LIBS_LIST})
+    endif()
+    if(WINDAOT_LOCKED_APPLE_PAL)
+        dn2cpp_apple_pal(${DN2CPP_APP_NAME})
     endif()
     if(_dn2cpp_system_pal)
         target_link_libraries(${DN2CPP_APP_NAME} PRIVATE "${_dn2cpp_system_pal}")
@@ -2454,7 +2486,13 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
     # ── Strip the symbol table ────────────────────────────────────────────────
     # ELF needs the dynamic symbol and unwind tables even after stripping.
     # Apple shared libraries must keep their linker-generated signature.
-    if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR MSVC)
+    if(WINDAOT_LOCKED_APPLE_PAL)
+        # Signing is owned by the application target. Never strip a signed
+        # bundle or replace a development identity with an ad-hoc signature.
+        if(WINDAOT_SYMBOLS STREQUAL "strip" AND NOT WINDAOT_APPLE_STATIC)
+            target_link_options(${DN2CPP_APP_NAME} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-Wl,-x>")
+        endif()
+    elseif(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR MSVC)
         windaot_finalize_symbols(${DN2CPP_APP_NAME})
     elseif(WINDAOT_SYMBOLS STREQUAL "strip" AND NOT EMSCRIPTEN
             AND (DN2CPP_GDEXTENSION OR DN2CPP_SHARED OR DN2CPP_DOTNET_MODULE))

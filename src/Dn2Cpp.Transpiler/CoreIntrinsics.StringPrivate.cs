@@ -7,10 +7,10 @@ namespace Dn2Cpp;
 internal static partial class CoreIntrinsics
 {
     // Preserve the actual CoreLib implementations, including invalid UTF-16,
-    // buffer growth and the fast ASCII path. Only the two ICU leaf calls
+    // buffer growth and the fast ASCII path. Only the native leaf calls
     // need the runtime pack. The invariant implementation stays independent.
     internal static bool IsStringNormalizationBody(MethodInfo method) =>
-        method.Name is "Normalize" or "IsNormalized" && method.Module.Owner.UseAndroidIcu
+        method.Name is "Normalize" or "IsNormalized" && method.Module.Owner.UseBclNormalization
         && method.Module.AssemblyName == "System.Private.CoreLib"
         && method.DeclaringClass.FullName == "System.String" && !method.IsStatic
         && method.Rva != 0 && method.Signature.GenericParameterCount == 0
@@ -94,7 +94,7 @@ internal sealed partial class Compilation
     internal MethodInfo? TryResolveStringNormalization(Module module, MemberReferenceHandle handle,
         GenericContext context)
     {
-        if (!UseAndroidIcu) return null;
+        if (!UseBclNormalization) return null;
         var reader = module.Reader;
         var reference = reader.GetMemberReference(handle);
         if ((!reader.StringComparer.Equals(reference.Name, "Normalize")

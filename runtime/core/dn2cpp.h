@@ -15,3 +15,6 @@
 #if defined(DN2CPP_JAVA_MARSHAL)
 #include "dn2cpp_java_marshal.h"
 #endif
+#if defined(__APPLE__)
+#include "dn2cpp_objc_marshal.h"
+#endif

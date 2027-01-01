@@ -133,6 +133,16 @@ internal static class ReportJson
         json.WriteString("instructionSet", profile.InstructionSet);
         json.WriteString("baseline", profile.BaselineKind);
         json.WriteString("minOS", profile.MinOS);
+        if (profile.Apple is { } apple)
+        {
+            json.WriteString("sdk", apple.Sdk);
+            json.WriteString("sdkName", apple.SdkName);
+            json.WriteString("sdkVersion", apple.SdkVersion);
+            json.WriteString("cmakeSystem", apple.CMakeSystem);
+            json.WriteString("nativeArchitecture", apple.NativeArchitecture);
+            json.WriteBoolean("simulator", apple.Simulator);
+            json.WriteNumber("machPlatform", apple.MachPlatform);
+        }
         if (profile.Windows is { } windows)
         {
             json.WriteString("appModel", windows.Model);
@@ -211,6 +221,7 @@ internal static class ReportJson
     internal static void TargetOptions(Utf8JsonWriter json, Arguments options)
     {
         options.WindowsApp?.Describe(json);
+        options.Apple?.Describe(json);
         if (options.UnmanagedEntryPointAssemblies.Count != 0)
             Strings(json, "unmanagedEntryPointAssemblies", options.UnmanagedEntryPointAssemblies);
         if (options.CustomNativeMain != null) json.WriteString("customNativeMain", options.CustomNativeMain);
@@ -268,6 +279,13 @@ internal static class ReportJson
             json.WriteString("contract", RuntimeBaseline.Contract);
             json.WriteString("managedSha256", pack.ManagedSha256);
             json.WriteString("coreLibSha256", pack.CoreLibSha256);
+            if (pack.Rid.StartsWith("osx-", StringComparison.Ordinal) ||
+                pack.Rid.StartsWith("ios-", StringComparison.Ordinal) || pack.Rid.StartsWith("iossimulator-", StringComparison.Ordinal))
+            {
+                json.WriteString("palMode", "bundled");
+                json.WritePropertyName("palSha256");
+                pack.WritePalHashes(json);
+            }
             if (pack.Rid.StartsWith("linux-", StringComparison.Ordinal))
             {
                 json.WriteString("palMode", pack.LinuxPalMode);

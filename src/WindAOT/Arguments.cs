@@ -38,7 +38,7 @@ internal sealed class Arguments
     // The desktop BCL depends on the target's TLS and socket PALs. Keep
     // portable Linux exports usable without a matching NativeAOT pack.
     internal bool FrameworkHttp => !PortableHttp && WindowsApp == null && Crypto is not (CryptoProvider.MbedTls or CryptoProvider.Disabled) &&
-        (Profile.System == TargetSystem.Windows ||
+        (Profile.IsApple || Profile.System == TargetSystem.Windows ||
          Profile.System == TargetSystem.Linux && Profile.Cpu is TargetCpu.Auto or TargetCpu.X64 or TargetCpu.Arm64);
     internal Dn2Cpp.ReflectionTrimLevel ReflectionPolicy { get; private set; } = Dn2Cpp.ReflectionTrimLevel.Aggressive;
     internal bool DiscoverRetainedMembers { get; private set; }
@@ -53,6 +53,11 @@ internal sealed class Arguments
     internal bool WindowsLibrary { get; private set; }
     internal bool WindowsDll => WindowsLibrary || CustomNativeMain == "shared";
     internal UwpProject? Uwp { get; private set; }
+    internal AppleExport? Apple { get; private set; }
+    internal AppleSdkProject? AppleProject { get; private set; }
+    internal AppleSdkInput? AppleSdk { get; private set; }
+    private bool ExplicitMinimum { get; set; }
+    private (bool? Invariant, bool? Predefined) AppleGlobalization { get; set; }
     internal string? RuntimePack { get; private set; }
     internal bool ExternalRuntimePack { get; private set; }
     internal bool LegacyAndroid { get; private set; }
@@ -82,18 +87,37 @@ internal sealed class Arguments
         windaot <app.dll> -o <new directory> [--content <directory or file>]
         windaot <app.dll> --windows-project <new archive.zip> [--content <directory or file>]
         windaot <trusted.csproj> --windows-model uwp --target x64 -o <new directory>
+        windaot <app.dll> --platform macos --target arm64 --apple-output app --xcode-project <new directory>
+        windaot <app.dll> --platform ios --abi simulator --target arm64 -o <new directory>
+        windaot --apple-sdk-project <trusted.csproj> --platform ios --abi device --xcode-project <new directory>
         windaot <app.dll> --android-project <new directory> [--abi <comma-separated ABIs>]
         windaot <library.dll> --android-library <name> --android-project <new directory>
         windaot --android-activity <SDK capture> --android-project <new directory>
         windaot --android-sdk <NativeAOT SDK capture> --android-project <new directory>
 
         -r, --reference <file|directory>   Add a managed assembly or search directory.
-        --target <architecture>           x64 (desktop default and auto), x86, arm64, arm32. Linux also accepts ppc64, ppc64le.
+        --target <architecture>           x64 (Windows/Linux default), x86, arm64, arm32. Linux also accepts ppc64, ppc64le.
+                                          Apple defaults to arm64, or x64 for a Mac or simulator on Intel macOS.
+                                          Legacy macOS x86 and iOS armv7/armv6 need matching external PAL archives.
                                           Windows arm32 is experimental (win-arm, Windows 10.0 Win32 ABI, MSVC v143).
                                          Experimental Linux targets include armv5, armv6, riscv32, riscv64, ppc32,
                                          mips32, mips32le, mips64, mips64le, s390x, loongarch32, loongarch64, sparc64 and sh4.
-        --platform <windows|linux|android> Select the target OS. Default is the conversion host.
+        --platform <os>                   windows, linux, android, macos (osx), ios or iossimulator. Defaults to host.
         --linux-libc <glibc|musl|bionic>  Linux C ABI (glibc default; experimental musl/Bionic).
+        --xcode-project <new directory>   Export CMake and configure an immediately usable .xcodeproj on macOS.
+        --apple-sdk <version>             Select an installed Apple SDK version. Otherwise use the selected Xcode default.
+        --apple-output <product>          executable (macOS default), app (iOS default), dylib or static.
+        --apple-entry <mode>              managed Main owns lifecycle, or console (UIKit host, portable iOS default).
+        --apple-sdk-project <csproj>      Build a trusted .NET 11 Apple SDK app and import its native bindings.
+        --apple-configuration <name>      Apple SDK project build configuration (default Release).
+        --apple-tfm <framework>           Apple SDK project TFM for a multi-target project.
+        --apple-framework <name>          Link a system framework. Repeatable.
+        --apple-native <file>             Include C/C++/Objective-C sources, headers or .a archives. Repeatable.
+        --apple-plist <path>              XML Info.plist for an Apple bundle.
+        --apple-entitlements <path>       Entitlements for a signed app.
+        --apple-team <id>                 Xcode development team (automatic signing unless overridden).
+        --apple-sign <identity>           off, - (ad hoc), automatic or a signing identity.
+        --apple-provision <name>          Xcode provisioning profile specifier for manual signing.
         --custom-native-main <mode>       Windows x64 desktop host calls __managed__Main (executable or shared).
         --windows-library                 Windows x64 DLL with named UnmanagedCallersOnly exports and no Main.
         --windows-model <model>           desktop (default), uwp (uap), store, phone81 (WinRT), phone80 (native).
@@ -110,17 +134,19 @@ internal sealed class Arguments
         --uwp-manifest <file|@property>  Custom UWP manifest, or an evaluated MSBuild property containing its path.
         --uwp-assets <dir|@property>     Additional package Assets directory for a custom UWP build.
         --uwp-resources <path|@property> Custom .resw directory or list of relative .resw files for MakePRI.
+        --abi <Apple ABI>                 iOS device or simulator, or a complete Apple RID such as iossimulator-x64.
         --abi <Android ABI>               armeabi-v7a, arm64-v8a, x86 or x86_64. Android Studio defaults to all four.
                                          Experimental riscv64 needs a matching pack, invariant mode and API 35+.
-        --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24, riscv64 35).
-        --runtime-pack <directory>        Locked Windows, Linux or Android runtime pack or multi-target bundle.
+        --min-os <version>                Apple deployment target (macOS 14.0, iOS 15.0), Windows version,
+                                          Linux glibc ABI or Android API (default 24, riscv64 35).
+        --runtime-pack <directory>        Locked platform runtime pack or multi-target bundle.
         --external-runtime-pack <dir>     Explicitly trust an independent windaot-external-v1 pack and its manifest.
         --android-activity <directory>    Import one supported SDK Activity with its compiled resources and bindings.
         --android-sdk <directory>         Experimental .NET Android SDK project, one captured ABI. Also accepts --check.
         --android-library <name>          Export lib<name>.so for an external host. --android-project produces an AAR project.
         --android-window                  Host Main with a SurfaceView and input events (project or check).
         --android-permission <name>       Declare one android.permission.* for the window host. Repeatable.
-        --application-id <id>             Android Studio application ID (default org.windaot.app).
+        --application-id <id>             Apple bundle identifier or Android Studio application ID.
         --android-argument <arg>          Package one fixed Main argument. Repeat to preserve order.
         --compile-sdk <api>               Android SDK used at build time (default 36).
         --target-sdk <api>                Android runtime behavior target (default up to 36).
@@ -135,10 +161,10 @@ internal sealed class Arguments
         --rdxml <file>                    Read NativeAOT runtime directives. Repeatable.
         --descriptor <file>               Read an ILLink root descriptor. Repeatable.
         --substitution <file>             Apply application ILLink substitutions. Repeatable.
-        --order <file>                    Order non-generic application methods by NativeAOT symbol (Windows).
+        --order <file>                    Order non-generic application methods by NativeAOT symbol (Windows, Apple).
         --generateunmanagedentrypoints <assembly>
                                           Export named unmanaged entries only from the main assembly and
-                                          listed application assemblies. Repeatable on Windows desktop.
+                                          listed application assemblies. Repeatable on Windows desktop and Apple.
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
         --reflection-discovery <mode>     strict (default) or retained for lookups on trimmed types.
         --reflection-members <mode>       Application method/field rows under aggressive trimming:
@@ -158,7 +184,7 @@ internal sealed class Arguments
         Each globalization switch overrides the adjacent <app>.runtimeconfig.json setting.
         Invariant defaults to false. PredefinedCulturesOnly defaults to the effective Invariant value.
         References beside the input are resolved from its assembly dependencies.
-        Desktop auto selects x64. Select an explicit CPU for other ABIs. Each target needs matching IL.
+        Windows/Linux default to x64, Apple to arm64. Select an explicit CPU for other ABIs. Each target needs matching IL.
         The native project requires CMake and a C++ toolchain. No .NET runtime is shipped.
         """;
 
@@ -181,6 +207,8 @@ internal sealed class Arguments
         var directivePaths = new List<string>();
         string? compile = null, target = null, id = null, ndk = null, activity = null, sdkPath = null;
         bool android = false;
+        var apple = new AppleExport();
+        string? appleProject = null, appleConfiguration = null, appleTfm = null;
         bool cryptoSpecified = false;
         bool? invariant = null, predefined = null;
         for (int i = 0; i < args.Length; i++)
@@ -257,11 +285,25 @@ internal sealed class Arguments
                     };
                     break;
                 case "--report" when result.Report is null: result.Report = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Next())); break;
-                case "--output" or "-o" or "--windows-project" or "--android-project" when result.Output is null:
+                case "--output" or "-o" or "--windows-project" or "--android-project" or "--xcode-project" when result.Output is null:
                     result.Archive = flag == "--windows-project";
                     android = flag == "--android-project";
+                    apple.Xcode = flag == "--xcode-project";
                     result.Output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Next()));
                     break;
+                case "--apple-sdk" when apple.Sdk == null: apple.Sdk = Next(); break;
+                case "--apple-output" when apple.Product == null: apple.Product = Next(); break;
+                case "--apple-entry" when apple.Entry == null: apple.Entry = Next(); break;
+                case "--apple-sdk-project" when appleProject == null: appleProject = Path.GetFullPath(Next()); break;
+                case "--apple-configuration" when appleConfiguration == null: appleConfiguration = Next(); break;
+                case "--apple-tfm" when appleTfm == null: appleTfm = Next(); break;
+                case "--apple-framework": apple.Frameworks.Add(Next()); break;
+                case "--apple-native": apple.NativeFiles.Add(Path.GetFullPath(Next())); break;
+                case "--apple-plist" when apple.InfoPlist == null: apple.InfoPlist = Path.GetFullPath(Next()); break;
+                case "--apple-entitlements" when apple.Entitlements == null: apple.Entitlements = Path.GetFullPath(Next()); break;
+                case "--apple-team" when apple.Team == null: apple.Team = Next(); break;
+                case "--apple-sign" when apple.Signing == null: apple.Signing = Next(); break;
+                case "--apple-provision" when apple.Provisioning == null: apple.Provisioning = Next(); break;
                 case "--compile-sdk" when compile == null: compile = Next(); break;
                 case "--target-sdk" when target == null: target = Next(); break;
                 case "--application-id" when id == null: id = Next(); break;
@@ -391,9 +433,7 @@ internal sealed class Arguments
             {
                 if (key == "System.Globalization.Invariant") { CheckSetting(ref invariant, value, key); continue; }
                 if (key == "System.Globalization.PredefinedCulturesOnly") { CheckSetting(ref predefined, value, key); continue; }
-                FeatureGuardMetadata.ValidateSwitch(key, value);
-                if (!result.FeatureSwitches.TryAdd(key, value) && result.FeatureSwitches[key] != value)
-                    throw new ArgumentException($"--feature {key} conflicts with the SDK capture.");
+                result.AddSdkFeature(key, value);
             }
             static void CheckSetting(ref bool? setting, bool value, string name)
             {
@@ -442,8 +482,20 @@ internal sealed class Arguments
             }
             result.References.AddRange(sdk.FrameworkPaths);
         }
+        if (appleProject != null)
+        {
+            if (result.Input.Length != 0 || AppleTarget.SystemFor(platform) == null
+                || !Path.GetExtension(appleProject).Equals(".csproj", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("--apple-sdk-project requires a trusted .csproj and an explicit Apple platform, without another input.");
+            result.Input = appleProject;
+            result.AppleProject = new AppleSdkProject(appleProject, appleConfiguration ?? "Release", appleTfm, invariant, predefined, id);
+            result.ExplicitMinimum = minimum != null;
+            result.AppleGlobalization = (invariant, predefined);
+        }
+        else if ((appleConfiguration ?? appleTfm) != null)
+            throw new ArgumentException("--apple-configuration and --apple-tfm require --apple-sdk-project.");
         if (!File.Exists(result.Input)) throw new FileNotFoundException($"Missing input '{result.Input}'.");
-        if (string.Equals(Path.GetExtension(result.Input), ".csproj", StringComparison.OrdinalIgnoreCase))
+        if (result.AppleProject == null && string.Equals(Path.GetExtension(result.Input), ".csproj", StringComparison.OrdinalIgnoreCase))
         {
             if (!OperatingSystem.IsWindows() || model?.ToLowerInvariant() is not ("uwp" or "uap"))
                 throw new ArgumentException("Building a trusted .csproj requires Windows and explicit --windows-model uwp.");
@@ -452,9 +504,11 @@ internal sealed class Arguments
         }
         else if ((configuration ?? msbuild ?? manifest ?? assets ?? resources) != null)
             throw new ArgumentException("--uwp-* options require a .csproj input and --windows-model uwp.");
-        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
-            throw new PlatformNotSupportedException("Use a Windows or Linux .NET 11 host.");
-        string host = OperatingSystem.IsWindows() ? "windows" : "linux";
+        string host = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsLinux() ? "linux"
+            : OperatingSystem.IsMacOS() ? "macos" : throw new PlatformNotSupportedException("Use a Windows, Linux or macOS .NET 11 host.");
+        bool isApple = !android && AppleTarget.SystemFor(platform ?? host) != null;
+        if (!isApple && (apple.Specified || result.AppleProject != null))
+            throw new ArgumentException("Apple options require --platform macos or ios.");
         result.LegacyAndroid = ndk == AndroidProject.LegacyRevision;
         if (result.LegacyAndroid && (result.Sdk != null || result.Activity != null || result.AndroidWindow))
             throw new NotSupportedException("Android NDK r16b currently supports the console and external library hosts.");
@@ -473,14 +527,25 @@ internal sealed class Arguments
         {
             if (result.AndroidArguments.Count != 0)
                 throw new ArgumentException("--android-argument requires --android-project.");
-            if (compile != null || target != null || id != null || (ndk != null && !result.LegacyAndroid))
+            if (compile != null || target != null || id != null && !isApple || (ndk != null && !result.LegacyAndroid))
                 throw new ArgumentException("--compile-sdk, --target-sdk, --application-id and modern --ndk-version require --android-project.");
             string os = platform ?? host;
             // A single concrete framework cannot be reused by arbitrary CMake toolchains.
-            if (os != "android" && architecture is null or "auto") architecture = "x64";
+            if (!isApple && os != "android" && architecture is null or "auto") architecture = "x64";
+            if (isApple && architecture is null or "auto" && OperatingSystem.IsMacOS() &&
+                System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.X64 &&
+                (os is "macos" or "osx" or "iossimulator" || abi == "simulator") && abi?.Contains('-') != true)
+                architecture = "x64";
             if (windowsSdk == null && model?.ToLowerInvariant() is "uwp" or "uap")
                 windowsSdk = WindowsPackage.InstalledSdk(architecture!);
-            result.Profile = TargetProfile.Resolve(os, architecture, abi, minimum, model, windowsSdk, toolset, family, linuxLibc);
+            result.Profile = TargetProfile.Resolve(os, architecture, abi, minimum, model, windowsSdk, toolset, family,
+                linuxLibc: linuxLibc, appleSdk: apple.Sdk);
+            if (result.Profile.IsApple)
+            {
+                apple.Identifier = id;
+                apple.Resolve(result.Profile, result.AppleProject != null);
+                result.Apple = apple;
+            }
             AndroidProject.ValidateToolchain(result.Profile, result.LegacyAndroid);
         }
         if (result.Profile.Windows is { Packaged: true } deployment)
@@ -517,11 +582,12 @@ internal sealed class Arguments
         }
         if (result.Archive && result.Profile.System != TargetSystem.Windows)
             throw new ArgumentException("--windows-project requires a Windows target.");
-        if (result.MethodOrder != null && result.Profile.System != TargetSystem.Windows)
-            throw new ArgumentException("--order requires a Windows target.");
-        if (result.UnmanagedEntryPointAssemblies.Count != 0 &&
+        if (result.MethodOrder != null && result.Profile.System != TargetSystem.Windows &&
+            (!isApple || result.Apple?.Product == "static"))
+            throw new ArgumentException("--order requires a Windows target or a linked Apple image.");
+        if (result.UnmanagedEntryPointAssemblies.Count != 0 && !isApple &&
             (result.Profile.System != TargetSystem.Windows || result.WindowsApp != null || result.Uwp != null))
-            throw new ArgumentException("--generateunmanagedentrypoints requires a Windows desktop target.");
+            throw new ArgumentException("--generateunmanagedentrypoints requires an Apple or Windows desktop target.");
         if (result.WindowsLibrary && result.CustomNativeMain != null)
             throw new ArgumentException("--windows-library and --custom-native-main select different entry point contracts.");
         if ((result.WindowsLibrary || result.CustomNativeMain != null) && (result.Profile.System != TargetSystem.Windows ||
@@ -541,7 +607,7 @@ internal sealed class Arguments
         if (result.Sdk is { } capture)
             foreach (var (name, value) in capture.RuntimeProperties)
                 result.RuntimeProperties.Add(name, value);
-        if (result.Uwp == null) result.ReadRuntimeSettings(invariant, predefined);
+        if (result.Uwp == null && result.AppleProject == null) result.ReadRuntimeSettings(invariant, predefined);
         if (result.LegacyAndroid && !result.InvariantGlobalization)
             throw new NotSupportedException("Android NDK r16b has no target-matched globalization PAL. " +
                 "Use InvariantGlobalization=true or --invariant-globalization true.");
@@ -567,17 +633,74 @@ internal sealed class Arguments
         References.AddRange(source.References);
         foreach (var (name, value) in source.RuntimeProperties)
             RuntimeProperties.Add(name, value);
-        foreach (var path in source.RuntimeDirectivePaths)
-        {
-            var directive = new RuntimeDirectiveFile(path);
-            if (RuntimeDirectives.All(d => d.Sha256 != directive.Sha256))
-                RuntimeDirectives.Add(directive);
-        }
+        AddRuntimeDirectives(source.RuntimeDirectivePaths);
         WindowsApp = new WindowsPackage(Profile.Windows!, Input, request.Package ?? source.Name,
             request.Publisher ?? source.Publisher, request.Version ?? source.Version,
             request.ProductId ?? (request.Package == null && Profile.Windows!.DeviceFamily != "Windows.Desktop"
                 ? source.ProductId : null), request.Winmd, source);
         ReadRuntimeSettings(request.Invariant, request.Predefined);
+    }
+
+    private void AddRuntimeDirectives(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            var directive = new RuntimeDirectiveFile(path);
+            if (RuntimeDirectives.All(d => d.Sha256 != directive.Sha256))
+                RuntimeDirectives.Add(directive);
+        }
+    }
+
+    private void AddSdkFeature(string key, bool value)
+    {
+        FeatureGuardMetadata.ValidateSwitch(key, value);
+        if (!FeatureSwitches.TryAdd(key, value) && FeatureSwitches[key] != value)
+            throw new ArgumentException($"--feature {key} conflicts with the SDK capture.");
+    }
+
+    internal void BindAppleSdk(AppleSdkInput source)
+    {
+        if (AppleProject == null || Apple == null || Profile.Apple == null)
+            throw new InvalidOperationException("Missing Apple SDK project.");
+        string minimum = Profile.MinOS!;
+        if (AppleTarget.VersionNumber(minimum, "--min-os") < AppleTarget.VersionNumber(source.Minimum, "project minimum"))
+        {
+            if (ExplicitMinimum)
+                throw new ArgumentException($"The Apple SDK project requires at least --min-os {source.Minimum}.");
+            minimum = source.Minimum;
+        }
+        // Generated registrar sources and compiled assets belong to the
+        // workload's selected SDK, even if it came from a project default.
+        Apple.Sdk = source.SdkVersion;
+        Profile = TargetProfile.Resolve(Platform, Target, Profile.Abi, minimum, appleSdk: Apple.Sdk);
+        AppleSdk = source;
+        Input = source.Main;
+        References.AddRange(source.References);
+        AddRuntimeDirectives(source.RuntimeDirectivePaths);
+        foreach (var descriptor in source.Descriptors)
+            if (TrimmerRootDescriptors.All(d => d.Sha256 != descriptor.Sha256))
+                TrimmerRootDescriptors.Add(descriptor);
+        Apple.Identifier ??= source.BundleIdentifier;
+        Apple.InfoPlist = source.InfoPlist;
+        Apple.Entitlements ??= source.Entitlements;
+        if (source.HasSigningSettings && Apple.Signing is "off" or "-")
+            Console.Error.WriteLine("warning: SDK signing credentials are not imported. Select --apple-team or --apple-sign and --apple-provision to sign the exported target.");
+        if (Apple.Signing == "off" && Apple.Entitlements != null && !Profile.Apple!.Simulator)
+            Console.Error.WriteLine("warning: preserving apple/Entitlements.plist for a later signing step. This export is unsigned.");
+        Apple.Frameworks.AddRange(source.Frameworks);
+        foreach (var pair in source.RuntimeProperties)
+            RuntimeProperties.Add(pair.Key, pair.Value);
+        // The workload evaluates globalization with the requested command-line
+        // overrides. Use the ordinary runtimeconfig reader for those options.
+        foreach (var (key, value) in source.Features)
+            if (key is not ("System.Globalization.Invariant" or "System.Globalization.PredefinedCulturesOnly"))
+                AddSdkFeature(key, value);
+        ReadRuntimeSettings(AppleGlobalization.Invariant, AppleGlobalization.Predefined);
+        if (source.Features.TryGetValue("System.Globalization.Invariant", out bool invariant)
+                && invariant != InvariantGlobalization ||
+            source.Features.TryGetValue("System.Globalization.PredefinedCulturesOnly", out bool predefined)
+                && predefined != PredefinedCulturesOnly)
+            throw new ArgumentException("The requested globalization options conflict with the Apple SDK capture.");
     }
 
     private void ReadRuntimeSettings(bool? invariant, bool? predefined)
@@ -589,6 +712,13 @@ internal sealed class Arguments
                 Globalization = Globalization with { InvariantText = "true", InvariantSource = "windows-app" };
             if (!InvariantGlobalization)
                 throw new NotSupportedException("Packaged Windows applications currently require --invariant-globalization true.");
+        }
+        if (Profile.System == TargetSystem.IOS && !InvariantGlobalization)
+        {
+            const string hybrid = "System.Globalization.Hybrid";
+            if (FeatureSwitches.TryGetValue(hybrid, out bool enabled) && !enabled)
+                throw new ArgumentException("iOS requires hybrid globalization or --invariant-globalization true.");
+            FeatureSwitches[hybrid] = true;
         }
         _ = StackTraceSupport;
         _ = UseSystemResourceKeys;

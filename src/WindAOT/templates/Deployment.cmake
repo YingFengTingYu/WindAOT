@@ -119,6 +119,10 @@ endif()
 
 # Called by the runtime subdirectory after declaring the native app target.
 function(windaot_check_deployment target)
+    if(WINDAOT_LOCKED_APPLE_PAL)
+        wind_apple_target(${target})
+        return()
+    endif()
     set(_image_checks "")
     if(_platform STREQUAL "windows")
         if("${WINDAOT_MIN_OS}" STREQUAL "")

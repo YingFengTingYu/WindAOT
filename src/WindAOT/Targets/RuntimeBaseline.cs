@@ -16,6 +16,13 @@ internal static class RuntimeBaseline
     internal static JsonElement Package(string id) => Root.GetProperty("packages").GetProperty(id);
     internal static bool HasOfficial(string rid) => !rid.StartsWith("nativeaot.", StringComparison.Ordinal)
         && Root.GetProperty("packages").TryGetProperty(rid, out var entry) && entry.TryGetProperty("coreLib", out _);
+    internal static string? OfficialCoreTarget(string digest)
+    {
+        foreach (var entry in Root.GetProperty("packages").EnumerateObject())
+            if (entry.Value.TryGetProperty("coreLib", out var core) &&
+                digest.Equals(core.GetString(), StringComparison.OrdinalIgnoreCase)) return entry.Name;
+        return null;
+    }
     internal static JsonElement Layer(string os) => Root.GetProperty("layers").GetProperty(os);
     private static readonly HashSet<string> Names = new(
         Root.GetProperty("common").EnumerateArray().Concat(Root.GetProperty("platformLibraries").EnumerateArray())
