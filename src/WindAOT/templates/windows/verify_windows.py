@@ -176,12 +176,17 @@ def library_symbols(lib, arch, *, code=False, ordinals=None):
 
 
 def verify(tools, exe, allowlist=None):
-    info = read_pe(exe, tools.arch, tools.subsystem, tools.model != 'phone80', record_ordinals=tools.modern)
+    # XAudio 2.8 uses an ordinal import. Resolve it against the selected
+    # SDK and verify the name/ordinal pair against the app API list below.
+    store = tools.model == 'store'
+    info = read_pe(exe, tools.arch, tools.subsystem, tools.model != 'phone80', record_ordinals=tools.modern or store)
     imports = {(dll, symbol) for dll, symbols in info['imports'].items() for symbol in symbols}
     libraries = [tools.um / lib for lib in tools.link]
     if tools.modern:
         libraries += [tools.ucrt / 'ucrt.lib', tools.crt / 'vcruntime.lib', tools.crt / 'concrt.lib']
-    elif not tools.phone:
+    elif not tools.phone and (tools.sdk != '8.0' or (tools.um / 'synchronization.lib').is_file()):
+        # Some 8.0 kits omit this library. Every actual PE import must
+        # still be matched to the selected SDK and pass the API list below.
         libraries += [tools.um / 'synchronization.lib']
     if not tools.modern:
         libraries += [tools.um / 'd3d11.lib', tools.um / 'dxgi.lib']
@@ -190,7 +195,8 @@ def verify(tools, exe, allowlist=None):
     ordinals = {}
     pending = imports.copy()
     for lib in libraries:
-        audit = ordinals if tools.modern and lib.parent == tools.um else None
+        resolve = tools.modern or (store and lib.name.lower() == 'xaudio2.lib')
+        audit = ordinals if resolve and lib.parent == tools.um else None
         # Exhaust the iterator even after the last pending match. A later
         # short import can assign another name to the same DLL and ordinal.
         matches = {symbol for symbol in library_symbols(lib, tools.arch, ordinals=audit) if symbol in pending}
