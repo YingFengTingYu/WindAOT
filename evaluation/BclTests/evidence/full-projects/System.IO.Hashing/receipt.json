@@ -1,0 +1,44 @@
+{
+  "project": "src/libraries/System.IO.Hashing/tests/System.IO.Hashing.Tests.csproj",
+  "target": "linux-x64",
+  "input_sha256": "d113326731aa883befdaaee3cb7147cd8c2ab30ea06ec15209aec18d228aa937",
+  "reference": {
+    "name": "System.IO.Hashing.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "14:48:19",
+    "total": "4202",
+    "passed": "4202",
+    "failed": "0",
+    "skipped": "0",
+    "time": "21.652",
+    "errors": "0"
+  },
+  "native": {
+    "name": "System.IO.Hashing.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "14:54:17",
+    "total": "4202",
+    "passed": "4202",
+    "failed": "0",
+    "skipped": "0",
+    "time": "38.788",
+    "errors": "0"
+  },
+  "method_multiplicity_status_match": true,
+  "files": {
+    "reference.xml": {
+      "b64len": 66864,
+      "xml_sha256": "98dff12c774735af211a0c95235564774519895ca50da86a4fecc9436f1d295d",
+      "gzip_sha256": "c2000b49c3c06cfc600d147c57e14f791ea5054859aeba2598d6d225536162db"
+    },
+    "native.xml": {
+      "b64len": 63920,
+      "xml_sha256": "8274a41e0139548225fd239029402296cff37624ccbc3232f6aee1c4b38f095f",
+      "gzip_sha256": "8dbc747796c822eb4bf4f25f80eb2071e520f2e0d77a18437d022985636c92a5"
+    }
+  }
+}
