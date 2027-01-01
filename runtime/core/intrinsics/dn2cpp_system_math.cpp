@@ -14,10 +14,6 @@
 #include <cstring>
 #include <limits>
 
-#if defined(_MSC_VER) && defined(_M_X64)
-#include <intrin.h>
-#endif
-
 // The AOCL-derived kernels below (SinPi/CosPi/TanPi/SinCosPi/Hypot) are
 // bit-for-bit ports of the BCL's managed implementations, which RyuJIT
 // compiles without floating-point contraction: every `(a * b) + c` is two
@@ -97,23 +93,7 @@ int64_t dn2cpp_math_bigmul_i64(int64_t a, int64_t b, int64_t* low)
     return (int64_t)(uint64_t)((unsigned __int128)p >> 64);
 }
 
-#elif defined(_MSC_VER) && defined(_M_X64)
-
-uint64_t dn2cpp_math_bigmul_u64(uint64_t a, uint64_t b, uint64_t* low)
-{
-    unsigned __int64 hi;
-    *dn2cpp_null_check(low) = _umul128(a, b, &hi);
-    return hi;
-}
-
-int64_t dn2cpp_math_bigmul_i64(int64_t a, int64_t b, int64_t* low)
-{
-    __int64 hi;
-    *dn2cpp_null_check(low) = _mul128(a, b, &hi);
-    return hi;
-}
-
-#else
+#elif !defined(DN2CPP_INLINE_BIGMUL)
 
 uint64_t dn2cpp_math_bigmul_u64(uint64_t a, uint64_t b, uint64_t* low)
 {

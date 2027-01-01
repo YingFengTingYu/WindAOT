@@ -6886,8 +6886,31 @@ int32_t dn2cpp_math_ilogb_f(float x);
 // Math.BigMul (64-bit overloads): the full 128-bit product — the high half is
 // returned, the low half goes through *low. The signed form yields the true
 // signed high half, not the unsigned product's.
+template <typename T>
+inline T* dn2cpp_null_check(T* obj);
+
+// Keep the null check for managed byrefs. A local output can be kept in
+// a register once the native full-width multiply is visible to the caller.
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) \
+    && !defined(__clang__) && !defined(__SIZEOF_INT128__) && !defined(DN2CPP_PORTABLE_WIDE)
+#define DN2CPP_INLINE_BIGMUL
+DN2CPP_FORCE_INLINE uint64_t dn2cpp_math_bigmul_u64(uint64_t a, uint64_t b, uint64_t* low)
+{
+    unsigned __int64 hi;
+    *dn2cpp_null_check(low) = _umul128(a, b, &hi);
+    return hi;
+}
+
+DN2CPP_FORCE_INLINE int64_t dn2cpp_math_bigmul_i64(int64_t a, int64_t b, int64_t* low)
+{
+    __int64 hi;
+    *dn2cpp_null_check(low) = _mul128(a, b, &hi);
+    return hi;
+}
+#else
 uint64_t dn2cpp_math_bigmul_u64(uint64_t a, uint64_t b, uint64_t* low);
 int64_t dn2cpp_math_bigmul_i64(int64_t a, int64_t b, int64_t* low);
+#endif
 
 // Double/Single.SinPi/CosPi/TanPi/SinCosPi: sin/cos/tan of pi*x computed on
 // the fractional turn position — faithful ports of the BCL's managed
