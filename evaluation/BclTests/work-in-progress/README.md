@@ -1,0 +1,7 @@
+# Linux x64 official-project bootstrap (work in progress)
+
+Scope changed to all applicable Linux x64 official BCL projects. The original inventory has 419 project files, not 419 executable tests. Do not count helpers, platform exclusions, unbuilt projects, or undiscovered tests as passing.
+
+These scripts are checkpoints for restoring and evaluating the pinned official runtime source, not a finished all-library runner. Working directory layout: official-runtime/ is the exact upstream archive extracted at ee358105; repo/ is WindAOT; env.sh sets paths to the matching .NET SDK, writable package cache and tool paths; packages/ contains exact package archives. The xUnit runner, assertions and upstream test methods are unmodified. Restore uses the official repository projects and pinned build SDK, but substitutes the installed framework reference pack and disables live source ILLink/analyzer builds because WindAOT's native export is performed separately. TestNativeAot controls upstream test configuration, not which compiler created a native binary. There is no claimed official-project full build yet. Native 65/133 run exposed missing Theory rows; explicit discoverer retention is being tested separately.
+
+Use upstream-eval receipts to determine Linux-specific target framework and whether a project is a test project, and keep managed and native discovery counts separately. The stage-specific build and test outcome must be recorded for each applicable project.

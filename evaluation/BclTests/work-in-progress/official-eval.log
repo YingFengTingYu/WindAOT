@@ -1,0 +1,11 @@
+{
+  "Properties": {
+    "TargetFrameworks": "net11.0-windows;net11.0-unix;net11.0-browser",
+    "TargetFramework": "",
+    "TargetOS": "linux",
+    "TargetArchitecture": "x64",
+    "XUnitVersion": "2.9.3",
+    "MicrosoftDotNetXUnitExtensionsVersion": "11.0.0-beta.26565.102",
+    "UseLocalTargetingRuntimePack": "false"
+  }
+}

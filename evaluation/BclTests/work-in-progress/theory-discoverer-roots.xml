@@ -1,0 +1,5 @@
+<linker>
+  <assembly fullname="xunit.execution.dotnet">
+    <type fullname="Xunit.Sdk.TheoryDiscoverer" preserve="all" />
+  </assembly>
+</linker>
