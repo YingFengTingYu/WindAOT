@@ -1,0 +1,141 @@
+{
+  "project": "src/libraries/Microsoft.Extensions.Logging/tests/DI.Common/Common/tests/Microsoft.Extensions.Logging.Testing.Tests.csproj",
+  "assembly": "Microsoft.Extensions.Logging.Testing.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 7.99,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 20.01,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.88,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 96.47,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime": {
+      "exit": 0,
+      "elapsed": 2.26,
+      "log": "configure-shared-runtime.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 298.92,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.06,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "157a18934aaa9f50c2d10000df5aacc740b6b4f0d4925d299468f4a3f751804a",
+  "input_path": "official-runtime/artifacts/bin/Microsoft.Extensions.Logging.Testing.Tests/Release/net11.0/publish/Microsoft.Extensions.Logging.Testing.Tests.dll",
+  "reference": {
+    "assembly": {
+      "name": "Microsoft.Extensions.Logging.Testing.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "11:41:55",
+      "total": "14",
+      "passed": "14",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.260",
+      "errors": "0"
+    },
+    "by_method": {
+      "Microsoft.Extensions.Logging.Testing.Tests.LogValuesAssertTest.Asserts_Success_ExpectedValues_SubsetOf_ActualValues": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.LogValuesAssertTest.DefaultComparer_Performs_CaseSensitiveComparison": {
+        "Pass": 2
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.LogValuesAssertTest.Asserts_Failure_ExpectedValues_MoreThan_ActualValues": {
+        "Pass": 2
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.LogValuesAssertTest.Asserts_Success_OnSpecifiedKeyAndValue": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.LogValuesAssertTest.Asserts_Success_IgnoringOrderOfItems": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.XunitLoggerProviderTest.LoggerProviderDoesNotThrowIfOutputHelperThrows": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.XunitLoggerProviderTest.LoggerProviderPrependsPrefixToEachLine": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.XunitLoggerProviderTest.LoggerProviderWritesToTestOutputHelper": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.XunitLoggerProviderTest.LoggerProviderDoesNotWriteLogMessagesBelowMinimumLevel": {
+        "Pass": 1
+      }
+    }
+  },
+  "elf_sha256": "1c33d71653c2d00bc9436174c517d7835a6d3e0a0765b2c07b7999f3afca3063",
+  "native": {
+    "assembly": {
+      "name": "Microsoft.Extensions.Logging.Testing.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "11:48:33",
+      "total": "14",
+      "passed": "14",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.007",
+      "errors": "0"
+    },
+    "by_method": {
+      "Microsoft.Extensions.Logging.Testing.Tests.XunitLoggerProviderTest.LoggerProviderDoesNotThrowIfOutputHelperThrows": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.XunitLoggerProviderTest.LoggerProviderPrependsPrefixToEachLine": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.XunitLoggerProviderTest.LoggerProviderWritesToTestOutputHelper": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.XunitLoggerProviderTest.LoggerProviderDoesNotWriteLogMessagesBelowMinimumLevel": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.LogValuesAssertTest.Asserts_Success_ExpectedValues_SubsetOf_ActualValues": {
+        "Pass": 4
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.LogValuesAssertTest.DefaultComparer_Performs_CaseSensitiveComparison": {
+        "Pass": 2
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.LogValuesAssertTest.Asserts_Failure_ExpectedValues_MoreThan_ActualValues": {
+        "Pass": 2
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.LogValuesAssertTest.Asserts_Success_OnSpecifiedKeyAndValue": {
+        "Pass": 1
+      },
+      "Microsoft.Extensions.Logging.Testing.Tests.LogValuesAssertTest.Asserts_Success_IgnoringOrderOfItems": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
