@@ -5,7 +5,7 @@ if(NOT WINDAOT_MIN_OS MATCHES "^(5[.][12]|6[.][0-3]|10[.]0)$")
 endif()
 get_filename_component(image "${WINDAOT_IMAGE}" ABSOLUTE)
 if(NOT EXISTS "${image}" OR IS_DIRECTORY "${image}" OR NOT WINDAOT_DUMPBIN)
-    message(FATAL_ERROR "Windows deployment checks need an executable and MSVC dumpbin.")
+    message(FATAL_ERROR "Windows deployment checks need a PE image and MSVC dumpbin.")
 endif()
 
 # Offsets in the PE/COFF specification are in bytes. All numeric fields are little-endian.
@@ -47,7 +47,12 @@ read_uint(subsystem 92 2)
 read_uint(dll_flags 94 2)
 math(EXPR container "${dll_flags} & 0x1000")
 math(EXPR executable "${flags} & 0x2002")
-if(WINDAOT_WINDOWS_MODEL)
+if(WINDAOT_DESKTOP_DLL)
+    if(WINDAOT_WINDOWS_MODEL OR WINDAOT_APPCONTAINER OR NOT executable EQUAL 0x2002
+       OR container OR NOT subsystem MATCHES "^[23]$")
+        message(FATAL_ERROR "Expected a Windows desktop DLL.")
+    endif()
+elseif(WINDAOT_WINDOWS_MODEL)
     if(NOT executable EQUAL 2 OR NOT subsystem EQUAL 2 OR
        (WINDAOT_WINDOWS_MODEL STREQUAL "phone80" AND container) OR
        (NOT WINDAOT_WINDOWS_MODEL STREQUAL "phone80" AND NOT container))

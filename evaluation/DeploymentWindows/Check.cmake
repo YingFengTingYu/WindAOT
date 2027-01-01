@@ -47,6 +47,7 @@ endfunction()
 function(expect image cpu version outcome)
     execute_process(COMMAND "${CMAKE_COMMAND}" "-DWINDAOT_IMAGE=${OUT}/${image}"
         "-DWINDAOT_MIN_OS=${version}" "-DWINDAOT_CPU=${cpu}" "-DWINDAOT_DUMPBIN=${dumpbin}"
+        "-DWINDAOT_DESKTOP_DLL=${desktop_dll}"
         -P "${check}" RESULT_VARIABLE status OUTPUT_VARIABLE log ERROR_VARIABLE errors)
     string(REGEX REPLACE "[ \t\r\n]+" " " output "${log}${errors}")
     if((outcome STREQUAL "pass" AND NOT status STREQUAL "0") OR
@@ -67,6 +68,22 @@ expect(bare.exe x64 6.1 pass "direct 0, delay 0")
 expect(bare.exe auto 6.0 fail "PE operating system version 6.1" "PE subsystem version 6.1")
 expect(bare.exe arm64 10.0 fail "PE architecture mismatch")
 expect(bare.obj x64 6.1 fail "Invalid DOS header")
+
+# Desktop DLLs must undergo the same import checks, without relaxing
+# the normal executable or AppContainer checks.
+execute_process(COMMAND "${cl}" /nologo /LD /MT /O1 /GS- /DIMPORTS /Feprobe.dll /Foprobe.obj
+    "${here}/probe.c" /link /nologo /SUBSYSTEM:WINDOWS,6.01 /NODEFAULTLIB /NOENTRY /OPT:NOREF
+    kernel32.lib bcrypt.lib synchronization.lib WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${cl}" /nologo /LD /MT /O1 /GS- /DBARE /Fecontainer.dll /Focontainer.obj
+    "${here}/probe.c" /link /nologo /SUBSYSTEM:WINDOWS,6.02 /NODEFAULTLIB /NOENTRY /APPCONTAINER
+    WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
+expect(probe.dll x64 10.0 fail "Expected a Windows console or GUI executable")
+set(desktop_dll ON)
+expect(bare.exe x64 6.1 fail "Expected a Windows desktop DLL")
+expect(container.dll x64 6.2 fail "Expected a Windows desktop DLL")
+expect(probe.dll x64 6.1 fail "direct bcrypt.dll!BCryptHash requires Windows 10.0")
+expect(probe.dll x64 10.0 pass "direct 3, delay 0")
+unset(desktop_dll)
 
 link_probe(direct IMPORTS kernel32.lib bcrypt.lib synchronization.lib)
 link_probe(delayed IMPORTS kernel32.lib bcrypt.lib synchronization.lib delayimp.lib /DELAYLOAD:bcrypt.dll)
