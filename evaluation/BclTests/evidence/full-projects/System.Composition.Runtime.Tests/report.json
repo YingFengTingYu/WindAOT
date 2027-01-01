@@ -1,0 +1,19 @@
+{
+  "target": "linux-x64",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "input_sha256": "b60406b3948f1d68fa12d0e884c1a7cf57c58c8c9854273c524c1110bf27c883",
+  "elf_sha256": "1ee1ff2271765ba9e85ff9cbab8a1e92625d2d4d40a30420ba12fa20a8603123",
+  "main_fix": "effe6490dd6e9635ad900fd44c9707da10a30fd8",
+  "args": [
+    "-parallel",
+    "none",
+    "-notrait",
+    "category=failing",
+    "-xml",
+    "native-correct.xml"
+  ],
+  "reference_pass": 67,
+  "native_pass": 67,
+  "method_multiplicity_status_match": true,
+  "native_exit": 0
+}
