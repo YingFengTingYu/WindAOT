@@ -1,0 +1,10 @@
+{
+  "configProperties": {
+    "WindAOT.Test.中文??/\"字": "值??/\"\\末",
+    "WindAOT.Test.Array": [true, 47, "value"],
+    "WindAOT.Test.Nested": {"a": true, "n": 47},
+    "WindAOT.Test.Null": null,
+    "WindAOT.Test.Empty": "",
+    "WindAOT.Test.Switch": true
+  }
+}
