@@ -26,6 +26,15 @@ try
 }
 catch (MissingManifestResourceException) { }
 
+// Also require data from an assembly selected by the caller. A missing
+// collection alone would still throw if every resource had been dropped.
+if (ReadSet(args.Length == 0 ? typeof(Enumerable) : typeof(ILookup<,>)) != "Sequence contains no elements")
+    throw new Exception("Missing dynamic resource set");
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static string ReadSet(Type type) =>
+    new ResourceManager("FxResources.System.Linq.SR", type.Assembly).GetString("NoElements");
+
 [MethodImpl(MethodImplOptions.NoInlining)]
 static string Read(Type type) => new ResourceManager(type).GetString("NoElements");
 #else
