@@ -92,6 +92,7 @@ internal static class Project
             .Replace("@CPU@", options.Target).Replace("@GUI@", inputs.Main.Gui ? "ON" : "OFF")
             .Replace("@C_LONG_BITS@", options.Profile.CLongBits!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .Replace("@INVARIANT_GLOBALIZATION@", options.InvariantGlobalization ? "ON" : "OFF")
+            .Replace("@PORTABLE_HTTP@", options.FrameworkHttp ? "OFF" : "ON")
             .Replace("@CRYPTO_BACKEND@", options.CryptoBackend)
             .Replace("@TLS_PROVIDER@", options.Tls.NativeTls())
             .Replace("@OPENSSL_PAL_SHA256@", options.Crypto == Dn2Cpp.CryptoProvider.OpenSsl

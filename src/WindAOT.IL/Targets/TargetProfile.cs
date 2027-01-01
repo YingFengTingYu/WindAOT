@@ -28,7 +28,12 @@ internal sealed record WindowsTarget(string Model, string? Sdk, string? Toolset,
             throw new ArgumentException("A packaged Windows application requires a concrete CPU.");
         if (model is "uwp" or "desktop")
         {
-            if (toolset is not (null or "v140" or "v141" or "v142" or "v143" or "v145"))
+            if (toolset == "v141_xp")
+            {
+                if (model != "desktop" || cpu is not (TargetCpu.X86 or TargetCpu.X64))
+                    throw new ArgumentException("v141_xp requires an x86 or x64 Windows desktop target.");
+            }
+            else if (toolset is not (null or "v140" or "v141" or "v142" or "v143" or "v145"))
                 throw new ArgumentException("Use a Windows 10 MSVC toolset (v140, v141, v142, v143 or v145).");
             if (sdk != null) WindowsVersion(sdk, "--windows-sdk");
             if (model == "desktop")

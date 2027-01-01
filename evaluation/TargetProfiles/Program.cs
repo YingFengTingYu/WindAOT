@@ -164,6 +164,21 @@ foreach (string cpu in new[] { "x86", "x64", "arm32", "arm64" })
 {
     var desktop = Windows(cpu, "desktop");
     Require(desktop.Windows is { Packaged: false, Package: "none" });
+    Require(desktop.MinOS == (cpu switch { "arm32" => "6.2", "arm64" => "10.0", _ => "6.1" }));
+    if (cpu is "x86" or "x64")
+    {
+        string floor = cpu == "x86" ? "5.1" : "5.2";
+        foreach (string minimum in new[] { floor, "6.0", "6.1", "6.2", "6.3", "10.0" })
+        {
+            var xp = Windows(cpu, "desktop", "10.0.17763.0", minimum, "v141_xp");
+            Require(xp.MinOS == minimum && xp.Windows?.Subsystem == minimum);
+            Require(xp.Windows is { Toolset: "v141_xp", Sdk: "10.0.17763.0" });
+            Require(xp.RuntimeIdentifier == desktop.RuntimeIdentifier);
+        }
+        Require(Windows(cpu, "desktop", minimum: floor, toolset: "v143").Windows?.Toolset == "v143");
+    }
+    else RejectWindows(cpu, "desktop", toolset: "v141_xp");
+    RejectWindows(cpu, "uwp", "10.0.22621.0", "10.0.19041.0", "v141_xp");
     var uwp = Windows(cpu, "uwp", "10.0.22621.0", "10.0.19041.0", "v143");
     Require(uwp.Windows is { Package: "appx", DeviceFamily: "Windows.Universal", Subsystem: "10.0" });
     Require(uwp.Windows == Windows(cpu, "UAP", "10.0.22621.0", "10.0.19041.0", "v143").Windows);
@@ -188,6 +203,8 @@ foreach (string cpu in new[] { "x86", "x64", "arm32", "arm64" })
     }
 }
 RejectWindows("auto", "store");
+RejectWindows("auto", "desktop", toolset: "v141_xp");
+RejectWindows("x64", "desktop", minimum: "5.1", toolset: "v141_xp");
 RejectWindows("arm64", "store", "8.1");
 RejectWindows("x64", "phone81");
 RejectWindows("x86", "phone80", "8.1");
