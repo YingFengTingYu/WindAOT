@@ -148,6 +148,7 @@ macOS、Mac Catalyst、iOS 模拟器、tvOS 模拟器和 watchOS 模拟器的 ar
 - 对照起始提交 `d4f66e38`，重建的 62 份原有 CoreLib 的 SHA-256、原有依赖清单和 IL 层均未改变。跟进 `main` 至 `effe6490` 的过程中，在 Catalyst arm64 上运行了 [MemoryMappedFileModes](../BclTests/MemoryMappedFileModes/)、[CultureIetfTag](../BclTests/CultureIetfTag/)、[WaitAllEnumerable](../BclTests/WaitAllEnumerable/)、[FrameworkTypeAttributes](../BclTests/FrameworkTypeAttributes/)、[TypeSerializable](../BclTests/TypeSerializable/) 和 [TypeGenericVirtual](../BclTests/TypeGenericVirtual/)。六项输出都与 .NET 宿主和仓库基准逐字节相同。
 - 合入 `531fcc28` 后，[AppContextActivitySwitch](../AppContextActivitySwitch/) 和 [AppContextRuntimeProperties](../AppContextRuntimeProperties/) 均用普通 `net11.0` 程序集和 `--apple-entry managed` 验证。Catalyst arm64 直接执行包内程序，tvOS 27.2 arm64 模拟器通过 `simctl spawn` 运行原生进程。开关覆盖、Activity 默认格式、模块初始化器读取中文键值、数组、嵌套对象和空值的输出均与 .NET 宿主逐字节相同。
 - 合入 `a05a7052` 后，[TaskWaitAllArray](../TaskWaitAllArray/) 使用同一份普通程序集在 Catalyst arm64 和 tvOS 27.2 arm64 模拟器运行。超时、取消、异常聚合、空数组及任务完成结果共 18 行，均与 .NET 宿主逐字节相同。
+- 合入 `cb835b94` 后，[UnmanagedCallbackReachability](../UnmanagedCallbackReachability/) 在相同的两个 arm64 目标都输出 `Used=42`，生成代码保留了 `wind_test_named_export`。另以自建 `libWindAppleExtra.a` 验证 `__Internal` 与具名导入可共用同一归档。Catalyst 运行通过，watchOS arm64_32 完成两处符号检查和 IPA 检查。将同名的 tvOS 模拟器 arm64 归档用于 Catalyst arm64 时，导出被拒绝。
 - [既有 Apple 低版本路径](LEGACY.md)另测了 macOS 12.0 arm64 静态库和原生宿主，实际运行两种 GC。macOS 10.9 i386 用 SDK 10.13 完成链接，iOS 7.0 armv7 和 arm64 用 SDK 9.3 完成应用及 IPA 检查。这三组没有执行。
 
 ### 非 Apple 回归
