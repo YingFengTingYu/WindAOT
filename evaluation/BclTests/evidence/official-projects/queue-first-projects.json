@@ -1,0 +1,177 @@
+{
+  "Common.Tests": {
+    "project": "src/libraries/Common/tests/Common.Tests.csproj",
+    "assembly": "Common.Tests",
+    "tfm": "net11.0-linux",
+    "target": "linux-x64",
+    "state": "managed_built",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 7.73,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 31.79,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 0,
+        "elapsed": 73.92,
+        "log": "reference.log"
+      }
+    },
+    "reference": {
+      "name": "Common.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "07:56:49",
+      "total": "1474",
+      "passed": "1473",
+      "failed": "0",
+      "skipped": "1",
+      "time": "71.569",
+      "errors": "0"
+    }
+  },
+  "System.Collections.Tests": {
+    "project": "src/libraries/System.Collections/tests/System.Collections.Tests.csproj",
+    "assembly": "System.Collections.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "managed_build_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 13.05,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 1,
+        "elapsed": 5.67,
+        "log": "managed-build.log"
+      }
+    }
+  },
+  "System.Collections.Immutable.Tests": {
+    "project": "src/libraries/System.Collections.Immutable/tests/System.Collections.Immutable.Tests.csproj",
+    "assembly": "System.Collections.Immutable.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "managed_build_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 33.81,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 1,
+        "elapsed": 6.78,
+        "log": "managed-build.log"
+      }
+    }
+  },
+  "System.Runtime.Extensions.Tests": {
+    "project": "src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System.Runtime.Extensions.Tests.csproj",
+    "assembly": "System.Runtime.Extensions.Tests",
+    "tfm": "net11.0-unix",
+    "target": "linux-x64",
+    "state": "managed_build_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 12.88,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 1,
+        "elapsed": 15.53,
+        "log": "managed-build.log"
+      }
+    }
+  },
+  "System.Memory.Tests": {
+    "project": "src/libraries/System.Memory/tests/System.Memory.Tests.csproj",
+    "assembly": "System.Memory.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "managed_reference_no_xml",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 6.05,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 27.05,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": null,
+        "outcome": "timeout",
+        "elapsed": 300.13,
+        "log": "reference.log"
+      }
+    },
+    "reference": {
+      "name": "System.Memory.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "07:50:10",
+      "total": "52953",
+      "passed": "52951",
+      "failed": "0",
+      "skipped": "2",
+      "time": "497.275",
+      "errors": "0"
+    }
+  },
+  "System.Threading.Tests": {
+    "project": "src/libraries/System.Threading/tests/System.Threading.Tests.csproj",
+    "assembly": "System.Threading.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "export_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 9.53,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 34.78,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 1,
+        "elapsed": 48.84,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 236.14,
+        "log": "wind-export.log"
+      }
+    },
+    "reference": {
+      "name": "System.Threading.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-assembly, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "07:51:25",
+      "total": "735",
+      "passed": "689",
+      "failed": "36",
+      "skipped": "10",
+      "time": "46.444",
+      "errors": "0"
+    },
+    "last_error": "error: newobj of external type System.Threading.EventWaitHandle is not supported yet"
+  }
+}
