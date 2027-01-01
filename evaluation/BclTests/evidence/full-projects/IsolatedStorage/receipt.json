@@ -1,0 +1,30 @@
+{
+  "reference": {
+    "name": "System.IO.IsolatedStorage.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-assembly, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "14:55:26",
+    "total": "198",
+    "passed": "198",
+    "failed": "0",
+    "skipped": "0",
+    "time": "0.620",
+    "errors": "0"
+  },
+  "native": {
+    "name": "System.IO.IsolatedStorage.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-assembly, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "15:07:24",
+    "total": "198",
+    "passed": "198",
+    "failed": "0",
+    "skipped": "0",
+    "time": "0.077",
+    "errors": "0"
+  },
+  "exact_names_and_results": true,
+  "scope": "First runner summary 198 passed but XML incomplete. Fresh build original runner repeated with unchanged assertions: 198/198 and complete XML."
+}
