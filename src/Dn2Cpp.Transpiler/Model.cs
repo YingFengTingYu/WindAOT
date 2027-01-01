@@ -845,7 +845,7 @@ internal sealed class MethodInfo
     /// <summary>Whether inlining the body leaves its caller no call on the normal path, as for
     /// an indexer, an enumerator step or a struct operator. A box, a cast and an allocation call
     /// the runtime, a static field can run a type initializer, and a loop outweighs the call.</summary>
-    private static bool IsLeaf(Module module, MethodBodyBlock body)
+    private bool IsLeaf(Module module, MethodBodyBlock body)
     {
         if (ILDecoder.TryDecode(body.GetILBytes()!.ToImmutableArrayCompat()) is not { } instructions)
             return false;
@@ -853,6 +853,13 @@ internal sealed class MethodInfo
         {
             if (ILDecoder.IsBranch(insn.OpCode) && insn.Operand <= insn.Offset)
                 return false;
+            // Record structs often use EqualityComparer<T>.Default for
+            // every scalar field. Those calls lower to scalar operations.
+            // Still use ordinary inline placement and retain the full body.
+            if (insn.OpCode is ILOpCode.Call or ILOpCode.Callvirt
+                && !module.IsTargetFramework && DeclaringClass is { IsValueType: true, GenericArity: 0 }
+                && IsScalarComparerCall(module.Reader, SRME.EntityHandle(insn.Token)))
+                continue;
             switch (insn.OpCode)
             {
                 case ILOpCode.Call or ILOpCode.Newobj:
@@ -867,6 +874,29 @@ internal sealed class MethodInfo
             }
         }
         return true;
+    }
+
+    private static bool IsScalarComparerCall(MetadataReader reader, EntityHandle callee)
+    {
+        if (callee.Kind != HandleKind.MemberReference) return false;
+        var member = reader.GetMemberReference((MemberReferenceHandle)callee);
+        if (member.Parent.Kind != HandleKind.TypeSpecification
+            || !(reader.StringComparer.Equals(member.Name, "get_Default")
+                || reader.StringComparer.Equals(member.Name, "GetHashCode")
+                || reader.StringComparer.Equals(member.Name, "Equals")))
+            return false;
+        var blob = reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle)member.Parent).Signature);
+        if (blob.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance
+            || blob.ReadSignatureTypeCode() != SignatureTypeCode.TypeHandle)
+            return false;
+        var def = blob.ReadTypeHandle();
+        if (def.Kind != HandleKind.TypeReference || blob.ReadCompressedInteger() != 1
+            || blob.ReadSignatureTypeCode() is < SignatureTypeCode.Boolean or > SignatureTypeCode.UInt64
+            || blob.RemainingBytes != 0)
+            return false;
+        var type = reader.GetTypeReference((TypeReferenceHandle)def);
+        return reader.StringComparer.Equals(type.Name, "EqualityComparer`1")
+            && reader.StringComparer.Equals(type.Namespace, "System.Collections.Generic");
     }
 
     /// <summary>Whether a leaf may call <paramref name="callee"/>: a method of its own module that
