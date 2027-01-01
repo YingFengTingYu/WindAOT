@@ -149,7 +149,7 @@ python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
 | ARM64，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
 | ARM64，macOS 12.0 | 124 个对象通过 | 仅用导出的 `.a` 和 `.rsp` 链接通过 | macOS 27.2 上原生宿主，两种 GC 均通过 |
 
-除 ARMv6 外的四个目标还分别使用 `--minimal --with-io` 重建了 PAL。macOS i386、macOS ARM64、iOS ARMv7 和 iOS ARM64 逐个通过 `-force_load` 全成员链接和 `-Wl,-fatal_warnings` 检查。核对后两者的导入表，均未引用 `fork`、`execve`、`openat`、`mkdirat` 或 `unlinkat`。两种 iOS 架构另用该包完成了 `BclAbi` 的应用链接和未签名 IPA 检查。macOS ARM64 以部署版本 12.0 生成的 `BclAbi` 在主机的两种 GC 下均返回 0。
+还用 `--minimal --with-io` 重建了五种 PAL，包含系统架构查询、环境变量、字符串格式化和目录查询。macOS i386、x64、ARM64 和 iOS ARMv7、ARM64 逐个通过 `-force_load` 全成员链接和 `-Wl,-fatal_warnings` 检查。核对后两者的导入表，均未引用 `fork`、`execve`、`openat`、`mkdirat` 或 `unlinkat`。两种 iOS 架构另用该包完成了 `BclAbi` 的应用链接和未签名 IPA 检查。macOS ARM64 以部署版本 12.0 生成的 `BclAbi` 在主机的两种 GC 下均返回 0。
 
 ### macOS i386 实跑
 

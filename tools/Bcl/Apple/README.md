@@ -34,7 +34,9 @@ x64 上的 `gss_OID_desc` 结构在偏移 4 处存放指针。[上游的 GSS 实
 
 要移植到旧 SDK，`--minimal` 可单独重建内存、errno、随机数和自动释放池接口。结果包只有 `libSystem.Native.a` 与 `libaotminipal.a` 两个原生归档，来源标识包括 `minimal-security-random`。用 `--sysroot` 指定独立 SDK，或用 `--sdk` 选择已安装的 SDK。两个参数并用时必须匹配。只有这一模式允许使用 `ios-armv6`、`ios-arm` 和 `osx-x86`。旧版目标需要在输入包中先生成各自的 portable CoreLib。
 
-需要文件、用户信息、进程和终端接口时，可在 `--minimal` 后加 `--with-io`。脚本运行[上游 LibsNative 探测](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/configure.cmake)，以目标 SDK 和部署版本编译对应的 System.Native 和 minipal 源文件。交叉编译时还需要 CMake、Ninja 和能链接目标程序的工具链。macOS 使用桌面控制台与信号处理，iOS 使用 Foundation 日志并禁用 `fork`。缺少编译器线程存储时，minipal 通过 `pthread_threadid_np` 逐次取得线程 ID，不缓存。如果 macOS SDK 缺少进程创建所需的 `posix_spawn` 选项，使用上游 POSIX 进程实现。打包前会强制链接两个归档的所有对象，检查重复的实现和未解析的符号。对于早于 `openat`、`mkdirat` 和 `unlinkat` 的部署目标，临时编译副本移除对应的三个导出，避免把缺失的系统调用带进应用。依赖这些导出的程序会在 WindAOT 导出时报告缺少的符号。
+需要文件、用户信息、进程、终端、环境变量、字符串格式化和系统架构查询时，可在 `--minimal` 后加 `--with-io`。macOS 和 iOS 4.0 起的移动目标还包含 Foundation 的目录查询。
+
+脚本运行[上游 LibsNative 探测](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/configure.cmake)，以目标 SDK 和部署版本编译对应的 System.Native 和 minipal 源文件。交叉编译时还需要 CMake、Ninja 和能链接目标程序的工具链。macOS 使用桌面控制台与信号处理，iOS 使用 Foundation 日志并禁用 `fork`。缺少编译器线程存储时，minipal 通过 `pthread_threadid_np` 逐次取得线程 ID，不缓存。如果 macOS SDK 缺少进程创建所需的 `posix_spawn` 选项，使用上游 POSIX 进程实现。打包前会强制链接两个归档的所有对象，检查重复的实现和未解析的符号。对于早于 `openat`、`mkdirat` 和 `unlinkat` 的部署目标，临时编译副本移除对应的三个导出，避免把缺失的系统调用带进应用。依赖这些导出的程序会在 WindAOT 导出时报告缺少的符号。
 
 请参阅[基础 PAL 的构建与验证命令](../../../evaluation/Apple/LEGACY.md#从固定源码构建基础-pal)。这两种精简配置都不包含全球化、完整的文件和网络支持、证书或 TLS。SDK 未声明目标 CPU 或部署版本时，构建脚本允许尝试编译基础归档并发出提示。最终链接仍需兼容的系统库。
 

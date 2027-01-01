@@ -58,7 +58,11 @@ def configure_io(native, work, root, platform, arch, minimum, tools):
         thread = dest / "thread.c"
 
     # Follow System.Native's separate Apple desktop and mobile sources.
-    files = [io, api / "pal_uid.c", api / "pal_process.c", api / "pal_signal.c"]
+    files = [io, api / "pal_uid.c", api / "pal_process.c", api / "pal_signal.c",
+             api / "pal_string.c", api / "pal_runtimeinformation.c", api / "pal_environment.m"]
+    # URLsForDirectory:inDomains: requires macOS 10.6 or iOS 4.0.
+    if platform == "macosx" or int(minimum.split(".")[0]) >= 4:
+        files.append(api / "pal_searchpath.m")
     if platform == "macosx":
         files.extend([api / "pal_console.c", api / "pal_log.c"])
     else:
@@ -136,7 +140,7 @@ def build(source, work, root, target, minimum, have_buf, tools, sdk_version, wit
         link = [*command, *shlex.split(os.environ.get("LDFLAGS", ""))]
         for archive in archives:
             link.extend(["-Xlinker", "-force_load", "-Xlinker", archive])
-        subprocess.run([*link, "-framework", "Foundation", "-framework", "Security",
+        subprocess.run([*link, "-framework", "Foundation", "-framework", "CoreFoundation", "-framework", "Security",
                         "-x", "c", "-", "-o", work / "check-io"],
                        input=b"int main(void) { return 0; }\n", check=True)
     return archives
