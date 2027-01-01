@@ -1,11 +1,13 @@
 # 在 Apple 平台构建 WindAOT 程序
 
-本分支提供 macOS 和 iOS 后端。选择入口时，先看应用是否依赖 Apple 托管绑定。
+macOS、iOS、Mac Catalyst、tvOS、visionOS 和 watchOS 共用 Apple 后端。选择入口时，先看应用是否依赖 Apple 托管绑定。
 
 | 输入 | 适用情形 | 构建时需要 |
 | --- | --- | --- |
 | 普通 `net11.0` DLL | 命令行、跨平台代码、自定义原生宿主、旧系统、原生库 | .NET 11 SDK 编译 IL，WindAOT 按目标选 BCL，无需安装 iOS 或 macOS 工作负载 |
-| `net11.0-ios` 或 `net11.0-macos` 可执行项目 | AppKit、UIKit、Foundation、原生注册器和 SDK 资源 | Mac、Xcode、匹配的 .NET 11 工作负载和原始项目 |
+| `net11.0-ios`、`net11.0-macos`、`net11.0-maccatalyst` 或 `net11.0-tvos` 可执行项目 | AppKit、UIKit、Foundation、原生注册器和 SDK 资源 | Mac、Xcode、匹配的 .NET 11 工作负载和原始项目 |
+
+visionOS 和 watchOS 接受普通 `net11.0`，使用原生宿主。两者都无需额外的托管平台绑定、平台 TFM 或 NuGet 包。
 
 两种路径最终都生成 C++11 和 CMake，使用同一套目标 BCL、WindAOT 运行时与 GC。编译后的应用无需安装 .NET。选择普通 TFM 可避开平台工作负载的最低版本要求，应用使用的原生 API、PAL 和 Apple SDK 仍各有部署下限。
 
@@ -18,18 +20,31 @@
 | iPhone 或 iPad | `--platform ios --abi device --target arm64` | `ios-arm64` | `iphoneos` | 15.0 |
 | Apple Silicon 模拟器 | `--platform ios --abi simulator --target arm64` | `iossimulator-arm64` | `iphonesimulator` | 15.0 |
 | Intel 模拟器 | `--platform ios --abi simulator --target x64` | `iossimulator-x64` | `iphonesimulator` | 15.0 |
+| Mac Catalyst | `--platform maccatalyst --target arm64` 或 `x64` | `maccatalyst-arm64`、`maccatalyst-x64` | `macosx` 的 `iosmac` | 17.0 |
+| Apple TV | `--platform tvos --abi device --target arm64` | `tvos-arm64` | `appletvos` | 15.0 |
+| tvOS 模拟器 | `--platform tvos --abi simulator --target arm64` 或 `x64` | `tvossimulator-arm64`、`tvossimulator-x64` | `appletvsimulator` | 15.0 |
+| Apple Vision Pro | `--platform visionos --abi device --target arm64` | `visionos-arm64` | `xros` | 1.0 |
+| visionOS 模拟器 | `--platform visionos --abi simulator --target arm64` | `visionossimulator-arm64` | `xrsimulator` | 1.0 |
+| Apple Watch 64 位 | `--platform watchos --abi device --target arm64` | `watchos-arm64` | `watchos` | 26.0 |
+| Apple Watch AArch64 ILP32 | `--platform watchos --abi device --target arm64_32` | `watchos-arm64_32` | `watchos` | 9.0 |
+| 早期 Apple Watch | `--platform watchos --abi device --target armv7k` | `watchos-armv7k` | 历史 `watchos` | 8.0 |
+| watchOS 模拟器 | `--platform watchos --abi simulator --target arm64` 或 `x64` | `watchossimulator-arm64`、`watchossimulator-x64` | `watchsimulator` | 9.0 |
+| 早期 watchOS 模拟器 | `--platform watchos --abi simulator --target x86` | `watchossimulator-x86` | 历史 `watchsimulator` | 2.0 |
 
-`osx` 是 `macos` 的别名。可把完整 RID 传给 `--abi`，例如 `--platform ios --abi iossimulator-arm64`。`--platform iossimulator` 也可以显式选择模拟器。Apple 默认 ARM64，在 Intel Mac 上导出 macOS 程序或显式选择模拟器时默认 x64。iOS 未给出 ABI 时，ARM64 选择设备，x64 选择模拟器。建议在构建脚本中同时指定平台、架构和 ABI。
+`osx` 是 `macos` 的别名。可把完整 RID 传给 `--abi`，例如 `--platform tvos --abi tvossimulator-arm64`。也可以用 `--platform tvossimulator --target arm64`。macOS 和 Mac Catalyst 各有自己的 ABI，无设备和模拟器之分。其他平台建议显式选择 `device` 或 `simulator`，尤其在两者 CPU 相同时。visionOS 仅支持 ARM64。
 
-每次导出只对应一个目标。ARM64 设备与 ARM64 模拟器使用各自的 CoreLib、平台 IL、原生静态库和 Mach-O 平台号。切换目标要重新导出。只改 Xcode 的目的地、`ARCHS` 或 CMake 的 SDK，无法改变已经生成的 IL 闭包和原生 ABI。
+表中列出可覆盖的默认值。实际可用范围取决于 CPU、SDK、代码使用的系统 API 和 PAL。示例见[部署到旧系统](#部署到旧系统)和[各切片验证结果](../evaluation/Apple/EXPANDED.md)。`arm64_32` 仍使用 AArch64 指令集，指针、`nint`、`CLong` 和 `NFloat` 均为 4 字节。其 Mach-O CPU 与普通 `arm64` 不同。
+
+每次导出只对应一个目标。每个 RID 独立选择目标 CoreLib、平台 IL 层和原生静态库。设备、模拟器、Mac Catalyst 与 macOS 使用各自的 Mach-O 平台号。切换目标要重新导出。只改 Xcode 的目的地、`ARCHS` 或 CMake 的 SDK，无法改变已经生成的 IL 闭包和原生 ABI。
 
 - `--apple-sdk 27.3` 选择当前 Xcode 安装的具体 SDK 版本。省略时，普通项目在 CMake 配置时解析默认 SDK，平台项目沿用工作负载实际选中的 SDK。可用 `xcodebuild -showsdks` 查询，可通过 `DEVELOPER_DIR` 选择另一套 Xcode。
 - `--min-os 16.1` 设置部署目标。WindAOT 核对架构、原生归档和项目最低版本，CMake 读取 SDK 公布的范围。链接以后复查镜像的 CPU、平台、最低版本和 SDK。指定版本不会自动下载工具链，也不会使高版本 API 在旧系统可用。
+- Mac Catalyst 的 `--apple-sdk` 选择 macOS SDK，`--min-os` 使用 Catalyst 的 iOS 版本。工程按 SDK 的 `VersionMap` 计算 Mach-O 的 SDK 版本和 `Info.plist` 的 macOS 下限。使用独立 SDK 时传 `--apple-sdk <版本>`，再给 Ninja 生成器传 `-DCMAKE_OSX_SYSROOT=/完整路径/名称.sdk`。
 - 运行时包决定实际采用哪些实现。`--check --report <新目录>` 可以先核对可达 IL、目标和 PAL 导入。它不编译或执行原生程序。
 
 ## 从普通 DLL 开始
 
-以下命令从仓库根目录运行，使用 Bash 或 zsh、.NET 11 SDK、Python 3、CMake 3.20+、Ninja 和安装了所选 SDK 的 Xcode。输出目录使用新路径。
+以下命令从仓库根目录运行，使用 Bash 或 zsh、.NET 11 SDK、Python 3、CMake 3.20+（visionOS 需 3.28+）、Ninja 和安装了所选 SDK 的 Xcode。输出目录使用新路径。
 
 已有 [WindAOT portable BCL](../tools/Bcl/README.md#apple-平台与-portable-bcl) 时，将 `pack` 指向其根目录即可。开发时也可以先用同一把锁生成微软 CoreCLR 对照包。
 
@@ -41,7 +56,9 @@ app="$PWD/artifacts/input/BclAbi.dll"
 pack="$PWD/artifacts/apple-bcl"
 python3 -B tools/Bcl/pack.py create --download artifacts/bcl/packages \
   --target osx-arm64 --target osx-x64 --target ios-arm64 \
-  --target iossimulator-arm64 --target iossimulator-x64 --out "$pack"
+  --target iossimulator-arm64 --target iossimulator-x64 \
+  --target maccatalyst-arm64 --target maccatalyst-x64 --target tvos-arm64 \
+  --target tvossimulator-arm64 --target tvossimulator-x64 --out "$pack"
 python3 -B tools/Bcl/pack.py verify "$pack"
 ```
 
@@ -91,7 +108,32 @@ unzip -l artifacts/ios-device/xcode/ipa/Release/BclAbi.ipa
 
 普通 iOS DLL 默认使用 `--apple-entry console`。UIKit 在主线程维护窗口，托管 `Main` 在后台启动一次，界面显示输出和返回值。stdout 和 stderr 仍是独立的流。若程序自行启动事件循环，或需用 `simctl spawn` 读取进程返回值，可选 `--apple-entry managed`。该模式直接在主线程调用托管入口，普通 `Main` 返回时进程结束。
 
-只有 iOS 设备应用生成 `ipa` 目标。脚本在私有临时目录中封装已构建的 `Payload/<应用>.app`，保留资源以及已有的签名和描述文件。**未配置设备签名的 IPA 只能检查结构**。它不提供设备安装、分发验证、公证或商店上传功能。
+iOS、tvOS、visionOS 和 watchOS 的设备应用生成 `ipa` 目标。脚本在私有临时目录中封装已构建的 `Payload/<应用>.app`，保留资源以及已有的签名和描述文件。**未配置设备签名的 IPA 只能检查结构**。它不提供设备安装、分发验证、公证或商店上传功能。
+
+### 复用普通 DLL 与原生宿主
+
+Mac Catalyst、tvOS 和 visionOS 与 iOS 共用 UIKit 控制台入口。watchOS 9 起由 SwiftUI 启动专用线程执行 `Main`，早期部署版本使用 WatchKit 的应用壳和独立扩展。`--apple-entry managed` 供需要自行启动原生事件循环的程序使用。已有原生应用可直接链接 `--apple-output static` 的结果。
+
+下面的[探针](../evaluation/Apple/Probe/)只构建一次普通 DLL。请先用[自建 CoreLib](../tools/Bcl/CoreLib/README.md)生成包含所需 RID 的 portable BCL，再按[Apple PAL 配方](../tools/Bcl/Apple/README.md)为 visionOS 和 watchOS 生成独立外部包。`vision` 和 `watch` 各指向已封装的根目录。使用同一份程序集导出设备、模拟器和 Mac 应用。
+
+```sh
+dotnet build evaluation/Apple/Probe/Probe.csproj -c Release -o artifacts/probe
+probe="$PWD/artifacts/probe/Probe.dll"
+host=(--apple-native evaluation/Apple/Probe/Native.m --content evaluation/Apple/Probe/Assets)
+"$tool" "$probe" "${host[@]}" --platform maccatalyst --target arm64 \
+  --runtime-pack "$pack" -o artifacts/catalyst
+"$tool" "$probe" "${host[@]}" --platform tvos --abi tvossimulator-arm64 \
+  --runtime-pack "$pack" -o artifacts/tv-sim
+"$tool" "$probe" "${host[@]}" --platform visionos --abi visionossimulator-arm64 \
+  --external-runtime-pack "$vision" -o artifacts/vision-sim
+"$tool" "$probe" "${host[@]}" --platform watchos --abi watchos-arm64_32 \
+  --external-runtime-pack "$watch" --min-os 9.0 --xcode-project artifacts/watch-device
+cmake -S artifacts/vision-sim -B artifacts/vision-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build artifacts/vision-build --target app --parallel 1
+cmake --build artifacts/watch-device/xcode --config Release --target ipa --parallel 1
+```
+
+设备和模拟器即使使用相同 CPU 也不能互换原生库。只含 IL 的源码包需要补齐对应 RID 的 PAL，再用 `--external-runtime-pack` 选择。完整复现、两种 GC 和模拟器生命周期管理见[运行记录](../evaluation/Apple/EXPANDED.md)。
 
 ### CMake 与 Xcode
 
@@ -107,7 +149,7 @@ open artifacts/mac-xcode/WindApplication.xcodeproj
 
 ## 接入现有平台项目
 
-只将可信的项目交给 `--apple-sdk-project`。该入口会执行项目的 MSBuild 目标、代码生成器、资源编译器和 ILLink。使用与本机 Xcode 匹配的 `ios` 或 `macos` 工作负载。平台项目本身应能通过原生 .NET SDK 的托管编译、裁剪与注册器生成阶段。
+只将可信的项目交给 `--apple-sdk-project`。该入口会执行项目的 MSBuild 目标、代码生成器、资源编译器和 ILLink。使用与本机 Xcode 匹配的 `ios`、`macos`、`maccatalyst` 或 `tvos` 工作负载。平台项目本身应能通过原生 .NET SDK 的托管编译、裁剪与注册器生成阶段。
 
 ```sh
 "$tool" --apple-sdk-project evaluation/AppleSdk/Desk/Desk.csproj \
@@ -117,6 +159,16 @@ open artifacts/mac-xcode/WindApplication.xcodeproj
 "$tool" --apple-sdk-project evaluation/AppleSdk/Mobile/Mobile.csproj \
   --platform ios --abi iossimulator-arm64 --apple-tfm net11.0-ios \
   --apple-configuration Release --runtime-pack "$pack" --xcode-project artifacts/mobile
+```
+
+[AppleUI](../evaluation/AppleSdk/AppleUI/) 在同一项目中声明两个官方平台 TFM，复用 iOS 的 UIKit 代码和资源。
+
+```sh
+ui=evaluation/AppleSdk/AppleUI/AppleUI.csproj
+"$tool" --apple-sdk-project "$ui" --apple-tfm net11.0-maccatalyst \
+  --platform maccatalyst --target arm64 --runtime-pack "$pack" --xcode-project artifacts/ui-cat
+"$tool" --apple-sdk-project "$ui" --apple-tfm net11.0-tvos \
+  --platform tvos --abi tvos-arm64 --runtime-pack "$pack" --xcode-project artifacts/ui-tv
 ```
 
 只声明了一个匹配框架时可省略 `--apple-tfm`。多目标项目可显式选择带平台版本的已声明 TFM。`--apple-configuration` 默认 `Release`，控制工作负载的输入配置，Xcode 的构建配置另选。平台项目提供入口、Info.plist、已编译资源和注册器，无需另传 `--apple-entry`、`--apple-plist` 或 DLL。未指定最低部署版本时，按默认值与项目要求中的较高值导出。显式降低至项目要求以下会收到错误。
@@ -162,10 +214,12 @@ dotnet msbuild evaluation/AppleSdk/Desk/Desk.csproj -t:WindAOT \
 
 - `--apple-framework CoreText` 链接系统 Framework。传名称即可。可重复使用 `--apple-native` 加入 C、C++、Objective-C、Objective-C++ 源码、头文件及静态库。使用不同的文件名。静态库的 Mach-O 成员须匹配 CPU、平台和部署版本。应用中的 `DllImport("__Internal")` 可直接调用这些符号。见[包含原生资源读取器的普通项目](../evaluation/Apple/Bundle/Bundle.csproj)。
 - `--apple-plist` 接受 XML Info.plist。包名、可执行文件、平台、部署版本由导出目标决定。应用自定义键、隐私声明和嵌套字典保留。`--application-id` 可覆盖 bundle identifier。UIKit 控制台提供自己的场景声明。需要自己管理场景时，使用托管入口或平台项目。
-- `--content path/to/Assets` 保留最后一级目录名及内部路径。macOS 应用包使用 `Contents/Resources/Assets`，iOS 使用 `Assets`。iOS 顶层的 `Resources`、`Contents` 会改变系统对包结构的识别，`Frameworks` 和签名目录也有专用用途。可用 NSBundle 定位打包资源。许可证与资源一起分发。
+- `--content path/to/Assets` 保留最后一级目录名及内部路径。macOS 和 Mac Catalyst 应用使用 `Contents/Resources/Assets`，移动端使用 `Assets`，旧 WatchKit 宿主将资源放在扩展内。移动端顶层的 `Resources`、`Contents` 会改变系统对包结构的识别，`Frameworks` 和签名目录也有专用用途。可用 NSBundle 定位打包资源。许可证与资源一起分发。
 - 导出后可直接编辑 `apple/Info.plist` 中的应用字段，或增删、改名和替换 `runfiles/` 内的普通文件。下次构建会在签名前同步文件，只清理先前安装且本次已移除的资源。直接构建 Xcode 的 `program` scheme 也会更新包内的 `WindResources.sha256` 清单，供 Xcode 追踪签名依赖。请保留这个顶层文件名。修改项目中的资源编译设置或资产目录时需重新导出。
-- macOS 和模拟器可执行产物默认本地 ad hoc 签名 `--apple-sign -`。设备默认 `--apple-sign off`。静态库随最终应用签名。工作负载项目合并 `CodesignEntitlements` 和 `CustomEntitlements`，显式 `--apple-entitlements` 可覆盖合并结果。导出的设备工程为 Xcode 保留描述文件前缀变量，未签名 IPA 仍需签名才能安装。模拟器的应用权限写入 Mach-O 的 `__TEXT,__entitlements` 和 `__TEXT,__ents_der`，与 macOS 宿主签名分开。
+- macOS、Mac Catalyst 和模拟器可执行产物默认本地 ad hoc 签名 `--apple-sign -`。设备默认 `--apple-sign off`。静态库随最终应用签名。工作负载项目合并 `CodesignEntitlements` 和 `CustomEntitlements`，显式 `--apple-entitlements` 可覆盖合并结果。导出的设备工程为 Xcode 保留描述文件前缀变量，未签名 IPA 仍需签名才能安装。模拟器的应用权限写入 Mach-O 的 `__TEXT,__entitlements` 和 `__TEXT,__ents_der`，与 macOS 宿主签名分开。
 - 配置设备签名时使用 Xcode 生成器。`--apple-team <TeamID> --apple-sign automatic` 选择自动签名。手动配置使用 `--apple-sign "Apple Development" --apple-provision "<描述文件名称>"` 并按需指定团队。项目中的证书和描述文件不会自动移植到导出工程。需要核对 bundle identifier、权限、证书和本机已配置的描述文件。打包时，选择了正式身份的设备应用须通过签名检查并含嵌入的描述文件。
+
+- 旧版 WatchKit App 和扩展需要独立签名。导出工程支持未配置身份的结构检查，正式部署需将两者接入配套项目并分别配置描述文件。
 
 ## 从托管类库导出原生库
 
@@ -189,6 +243,8 @@ artifacts/native-host
 ## 部署到旧系统
 
 11.0.1 锁定包中 macOS 原生 PAL 要求 14.0，iOS 设备和 x64 模拟器要求 13.0，ARM64 模拟器要求 14.0。实际部署还要满足所选 SDK 和项目的要求。本次 Xcode 27.3 的 SDK 声明下限为 macOS 12.0、iOS 15.0。需要较早 macOS 时，可按[重建 PAL](../tools/Bcl/Apple/README.md)用固定的 .NET 源码重建五个原生库，再和 portable BCL 封成外部包。示例中的 `--external-runtime-pack artifacts/pal-mac12 --min-os 12.0` 已完成两种 CPU 的编译和链接。相同 ARM64 程序在 macOS 27.2 和 [Monterey 12.5.1](../evaluation/Apple/README.md#macos-monterey) 上通过了两种 GC 模式的命令行、应用包、窗口和本地 HTTPS 测试。
+
+Mac Catalyst 的锁定 PAL 最低 17.0。重建 PAL 可分别链接 x64 13.1 和 ARM64 14.0。tvOS 的锁定 PAL 要求设备与 x64 模拟器最低 13.0，ARM64 模拟器最低 14.0。SDK 27.3 声明的 tvOS 下限为 15.0，visionOS 为 1.0，watchOS 为 9.0。watchOS 设备 arm64 的 ABI 从 26.0 起使用。历史 SDK 及裁减后的 PAL 可将 tvOS 和 watchOS 的部分架构部署目标分别降到 9.0 和 2.0，详见[旧 SDK 配方及限制](../evaluation/Apple/LEGACY.md#tvos-9-和-watchos-2)。
 
 一个外部包可以包含部署下限不同的原生库。所有归档均校验文件摘要、CPU 和平台。部署版本需满足 `libSystem.Native.a`、单独提供的 `libaotminipal.a` 以及应用实际链接的其他 PAL。用 `--check` 可在编译前检查当前应用的需求，导出后的 `generated/apple-pal-imports.txt` 中有详细的导入列表。
 

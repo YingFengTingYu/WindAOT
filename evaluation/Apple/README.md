@@ -1,5 +1,7 @@
 # Apple 后端验证
 
+Mac Catalyst、tvOS、visionOS 与 watchOS 的 [13 个目标、原生宿主、Flipside 和复现步骤](EXPANDED.md)单独列出。下表保留既有的 macOS 和 iOS 记录。
+
 环境为 Apple Silicon、macOS 27.2、Xcode 27.3（27C47）、macOS 和 iOS SDK 27.3、.NET SDK 11.0.101 和 CMake 3.31.10。应用使用 C++11 和 WindAOT 自带 GC。下列记录区分 IL 分析、原生编译、最终链接及实际执行。所有设备构建均为本地未签名检查。
 
 ## 产品与 ABI
@@ -123,7 +125,7 @@ python3 -B "$runner" --archive "$archive" --tool "$tool" --runtime-pack "$pack" 
 
 ## BCL 与运行时
 
-- [BCL 构建与锁定](../../tools/Bcl/README.md)覆盖 62 个源码配置和 19 个官方配置。所有源码 CoreLib 的摘要均与锁匹配。对同一个 `BclAbi.dll` 执行 `--check`，59 个源码目标和全部官方目标通过，三个历史 Apple 目标按预期报告纯 IL 包缺少 PAL。现代 Apple 目标验证了自建 portable CoreLib、官方实现和外部封包三条路径。五个现代 Apple 目标的 CoreLib 声明均与同 RID 的官方实现匹配。全矩阵有两项 [Linux Bionic 声明差异](../../tools/Bcl/CoreLib/README.md#evidence-and-controls)，与选包和转换检查分开记录。
+- [BCL 构建与锁定](../../tools/Bcl/README.md)覆盖 75 个源码配置和 24 个官方配置。所有源码 CoreLib 的摘要均与锁匹配。对同一个 `BclAbi.dll` 执行 `--check`，64 个源码目标和全部官方目标通过。三个历史 macOS/iOS 目标、两个 visionOS 和六个 watchOS 目标按预期报告纯 IL 包缺少 PAL，另行验证匹配的外部包。现代 Apple 目标验证了自建 portable CoreLib、官方实现和外部封包三条路径。有官方对照的十个 Apple 目标，其 CoreLib 声明均与同 RID 的官方实现匹配。全矩阵有两项 [Linux Bionic 声明差异](../../tools/Bcl/CoreLib/README.md#evidence-and-controls)，与选包和转换检查分开记录。
 - [重建 Apple PAL](../../tools/Bcl/Apple/) 用同一份 .NET 源码生成五个目标的原生归档，逐成员核对 CPU、平台和最低版本。macOS 12.0 部署目标的两种 CPU 和 iOS 15.0 的三种 ABI 均通过原生编译与链接。
 - `osx-x86`、`ios-arm`（v7）、`ios-armv6` 已生成 32 位 CoreLib。用[历史 SDK 及基础 PAL](LEGACY.md) 将 `BclAbi` 编译、链接为 ARMv7 和 ARM64 的 iOS 7.0 设备应用并生成未签名 IPA。ARMv6 和 i386 的静态库包含生成代码、运行时、自带 GC、编解码库和基础 PAL，分别核验了 123 和 124 个对象。ARMv6 仍缺少配套系统库。i386 使用 SDK 10.13 和 ld64-305 链接，原生宿主与八个命令行探针已在 [Mojave 10.14.6 的 Intel 模拟环境](LEGACY.md#macos-i386-实跑)中通过两种 GC。ARM64 Mac 对照宿主已用同类基础 PAL 在两种 GC 模式下通过。
 - [PAL 测试](../ApplePal/README.md)记录文件、线程、GC、P/Invoke、异常、反射、证书和 TLS 的实际结果。x64 使用微软 GSS 原包时会产生非对齐指针警告，两个 x64 目标使用源码重建包均通过 `-Wl,-fatal_warnings`。文件监听的事件时序、TLS 1.3 默认提供程序及服务端 SNI 的限制也单独记录。

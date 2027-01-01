@@ -2,6 +2,23 @@
 
 这个普通 `net11.0` 程序先调用 CoreLib 规范化 API，再检查 RID、libc、线程优先级、GC 栈根、异常栈、反射、UTF-8 路径、文件与句柄的创建时间、德语与瑞典语排序以及中日文日期往返。最后在回环地址上运行一次 `HttpClient` 到 `SslStream` 的 HTTPS 请求。测试先确认系统不信任新生成的自签名身份，再仅在本次请求的 `X509ChainPolicy` 中指定锚点。测试不会更改系统信任库。
 
+## 扩展平台
+
+Mac Catalyst、tvOS、visionOS 和 watchOS 使用同一个 `ApplePal.dll`。使用完整的原生 PAL，按[对应 RID 的配方](../../tools/Bcl/Apple/README.md)在构建前准备好包。精简的历史 PAL 缺少本例所需的全球化和 TLS 接口。以下以 watchOS 模拟器为例。其他平台调整 RID 和包路径，Mac Catalyst 与 tvOS 可直接使用 `--runtime-pack`。
+
+```sh
+export CMAKE_BUILD_PARALLEL_LEVEL=1 DOTNET_PROCESSOR_COUNT=2
+dotnet build evaluation/ApplePal -c Release -m:1 -o artifacts/pal-input
+"$WINDAOT" artifacts/pal-input/ApplePal.dll --platform watchos --abi watchossimulator-arm64 \
+  --apple-output app --apple-entry console --external-runtime-pack "$WATCH_PACK" -o artifacts/pal-app
+cmake -G Ninja -S artifacts/pal-app -B artifacts/pal-build -DCMAKE_BUILD_TYPE=Release
+cmake --build artifacts/pal-build --target app --parallel 1
+python3 -B evaluation/Apple/run_app.py watchossimulator-arm64 \
+  artifacts/pal-build/bin/ApplePal.app --work artifacts/pal-logs --pal
+```
+
+该运行器在没有其他活动模拟器时创建一台临时设备，运行两种 GC 后关闭并删除。详见[验证结果](../Apple/EXPANDED.md#输入和执行)。
+
 ## 构建与执行
 
 在仓库根目录使用 Bash，设定 `WINDAOT` 为 CLI 程序路径、`PACK` 为含对应 RID 的锁定包目录。设置 `UDID` 为一台已启动的 ARM64 iOS 模拟器。以下命令不启动模拟器，不安装应用。iOS 使用 `--apple-entry managed` 验证控制台进程，UIKit 安装与启动另见 [Apple 工程测试](../Apple/)。

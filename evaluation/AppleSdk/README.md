@@ -1,6 +1,6 @@
 # Apple 工作负载与原生回调验证
 
-`Desk` 是 `net11.0-macos` AppKit 窗口，`Mobile` 是 `net11.0-ios` UIKit 场景。两者使用系统控件切换配色。应用从 `NSBundle` 读取随包分发的 `Palette.txt`，在完整 GC 后检查同一对象的跟踪内存和句柄，再向按钮发送原生操作。首次回调打印 `Palette selected Tide` 并更新界面。两个项目都只依赖标准 .NET 11 平台工作负载。
+`Desk` 是 `net11.0-macos` AppKit 窗口，`Mobile` 是 `net11.0-ios` UIKit 场景。[AppleUI](AppleUI/) 通过 `net11.0-maccatalyst` 和 `net11.0-tvos` 复用 Mobile 的 UIKit 源码。三个项目均使用系统控件切换配色。应用从 `NSBundle` 读取随包分发的 `Palette.txt`，在完整 GC 后检查同一对象的跟踪内存和句柄，再向按钮发送原生操作。首次回调打印 `Palette selected Tide` 并更新界面。三个项目都只依赖标准 .NET 11 平台工作负载。
 
 `Tracker` 使用普通 `net11.0` 入口和原生 C++ 回调。它检查原生引用是否阻止回收、终结器入队通知、消息发送重定向、待处理异常和反向 P/Invoke 异常传播。后者同时覆盖函数指针和委托。测试还将同一句柄的目标清空并改为另一个对象，确认旧对象能够终结，新对象在原生端持有引用时继续存活，再清空后也能终结。运行时分别使用 STW 和增量 GC。
 
@@ -24,9 +24,29 @@ python3 evaluation/AppleSdk/check.py macos --pack artifacts/apple-source-bcl --x
 python3 evaluation/AppleSdk/check.py simulator --pack artifacts/apple-bcl --xcode --simulator "$UDID"
 python3 evaluation/AppleSdk/check.py simulator --pack artifacts/apple-bcl --arch x64
 python3 evaluation/AppleSdk/check.py device --pack artifacts/apple-bcl
+python3 evaluation/AppleSdk/check.py maccatalyst --pack artifacts/apple-bcl --xcode --run
+python3 evaluation/AppleSdk/check.py tvos-simulator --pack artifacts/apple-bcl --simulator auto
+python3 evaluation/AppleSdk/check.py tvos-device --pack artifacts/apple-bcl --xcode
 ```
 
-默认只构建。设置 `CMAKE_BUILD_PARALLEL_LEVEL=1` 可串行编译。使用 `--run` 时，AppKit 窗口会在收到按钮回调后关闭。`--simulator` 只接受唯一已启动的 iOS 模拟器的 UDID，不会启动或关闭模拟器。如果同一标识的应用已经存在，脚本会在安装前停止。脚本最后移除自己安装的测试应用和临时构建目录。设备路径仅检查未签名 IPA 及其资源，真机运行需要有效的签名和描述文件。
+默认只构建。设置 `CMAKE_BUILD_PARALLEL_LEVEL=1` 可串行编译。使用 `--run` 时，macOS 或 Catalyst 窗口会在收到按钮回调后关闭。`check.py --simulator auto` 在构建和检查结束后启动一台临时 iOS 或 tvOS 模拟器，结束时立刻关闭并删除。已有模拟器在运行时会停止。也可用 `--simulator <UDID>` 测试唯一已启动的对应平台模拟器，传入的设备由调用者管理。如果同一标识的应用已经存在，脚本会在安装前停止。脚本最后移除自己安装的测试应用和临时构建目录。设备路径仅检查未签名 IPA 及其资源，真机运行需要有效的签名和描述文件。
+
+## Flipside
+
+[check_flipside.py](check_flipside.py) 先分别执行 `git fetch origin main`，按两边的远端提交将源码导出到新的 `--work` 目录，并写入 `revisions.json`。该流程不会切换源仓库分支，也不使用工作区的未提交改动。构建需要受信任的 FlipsideReloaded 和 WindEngine 本地仓库、游戏依赖的 .NET 10、.NET 11 以及匹配的官方 Catalyst 和 tvOS 工作负载。
+
+脚本在快照内沿用游戏的 iOS 启动代码，选择相应的 WindEngine 平台委托。游戏库仍使用自己的 TFM，平台入口和对应的引擎宿主使用官方 .NET 11 平台 TFM。引擎与打包工具从源码构建，启用游戏已有的 `FlipsideSwitchReplay`，用原有 MSBuild 资源目标和真实赛道进行双人回放。无需制作或推送临时 NuGet 包。
+
+```sh
+args=(--game ../FlipsideReloaded --engine ../WindEngine --jobs 1
+      --tool "$PWD/artifacts/tool/windaot" --pack "$PWD/artifacts/apple-bcl")
+python3 -B evaluation/AppleSdk/check_flipside.py "${args[@]}" \
+  --work artifacts/game-run --rid maccatalyst-arm64 --rid tvossimulator-arm64 --run
+python3 -B evaluation/AppleSdk/check_flipside.py "${args[@]}" \
+  --work artifacts/game-device --rid tvos-arm64
+```
+
+可将 `--rid` 换为 `maccatalyst-x64` 或 `tvossimulator-x64`。`--sdk` 选择 SDK 版本，`--generator Xcode` 切换生成器。每次调用使用新目录。模拟器只在执行阶段启动一台，退出时关闭并移除。每个已构建的应用都会检查 Mach-O、资源摘要和包结构。加上 `--run` 还会检查 Metal 驱动、双人分屏、GPU 效果、软件回退计数和比赛结算值，最后确认回到标题界面。中途截图、控制台输出和结果在工作目录下的 `evidence`。设备路径只检查未配置签名身份的 IPA。[本轮提交与结果](../Apple/EXPANDED.md#flipside)。
 
 ## iOS HTTP 处理器
 
