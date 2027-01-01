@@ -18,3 +18,18 @@ python3 evaluation/BclTests/inventory.py /path/to/runtime-source.tar.gz \
 Plan: begin with a pilot of unmodified System.Collections test sources and official xUnit assertions, then add MemoryMappedFiles and other libraries, respecting target and NativeAOT exclusions. Prefer a source-generated/direct invocation runner over reflection-based discovery inside native executables. Determine the actual case denominator from the discovered test manifest; record per-case reference status and WindAOT export, native build, actual run, timeout, and behavior difference separately. Use a modern Linux x64 baseline first; glibc 2.17, Windows/Win32, UWP and Store targets are distinct runtime configurations, not a combined pass count. Reuse test sources and discovery across them; isolate platform-specific providers/conditions.
 
 The initial inventory does not yet claim any official BCL tests passed. No production runtime edits in this checkpoint.
+
+## First pilot (direct Facts)
+
+`pilot.json` pins two complete unmodified System.Collections upstream test files, five explicit Fact entry points, and exact official xUnit package bytes. The adapter uses the actual xUnit Assert implementation (Microsoft .NET engineering package), not replacement assertion stubs. It generates only the entry point and project file. The five selected Facts are invoked in independent processes and compared against the same managed test assembly. This is deliberately a small direct-call pilot; it does not implement all xUnit discovery, theories, conditional filters or official test fixtures yet.
+
+Use the package URLs in `pilot.json` to obtain the exact three nupkg files. Pass the containing directory and the pinned upstream source archive or checkout:
+
+```sh
+python3 evaluation/BclTests/pilot.py --source /path/to/runtime-source.tar.gz \
+  --packages /path/to/pinned-packages --work /tmp/bcl-pilot --invariant
+```
+
+With `--tool /path/to/windaot.dll --runtime-pack /path/to/locked-pack`, the pilot also exports the same assembly, uses Ninja/CMake to compile it for Linux x64, and runs its five cases individually. `--stage-only` enables reuse by other target-specific adapters. These five tests are a subset, not a claimed library coverage percentage.
+
+First verified reference result: five out of five CoreCLR (.NET 11.0.1) tests passed using the generated adapter; see `pilot-reference.json`. Native execution is pending at this checkpoint.
