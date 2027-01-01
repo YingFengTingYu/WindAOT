@@ -27,7 +27,7 @@ TARGETS = {
     "iossimulator-arm64": ("iphonesimulator", "arm64", "14.0"),
     "iossimulator-x64": ("iphonesimulator", "x86_64", "7.0"),
 }
-# Keep archive-only targets separate from the full .NET CMake platform list.
+# Keep historical targets separate from the full .NET CMake platform list.
 HISTORICAL = {
     "ios-armv6": ("iphoneos", "armv6", "3.0"),
     "ios-arm": ("iphoneos", "armv7", "3.0"),
@@ -56,7 +56,10 @@ def sdk_info(rid, options):
     name, arch, floor = ALL_TARGETS[rid]
     sdk = name + options.sdk
     minimum = options.min_os
-    root = (options.sysroot.resolve(strict=True) if options.sysroot else Path(xcrun(sdk, "--show-sdk-path")))
+    # Keep a versioned SDK symlink intact. CMake uses the SDK directory
+    # name for platform detection. Verify its contents independently below.
+    root = options.sysroot.absolute() if options.sysroot else Path(xcrun(sdk, "--show-sdk-path"))
+    require(root.is_dir(), f"Missing SDK directory: {root}")
     settings = root / "SDKSettings.json"
     metadata = (json.loads(settings.read_bytes()) if settings.is_file() else
                 plistlib.loads((root / "SDKSettings.plist").read_bytes()))
@@ -69,11 +72,14 @@ def sdk_info(rid, options):
     if options.minimal:
         # SecRandomCopyBytes requires macOS 10.7, posix_memalign needs iOS 3.
         floor = max(floor, "10.7" if name == "macosx" else "3.0", key=version)
+        if options.with_io and name == "iphoneos":
+            # minipal/thread.c calls pthread_threadid_np and pthread_setname_np.
+            floor = max(floor, "3.2", key=version)
         limit = {"ios-armv6": "5.0", "ios-arm": "11.0", "osx-x86": "10.15"}.get(rid)
         require(not limit or version(minimum) < version(limit), f"Unsupported {rid} deployment {minimum}")
         if not supported or version(minimum) < version(sdk_floor):
             print(f"Warning: {root.name} does not advertise {arch} at {minimum}. "
-                  "Only compiling archives, a compatible SDK is required to link.", flush=True)
+                  "A compatible SDK is required to link.", flush=True)
     else:
         require(supported, f"{sdk} does not support {arch}")
         floor = max(floor, sdk_floor, key=version)
@@ -153,7 +159,8 @@ def build(rid, options, source, target, root, actual):
     native = target / "native"
     if options.minimal:
         have_buf = name == "macosx" or version(options.min_os) >= version("4.3")
-        archives = minimal.build(source, work, root, platform_info, options.min_os, have_buf, xcrun_args(sdk), actual)
+        archives = minimal.build(source, work, root, platform_info, options.min_os, have_buf,
+                                 xcrun_args(sdk), actual, options.with_io)
         # Only the temporary External stage may be changed. Do not leave
         # stock libraries built for a higher deployment in the new pack.
         native.mkdir(exist_ok=True)
@@ -186,6 +193,8 @@ def main():
     parser.add_argument("--sdk", default="", help="Installed SDK version, defaults to Xcode's current SDK")
     parser.add_argument("--minimal", action="store_true",
                         help="Only build the System.Native memory, errno, random and autorelease pool APIs")
+    parser.add_argument("--with-io", action="store_true",
+                        help="Include file, console, process and user APIs in the minimal PAL")
     parser.add_argument("--sysroot", type=Path, help="Standalone SDK root for --minimal")
     parser.add_argument("--icu-include", type=Path, action="append", help="macOS ICU header root, repeatable")
     parser.add_argument("--out", required=True, type=Path, help="New external pack directory")
@@ -194,6 +203,7 @@ def main():
     require(not os.path.lexists(args.out), f"Output already exists: {args.out}")
     require(len(set(args.target)) == len(args.target), "Duplicate target")
     if not args.minimal:
+        require(not args.with_io, "--with-io requires --minimal")
         require(not args.sysroot and not set(args.target).intersection(HISTORICAL),
                 "Historical targets and --sysroot require --minimal")
     else:
@@ -222,6 +232,8 @@ def main():
         publisher = f"local-dotnet-runtime-{LOCK['runtimeCommit']}-apple-min-{args.min_os}"
         if args.minimal:
             publisher += "-minimal-security-random"
+            if args.with_io:
+                publisher += "-io"
         elif any(TARGETS[rid][1] == "x86_64" for rid in args.target):
             publisher += "-system-gss-oid"
         subprocess.run([*producer, "seal", pack, publisher, LOCK["version"]], check=True)

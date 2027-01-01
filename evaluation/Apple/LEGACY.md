@@ -8,9 +8,9 @@
 
 ### 从固定源码构建基础 PAL
 
-`--minimal` 生成独立的外部包，包含内存、errno、随机数及自动释放池接口。它适用于依赖较少的程序和原生库，需要 `--invariant-globalization true`。例如 macOS 上的 `Console.WriteLine` 还需要文件和终端接口，缺少符号时导出器会指出具体依赖。完整的全球化、文件、网络和加密功能请选用相应部署目标的[五库 PAL](../../tools/Bcl/Apple/) 或自备外部包。
+`--minimal` 生成独立的外部包，包含内存、errno、随机数及自动释放池接口。它适用于依赖较少的程序和原生库，需要 `--invariant-globalization true`。macOS 上的 `Console.WriteLine` 还需要文件和终端接口，可用 `--minimal --with-io` 构建。缺少符号时导出器会指出具体依赖。完整的全球化、文件、网络和加密功能请选用相应部署目标的[五库 PAL](../../tools/Bcl/Apple/) 或自备外部包。
 
-`minimal.py` 在单独的构建目录编译 .NET 的四个 System.Native 源文件和 minipal 的随机数实现。早期 SDK 没有 CommonRandom，临时源码改用 Security 的 [SecRandomCopyBytes](https://developer.apple.com/documentation/security/secrandomcopybytes(_:_:_:))。失败时仍返回上游的失败码。最终链接和静态库的 `.rsp` 均保留相应的 Framework 依赖。
+`minimal.py` 在单独的构建目录编译 .NET 的四个 System.Native 源文件和 minipal 的随机数实现。开启 `--with-io` 后还会编译平台对应的 I/O 源文件，并用 `-force_load` 链接所有归档成员。早期 SDK 没有 CommonRandom，临时源码改用 Security 的 [SecRandomCopyBytes](https://developer.apple.com/documentation/security/secrandomcopybytes(_:_:_:))。失败时仍返回上游的失败码。最终链接和静态库的 `.rsp` 均保留相应的 Framework 依赖。
 
 `tool` 指向编译好的 WindAOT 命令行程序。下面的命令要求所选的五个 RID 都在 `bundle` 中。只验证其中一种时可以仅准备对应 RID 并执行相应命令。
 
@@ -98,8 +98,22 @@ build_pal --target osx-x86 --sdk 10.13 --sysroot "$mac13" --min-os 10.9 --out "$
   check_legacy --external "$work/mac13" --sysroot "$mac13" \
     --libcxx "$tc/usr/include/c++/v1" --target i386 --min-os 10.9 \
     --link-host "$work/native-host-i386"
+
+  build_pal --target osx-x86 --with-io --sysroot "$mac13" --min-os 10.9 --out "$work/mac13-io"
+  dotnet build evaluation/BclAbi -c Release -o "$work/managed"
+  "$tool" "$work/managed/BclAbi.dll" --platform macos --target x86 --min-os 10.9 \
+    --apple-sdk 10.13 --apple-output executable --apple-sign off --invariant-globalization true \
+    --external-runtime-pack "$work/mac13-io" -o "$work/cli"
+  export CXXFLAGS="-nostdinc++ -isystem \"$tc/usr/include/c++/v1\""
+  export OBJCXXFLAGS="$CXXFLAGS"
+  cmake -S "$work/cli" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_OSX_SYSROOT="$mac13"
+  cmake --build "$work/build" --target app
+  xcrun otool -l "$work/build/bin/BclAbi" | grep -A4 LC_VERSION_MIN_MACOSX
 )
 ```
+
+### 单独检查 UIKit 入口
 
 如果只有 SDK 和编译器，可以单独检查两个 Objective-C 入口。下例对 ARMv6 生成目标文件，并检查 Mach-O 版本、CPU、入口和导入。该模式不需要 PAL，也不编译 C++ 运行时或链接应用。
 
@@ -108,7 +122,7 @@ python3 -B evaluation/Apple/check_legacy.py --hosts-only --sysroot "$sysroot" \
   --target armv6 --min-os 3.1
 ```
 
-UIKit 控制台把两个阻塞读取器和托管入口分配给独立的 `NSThread`，通过主线程更新界面。部署版本早于 iOS 4 时直接把控制器的视图挂载到窗口上。使用 iPhoneOS 9.3 SDK 并启用 `-Werror=unguarded-availability`，ARMv6 的 iOS 2.0、3.1、4.2 两种入口均通过目标文件检查。基础 PAL 需要 `posix_memalign`，最低 iOS 3.0。该 SDK 缺少 ARMv6 链接库。
+UIKit 控制台把两个阻塞读取器和托管入口分配给独立的 `NSThread`，通过主线程更新界面。部署版本早于 iOS 4 时直接把控制器的视图挂载到窗口上。使用 iPhoneOS 9.3 SDK 并启用 `-Werror=unguarded-availability`，ARMv6 的 iOS 2.0、3.1、4.2 两种入口均通过目标文件检查。基础 PAL 需要 `posix_memalign`，最低 iOS 3.0。添加 `--with-io` 还需要 iOS 3.2 引入的 pthread 接口及可链接的 SDK。该 SDK 缺少 ARMv6 链接库。
 
 ## 线程存储
 
@@ -130,10 +144,27 @@ python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
 | CPU 与最低系统 | 编译和归档 | 最终链接 | 实际执行 |
 | --- | --- | --- | --- |
 | ARMv6，iOS 4.2 | 123 个对象通过 | 未链接，SDK 没有对应的系统库，还需要兼容的原子操作实现 | 未运行 |
-| i386，macOS 10.9 | 124 个对象通过 | SDK 10.13 和 ld64-305 链接宿主通过 | 待验证 |
+| i386，macOS 10.9 | 124 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、两个 CLI 通过 | Mojave 10.14.6 模拟环境，两种 GC 均通过 |
 | ARMv7，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
 | ARM64，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
 | ARM64，macOS 12.0 | 124 个对象通过 | 仅用导出的 `.a` 和 `.rsp` 链接通过 | macOS 27.2 上原生宿主，两种 GC 均通过 |
+
+除 ARMv6 外的四个目标还分别使用 `--minimal --with-io` 重建了 PAL。macOS i386、macOS ARM64、iOS ARMv7 和 iOS ARM64 逐个通过 `-force_load` 全成员链接和 `-Wl,-fatal_warnings` 检查。核对后两者的导入表，均未引用 `fork`、`execve`、`openat`、`mkdirat` 或 `unlinkat`。两种 iOS 架构另用该包完成了 `BclAbi` 的应用链接和未签名 IPA 检查。macOS ARM64 以部署版本 12.0 生成的 `BclAbi` 在主机的两种 GC 下均返回 0。
+
+### macOS i386 实跑
+
+在 Apple 芯片上通过社区项目 [Virtual Intel Mac 2.3.3](https://github.com/nfzerox/VirtualIntelMacOnAppleSilicon/releases/tag/2.3.3) 模拟 1 个 Intel CPU、4 GiB 内存。用 Apple 签名的安装包和该项目的安装器建立 macOS Mojave 10.14.6（18G103）测试机。关闭网络和共享目录，通过只读光盘传入产物。客机 `uname -mp` 返回 `x86_64 i386`，`file` 对以下四个程序均报告 `Mach-O executable i386`。
+
+| 程序 | 验证内容 | 结果 |
+| --- | --- | --- |
+| 原生 C++11 对照 | 指针宽度为 4，运算结果为 42 | 返回 0 |
+| [静态库宿主](NativeHost.cpp) | `--minimal`，打印 `PASS Apple native library` | 两种 GC 均返回 0 |
+| [BclAbi](../BclAbi/Program.cs) | `--minimal --with-io`，小端序，指针、C long 和 NFloat 均为 4 字节 | 两种 GC 均返回 0 |
+| [SharedThreadStatics](../SharedThreadStatics/Program.cs) | 同一外部包，检查泛型和线程局部数据 | 两种 GC 均返回 0 |
+
+这组结果仅覆盖该模拟环境。客机使用模拟器配套的启动和显示组件，Intel 硬件与原生系统的签名策略未验证。10.9 是 Mach-O 记录的部署下限。Apple 恢复服务未授权下载 Mavericks，因此 10.9 未实跑。
+
+### 既有外部 PAL
 
 另用现有的历史 System.Native 与 minipal 归档进行设备构建。下表为这些外部实现的结果。
 

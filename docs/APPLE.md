@@ -188,11 +188,11 @@ artifacts/native-host
 
 一个外部包可以包含部署下限不同的原生库。所有归档均校验文件摘要、CPU 和平台。部署版本需满足 `libSystem.Native.a`、单独提供的 `libaotminipal.a` 以及应用实际链接的其他 PAL。用 `--check` 可在编译前检查当前应用的需求，导出后的 `generated/apple-pal-imports.txt` 中有详细的导入列表。
 
-历史目标用于移植实验。macOS `--target x86` 对应 `osx-x86` 和 i386，iOS 设备 `--target armv7` 或 `arm32` 对应 `ios-arm`，`--target armv6` 对应 `ios-armv6`。这些 RID 的源码包提供 32 位 CoreLib IL。可以从同一份 .NET 源码构建[基础 PAL](../evaluation/Apple/LEGACY.md#从固定源码构建基础-pal)，只包含内存、errno、随机数和自动释放池接口。更大的应用仍需与其导入匹配的外部 PAL。使用独立 SDK 时，在导出时显式选择 `--apple-sdk` 版本，在 CMake 配置时指定 `-DCMAKE_OSX_SYSROOT` 绝对路径。CMake 按 SDK 自身的元数据校验平台和版本。
+历史目标用于移植实验。macOS `--target x86` 对应 `osx-x86` 和 i386，iOS 设备 `--target armv7` 或 `arm32` 对应 `ios-arm`，`--target armv6` 对应 `ios-armv6`。这些 RID 的源码包提供 32 位 CoreLib IL。可以从同一份 .NET 源码构建[基础 PAL](../evaluation/Apple/LEGACY.md#从固定源码构建基础-pal)，默认包含内存、errno、随机数和自动释放池接口。用 `--minimal --with-io` 可增加文件和控制台等接口。更大的应用仍需与其导入匹配的外部 PAL。使用独立 SDK 时，在导出时显式选择 `--apple-sdk` 版本，在 CMake 配置时指定 `-DCMAKE_OSX_SYSROOT` 绝对路径。CMake 按 SDK 自身的元数据校验平台和版本。
 
 在 iPhoneOS 9.3 SDK 上，使用基础 PAL 和另一组现有历史 PAL 分别将普通 `net11.0` 探针编译、链接成最低 iOS 7.0 的 ARMv7 和 ARM64 应用。此时 Clang 不支持原生 `thread_local`，CMake 自动为运行时、生成代码和 GC 选择 pthread 存储。IPA 均未签名、未实机运行。
 
-对缺少兼容系统库的工具链，可以组合使用 `--apple-output static` 与 `-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`，只编译并检查归档。iOS 4.2 ARMv6 已完成这一步。在 macOS 上另用包含 i386 系统库的 SDK 10.13 和 ld64-305 [链接 32 位原生宿主](../evaluation/Apple/LEGACY.md#在新-mac-上交叉链接-i386)，最低部署版本设为 10.9。
+对缺少兼容系统库的工具链，可以组合使用 `--apple-output static` 与 `-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`，只编译并检查归档。iOS 4.2 ARMv6 已完成这一步。在 macOS 上另用包含 i386 系统库的 SDK 10.13 和 ld64-305 [链接 32 位原生宿主](../evaluation/Apple/LEGACY.md#在新-mac-上交叉链接-i386)，最低部署版本设为 10.9。该宿主与两个命令行程序已在 [Mojave 10.14.6 模拟环境](../evaluation/Apple/LEGACY.md#macos-i386-实跑)下运行，两种 GC 均通过。
 
 ## 代码与验证入口
 
