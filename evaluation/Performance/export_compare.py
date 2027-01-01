@@ -12,6 +12,12 @@ from measure import digest
 from process_metrics import run_process
 
 
+def compiler_hashes(tool):
+    # The CLI itself can be byte-identical after implementation changes
+    # in the decoder, graph walker or emitter.
+    return {file.name: digest(file) for file in sorted(tool.resolve().parent.glob("*.dll"))}
+
+
 def check_output(project):
     # Versions differ in windaot.json. Compare its remaining fields and
     # independently check the project manifest, including the runtime files.
@@ -49,6 +55,7 @@ def main():
     args.out = args.out.resolve()
     args.out.mkdir(parents=True)
     data = dict(input=digest(args.il), tools={k: digest(t) for k, t in zip(names, args.tools)}, samples=[])
+    data["compiler_files"] = {k: compiler_hashes(t) for k, t in zip(names, args.tools)}
     env = dict(os.environ, DN2CPP_TIME="1")
     if args.allocations:
         hook = args.allocations.resolve(strict=True)
@@ -81,7 +88,8 @@ def main():
                         or meta["assemblies"][0]["Sha256"].lower() != data["input"]
                         or meta["runtimePack"]["origin"] != "source" or meta["runtimePack"]["rid"] != "win-x64"
                         or not meta["ilDiet"] or digest(args.il) != data["input"]
-                        or digest(tool) != data["tools"][name] or counters != data.setdefault("counters", counters)
+                        or digest(tool) != data["tools"][name] or compiler_hashes(tool) != data["compiler_files"][name]
+                        or counters != data.setdefault("counters", counters)
                         or checksum != data.setdefault("output", checksum) or count != data.setdefault("files", count)):
                     raise ValueError(f"Changed compiler inputs, graph counters or generated files in {r+1}-{name}")
                 total = int(timings[-1][2])
