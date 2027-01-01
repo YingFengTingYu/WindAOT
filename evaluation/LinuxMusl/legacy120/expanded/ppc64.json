@@ -1,0 +1,410 @@
+{
+  "validation": {
+    "libc": "musl 1.2.0",
+    "sourceSha256": "c6de7b191139142d3f9a7b5b702c9cae1b5ee6e7f57e582da9328629408fd4e8",
+    "toolchain": "Bootlin powerpc64-power8 stable-2025.08-1, GCC 14.3.0",
+    "toolchainArchiveSha256": "37b16e86732696c6d30f4ac41ac6e279567ed1014c05dc44899600a9c8ada8ab",
+    "exactHeaderFilesMatched": 218,
+    "execution": "QEMU user mode, dynamic target interpreter and dependency closure, ELFv2",
+    "productionSource": "2c46dc375750fc673705b20b6cac225741d2e4ff",
+    "qsortCapabilityDetection": "not found, use existing Zstd fallback"
+  },
+  "target": "ppc64",
+  "tool": "c80ffb4c89d85a545edb25db4800d094257bf6096bdae20242d17bec5d664a18",
+  "runtimeExport": "3a4307871a11673eafefd6cbaedeeb5e2e811ce443329d009fa30caa55e82e66",
+  "toolchain": "49453552d8642c9cd8967cfeb8a874a166e5b54c20b08bf4b804e640d06b8edf",
+  "results": [
+    {
+      "case": "RuntimePlatform",
+      "inputFiles": {
+        "RuntimePlatform.deps.json": "5828bc4a73c72f5c4d936ea041028508a68286054cf46bc397e2e3085fdb6df9",
+        "RuntimePlatform.dll": "4e77de5ed64533fbb8a36097d06e76ad593109c481c45a24b6f51cad9be8b253",
+        "RuntimePlatform.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+      },
+      "expected": "16362ccb47d8d754906d203c70c0605b3fd9c956edfea99e4a6b19fcaaceb02d",
+      "runtimePack": {
+        "rid": "linux-musl-ppc64",
+        "version": "11.0.1-windaot.coreclr.linux-musl-ppc64",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "F70E6242E25CFFAF11441EEBCB7B754A280A2445DE78347C853D1C239F999202",
+        "contract": "windaot-v1",
+        "managedSha256": "66936d1c468144111c72d6d58f1fc27f436cbe719b5854c830ef776539842627",
+        "coreLibSha256": "1725EF6B1ED8E6FDA375A34FA8DBF3F8B686D74C683D48DA7A1093EC680B95DF",
+        "palMode": "builtin"
+      },
+      "profile": {
+        "abi": "ppc64-elfv2",
+        "dataModel": "LP64",
+        "libc": "musl",
+        "architectureCode": -1,
+        "cLongBits": 64,
+        "nFloatBits": 64,
+        "runtimeIdentifier": "linux-musl-ppc64",
+        "pointerBits": 64,
+        "byteOrder": "big",
+        "instructionSet": "powerpc64",
+        "baseline": "musl",
+        "minOS": null,
+        "experimental": true
+      },
+      "elf": {
+        "bits": 64,
+        "byteOrder": "big",
+        "machine": 21,
+        "flags": 2,
+        "loader": "/lib/ld-musl-powerpc64.so.1",
+        "needed": [
+          "libstdc++.so.6",
+          "libgcc_s.so.1",
+          "libc.so"
+        ],
+        "sha256": "b90a23dcf4e0f98327109744e0a21a2a7d06412138967de3ab7c01177ab73519",
+        "bytes": 3978240,
+        "dependencyClosure": {
+          "libc.so": {
+            "path": "lib/libc.so",
+            "sha256": "0580dc6b1d32150964a9acff77ee22b8417fa1ede67609c52b500c963c43e81d",
+            "needed": []
+          },
+          "libgcc_s.so.1": {
+            "path": "lib/libgcc_s.so.1",
+            "sha256": "ddd081295bee8336caad2c606da60bc474e0621d4de34a29b4535b56a635e597",
+            "needed": [
+              "libc.so"
+            ]
+          },
+          "libstdc++.so.6": {
+            "path": "usr/lib/libstdc++.so.6.0.33",
+            "sha256": "6c9ac45609f9b37ca74b916d70854e03287b8e25d47d57a0e17c6ca6ca6d9d9a",
+            "needed": [
+              "libc.so",
+              "libgcc_s.so.1"
+            ]
+          }
+        }
+      },
+      "runs": 2
+    },
+    {
+      "case": "BclAbi",
+      "inputFiles": {
+        "BclAbi.deps.json": "4c5837f97573ccbc9ec9f41e59b7ac877e04b1cae643452136dc42f9bdd46c42",
+        "BclAbi.dll": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+        "BclAbi.runtimeconfig.json": "20e76d2e2065b43853a5f71d57a873d338c0fa4cce1949b62d854208b5f29ff9"
+      },
+      "expected": "52b9e423e8a2dd40ec8efc10219465289c781ed00852f0b42e5222e1ad932d77",
+      "runtimePack": {
+        "rid": "linux-musl-ppc64",
+        "version": "11.0.1-windaot.coreclr.linux-musl-ppc64",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "F70E6242E25CFFAF11441EEBCB7B754A280A2445DE78347C853D1C239F999202",
+        "contract": "windaot-v1",
+        "managedSha256": "66936d1c468144111c72d6d58f1fc27f436cbe719b5854c830ef776539842627",
+        "coreLibSha256": "1725EF6B1ED8E6FDA375A34FA8DBF3F8B686D74C683D48DA7A1093EC680B95DF",
+        "palMode": "builtin"
+      },
+      "profile": {
+        "abi": "ppc64-elfv2",
+        "dataModel": "LP64",
+        "libc": "musl",
+        "architectureCode": -1,
+        "cLongBits": 64,
+        "nFloatBits": 64,
+        "runtimeIdentifier": "linux-musl-ppc64",
+        "pointerBits": 64,
+        "byteOrder": "big",
+        "instructionSet": "powerpc64",
+        "baseline": "musl",
+        "minOS": null,
+        "experimental": true
+      },
+      "elf": {
+        "bits": 64,
+        "byteOrder": "big",
+        "machine": 21,
+        "flags": 2,
+        "loader": "/lib/ld-musl-powerpc64.so.1",
+        "needed": [
+          "libstdc++.so.6",
+          "libgcc_s.so.1",
+          "libc.so"
+        ],
+        "sha256": "690dfb76c36d35acf5829dacc9a438c20333c30c139b9ccdfba7298d431a3197",
+        "bytes": 3769000,
+        "dependencyClosure": {
+          "libc.so": {
+            "path": "lib/libc.so",
+            "sha256": "0580dc6b1d32150964a9acff77ee22b8417fa1ede67609c52b500c963c43e81d",
+            "needed": []
+          },
+          "libgcc_s.so.1": {
+            "path": "lib/libgcc_s.so.1",
+            "sha256": "ddd081295bee8336caad2c606da60bc474e0621d4de34a29b4535b56a635e597",
+            "needed": [
+              "libc.so"
+            ]
+          },
+          "libstdc++.so.6": {
+            "path": "usr/lib/libstdc++.so.6.0.33",
+            "sha256": "6c9ac45609f9b37ca74b916d70854e03287b8e25d47d57a0e17c6ca6ca6d9d9a",
+            "needed": [
+              "libc.so",
+              "libgcc_s.so.1"
+            ]
+          }
+        }
+      },
+      "runs": 2
+    },
+    {
+      "case": "Portability",
+      "inputFiles": {
+        "Portability.deps.json": "5539476923d27b3baf9728d41b3f74bf2cc4961b57253587c57e6266de4d4fc4",
+        "Portability.dll": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
+        "Portability.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+      },
+      "expected": "807fc3221ca0f6132ecb86a7fee9056e9c8157b4e11cfc3e81144600d9a6996a",
+      "runtimePack": {
+        "rid": "linux-musl-ppc64",
+        "version": "11.0.1-windaot.coreclr.linux-musl-ppc64",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "F70E6242E25CFFAF11441EEBCB7B754A280A2445DE78347C853D1C239F999202",
+        "contract": "windaot-v1",
+        "managedSha256": "66936d1c468144111c72d6d58f1fc27f436cbe719b5854c830ef776539842627",
+        "coreLibSha256": "1725EF6B1ED8E6FDA375A34FA8DBF3F8B686D74C683D48DA7A1093EC680B95DF",
+        "palMode": "builtin"
+      },
+      "profile": {
+        "abi": "ppc64-elfv2",
+        "dataModel": "LP64",
+        "libc": "musl",
+        "architectureCode": -1,
+        "cLongBits": 64,
+        "nFloatBits": 64,
+        "runtimeIdentifier": "linux-musl-ppc64",
+        "pointerBits": 64,
+        "byteOrder": "big",
+        "instructionSet": "powerpc64",
+        "baseline": "musl",
+        "minOS": null,
+        "experimental": true
+      },
+      "elf": {
+        "bits": 64,
+        "byteOrder": "big",
+        "machine": 21,
+        "flags": 2,
+        "loader": "/lib/ld-musl-powerpc64.so.1",
+        "needed": [
+          "libstdc++.so.6",
+          "libgcc_s.so.1",
+          "libc.so"
+        ],
+        "sha256": "18498b5a02ee15e30f8545c24978b34c96ed05e579357f095b6d784f2f55836d",
+        "bytes": 3769448,
+        "dependencyClosure": {
+          "libc.so": {
+            "path": "lib/libc.so",
+            "sha256": "0580dc6b1d32150964a9acff77ee22b8417fa1ede67609c52b500c963c43e81d",
+            "needed": []
+          },
+          "libgcc_s.so.1": {
+            "path": "lib/libgcc_s.so.1",
+            "sha256": "ddd081295bee8336caad2c606da60bc474e0621d4de34a29b4535b56a635e597",
+            "needed": [
+              "libc.so"
+            ]
+          },
+          "libstdc++.so.6": {
+            "path": "usr/lib/libstdc++.so.6.0.33",
+            "sha256": "6c9ac45609f9b37ca74b916d70854e03287b8e25d47d57a0e17c6ca6ca6d9d9a",
+            "needed": [
+              "libc.so",
+              "libgcc_s.so.1"
+            ]
+          }
+        }
+      },
+      "runs": 2,
+      "gcModes": [
+        {
+          "mode": "stop-the-world",
+          "version": "7.7.0",
+          "collections": 6
+        },
+        {
+          "mode": "incremental",
+          "version": "7.7.0",
+          "collections": 6
+        }
+      ]
+    },
+    {
+      "case": "LinuxFileTime64",
+      "inputFiles": {
+        "LinuxFileTime64.deps.json": "567706ff9b03a33353ee309f776c71ca225e68928920bc011f72e3fe25b391a5",
+        "LinuxFileTime64.dll": "7e1b2097fcf64bf9cb8e7c9c2ff7bacf5ce081a03b8849d7dfd80242175e51a4",
+        "LinuxFileTime64.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+      },
+      "expected": "409a4928908f6e62eb941dc6e0fe3045f4df7e66907175789b30a999e637d21d",
+      "runtimePack": {
+        "rid": "linux-musl-ppc64",
+        "version": "11.0.1-windaot.coreclr.linux-musl-ppc64",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "F70E6242E25CFFAF11441EEBCB7B754A280A2445DE78347C853D1C239F999202",
+        "contract": "windaot-v1",
+        "managedSha256": "66936d1c468144111c72d6d58f1fc27f436cbe719b5854c830ef776539842627",
+        "coreLibSha256": "1725EF6B1ED8E6FDA375A34FA8DBF3F8B686D74C683D48DA7A1093EC680B95DF",
+        "palMode": "builtin"
+      },
+      "profile": {
+        "abi": "ppc64-elfv2",
+        "dataModel": "LP64",
+        "libc": "musl",
+        "architectureCode": -1,
+        "cLongBits": 64,
+        "nFloatBits": 64,
+        "runtimeIdentifier": "linux-musl-ppc64",
+        "pointerBits": 64,
+        "byteOrder": "big",
+        "instructionSet": "powerpc64",
+        "baseline": "musl",
+        "minOS": null,
+        "experimental": true
+      },
+      "elf": {
+        "bits": 64,
+        "byteOrder": "big",
+        "machine": 21,
+        "flags": 2,
+        "loader": "/lib/ld-musl-powerpc64.so.1",
+        "needed": [
+          "libstdc++.so.6",
+          "libgcc_s.so.1",
+          "libc.so"
+        ],
+        "sha256": "38db9f39304e7c2aa298d05806f4f51d9fc7fe7549c6999caa8d3286fcd711e1",
+        "bytes": 3969032,
+        "dependencyClosure": {
+          "libc.so": {
+            "path": "lib/libc.so",
+            "sha256": "0580dc6b1d32150964a9acff77ee22b8417fa1ede67609c52b500c963c43e81d",
+            "needed": []
+          },
+          "libgcc_s.so.1": {
+            "path": "lib/libgcc_s.so.1",
+            "sha256": "ddd081295bee8336caad2c606da60bc474e0621d4de34a29b4535b56a635e597",
+            "needed": [
+              "libc.so"
+            ]
+          },
+          "libstdc++.so.6": {
+            "path": "usr/lib/libstdc++.so.6.0.33",
+            "sha256": "6c9ac45609f9b37ca74b916d70854e03287b8e25d47d57a0e17c6ca6ca6d9d9a",
+            "needed": [
+              "libc.so",
+              "libgcc_s.so.1"
+            ]
+          }
+        }
+      },
+      "runs": 2
+    },
+    {
+      "case": "UnixLibrary",
+      "inputFiles": {
+        "UnixLibrary.deps.json": "a4ae8d4368e33926ab84b5181811587e28ff9fc737f35627b01ed9954494a583",
+        "UnixLibrary.dll": "8931e59b3797a4ed9ea8b4da2545cd81b35ad265e5911e95f9693510f1bab8d5",
+        "UnixLibrary.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+      },
+      "expected": "681b4c2e010410fb6551db5b79596bf1bb977a63997ecfcaf88c13b7678bafb6",
+      "runtimePack": {
+        "rid": "linux-musl-ppc64",
+        "version": "11.0.1-windaot.coreclr.linux-musl-ppc64",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "F70E6242E25CFFAF11441EEBCB7B754A280A2445DE78347C853D1C239F999202",
+        "contract": "windaot-v1",
+        "managedSha256": "66936d1c468144111c72d6d58f1fc27f436cbe719b5854c830ef776539842627",
+        "coreLibSha256": "1725EF6B1ED8E6FDA375A34FA8DBF3F8B686D74C683D48DA7A1093EC680B95DF",
+        "palMode": "builtin"
+      },
+      "profile": {
+        "abi": "ppc64-elfv2",
+        "dataModel": "LP64",
+        "libc": "musl",
+        "architectureCode": -1,
+        "cLongBits": 64,
+        "nFloatBits": 64,
+        "runtimeIdentifier": "linux-musl-ppc64",
+        "pointerBits": 64,
+        "byteOrder": "big",
+        "instructionSet": "powerpc64",
+        "baseline": "musl",
+        "minOS": null,
+        "experimental": true
+      },
+      "elf": {
+        "bits": 64,
+        "byteOrder": "big",
+        "machine": 21,
+        "flags": 2,
+        "loader": "/lib/ld-musl-powerpc64.so.1",
+        "needed": [
+          "libstdc++.so.6",
+          "libgcc_s.so.1",
+          "libc.so"
+        ],
+        "sha256": "2f773d76f6f67ad1fff25891eded08f9dee3e4af33fb4b911cceefba4734c36f",
+        "bytes": 3636424,
+        "dependencyClosure": {
+          "libc.so": {
+            "path": "lib/libc.so",
+            "sha256": "0580dc6b1d32150964a9acff77ee22b8417fa1ede67609c52b500c963c43e81d",
+            "needed": []
+          },
+          "libgcc_s.so.1": {
+            "path": "lib/libgcc_s.so.1",
+            "sha256": "ddd081295bee8336caad2c606da60bc474e0621d4de34a29b4535b56a635e597",
+            "needed": [
+              "libc.so"
+            ]
+          },
+          "libstdc++.so.6": {
+            "path": "usr/lib/libstdc++.so.6.0.33",
+            "sha256": "6c9ac45609f9b37ca74b916d70854e03287b8e25d47d57a0e17c6ca6ca6d9d9a",
+            "needed": [
+              "libc.so",
+              "libgcc_s.so.1"
+            ]
+          }
+        }
+      },
+      "runs": 2
+    }
+  ]
+}
