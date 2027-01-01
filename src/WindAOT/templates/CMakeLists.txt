@@ -229,7 +229,10 @@ endif()
 # needed once would be pinned ON forever by option() in the runtime.
 file(GLOB _unused_file CONFIGURE_DEPENDS "${DN2CPP_APP_DIR}/generated-unused-libraries.txt")
 set(_unused_libraries "")
+# A host or native link input can require libraries outside the IL graph.
 if(NOT _custom_main AND NOT DN2CPP_RUNTIME_EXPORT AND NOT DN2CPP_SHARED
+   AND NOT DN2CPP_GDEXTENSION AND NOT DN2CPP_DOTNET_MODULE
+   AND NOT DN2CPP_APP_LINK_LIBS AND NOT DN2CPP_APP_LINK_FLAGS
    AND NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/@RUNTIME_ROOT@/prebuilt")
     if(_unused_file)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_unused_file}")

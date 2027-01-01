@@ -48,6 +48,11 @@ def main():
         marker.write_bytes(original)
         check(project, build, [])
         check(project, forced, [], *(f"-DDN2CPP_USE_{lib}=AUTO" for lib in LIBS))
+        check(project, build, LIBS, "-DDN2CPP_APP_LINK_LIBS=kernel32.lib")
+        check(project, build, LIBS.keys() - {"CURL"}, "-DDN2CPP_USE_CURL=OFF")
+        check(project, build, LIBS, "-DDN2CPP_APP_LINK_LIBS=", "-DDN2CPP_APP_LINK_FLAGS=/DEBUG",
+              "-DDN2CPP_USE_CURL=AUTO")
+        check(project, build, [], "-DDN2CPP_APP_LINK_FLAGS=")
 
 
 if __name__ == "__main__":
