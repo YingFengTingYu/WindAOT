@@ -1934,7 +1934,9 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.I4, "int32_t", $"dn2cpp_type_is_abstract(dn2cpp_type_require({Cast(a, "Dn2CppType*")}))");
                 return true;
             }
-            case ("System.Type", "get_BaseType"):
+            // Older reference assemblies can declare this inherited getter on
+            // TypeInfo. Runtime Type and TypeInfo share the same handle.
+            case ("System.Type" or "System.Reflection.TypeInfo", "get_BaseType"):
             {
                 string arrayBase = ReflectionBaseTypeInfo("Array");
                 string valueBase = ReflectionBaseTypeInfo("ValueType");
