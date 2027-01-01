@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 EVAL = HERE.parent
 SYSTEMS = {"xp": "5.1.2600 sp=3 arch=0", "win7": "6.1.7601 sp=1 arch=9", "win8": "6.2.9200 sp=0 arch=9"}
 NUMERIC = ("FloatBoundaries", "FloatingFormats", "FloatingSpanFormats")
+COMPARE = (*NUMERIC, "TypeSerializable")
 SMOKE = dict((p.split("/")[-1], p) for p in (
     "FrameworkStrings/Baseline", "Exceptions/Exceptions", "UnitTests/UnitTests",
     "Reflection/Reflection", "DynamicGenerics/DynamicGenerics",
@@ -29,6 +30,9 @@ BCL = (
     "WindowsMarshalling", "WindowsHResults", "WindowsApartments", "ProcessEnvironment",
     "ProcessExitEvents", "ThreadIds", "FileWatch", "SyncFileCancellation",
     *NUMERIC)
+EXTRA = ("ManagedWaits", "ThreadLocalValues", "SharedThreadStatics", "CancellationEvents",
+         "CancellationDisposeAsync", "UserInterfaceCulture", "CultureFlow", "WindowsStringOwnership",
+         "ArchiveFiles", "TypeSerializable")
 
 
 def sha(path):
@@ -79,10 +83,14 @@ def single_cpu():
 
 def export_bcl(args, case, path, row):
     project = (HERE if case.startswith("Legacy") else EVAL) / case
+    properties = []
+    if case == "TypeSerializable":
+        project = EVAL / "BclTests" / case / "Probe.csproj"
+        properties.append("-p:AssemblyName=" + case)
     il = path / "managed"
     row["managed"] = run(path / "managed.log", [
         "dotnet", "build", project, "-c", "Release", "-o", il,
-        "--artifacts-path", path / "il", "-m:1", "-p:NuGetAudit=false"])
+        "--artifacts-path", path / "il", "-m:1", "-p:NuGetAudit=false", *properties])
     if row["managed"]:
         return
     cmd = [args.tool, il / (case + ".dll"), "--platform", "windows", "--target", args.arch,
@@ -155,7 +163,7 @@ def build_case(args, case, path, row, runtimes):
         return [run(path / f"{prefix}{gc}.log", [image], {**os.environ, "DN2CPP_GC_INCREMENTAL": gc},
                     timeout=300) for gc in ("0", "1")]
     row["host"] = execute("host")
-    if case in NUMERIC:
+    if case in COMPARE or case == "UserInterfaceCulture":
         control = path / "control.log"
         row["control"] = run(control, ["dotnet", path / "managed" / (case + ".dll")], timeout=300)
         row["matches_control"] = [same_text(control, path / f"host{gc}.log") for gc in (0, 1)]
@@ -167,7 +175,7 @@ def build_case(args, case, path, row, runtimes):
 
 
 def build_all(args):
-    cases = args.case or [*SMOKE, *BCL]
+    cases = args.case or [*SMOKE, *BCL, *EXTRA]
     arch = os.environ.get("VSCMD_ARG_TGT_ARCH")
     if os.name != "nt" or arch != args.arch and not (arch == "amd64" and args.arch == "x64"):
         raise ValueError("Select a developer shell matching --arch")
@@ -219,6 +227,13 @@ def classify(case, system, codes, expected, base):
         return "unsupported"
     if codes != [expected, expected]:
         return "failed"
+    if case == "UserInterfaceCulture":
+        # The default UI language belongs to the guest, not the build host.
+        for mode in (0, 1):
+            lines = base.with_suffix(f".{mode}.log").read_bytes().splitlines()
+            if not lines or not lines[0] or lines != [
+                    lines[0], *([b"True"] * 4), b"ja-JP", b"True", lines[0], b"UI culture end", b"False"]:
+                return "failed"
     if case == "WindowsDateData":
         # Date text varies by OS. Assert actual localized month/day data
         # instead of comparing XP's date patterns with a modern host.
@@ -268,16 +283,18 @@ def guest(args):
             system = text.splitlines()[0]
             if not system.startswith("version=") or args.system and system != "version=" + SYSTEMS[args.system]:
                 raise ValueError(f"Unexpected guest for {name}: {system}")
+            if system.startswith("version=6.2.") and "version-api=RtlGetVersion" not in text.splitlines():
+                raise ValueError("Ambiguous Windows 8 result. Rebuild Guest.cpp and repeat the run.")
             runs = re.findall(r"gc=(\d) exit=(\d+) ms=(\d+)", text)
             codes = [int(code) for mode, code, ms in runs]
             status = "failed"
             if ("error=" not in text and [mode for mode, code, ms in runs] == ["0", "1"] and
                     all(base.with_suffix(f".{gc}.log").is_file() for gc in (0, 1))):
                 status = classify(name, system, codes, row["expected"], base)
-                if case in NUMERIC and (row.get("control") != 0 or not all(
+                if case in COMPARE and (row.get("control") != 0 or not all(
                         same_text(args.out / case / "control.log", base.with_suffix(f".{gc}.log"))
                         for gc in (0, 1))):
-                    status = "numeric-control-failed"
+                    status = "control-mismatch"
             observed[name] = {"status": status, "exit": codes, "ms": [int(r[2]) for r in runs],
                               "system": system, "sha256": row["sha256"]}
     if args.action == "collect":
@@ -292,7 +309,7 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--arch", choices=("x86", "x64"))
     parser.add_argument("--min-os", choices=("5.1", "5.2", "6.0", "6.1", "6.2", "6.3", "10.0"))
-    parser.add_argument("--case", choices=[*SMOKE, *BCL], action="append")
+    parser.add_argument("--case", choices=[*SMOKE, *BCL, *EXTRA], action="append")
     parser.add_argument("--jobs", default="2")
     for key in ("archive", "tool", "runtime-pack", "share"):
         parser.add_argument("--" + key, type=Path)

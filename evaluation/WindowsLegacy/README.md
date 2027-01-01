@@ -22,6 +22,9 @@ py -B $suite build --out $out --tool $cli --runtime-pack $pack --archive $archiv
 
 Repeat with a fresh output path in an x64 shell and `--arch x64 --min-os 5.2`.
 Omit `--min-os` to check the 6.1 default. Repeat `--case` to limit the cases.
+The full selection includes the NativeAOT smoke projects, managed waits,
+thread-local storage, cancellation, UI culture, archive operations and the
+`TypeSerializable` reflection probe.
 Each run uses a fresh runtime per globalization setting, shared only within
 that build. `results.json` records managed build, export, configuration, native
 compile, link, PE audit, executable hash and host exits independently.
@@ -73,15 +76,19 @@ to 0 and 1 and preserves separate logs and a result file with OS version, CPU,
 elapsed times and exit codes. Re-run collect after pending cases finish.
 Collection checks the staged hashes, image names, run modes and OS. The
 profiles are XP x86 SP3, Windows 7 x64 SP1 (`win7`) and Windows 8 x64
-(`win8`). A host execution provides no evidence of an XP x64 run.
+(`win8`). The launcher queries RtlGetVersion. Rebuild it before testing
+Windows 8 because GetVersionEx in an unmanifested executable can also
+report 6.2.9200 on newer Windows. Collection rejects ambiguous receipts.
+A host execution provides no evidence of an XP x64 run.
 Create an empty `stop` file in the share, wait for `running` to disappear,
 then unshare it. Preserve the logs and JSON before cleaning generated files.
 
 ## Interpreting results
 
 Smoke projects and GenericReflectionCalls expect 100. Other BCL probes
-expect 0. Numeric output must match
-the .NET 11 reference line by line. Build and collect return nonzero for
+expect 0. Numeric and type-attribute output must match the .NET 11 reference
+line by line. The guest's default UI language can differ from the host's.
+Build and collect return nonzero for
 nonpassing cases even when other cases completed. Keep the following separate.
 
 * [Exceptions](../NativeAotSmokeTests/windows/exceptions.md) checks Server GC

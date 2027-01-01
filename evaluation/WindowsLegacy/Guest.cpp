@@ -120,9 +120,21 @@ static void test(const Path& base, const Path& temp)
     os.dwOSVersionInfoSize = sizeof(os);
     SYSTEM_INFO info;
     GetNativeSystemInfo(&info);
-    if (GetVersionExW(reinterpret_cast<OSVERSIONINFOW*>(&os)))
-        fprintf(report, "version=%lu.%lu.%lu sp=%u arch=%u\n", os.dwMajorVersion, os.dwMinorVersion,
-                os.dwBuildNumber, os.wServicePackMajor, info.wProcessorArchitecture);
+    // An unmanifested GetVersionExW reports 6.2.9200 even on Windows 11.
+    // Do not turn a run on the build host into evidence for Windows 8.
+    using QueryVersion = LONG (WINAPI*)(OSVERSIONINFOW*);
+    auto query = reinterpret_cast<QueryVersion>(
+        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
+    if (!query || query(reinterpret_cast<OSVERSIONINFOW*>(&os)) != 0)
+    {
+        fprintf(report, "version-error=RtlGetVersion\n");
+        fclose(report);
+        MoveFileW((base + L".progress").c_str(), (base + L".result").c_str());
+        return;
+    }
+    fprintf(report, "version=%lu.%lu.%lu sp=%u arch=%u\nversion-api=RtlGetVersion\n",
+            os.dwMajorVersion, os.dwMinorVersion, os.dwBuildNumber, os.wServicePackMajor,
+            info.wProcessorArchitecture);
     WIN32_FIND_DATAW entry;
     HANDLE find = FindFirstFileW((base + L"\\*.exe").c_str(), &entry);
     Path dir = temp + L"WindAOT-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount());
