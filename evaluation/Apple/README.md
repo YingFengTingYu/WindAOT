@@ -123,4 +123,16 @@ python3 -B "$runner" --archive "$archive" --tool "$tool" --runtime-pack "$pack" 
 
 [平台项目](../AppleSdk/README.md)覆盖原生 AppKit 和 UIKit 应用、Objective-C 回调、GC 后对象存活、静态原生库、[动态 Framework](../AppleSdk/EMBEDDED.md)及原始 dotnet/macios 资源项目。macOS 已运行 AppWithResources，iOS 模拟器已运行 AppWithOnDemandResources 并读出按需资源。原始 dotnet/runtime MobileSmokeTest 在模拟器返回 100。绑定中仍有动态反射调用点，需检查每次导出附带的 `generated/reflection-unrecognized.tsv` 和项目的裁剪警告。
 
-对非 Apple 目标复跑了 TargetProfiles、RuntimePacks、AndroidRuntime 和普通 MSBuild 导出。Windows x64 使用 LLVM-MinGW 交叉链接 PE 并检查原始资源。Linux x64 使用 Zig 交叉链接 ELF。两者未在目标系统运行。Android 完成四种 ABI 的 IL 闭包检查和 Android Studio 工程导出。本机未安装 Android SDK、NDK 和 Gradle，未进行 Android 原生编译或设备运行。
+### 现有后端回归
+
+在 macOS ARM64 主机复跑了 [TargetProfiles](../TargetProfiles/)、[RuntimePacks](../RuntimePacks/)（含 `--apple-objects`）、[AndroidRuntime](../AndroidRuntime/) 的主机对照，以及 Windows、Linux 和 Android 的常规 MSBuild 导出。这些检查均通过。目标系统的编译、链接和执行分开记录。
+
+| 目标 | 原生编译和链接 | 检查内容 | 目标系统执行 |
+| --- | --- | --- | --- |
+| Windows x86、x64、ARM64 | 三者均通过 | LLVM-MinGW、Clang 23.1.8，PE 架构、系统函数导入、版本资源和应用清单 | 未运行 |
+| Linux x64、ARM64 | 两者均通过 | Zig 0.14.1，ELF64 架构及动态加载器 | 未运行 |
+| Android ARM64、ARMv7、x86、x86_64 | 四种 ABI 均通过 | Android Studio 导出、NDK 编译、JNI 入口和本地未签名 APK | 未运行 |
+
+Windows ARM64 使用 Win32 栈探测。x86 另编译并链接 [WindowsInterop](../WindowsInterop/)，检查了直接导入的 COFF 符号（含 `_GetLastError@0`、`_GetConsoleMode@8`、`_WriteConsoleW@20`）和动态 P/Invoke 使用的 `__stdcall` 函数指针。
+
+Android 使用本机 Unity 工具链中的 NDK 27.2.12479018、API 24、Ninja 和 CMake，分别检查四个 `libwindaot_app.so` 的 ELF 头、JNI 主入口和 `windaot_android_run`。两个 64 位目标的全部 LOAD 段均按 16 KiB 对齐。另用 SDK 36 的 aapt2、javac、D8 和 zipalign 从导出工程组装了未签名测试包，按工程的应用 ID 补入临时清单，核对了启动 Activity、API 24/36、资源、DEX 和四份原生库。未执行 Gradle 构建，工程固定的 NDK 版本为 27.3.13750724。
