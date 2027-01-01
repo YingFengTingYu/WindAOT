@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Diagnostics;
 
 var value = new Scalar(int.MaxValue - args.Length);
@@ -10,7 +11,7 @@ Check<DivideByZeroException>(() => value.Divide(0), nameof(Scalar.Divide));
 Check<OverflowException>(() => value.Increase(42), nameof(Scalar.Increase));
 Check<OverflowException>(() => value.Narrow(), nameof(Scalar.Narrow));
 Check<NullReferenceException>(() => Scalar.Read(null), nameof(Scalar.Read));
-RepeatedDeclaringTypeForStackTraceChecks.Verify();
+RepeatedDeclaringTypeForStackTraceChecks.Verify(args.Contains("--dispatch-trace"));
 Console.WriteLine("Scalar frames passed");
 
 static void Check<T>(Action action, string method) where T : Exception
@@ -69,7 +70,7 @@ static class RepeatedDeclaringTypeForStackTraceChecks
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void Verify()
+    public static void Verify(bool checkReplay)
     {
         Check(Live(), nameof(Live));
         Check(new StackTrace().ToString(), nameof(Verify));
@@ -78,7 +79,16 @@ static class RepeatedDeclaringTypeForStackTraceChecks
         {
             Check(ex.StackTrace, nameof(Fail));
             Check(new StackTrace(ex, true).ToString(), nameof(Outer));
-            return;
+            // Additional diagnostic for the dispatch state intrinsics. On
+            // the baseline a replay loses its original stack even with PDBs.
+            if (!checkReplay) return;
+            try { ExceptionDispatchInfo.Capture(ex).Throw(); }
+            catch (InvalidOperationException again) when (ReferenceEquals(again, ex))
+            {
+                Check(again.StackTrace, nameof(Fail));
+                Check(new StackTrace(again).ToString(), nameof(Outer));
+                return;
+            }
         }
         throw new Exception("Exception was lost");
     }
