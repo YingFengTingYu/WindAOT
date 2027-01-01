@@ -706,6 +706,18 @@ internal sealed partial class MethodCompiler
                 when sig.ParameterTypes.Length == 0:
                 PushAssemblyReference(sig.ReturnType, $"\"{Module.AssemblyName}\"");
                 return true;
+            // NativeAOT RuntimeAssemblyInfo inherits Assembly.CodeBase's
+            // NotImplemented.ByDesign exception: no separate assembly file URI.
+            // EscapedCodeBase in turn calls CodeBase; preserve its exception too.
+            case ("System.Reflection.Assembly" or "System.Reflection.RuntimeAssembly",
+                "get_CodeBase" or "get_EscapedCodeBase")
+                when sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+            {
+                Emit($"(void)dn2cpp_null_check<Dn2CppObject>({Cast(Pop(), "Dn2CppObject*")});");
+                Emit("dn2cpp_throw(dn2cpp_exception_new(&dn2cpp_not_implemented_exception_type, nullptr, nullptr));");
+                Push(StackKind.Ref, "Dn2CppString*", "nullptr"); // unreachable stack typing
+                return true;
+            }
             // Assembly.get_Location -> null. A native binary has no assembly file on
             // disk (DECLARED DIVERGENCE; real NativeAOT returns "" here).
             // AppContext.GetBaseDirectoryCore uses the native process image.

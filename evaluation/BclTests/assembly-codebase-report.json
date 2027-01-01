@@ -1,0 +1,37 @@
+{
+  "candidate": "3dcf9f00c369d8f0aad83d57866bea38d8389074",
+  "target": "linux-x64",
+  "contract": "NativeAOT-inherited Assembly.CodeBase/Assembly.EscapedCodeBase NotImplementedException and null receiver NullReferenceException; no assembly file URI is fabricated",
+  "upstreamRevision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "upstreamPaths": [
+    "src/libraries/System.Private.CoreLib/src/System/Reflection/Assembly.cs",
+    "src/libraries/Common/src/System/NotImplemented.cs",
+    "src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/Assemblies/NativeFormat/NativeFormatRuntimeAssembly.cs",
+    "src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/Assemblies/RuntimeAssemblyInfo.cs",
+    "src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/RuntimeAssembly.cs"
+  ],
+  "referenceLane": "Managed subclass inheriting Assembly base contract; ordinary CoreCLR runtime assembly has file URI; not an actual NativeAOT binary run",
+  "stages": {
+    "reference-build": 0,
+    "reference": 0,
+    "managed": 0,
+    "export": 0,
+    "configure": 0,
+    "build": 0,
+    "native": 0
+  },
+  "matchesManagedBaseControl": true,
+  "nativeCases": [
+    "CodeBase NotImplementedException",
+    "EscapedCodeBase NotImplementedException",
+    "null receiver NullReferenceException"
+  ],
+  "elfSha256": "fb81e6711cb11fb6c475283197fd99ede71459e92aaf79b8e684cc94ed5743fe",
+  "officialRunner": {
+    "exportExit": 0,
+    "reachableMethods": 24290,
+    "generatedCppUnits": 44,
+    "reflectionUnrecognizedSites": 224,
+    "nativeExecution": "pending"
+  }
+}
