@@ -181,14 +181,27 @@ Dn2CppMappedFile* dn2cpp_mmap_create_from_handle(intptr_t handle, Dn2CppString* 
         dn2cpp_throw_of(&dn2cpp_io_exception_type);
     }
     f->fd = fd;
-    FILE_END_OF_FILE_INFO end;
-    end.EndOfFile.QuadPart = mapLength;
     // Duplicated handles share the stream's file position; resize without seeking.
-    if (mapLength > length
-        && !::SetFileInformationByHandle(copy, FileEndOfFileInfo, &end, sizeof(end)))
+    if (mapLength > length)
     {
-        dn2cpp_mmap_file_dispose(f);
-        dn2cpp_throw_of(&dn2cpp_io_exception_type);
+        LARGE_INTEGER end;
+        end.QuadPart = mapLength;
+#if _WIN32_WINNT < 0x0600 && !defined(DN2CPP_WINDOWS_APP)
+        // Creating a writable section extends the file even before the
+        // first view. Pass both halves, including on 32-bit XP.
+        HANDLE section = ::CreateFileMappingW(copy, nullptr, PAGE_READWRITE,
+            static_cast<DWORD>(end.HighPart), end.LowPart, nullptr);
+        if (section) ::CloseHandle(section);
+        else
+#else
+        FILE_END_OF_FILE_INFO info;
+        info.EndOfFile = end;
+        if (!::SetFileInformationByHandle(copy, FileEndOfFileInfo, &info, sizeof(info)))
+#endif
+        {
+            dn2cpp_mmap_file_dispose(f);
+            dn2cpp_throw_of(&dn2cpp_io_exception_type);
+        }
     }
     f->access = access;
     f->length = mapLength;

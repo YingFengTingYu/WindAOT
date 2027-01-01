@@ -228,8 +228,11 @@ void dn2cpp_ccw_iunknown(void* query, void* addRef, void* release)
 void dn2cpp_ccw_iunknown_addresses(void* query, void* addRef, void* release)
 {
     const intptr_t q = reinterpret_cast<intptr_t>(&query_interface);
-    const intptr_t a = reinterpret_cast<intptr_t>(&add_ref<Ref::com>);
-    const intptr_t r = reinterpret_cast<intptr_t>(&release_ref<Ref::com>);
+    // Resolve the specialization before the pointer-to-integer conversion.
+    // VC 19.16 rejects the direct cast of a __stdcall template on x86.
+    const auto a = &add_ref<Ref::com>;
+    const auto r = &release_ref<Ref::com>;
+    static_assert(sizeof(a) == sizeof(intptr_t), "COM method pointer size");
     std::memcpy(query, &q, sizeof(q));
     std::memcpy(addRef, &a, sizeof(a));
     std::memcpy(release, &r, sizeof(r));
