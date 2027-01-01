@@ -266,6 +266,8 @@ internal static class BclMessages
         "Argument_EmptyWaithandleArray",
         "Arg_DuplicateWaitObjectException",
         "PlatformNotSupported_NamedSyncObjectWaitAnyWaitAll",
+        "PlatformNotSupported_NamedSynchronizationPrimitives",
+        "CancellationToken_CreateLinkedToken_TokensIsEmpty",
         "NotSupported_MaxWaitHandles",
         "NotSupported_MaxWaitHandles_STA",
         "NotSupported_WaitAllSTAThread",

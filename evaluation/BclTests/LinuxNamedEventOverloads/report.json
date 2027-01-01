@@ -1,0 +1,9 @@
+{
+  "target": "linux-x64",
+  "exact_match": true,
+  "reference_exit": 0,
+  "native_exit": 0,
+  "output_lines": 10,
+  "reference_sha256": "7515cec0ba0429c7ae4812c5fa1c5e8f4f18c66c87e1640e7b0f166179abf3cd",
+  "native_sha256": "7515cec0ba0429c7ae4812c5fa1c5e8f4f18c66c87e1640e7b0f166179abf3cd"
+}

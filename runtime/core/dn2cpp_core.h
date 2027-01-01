@@ -2790,6 +2790,8 @@ constexpr const char* DN2CPP_SR_CANCELLATION_SOURCE_DISPOSED = "CancellationToke
 constexpr const char* DN2CPP_SR_MUST_BE_NON_ZERO = "ArgumentOutOfRange_Generic_MustBeNonZero";
 constexpr const char* DN2CPP_SR_DUPLICATE_WAIT_OBJECT = "Arg_DuplicateWaitObjectException";
 constexpr const char* DN2CPP_SR_NAMED_SYNC_MULTIPLE = "PlatformNotSupported_NamedSyncObjectWaitAnyWaitAll";
+constexpr const char* DN2CPP_SR_NAMED_SYNC_PRIMITIVES = "PlatformNotSupported_NamedSynchronizationPrimitives";
+constexpr const char* DN2CPP_SR_CTS_LINK_EMPTY = "CancellationToken_CreateLinkedToken_TokensIsEmpty";
 constexpr const char* DN2CPP_SR_MAX_WAITHANDLES = "NotSupported_MaxWaitHandles";
 constexpr const char* DN2CPP_SR_MAX_WAITHANDLES_STA = "NotSupported_MaxWaitHandles_STA";
 constexpr const char* DN2CPP_SR_WAIT_ALL_STA = "NotSupported_WaitAllSTAThread";
@@ -7528,6 +7530,8 @@ int32_t dn2cpp_semaphore_remove_async_waiter(Dn2CppObject* semaphore, Dn2CppTask
     size_t previousOffset, size_t nextOffset);
 Dn2CppObject* dn2cpp_event_new(int32_t initial, int32_t manualReset, const Dn2CppTypeInfo* ti);
 void dn2cpp_event_init(Dn2CppObject* receiver, int32_t initial, int32_t manualReset);
+Dn2CppObject* dn2cpp_event_new_linux_named(int32_t initial, int32_t mode, Dn2CppString* name, uint8_t* createdNew);
+void dn2cpp_event_init_linux_named(Dn2CppObject* receiver, int32_t initial, int32_t mode, Dn2CppString* name, uint8_t* createdNew);
 #if defined(__linux__) || defined(__APPLE__)
 #define DN2CPP_UNIX_WAIT_HANDLES 1
 // These callbacks enter the same CoreLib that allocated the Unix wait handle.
@@ -10067,6 +10071,7 @@ Dn2CppCancelSource* dn2cpp_cts_canceled();  // a pre-canceled source (new Cancel
 // hands GetAsyncEnumerator, which is what put these here.
 Dn2CppCancelSource* dn2cpp_cts_link2(Dn2CppCancelSource* a, Dn2CppCancelSource* b);
 Dn2CppCancelSource* dn2cpp_cts_link_array(Dn2CppArrayN* tokens);
+Dn2CppCancelSource* dn2cpp_cts_link_span(const Dn2CppCancelToken* tokens, int32_t count);
 void dn2cpp_cts_cancel(Dn2CppCancelSource* src, bool throwOnFirstException = false);
 Dn2CppCancelToken dn2cpp_cts_token(Dn2CppCancelSource* src);
 Dn2CppObject* dn2cpp_cts_wait_handle(Dn2CppCancelSource* src);

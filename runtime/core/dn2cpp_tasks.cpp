@@ -4600,15 +4600,27 @@ Dn2CppCancelSource* dn2cpp_cts_link2(Dn2CppCancelSource* a, Dn2CppCancelSource* 
 
 Dn2CppCancelSource* dn2cpp_cts_link_array(Dn2CppArrayN* tokens)
 {
-    Dn2CppCancelSource* c = dn2cpp_cts_new();
     if (tokens == nullptr)
-        return c;
+        dn2cpp_throw_argument_null_param("tokens");
+    if (tokens->length == 0)
+        dn2cpp_throw_sr0(&dn2cpp_argument_exception_type, DN2CPP_SR_CTS_LINK_EMPTY);
+    Dn2CppCancelSource* c = dn2cpp_cts_new();
     for (int32_t i = 0; i < tokens->length; i++)
     {
         auto* t = reinterpret_cast<Dn2CppCancelToken*>(
             tokens->data + static_cast<size_t>(i) * static_cast<size_t>(tokens->elemSize));
         dn2cpp_cts_link_one(c, t->source);
     }
+    return c;
+}
+
+Dn2CppCancelSource* dn2cpp_cts_link_span(const Dn2CppCancelToken* tokens, int32_t count)
+{
+    if (count == 0)
+        dn2cpp_throw_sr0(&dn2cpp_argument_exception_type, DN2CPP_SR_CTS_LINK_EMPTY);
+    Dn2CppCancelSource* c = dn2cpp_cts_new();
+    for (int32_t i = 0; i < count; ++i)
+        dn2cpp_cts_link_one(c, tokens[i].source);
     return c;
 }
 

@@ -11,6 +11,51 @@ internal sealed partial class MethodCompiler
         && sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }, { } mode]
         && (mode.Class?.FullName ?? mode.ExternalName) == "System.Threading.EventResetMode";
 
+    private static bool IsLinuxNamedEventConstructor(MethodSignature<TypeDesc> sig)
+    {
+        var ps = sig.ParameterTypes;
+        if (!sig.Header.IsInstance || sig.GenericParameterCount != 0 || !sig.ReturnType.IsVoid
+            || ps.Length < 3 || ps.Length > 5
+            || ps[0].Primitive != PrimitiveTypeCode.Boolean
+            || (ps[1].Class?.FullName ?? ps[1].ExternalName) != "System.Threading.EventResetMode"
+            || ps[2].Primitive != PrimitiveTypeCode.String)
+            return false;
+        bool options = ps.Length >= 4 && (ps[3].Class?.FullName ?? ps[3].ExternalName) == "System.Threading.NamedWaitHandleOptions";
+        return ps.Length == 3 || (ps.Length == 4 && (options || ps[3].Kind == TypeKind.ByRef))
+            || (ps.Length == 5 && options && ps[4].Kind == TypeKind.ByRef);
+    }
+
+    // Linux CoreLib accepts a null name, rejects all non-null names, and sets
+    // createdNew only after successful allocation. The options struct is unused.
+    private bool TryEmitLinuxNamedEventConstructor(MethodSignature<TypeDesc> sig, bool newobj)
+    {
+        if (!Comp.TargetsLinux || !IsLinuxNamedEventConstructor(sig)) return false;
+        var ps = sig.ParameterTypes;
+        var args = new StackEntry[ps.Length];
+        for (int i = ps.Length - 1; i >= 0; --i) args[i] = Pop();
+        var receiver = newobj ? null : Pop();
+        string initial = NewTemp("int32_t"), mode = NewTemp("int32_t"), named = NewTemp("Dn2CppString*");
+        Emit($"{initial} = {args[0].Expr};");
+        Emit($"{mode} = {args[1].Expr};");
+        Emit($"{named} = {Cast(args[2], "Dn2CppString*")};");
+        string created = "nullptr";
+        for (int i = 3; i < ps.Length; ++i)
+        {
+            if (ps[i].Kind == TypeKind.ByRef)
+            {
+                created = NewTemp("uint8_t*");
+                Emit($"{created} = (uint8_t*)({args[i].Expr});");
+            }
+            else Emit($"(void)({args[i].Expr});");
+        }
+        _c.NoteIntrinsicInterfaces("System.Threading.WaitHandle");
+        if (newobj)
+            Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_event_new_linux_named({initial}, {mode}, {named}, {created})");
+        else
+            Emit($"dn2cpp_event_init_linux_named((Dn2CppObject*)({receiver!.Expr}), {initial}, {mode}, {named}, {created});");
+        return true;
+    }
+
     private bool TryEmitThreadingIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
     {
         switch (declType, name)
@@ -427,6 +472,8 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_thread_set_name({Cast(th, "Dn2CppThread*")}, {Cast(n, "Dn2CppString*")});");
                 return true;
             }
+            case ("System.Threading.EventWaitHandle", ".ctor") when Comp.TargetsLinux && IsLinuxNamedEventConstructor(sig):
+                return TryEmitLinuxNamedEventConstructor(sig, false);
             case ("System.Threading.EventWaitHandle", ".ctor") when IsUnnamedEventConstructor(sig):
             {
                 var mode = Pop();

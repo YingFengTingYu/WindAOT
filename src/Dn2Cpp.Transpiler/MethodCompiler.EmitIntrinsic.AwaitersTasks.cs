@@ -653,6 +653,17 @@ internal sealed partial class MethodCompiler
             // IL, it is a loud transpile failure the first time some BCL path takes it, as
             // the ReadOnlySpan overload is.
             case ("System.Threading.CancellationTokenSource", "CreateLinkedTokenSource")
+                when !sig.Header.IsInstance && sig.ParameterTypes is [{ Kind: TypeKind.Class, Class: { } linkedSpan }]
+                    && Comp.GenericDefFullName(linkedSpan) == "System.ReadOnlySpan"
+                    && linkedSpan.Context.TypeArgs is [{ } tokenType] && IsCancellationTokenValue(tokenType):
+            {
+                _c.NoteIntrinsicInterfaces("System.Threading.CancellationTokenSource");
+                string span = SpanValue(Pop(), CppTypes.Of(sig.ParameterTypes[0]));
+                Push(StackKind.Ref, "Dn2CppCancelSource*",
+                    $"dn2cpp_cts_link_span((const Dn2CppCancelToken*){span}.f__reference, {span}.f__length)");
+                return true;
+            }
+            case ("System.Threading.CancellationTokenSource", "CreateLinkedTokenSource")
                 when sig.ParameterTypes is [{ Kind: TypeKind.SZArray }]
                     || sig.ParameterTypes.All(IsCancellationTokenValue):
             {

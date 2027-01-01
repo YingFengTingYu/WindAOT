@@ -1677,6 +1677,29 @@ static bool dn2cpp_is_runtime_event(Dn2CppObject* waitHandle)
         || waitHandle->type == &dn2cpp_autoresetevent_type;
 }
 
+static void dn2cpp_event_validate_linux_named(int32_t mode, Dn2CppString* name)
+{
+    if (mode != 0 && mode != 1)
+        dn2cpp_throw_argument_param(DN2CPP_SR_INVALID_FLAG, "mode");
+    if (name != nullptr)
+        dn2cpp_throw_sr0(&dn2cpp_platform_not_supported_exception_type, DN2CPP_SR_NAMED_SYNC_PRIMITIVES);
+}
+
+Dn2CppObject* dn2cpp_event_new_linux_named(int32_t initial, int32_t mode, Dn2CppString* name, uint8_t* createdNew)
+{
+    dn2cpp_event_validate_linux_named(mode, name);
+    auto* result = dn2cpp_event_new(initial, mode, &dn2cpp_event_type);
+    if (createdNew != nullptr) *createdNew = 1;
+    return result;
+}
+
+void dn2cpp_event_init_linux_named(Dn2CppObject* receiver, int32_t initial, int32_t mode, Dn2CppString* name, uint8_t* createdNew)
+{
+    dn2cpp_event_validate_linux_named(mode, name);
+    dn2cpp_event_init(receiver, initial, mode);
+    if (createdNew != nullptr) *createdNew = 1;
+}
+
 void dn2cpp_event_init(Dn2CppObject* receiver, int32_t initial, int32_t manualReset)
 {
     if (receiver == nullptr)

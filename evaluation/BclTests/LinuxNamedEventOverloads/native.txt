@@ -1,0 +1,10 @@
+three:True:False
+four-options:True:True
+four-out:True:True:False
+five:True:True:True
+nonempty:PlatformNotSupportedException:The named version of this synchronization primitive is not supported on this platform.
+empty:PlatformNotSupportedException:The named version of this synchronization primitive is not supported on this platform.
+options:PlatformNotSupportedException:The named version of this synchronization primitive is not supported on this platform.
+out:PlatformNotSupportedException:The named version of this synchronization primitive is not supported on this platform.
+five-named:PlatformNotSupportedException:The named version of this synchronization primitive is not supported on this platform.
+invalid-mode-first:ArgumentException:mode

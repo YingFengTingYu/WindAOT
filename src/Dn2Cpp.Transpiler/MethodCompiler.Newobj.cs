@@ -1392,6 +1392,10 @@ internal sealed partial class MethodCompiler
         // hand back something that looks like it worked and shares nothing.
         if (NewobjTypeName(handle) == "System.Threading.EventWaitHandle"
             && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition
+            && TryEmitLinuxNamedEventConstructor(DecodeCtorSignature(handle), true))
+            return;
+        if (NewobjTypeName(handle) == "System.Threading.EventWaitHandle"
+            && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition
             && IsUnnamedEventConstructor(DecodeCtorSignature(handle)))
         {
             var mode = Pop();     // EventResetMode
