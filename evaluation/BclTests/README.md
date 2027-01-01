@@ -33,3 +33,36 @@ python3 evaluation/BclTests/pilot.py --source /path/to/runtime-source.tar.gz \
 With `--tool /path/to/windaot.dll --runtime-pack /path/to/locked-pack`, the pilot also exports the same assembly, uses Ninja/CMake to compile it for Linux x64, and runs its five cases individually. `--stage-only` enables reuse by other target-specific adapters. These five tests are a subset, not a claimed library coverage percentage.
 
 First verified reference result: five out of five CoreCLR (.NET 11.0.1) tests passed using the generated adapter; see `pilot-reference.json`. Native execution is pending at this checkpoint.
+
+## Upstream runner compatibility lane
+
+The real upstream NativeAOT library-test path (not just the runtime smoke tests)
+is defined in `eng/testing/tests.singlefile.targets`: it sets `PublishAot`,
+uses `SingleFileTestRunner.cs`, real xUnit v2 discovery and execution, plus
+`default.rd.xml` and `ILLink.Descriptor.xunit.xml` retention.
+This is the preferred scalable route once its framework dependencies work.
+We preserve all three upstream files by exact source hash. The candidate
+xUnit runner package version is 2.9.3 (not a reconstruction of the whole
+Arcade-based upstream build).
+
+```sh
+python3 evaluation/BclTests/official_runner.py \
+  --source /path/to/runtime-source.tar.gz \
+  --packages /path/to/pinned-xunit-v2-packages \
+  --assert-packages /path/to/pinned-microsoft-assert-package \
+  --work /tmp/bcl-official-runner --invariant
+```
+
+Use `--tool` and `--runtime-pack` to also attempt the native export and
+execution. The adapter retains the original source, descriptor/rd.xml, and
+roots both selected test classes; the missing Microsoft.DotNet.XUnitExtensions
+dependency is recorded (not needed by these five plain Facts).
+
+The unmodified official runner automatically discovered and passed 5/5
+selected cases on CoreCLR. WindAOT at main 0e432ae failed before native
+execution: `Xunit.MemberDataAttributeBase.GetFieldAccessor` calls
+`System.Reflection.TypeInfo.get_BaseType`, which lacks an intrinsic mapping.
+This is a test-runner compatibility blocker and **not five failed BCL
+cases**. The explicit direct-Fact lane remains useful while addressing such
+metadata/runner gaps, and does not silently treat skipped/undiscovered
+cases as passing. The evidence is in `official-runner-report.json`.

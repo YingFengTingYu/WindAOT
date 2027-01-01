@@ -1,0 +1,49 @@
+{
+  "upstream_revision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_source_revision": "0e432ae5f266d5847d085ac7f2179be8745fed53",
+  "platform": "linux-x64",
+  "adapter": "upstream SingleFileTestRunner, unmodified",
+  "dependencies": "xUnit runner 2.9.3 candidate with pinned Microsoft assert package; not full Arcade build",
+  "invariant_globalization": true,
+  "reference": {
+    "exit_code": 0,
+    "discovered": 5,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "cases": [
+      {
+        "name": "System.Collections.Tests.PriorityQueue_NonGeneric_Tests.PriorityQueue_DijkstraSmokeTest",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.Equals_UsesReferenceEquals",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.TypeHasNoPublicCtors",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.InstanceProperty_ReturnsSingleton",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.GetHashCode_UsesRuntimeHelpers",
+        "result": "Pass"
+      }
+    ]
+  },
+  "wind_export": {
+    "exit_code": 2,
+    "error": "error: Xunit.MemberDataAttributeBase.GetFieldAccessor: call to System.Reflection.TypeInfo::get_BaseType() has no intrinsic mapping yet [chain: Xunit.MemberDataAttributeBase.GetFieldAccessor]",
+    "warning": "warning: eng/testing/ILLink.Descriptor.xunit.xml: link.xml: assembly 'Microsoft.DotNet.XUnitExtensions' was not loaded",
+    "descriptors": "original upstream default.rd.xml and ILLink.Descriptor.xunit.xml",
+    "reflection_roots": [
+      "System.Collections.Generic.Tests.ReferenceEqualityComparerTests, OfficialBclRunner",
+      "System.Collections.Tests.PriorityQueue_NonGeneric_Tests, OfficialBclRunner"
+    ]
+  },
+  "native_executed": 0,
+  "classification": "test-infrastructure export failure, not five BCL test failures"
+}

@@ -1,0 +1,37 @@
+{
+  "revision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "runner": "src/libraries/Common/tests/SingleFileTestRunner/SingleFileTestRunner.cs",
+  "files": {
+    "src/libraries/Common/tests/SingleFileTestRunner/SingleFileTestRunner.cs": "b6bbf34826fb8f9624d8e5f127801c2022379bfaf5983d56f3fa1d8efdd1df15",
+    "eng/testing/ILLink.Descriptor.xunit.xml": "86f125fd98557919a7a711948a9f1e5f050d3c9f016e08212a9f9cb94abdc8e4",
+    "eng/testing/default.rd.xml": "9c89679e98ed7305f35ffa297af87ba4b882fb089792b6a2763cf91214adf69e",
+    "eng/testing/tests.singlefile.targets": "21c41e42e0b00df79b96bd07ab6c745aa601a4be108ec744b234b1faeab08de0"
+  },
+  "packages": [
+    {
+      "name": "xunit.abstractions.2.0.3.nupkg",
+      "sha256": "d03d72fc2df8880448f7a81bddb00e1bcb5c18f323c7e7cc69b4cfa727469403",
+      "entry": "lib/netstandard2.0/xunit.abstractions.dll",
+      "url": "https://api.nuget.org/v3-flatcontainer/xunit.abstractions/2.0.3/xunit.abstractions.2.0.3.nupkg"
+    },
+    {
+      "name": "xunit.extensibility.core.2.9.3.nupkg",
+      "sha256": "99ca555fe9b447b1747aff426819db6a2f60b6ee0655caa28c4b91a9ef3d0f48",
+      "entry": "lib/netstandard1.1/xunit.core.dll",
+      "url": "https://api.nuget.org/v3-flatcontainer/xunit.extensibility.core/2.9.3/xunit.extensibility.core.2.9.3.nupkg"
+    },
+    {
+      "name": "xunit.extensibility.execution.2.9.3.nupkg",
+      "sha256": "dabc4cb360ede1c01c98e14cc0fe587774693f40679a22fc71794acac5d8d23c",
+      "entry": "lib/netstandard1.1/xunit.execution.dotnet.dll",
+      "url": "https://api.nuget.org/v3-flatcontainer/xunit.extensibility.execution/2.9.3/xunit.extensibility.execution.2.9.3.nupkg"
+    },
+    {
+      "name": "xunit.runner.utility.2.9.3.nupkg",
+      "sha256": "42496001be8eec7e178767e6ef613a1f87dc3b41dc6f598f7d24ce93f6bbf440",
+      "entry": "lib/netcoreapp1.0/xunit.runner.utility.netcoreapp10.dll",
+      "url": "https://api.nuget.org/v3-flatcontainer/xunit.runner.utility/2.9.3/xunit.runner.utility.2.9.3.nupkg"
+    }
+  ],
+  "dependency_note": "xUnit v2 2.9.3 is a candidate compatible runner version; the precise Arcade-pinned runner package version has not been reconstructed. Microsoft assertion package is pinned separately in pilot.json."
+}
