@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dn2cpp_xp.h"
+#include <cwchar>
 #include <string>
 #include <vector>
 
@@ -31,17 +32,50 @@ inline int default_name(wchar_t* buffer, int capacity)
     return static_cast<int>(name.size() + 1);
 }
 
-inline std::vector<std::wstring>& locale_names()
+struct Locale
 {
-    static std::vector<std::wstring> names;
+    LCID id;
+    std::wstring name;
+};
+
+inline std::vector<Locale>& locales()
+{
+    static std::vector<Locale> names;
     return names;
 }
 
 inline BOOL CALLBACK add_locale(LPWSTR value)
 {
-    auto name = locale_name(static_cast<LCID>(wcstoul(value, nullptr, 16)));
-    if (!name.empty()) locale_names().push_back(name);
+    auto id = static_cast<LCID>(wcstoul(value, nullptr, 16));
+    auto name = locale_name(id);
+    if (!name.empty()) locales().push_back({id, name});
     return TRUE;
+}
+
+inline LCID lookup(const wchar_t* name, bool& neutral)
+{
+    neutral = false;
+    if (!name) return ::GetUserDefaultLCID();
+    if (!*name) return LOCALE_INVARIANT;
+    // EnumSystemLocalesW has no context argument. C++11 once-only
+    // initialization publishes the completed list to concurrent readers.
+    static const BOOL ok = ::EnumSystemLocalesW(add_locale, LCID_SUPPORTED);
+    if (!ok) return 0;
+    size_t length = std::wcslen(name);
+    LCID fallback = 0;
+    for (const auto& entry : locales())
+    {
+        if (!_wcsicmp(entry.name.c_str(), name)) return entry.id;
+        if ((entry.name.size() > length && entry.name[length] == L'-' &&
+                !_wcsnicmp(entry.name.c_str(), name, length)) ||
+            (!_wcsicmp(name, L"zh-Hans") && entry.name == L"zh-CN") ||
+            (!_wcsicmp(name, L"zh-Hant") && entry.name == L"zh-TW"))
+            if (!fallback || SUBLANGID(LANGIDFROMLCID(entry.id)) == SUBLANG_DEFAULT)
+                fallback = entry.id;
+    }
+    neutral = fallback != 0;
+    if (!fallback) ::SetLastError(ERROR_INVALID_PARAMETER);
+    return fallback;
 }
 
 inline bool supports(const std::wstring& name)
@@ -53,18 +87,8 @@ inline bool supports(const std::wstring& name)
         wchar_t locale[LOCALE_NAME_MAX_LENGTH];
         return query(name.c_str(), 0x5c /* LOCALE_SNAME */, locale, LOCALE_NAME_MAX_LENGTH) != 0;
     }
-    // EnumSystemLocalesW has no context argument. C++11 once-only
-    // initialization publishes the completed list to concurrent readers.
-    static const BOOL ok = ::EnumSystemLocalesW(add_locale, LCID_SUPPORTED);
-    if (!ok) return false;
-    for (const auto& candidate : locale_names())
-    {
-        if (candidate == name || (candidate.size() > name.size() && candidate[name.size()] == L'-' &&
-            candidate.compare(0, name.size(), name) == 0)) return true;
-        if ((name == L"zh-Hans" && candidate == L"zh-CN") ||
-            (name == L"zh-Hant" && candidate == L"zh-TW")) return true;
-    }
-    return false;
+    bool neutral;
+    return lookup(name.c_str(), neutral) != 0;
 }
 }
 #endif

@@ -5,13 +5,8 @@
 #if !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0602
 extern "C" intptr_t WINAPI dn2cpp_win_LoadLibraryExW(void* filename, intptr_t file, int32_t flags)
 {
-    auto name = static_cast<LPCWSTR>(filename);
-    HMODULE module = ::LoadLibraryExW(name, reinterpret_cast<HANDLE>(file), flags);
-    if (!module && ::GetLastError() == ERROR_INVALID_PARAMETER && name && !file &&
-        flags == LOAD_LIBRARY_SEARCH_SYSTEM32 &&
-        (!_wcsicmp(name, L"ws2_32.dll") || !_wcsicmp(name, L"kernel32.dll") ||
-         !_wcsicmp(name, L"advapi32.dll") || !_wcsicmp(name, L"ntdll.dll")))
-        module = dn2cpp_desktop::system_library(name);
+    HMODULE module = dn2cpp_desktop::load_library(static_cast<LPCWSTR>(filename),
+        reinterpret_cast<HANDLE>(file), flags);
     return reinterpret_cast<intptr_t>(module);
 }
 #endif

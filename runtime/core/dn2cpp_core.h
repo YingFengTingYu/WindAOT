@@ -6392,6 +6392,9 @@ using Dn2CppPInvokeResolverInvoke = intptr_t (*)(
     int32_t searchPathHasValue, int32_t searchPathValue);
 void dn2cpp_pinvoke_set_resolver(const char* assemblyName, Dn2CppObject* resolver,
     Dn2CppPInvokeResolverInvoke invoke);
+#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0601
+void* dn2cpp_win_calendar_import(const char* name);
+#endif
 void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
     const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling = 0);
 // The string-only NativeLibrary overload is a path load and probes exactly the

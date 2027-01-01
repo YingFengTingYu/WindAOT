@@ -9595,10 +9595,15 @@ internal sealed partial class CppEmitter
                 .Select(symbol => $"dn2cpp_native_library_get_symbol(module, dn2cpp_string_from_chars(u\"{symbol}\", {symbol.Length}))"));
             sb.AppendLine("inline bool dn2cpp_calendar_nls_available() {");
             sb.AppendLine("    static const bool available = []() -> bool {");
+            sb.AppendLine("#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0601");
+            sb.AppendLine("        return " + string.Join(" && ", CoreIntrinsics.CalendarImports
+                .Select(symbol => $"dn2cpp_win_calendar_import(\"{symbol}\")")) + ";");
+            sb.AppendLine("#else");
             sb.AppendLine("        void* module = dn2cpp_native_library_load_name(\"kernel32.dll\", 0, 1, 0x800);");
             sb.AppendLine("        if (!module) return false;");
             sb.AppendLine($"        bool ok = {exports};");
             sb.AppendLine("        dn2cpp_native_library_free(module); return ok;");
+            sb.AppendLine("#endif");
             sb.AppendLine("    }();");
             sb.AppendLine("    return available;");
             sb.AppendLine("}");

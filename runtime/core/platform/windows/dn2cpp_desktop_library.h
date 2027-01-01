@@ -22,5 +22,16 @@ inline HMODULE system_library(const wchar_t* name)
     std::wmemcpy(path + size, name, length + 1);
     return ::LoadLibraryW(path);
 }
+
+inline HMODULE load_library(LPCWSTR name, HANDLE file, DWORD flags)
+{
+    HMODULE module = ::LoadLibraryExW(name, file, flags);
+    if (!module && ::GetLastError() == ERROR_INVALID_PARAMETER && name && !file &&
+        flags == LOAD_LIBRARY_SEARCH_SYSTEM32 &&
+        (!_wcsicmp(name, L"ws2_32.dll") || !_wcsicmp(name, L"kernel32.dll") ||
+         !_wcsicmp(name, L"advapi32.dll") || !_wcsicmp(name, L"ntdll.dll")))
+        module = system_library(name);
+    return module;
+}
 }
 #endif

@@ -35,6 +35,7 @@
 // are project-wide compile definitions (runtime/CMakeLists.txt's MSVC arm), not
 // repeated here — see platform/windows/dn2cpp_pal_windows.cpp's header comment.
 #include <windows.h>
+#include "platform/windows/dn2cpp_desktop_library.h"
 #include <objbase.h> // CoTaskMemFree
 #include <io.h>     // _setmode / _fileno — put stdout/stderr in binary mode at init
 #include <fcntl.h>  // _O_BINARY
@@ -1208,6 +1209,8 @@ static void* dn2cpp_native_load_exact(const std::string& name, uint32_t flags = 
     if (flags || wide.find_first_of(L":/\\") != std::wstring::npos)
         return nullptr;
     return static_cast<void*>(::LoadPackagedLibrary(wide.c_str(), 0));
+#elif _WIN32_WINNT < 0x0602
+    return dn2cpp_desktop::load_library(wide.c_str(), nullptr, flags);
 #else
     return static_cast<void*>(::LoadLibraryExW(wide.c_str(), nullptr,
         static_cast<DWORD>(flags)));
@@ -1489,6 +1492,14 @@ void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
                 return windaot_windows_import(moduleName, name);
             }, entryPoint, spelling))
             return symbol;
+#endif
+#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0601
+    // Restrict the NLS adapters to the framework's exact System32 imports.
+    // An application resolver and NativeLibrary.GetExport keep native semantics.
+    if (!handle && searchPathHasValue && searchPathValue == 0x800 && !spelling &&
+        !std::strcmp(assemblyName, "System.Private.CoreLib") && !std::strcmp(moduleName, "kernel32.dll"))
+        if (void* calendar = dn2cpp_win_calendar_import(entryPoint))
+            return calendar;
 #endif
     if (handle == nullptr)
         handle = dn2cpp_native_library_load_name(moduleName, 1,
