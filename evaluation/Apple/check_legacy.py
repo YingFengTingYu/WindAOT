@@ -21,7 +21,7 @@ def hosts(opt, root, sdk, sdk_version):
         console = name == "UIKitConsole"
         obj = root / (name + ".o")
         arc = ["-fobjc-arc"] if console and version(opt.min_os) >= (5, 0, 0) else []
-        run("xcrun", "--sdk", "iphoneos", "clang", "-target", f"{opt.target}-apple-ios{opt.min_os}",
+        run("xcrun", "clang", "-target", f"{opt.target}-apple-ios{opt.min_os}",
             "-isysroot", sdk, "-Werror=unguarded-availability", *arc, "-c", templates / (name + ".m"), "-o", obj)
         run("cmake", f"-Dimage={obj}", f"-Darch={opt.target}", "-Dplatform=2",
             f"-Dminimum={opt.min_os}", f"-Dsdk={sdk_version}", "-P", templates / "CheckMachO.cmake")
@@ -48,18 +48,22 @@ def check_archive(opt, build, rid, sdk_version):
     commands = run("xcrun", "otool", "-l", library).stdout
     objects = commands.count("Load command 0\n")
     mac = rid.startswith("osx-")
-    system, names = ("MACOSX", {"1", "MACOS"}) if mac else ("IPHONEOS", {"2", "IOS"})
-    platforms = re.findall(r"^ +platform (\S+)$", commands, re.MULTILINE)
-    require(objects and commands.count(f"cmd LC_VERSION_MIN_{system}\n") + len(platforms) == objects
-            and all(p in names for p in platforms), "Wrong archive platform")
-    for key, expected in (("(?:version|minos)", opt.min_os), ("sdk", sdk_version)):
-        values = re.findall(rf"^ +{key} (\S+)$", commands, re.MULTILINE)
-        require(len(values) == objects and all(version(x) == version(expected) for x in values),
-                f"Incorrect {key} in the archive")
+    system, names = ("MACOSX", "1|MACOS") if mac else ("IPHONEOS", "2|IOS")
+    records = re.findall(rf"cmd LC_(?:VERSION_MIN_{system}\s+cmdsize \d+\s+version|"
+                         rf"BUILD_VERSION\s+cmdsize \d+\s+platform (?:{names})\s+minos)"
+                         r"\s+([\d.]+)\s+sdk (\S+)", commands)
+    require(objects and len(records) == objects, "Wrong archive platform")
+    # An external PAL can be built for an older deployment with a different
+    # SDK. The generated project is checked separately before merging.
+    minimum = version(opt.min_os)
+    require(all((0, 0, 0) < version(v) <= minimum for v, _ in records),
+            "Incorrect minimum in the archive")
+    require(any(version(v) == minimum and re.fullmatch(r"[\d.]+", sdk) and version(sdk) == version(sdk_version)
+                for v, sdk in records), "No object from the selected SDK and deployment")
     state = "unlinked archive only"
     if opt.run_host:
         host = build / "native-host"
-        run("xcrun", "--sdk", "macosx", "clang++", "-std=c++11", "-arch", opt.target,
+        run("xcrun", "clang++", "-std=c++11", "-arch", opt.target,
             "-isysroot", opt.sysroot.resolve(), f"-mmacosx-version-min={opt.min_os}",
             HERE / "NativeHost.cpp", library, "@" + str(library.with_suffix(".rsp")), "-o", host)
         for gc in ("0", "1"):

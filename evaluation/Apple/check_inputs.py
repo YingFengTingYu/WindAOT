@@ -19,6 +19,27 @@ def archive(root, sdk, arch, version="15.0"):
     return lib
 
 
+def check_members(root, sdk_version, device, arm, x64, newer):
+    # A native dependency can be replaced after export. The archive's CPU
+    # alone cannot distinguish two arm64 targets or their deployment floors.
+    inputs, output = root / "native inputs.txt", root / "delivered.a"
+    script = HERE.parents[1] / "src/WindAOT/templates/apple/StaticLibrary.cmake"
+
+    def merge(project, dependency, minimum, error=None):
+        inputs.write_text(f"{project}\n{dependency}\n")
+        run("cmake", "-Dxcrun=/usr/bin/xcrun", "-Darch=arm64", "-Dplatform=7",
+            f"-Dminimum={minimum}", f"-Dsdk={sdk_version}", f"-Dinputs={inputs}",
+            f"-Doutput={output}", "-P", script, expect_error=error)
+
+    merge(newer, arm, "16.0")
+    valid = output.read_bytes()
+    merge(arm, device, "15.0", "Wrong deployment command")
+    merge(arm, newer, "15.0", "Deployment target")
+    merge(arm, x64, "15.0", "Missing arm64 slice")
+    merge(arm, newer, "16.0", "Deployment target")
+    require(output.read_bytes() == valid, "A failed merge replaced the delivered library")
+
+
 def check_resources(project, root):
     bundle = root / "test.app"
     bundle.mkdir()
@@ -142,6 +163,7 @@ def check(tool, pack, root):
     # its settings. Even on the same CPU, a device SDK must be rejected.
     source = root / "standalone"
     version = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version").stdout.strip()
+    check_members(root, version, device, arm, x64, newer)
     run(*sim, "--apple-sdk", version, "-o", source)
     check_resources(source, root)
     for sdk in ("iphonesimulator", "iphoneos"):

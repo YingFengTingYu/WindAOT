@@ -2,17 +2,33 @@
 # matching static PAL. CMake's normal STATIC_LIBRARY target alone archives
 # just the first of these. Keep system frameworks as consumer dependencies.
 if(CMAKE_SCRIPT_MODE_FILE)
+    include("${CMAKE_CURRENT_LIST_DIR}/CheckMachO.cmake")
     # Some Xcode libtool versions only warn when an input cannot be
     # opened, producing a valid archive with the runtime silently missing.
     file(STRINGS "${inputs}" archives ENCODING UTF-8)
+    list(GET archives 0 generated)
     foreach(archive IN LISTS archives)
         if(NOT EXISTS "${archive}")
             message(FATAL_ERROR "Missing Apple static library input: ${archive}")
         endif()
+        if(archive STREQUAL generated)
+            # WindAOT's own objects must use the exact exported SDK and minimum.
+            wind_apple_check_image("${archive}" FALSE)
+        else()
+            # libtool -arch_only silently skips incompatible inputs. Accept
+            # universal dependencies only if they contain the selected CPU.
+            execute_process(COMMAND "${xcrun}" lipo "${archive}" -verify_arch "${arch}" RESULT_VARIABLE status)
+            if(NOT status EQUAL 0)
+                message(FATAL_ERROR "Missing ${arch} slice in ${archive}.")
+            endif()
+        endif()
     endforeach()
+    # Prebuilt dependencies may use another SDK and an earlier deployment
+    # target. Check the merged members before replacing the delivered archive.
     execute_process(COMMAND "${xcrun}" libtool -static -arch_only "${arch}"
-        -no_warning_for_no_symbols -o "${output}" -filelist "${inputs}" COMMAND_ERROR_IS_FATAL ANY)
-    execute_process(COMMAND "${xcrun}" lipo -verify_arch "${arch}" "${output}" COMMAND_ERROR_IS_FATAL ANY)
+        -no_warning_for_no_symbols -o "${inputs}.a" -filelist "${inputs}" COMMAND_ERROR_IS_FATAL ANY)
+    wind_apple_check_image("${inputs}.a" TRUE)
+    file(RENAME "${inputs}.a" "${output}")
     return()
 endif()
 
@@ -73,11 +89,13 @@ function(wind_apple_static target)
         # no generated C++ object needs to be compiled again.
         file(GLOB_RECURSE runfiles CONFIGURE_DEPENDS LIST_DIRECTORIES false "${_wind_root}/runfiles/*")
         set(rule OUTPUT "${output}" "${response}"
-            DEPENDS ${target} ${archives} ${runfiles} "${inputs}" "${flags}" "${CMAKE_CURRENT_FUNCTION_LIST_FILE}")
+            DEPENDS ${target} ${archives} ${runfiles} "${inputs}" "${flags}" "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
+                "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CheckMachO.cmake")
     endif()
     add_custom_command(${rule}
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${bin}"
         COMMAND "${CMAKE_COMMAND}" "-Dxcrun=${_wind_xcrun}" "-Darch=${_wind_nativeArchitecture}"
+            "-Dplatform=${_wind_machPlatform}" "-Dminimum=${_wind_minOS}" "-Dsdk=${_wind_sdk_version}"
             "-Dinputs=${inputs}" "-Doutput=${output}" -P "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
         COMMAND "${CMAKE_COMMAND}" -E copy "${flags}" "${response}"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_wind_root}/runfiles" "${bin}" VERBATIM)
