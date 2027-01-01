@@ -1,0 +1,532 @@
+{
+  "Microsoft.Bcl.Memory.Tests": {
+    "project": "src/libraries/Microsoft.Bcl.Memory/tests/Microsoft.Bcl.Memory.Tests.csproj",
+    "assembly": "Microsoft.Bcl.Memory.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "native_differences",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 12.77,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 38.75,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 0,
+        "elapsed": 22.01,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 0,
+        "elapsed": 98.6,
+        "log": "wind-export.log"
+      },
+      "configure-shared-runtime": {
+        "exit": 0,
+        "elapsed": 3.55,
+        "log": "configure-shared-runtime.log"
+      },
+      "native-build": {
+        "exit": 0,
+        "elapsed": 286.54,
+        "log": "native-build.log"
+      },
+      "elf": {
+        "exit": 0,
+        "elapsed": 0.01,
+        "log": "elf.log"
+      },
+      "native": {
+        "exit": 1,
+        "elapsed": 26.74,
+        "log": "native.log"
+      }
+    },
+    "reference": {
+      "name": "Microsoft.Bcl.Memory.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "08:15:13",
+      "total": "550",
+      "passed": "550",
+      "failed": "0",
+      "skipped": "0",
+      "time": "21.623",
+      "errors": "0"
+    },
+    "native": {
+      "name": "Microsoft.Bcl.Memory.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "08:22:03",
+      "total": "550",
+      "passed": "396",
+      "failed": "154",
+      "skipped": "0",
+      "time": "26.665",
+      "errors": "0"
+    },
+    "native_failure_types": {
+      "System.DllNotFoundException": 154
+    },
+    "retry": "All 154 failures were DllNotFoundException in BoundedMemory native guard helper. Retry with official libSystem.Native.so solely as test dependency."
+  },
+  "Microsoft.Extensions.Caching.Abstractions.Tests": {
+    "project": "src/libraries/Microsoft.Extensions.Caching.Abstractions/tests/Microsoft.Extensions.Caching.Abstractions.Tests.csproj",
+    "assembly": "Microsoft.Extensions.Caching.Abstractions.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "managed_built",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 6.06,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 14.31,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 0,
+        "elapsed": 1.37,
+        "log": "reference.log"
+      }
+    },
+    "reference": {
+      "name": "Microsoft.Extensions.Caching.Abstractions.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "08:27:28",
+      "total": "15",
+      "passed": "15",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.205",
+      "errors": "0"
+    }
+  },
+  "Microsoft.Bcl.Numerics.Tests": {
+    "project": "src/libraries/Microsoft.Bcl.Numerics/tests/Microsoft.Bcl.Numerics.Tests.csproj",
+    "assembly": "Microsoft.Bcl.Numerics.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "managed_build_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 10.17,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 1,
+        "elapsed": 8.68,
+        "log": "managed-build.log"
+      },
+      "build-support-projects": {
+        "exit": 0,
+        "elapsed": 35.35,
+        "log": "build-support-projects.log"
+      },
+      "managed-build-retry": {
+        "exit": 1,
+        "elapsed": 5.33,
+        "log": "managed-build-retry.log"
+      }
+    }
+  },
+  "Common.Tests": {
+    "project": "src/libraries/Common/tests/Common.Tests.csproj",
+    "assembly": "Common.Tests",
+    "tfm": "net11.0-linux",
+    "target": "linux-x64",
+    "state": "export_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 7.73,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 31.79,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 0,
+        "elapsed": 73.92,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 189.97,
+        "log": "wind-export.log"
+      }
+    },
+    "reference": {
+      "name": "Common.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "07:56:49",
+      "total": "1474",
+      "passed": "1473",
+      "failed": "0",
+      "skipped": "1",
+      "time": "71.569",
+      "errors": "0"
+    },
+    "last_error": "error: External type Microsoft.CodeAnalysis.Text.SourceText is not supported yet"
+  },
+  "Microsoft.Bcl.Cryptography.Tests": {
+    "project": "src/libraries/Microsoft.Bcl.Cryptography/tests/Microsoft.Bcl.Cryptography.Tests.csproj",
+    "assembly": "Microsoft.Bcl.Cryptography.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "export_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 11.79,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 1,
+        "elapsed": 20.99,
+        "log": "managed-build.log"
+      },
+      "build-support-projects": {
+        "exit": 0,
+        "elapsed": 144.43,
+        "log": "build-support-projects.log"
+      },
+      "managed-build-retry": {
+        "exit": 0,
+        "elapsed": 73.98,
+        "log": "managed-build-retry.log"
+      },
+      "reference": {
+        "exit": null,
+        "outcome": "timeout",
+        "elapsed": 300.03,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 157.52,
+        "log": "wind-export.log"
+      }
+    },
+    "last_error": "error: System.ClientModel.Internal.SseReconnectingStream.CreateLinkedCancellationSource: call to System.Threading.CancellationTokenSource::CreateLinkedTokenSource(System.ReadOnlySpan_System_Threading_CancellationToken) has no intrinsic mapping yet [chain: System.ClientModel.Internal.SseReconnectingStream.CreateLinkedCancellationSource <- System.ClientModel.Internal.SseReconnectingStream.Read <- Azure.Core.Pipeline.SseHttpPipelineResponseHandler.WrapResponse <- <WrapInitialResponseAsync>d__20.MoveNext <- Azure.Core.Pipeline.SseHttpPipelineResponseHandler.WrapInitialResponseAsync <- <CompleteSseSendAsync>d__17.MoveNext <- Azure.Core.Pipeline.HttpPipeline.CompleteSseSendAsync <- Azure.Core.Pipeline.HttpPipeline.SendAsync <- <SendRequestAsync>d__19.MoveNext <- Azure.Core.Pipeline.HttpPipeline.SendRequestAsync <- <SendAsync>d__2.MoveNext <- Azure.Core.HttpPipelineMessageHandler.SendAsync <- Azure.Identity.HttpPipelineClientFactory.GetHttpClient <- Microsoft.Identity.Client.Http.HttpManager.GetHttpClient <- <ExecuteAsync>d__11.MoveNext <- Microsoft.Identity.Client.Http.HttpManager.ExecuteAsync <- <SendRequestAsync>d__8.MoveNext <- Microsoft.Identity.Client.Http.HttpManager.SendRequestAsync <- <ValidateAuthorityAsync>d__2.MoveNext <- Microsoft.Identity.Client.Instance.Validation.AdfsAuthorityValidator.ValidateAuthorityAsync <- AuthorityInfoHelper.CreateAuthorityValidator <- <ValidateA"
+  },
+  "System.Collections.Tests": {
+    "project": "src/libraries/System.Collections/tests/System.Collections.Tests.csproj",
+    "assembly": "System.Collections.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "export_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 37.19,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 52.47,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 0,
+        "elapsed": 200.02,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 0.37,
+        "log": "wind-export.log"
+      }
+    },
+    "reference": {
+      "name": "System.Collections.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "08:05:37",
+      "total": "51826",
+      "passed": "51826",
+      "failed": "0",
+      "skipped": "0",
+      "time": "192.351",
+      "errors": "0"
+    },
+    "last_error": "windaot: Local runtime asset '/workspace/scratch/b2aa4140656f/bcl-matrix/official-runtime/artifacts/bin/System.Collections.Tests/Release/net11.0/publish/System.Runtime.Serialization.Formatters.dll' conflicts with linux-x64 implementation '/workspace/scratch/b2aa4140656f/bcl-matrix/packs/linux-x64/layers/464edcb4f3a2ef0749057b0dd9b3d8b9f04acfc5e971522836748a8c183b3c59/System.Runtime.Serialization.Formatters.dll'.",
+    "built_in_reference_without_external_formatter": {
+      "name": "System.Collections.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "08:12:03",
+      "total": "51826",
+      "passed": "51522",
+      "failed": "304",
+      "skipped": "0",
+      "time": "133.330",
+      "errors": "0"
+    },
+    "formatter_assembly_identity": [
+      "packs/linux-x64/layers/464edcb4f3a2ef0749057b0dd9b3d8b9f04acfc5e971522836748a8c183b3c59/System.Runtime.Serialization.Formatters.dll: System.Runtime.Serialization.Formatters, Version=8.1.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",
+      "dotnet/shared/Microsoft.NETCore.App/11.0.1/System.Runtime.Serialization.Formatters.dll: System.Runtime.Serialization.Formatters, Version=8.1.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",
+      "official-runtime/artifacts/bin/System.Runtime.Serialization.Formatters/Release/net10.0/System.Runtime.Serialization.Formatters.dll: System.Runtime.Serialization.Formatters, Version=11.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a"
+    ],
+    "interpretation": "Upstream explicitly supplies functional BinaryFormatter version 11.0.0.0. Both installed .NET 11 and locked WindAOT pack provide framework assembly 8.1.0.0. Removing external test asset breaks 304 CoreCLR cases (FileNotFoundException); setup conflict, not WindAOT BCL functional failure."
+  },
+  "Microsoft.CSharp.Tests": {
+    "project": "src/libraries/Microsoft.CSharp/tests/Microsoft.CSharp.Tests.csproj",
+    "assembly": "Microsoft.CSharp.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "export_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 7.13,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 18.63,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 0,
+        "elapsed": 20.61,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 47.05,
+        "log": "wind-export.log"
+      }
+    },
+    "reference": {
+      "name": "Microsoft.CSharp.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "08:25:59",
+      "total": "4802",
+      "passed": "4802",
+      "failed": "0",
+      "skipped": "0",
+      "time": "20.142",
+      "errors": "0"
+    },
+    "last_error": "error: input type 'System.Runtime.CompilerServices.IsExternalInit' in assembly 'Microsoft.CSharp.Tests' conflicts with a CoreLib/runtime type identity"
+  },
+  "Microsoft.Bcl.AsyncInterfaces.Tests": {
+    "project": "src/libraries/Microsoft.Bcl.AsyncInterfaces/tests/Microsoft.Bcl.AsyncInterfaces.Tests.csproj",
+    "assembly": "Microsoft.Bcl.AsyncInterfaces.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "managed_build_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 3.96,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 1,
+        "elapsed": 6.3,
+        "log": "managed-build.log"
+      }
+    }
+  },
+  "Microsoft.Bcl.TimeProvider.Tests": {
+    "project": "src/libraries/Microsoft.Bcl.TimeProvider/tests/Microsoft.Bcl.TimeProvider.Tests.csproj",
+    "assembly": "Microsoft.Bcl.TimeProvider.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "export_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 7.53,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 1,
+        "elapsed": 7.72,
+        "log": "managed-build.log"
+      },
+      "build-support-projects": {
+        "exit": 0,
+        "elapsed": 22.04,
+        "log": "build-support-projects.log"
+      },
+      "managed-build-retry": {
+        "exit": 0,
+        "elapsed": 15.27,
+        "log": "managed-build-retry.log"
+      },
+      "reference": {
+        "exit": 0,
+        "elapsed": 6.77,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 63.08,
+        "log": "wind-export.log"
+      }
+    },
+    "reference": {
+      "name": "Microsoft.Bcl.TimeProvider.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "08:24:23"
+    },
+    "last_error": "error: Tests.System.TimeProviderTests.InvokeCallbackFromCreateTimer: call to System.Threading.Tasks.Task::WaitAsync(System.TimeSpan, System.TimeProvider) has no intrinsic mapping yet [chain: Tests.System.TimeProviderTests.InvokeCallbackFromCreateTimer]"
+  },
+  "System.Collections.Immutable.Tests": {
+    "project": "src/libraries/System.Collections.Immutable/tests/System.Collections.Immutable.Tests.csproj",
+    "assembly": "System.Collections.Immutable.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "managed_build_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 33.81,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 1,
+        "elapsed": 6.78,
+        "log": "managed-build.log"
+      }
+    }
+  },
+  "System.Runtime.Extensions.Tests": {
+    "project": "src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System.Runtime.Extensions.Tests.csproj",
+    "assembly": "System.Runtime.Extensions.Tests",
+    "tfm": "net11.0-unix",
+    "target": "linux-x64",
+    "state": "export_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 4.23,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 49.25,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 1,
+        "elapsed": 7.17,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 121.59,
+        "log": "wind-export.log"
+      }
+    },
+    "reference": {
+      "name": "System.Runtime.Extensions.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "08:09:47",
+      "total": "8448",
+      "passed": "8374",
+      "failed": "12",
+      "skipped": "62",
+      "time": "5.893",
+      "errors": "0"
+    },
+    "last_error": "error: System.Tests.ConvertTests.IsDBNullTest: call to System.Convert::IsDBNull(Object) has no intrinsic mapping yet [chain: System.Tests.ConvertTests.IsDBNullTest]"
+  },
+  "System.Memory.Tests": {
+    "project": "src/libraries/System.Memory/tests/System.Memory.Tests.csproj",
+    "assembly": "System.Memory.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "managed_reference_no_xml",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 6.05,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 27.05,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": null,
+        "outcome": "timeout",
+        "elapsed": 300.13,
+        "log": "reference.log"
+      }
+    }
+  },
+  "System.Threading.Tests": {
+    "project": "src/libraries/System.Threading/tests/System.Threading.Tests.csproj",
+    "assembly": "System.Threading.Tests",
+    "tfm": "net11.0",
+    "target": "linux-x64",
+    "state": "export_failed",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 9.53,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 34.78,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 1,
+        "elapsed": 48.84,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 236.14,
+        "log": "wind-export.log"
+      }
+    },
+    "reference": {
+      "name": "System.Threading.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-assembly, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "07:51:25",
+      "total": "735",
+      "passed": "689",
+      "failed": "36",
+      "skipped": "10",
+      "time": "46.444",
+      "errors": "0"
+    },
+    "last_error": "error: newobj of external type System.Threading.EventWaitHandle is not supported yet"
+  }
+}

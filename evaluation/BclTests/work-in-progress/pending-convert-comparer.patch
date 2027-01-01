@@ -1,0 +1,154 @@
+diff --git a/src/Dn2Cpp.Transpiler/Compilation.Reachability.cs b/src/Dn2Cpp.Transpiler/Compilation.Reachability.cs
+index e334a56..f74491d 100644
+--- a/src/Dn2Cpp.Transpiler/Compilation.Reachability.cs
++++ b/src/Dn2Cpp.Transpiler/Compilation.Reachability.cs
+@@ -1258,22 +1258,33 @@ internal sealed partial class Compilation
+ 
+     private void ReachParameterDefaultSentinels()
+     {
+-        if (ReflectionDBNullValue != null) return;
+-        var owner = FindClassByFullName("System.DBNull");
+-        if (owner?.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib")) return;
+-        EnsureCompleted(owner);
+-        ReflectionDBNullValue = owner.Fields.FirstOrDefault(f => f.IsStatic && f.Name == "Value");
++        if (ReflectionDBNullValue != null && ReflectionMissingValue != null) return;
++        if (ReflectionDBNullValue == null)
++        {
++            var owner = FindClassByFullName("System.DBNull");
++            if (owner?.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib")) return;
++            EnsureCompleted(owner);
++            ReflectionDBNullValue = owner.Fields.FirstOrDefault(f => f.IsStatic && f.Name == "Value");
++        }
+         if (ReflectionDBNullValue == null) return;
+-        ReachCctor(owner);
++        ReachCctor(ReflectionDBNullValue.DeclaringClass);
+         ReachCctor(ReflectionMissingOwner());
+     }
+ 
+     private ClassInfo ReflectionStaticFieldOwner(ClassInfo owner, string name)
+     {
+-        if (owner.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib")
+-            || (owner.FullName, name) is not (("System.Type", "Missing") or ("System.Reflection.Missing", "Value")))
++        if (owner.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib"))
+             return owner;
+-        return ReflectionMissingOwner();
++        if ((owner.FullName, name) is ("System.Convert", "DBNull"))
++        {
++            // CoreLib's public readonly sentinel is initialized to DBNull.Value.
++            ReachParameterDefaultSentinels();
++            return ReflectionDBNullValue?.DeclaringClass
++                ?? throw new NotSupportedException("Convert.DBNull requires the loaded DBNull.Value definition.");
++        }
++        if ((owner.FullName, name) is ("System.Type", "Missing") or ("System.Reflection.Missing", "Value"))
++            return ReflectionMissingOwner();
++        return owner;
+     }
+ 
+     private ClassInfo ReflectionMissingOwner()
+diff --git a/src/Dn2Cpp.Transpiler/CoreIntrinsics.Intercepts.cs b/src/Dn2Cpp.Transpiler/CoreIntrinsics.Intercepts.cs
+index cfc50dd..f2f1434 100644
+--- a/src/Dn2Cpp.Transpiler/CoreIntrinsics.Intercepts.cs
++++ b/src/Dn2Cpp.Transpiler/CoreIntrinsics.Intercepts.cs
+@@ -1189,6 +1189,17 @@ internal static partial class CoreIntrinsics
+     internal static bool IsMemberMetadataDefinitionBase(MethodInfo method) =>
+         method.DeclaringClass.FullName == "System.Reflection.MemberInfo" && IsMemberMetadataDefinition(method);
+ 
++    // The CoreLib factory builds a real delegate-backed comparer. Keep its
++    // managed body (including null checks, fallback hash delegate and key-selector
++    // closures), while Default retains its existing specialized lowering.
++    internal static bool IsEqualityComparerFactory(MethodInfo method) =>
++        method.Name == "Create" && method.IsStatic && method.Rva != 0
++        && IsCoreLibCollectionOfOne(method.DeclaringClass, "EqualityComparer`1")
++        && method.Signature.ParameterTypes.Length == 2
++        && method.Signature.GenericParameterCount is 0 or 1
++        && method.Signature.ReturnType.Class is { } cls
++        && IsCoreLibCollectionOfOne(cls, "EqualityComparer`1");
++
+     // The IEqualityComparer<T> members a callvirt lowers through the comparer dispatch.
+     internal static bool IsGenericEqualityComparerMember(MethodInfo method) =>
+         !method.IsStatic && method.Name is ("Equals" or "GetHashCode") && method.DeclaringClass.IsInterface
+@@ -4019,6 +4030,7 @@ internal static partial class CoreIntrinsics
+             opaque: OpaqueRow.Listed, extra: IsPlainArrayFactory),
+         new(CallableBody.Ordinary, CallableBinding.ArrayEnumerator, typeGate: "System.Array",
+             nameGate: "GetEnumerator", extra: static m => m.Signature.ParameterTypes.Length == 0),
++        new(CallableBody.RealBody, nameGate: "Create", extra: IsEqualityComparerFactory),
+         new(CallableBody.Ordinary, CallableBinding.DefaultEqualityComparer,
+             extra: IsGenericEqualityComparerMember),
+         new(CallableBody.Ordinary, CallableBinding.TaskSchedulerPoolSlot,
+diff --git a/src/Dn2Cpp.Transpiler/MethodCompiler.cs b/src/Dn2Cpp.Transpiler/MethodCompiler.cs
+index 42d721c..0b96a8a 100644
+--- a/src/Dn2Cpp.Transpiler/MethodCompiler.cs
++++ b/src/Dn2Cpp.Transpiler/MethodCompiler.cs
+@@ -2926,11 +2926,18 @@ internal sealed partial class MethodCompiler : IEvalStack
+         return true;
+     }
+ 
+-    private FieldInfo ReflectionStaticFieldAlias(FieldInfo field) =>
+-        field.DeclaringClass.FullName == "System.Type" && field.Name == "Missing"
+-            && field.DeclaringClass.Module.AssemblyName is "System.Private.CoreLib" or "mscorlib"
+-        ? _c.ReflectionMissingValue ?? throw new InvalidOperationException("Type.Missing was not reached as Missing.Value.")
+-        : field;
++    private FieldInfo ReflectionStaticFieldAlias(FieldInfo field)
++    {
++        if (field.DeclaringClass.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib")) return field;
++        return (field.DeclaringClass.FullName, field.Name) switch
++        {
++            ("System.Type", "Missing") => _c.ReflectionMissingValue
++                ?? throw new InvalidOperationException("Type.Missing was not reached as Missing.Value."),
++            ("System.Convert", "DBNull") => _c.ReflectionDBNullValue
++                ?? throw new InvalidOperationException("Convert.DBNull was not reached as DBNull.Value."),
++            _ => field,
++        };
++    }
+ 
+     /// <summary>A shared body's address expression for a placeholder-bearing
+     /// class's static field: the per-instantiation storage address out of an
+diff --git a/src/ILDiet.Core/AssemblyDiet.CopiedBodies.cs b/src/ILDiet.Core/AssemblyDiet.CopiedBodies.cs
+index c41f4c5..f874de8 100644
+--- a/src/ILDiet.Core/AssemblyDiet.CopiedBodies.cs
++++ b/src/ILDiet.Core/AssemblyDiet.CopiedBodies.cs
+@@ -574,6 +574,10 @@ internal sealed partial class AssemblyDiet
+             || IsCopiedUICultureBody(method, owner)
+             || IsCopiedCultureIdentityBody(method, owner)
+             || IsCopiedConvertDispatchBody(method, owner)
++            || (method.Module.Assembly?.Name.Name == "System.Private.CoreLib"
++                && method.DeclaringType.FullName == "System.Collections.Generic.EqualityComparer`1"
++                && method.Name == "Create" && method.IsStatic && method.HasBody
++                && method.Parameters.Count == 2 && method.GenericParameters.Count is 0 or 1)
+             || IsCopiedDateTimeManagedBody(method, owner)
+             || IsCopiedDateTimeFormatInfoManagedBody(method, owner)
+             || IsCopiedNumberFormatInfoBody(method, owner)
+diff --git a/src/WindAOT.IL/Contracts/ConvertManagedBodyContract.cs b/src/WindAOT.IL/Contracts/ConvertManagedBodyContract.cs
+index aaf9ce5..56bd250 100644
+--- a/src/WindAOT.IL/Contracts/ConvertManagedBodyContract.cs
++++ b/src/WindAOT.IL/Contracts/ConvertManagedBodyContract.cs
+@@ -31,7 +31,7 @@ internal static class ConvertManagedBodyContract
+             or "ThrowInt64OverflowException" or "ThrowUInt64OverflowException";
+ 
+     internal static bool IsName(string? owner, string name) =>
+-        owner == "System.Convert" && (name is "GetTypeCode" or "ChangeType" or "DefaultToType" or "ToDecimal" or "ToDateTime"
++        owner == "System.Convert" && (name is "GetTypeCode" or "IsDBNull" or "ChangeType" or "DefaultToType" or "ToDecimal" or "ToDateTime"
+             || PrimitiveResult(name) != 0 || IsOverflowHelper(name));
+ 
+     // Use the same checked CoreLib entry points for dependency discovery and code generation.
+@@ -94,6 +94,8 @@ internal static class ConvertManagedBodyContract
+         {
+             "GetTypeCode" => count == 1 && Named(SignatureTypeKind.ValueType, "TypeCode")
+                 && Primitive(SignatureTypeCode.Object),
++            "IsDBNull" => count == 1 && Primitive(SignatureTypeCode.Boolean)
++                && Primitive(SignatureTypeCode.Object),
+             "ChangeType" => count is 2 or 3 && Primitive(SignatureTypeCode.Object) && Primitive(SignatureTypeCode.Object)
+                 && Target() && (count == 2 || Named(SignatureTypeKind.Class, "IFormatProvider")),
+             "DefaultToType" => count == 3 && Primitive(SignatureTypeCode.Object)
+diff --git a/src/WindAOT.IL/Contracts/CoreIntrinsics.TypeMaps.cs b/src/WindAOT.IL/Contracts/CoreIntrinsics.TypeMaps.cs
+index 7307500..242545f 100644
+--- a/src/WindAOT.IL/Contracts/CoreIntrinsics.TypeMaps.cs
++++ b/src/WindAOT.IL/Contracts/CoreIntrinsics.TypeMaps.cs
+@@ -795,6 +795,7 @@ internal static class CoreIntrinsicTypeMaps
+         "System.Delegate" => name == "EnumerateInvocationList",
+         "System.Threading.Tasks.Parallel" => name == "ForEachAsync",
+         "System.Text.StringBuilder" => name is "AppendFormat" or "AppendJoin" or "AppendJoinCore",
++        "System.Collections.Generic.EqualityComparer" or "System.Collections.Generic.EqualityComparer`1" => name == "Create",
+         _ => false,
+     };
+ 
