@@ -17,7 +17,18 @@ python3 -B evaluation/Apple/run_app.py watchossimulator-arm64 \
   artifacts/pal-build/bin/ApplePal.app --work artifacts/pal-logs --pal
 ```
 
-该运行器在没有其他活动模拟器时创建一台临时设备，运行两种 GC 后关闭并删除。详见[验证结果](../Apple/EXPANDED.md#输入和执行)。
+该运行器在没有其他活动模拟器时创建一台临时设备，运行两种 GC 后关闭并删除。也可以将上面的程序集交给 [check_probe.py](../Apple/check_probe.py)，在临时目录内自动导出、编译并检查每个产物。下面复用同一份 IL，分别验证模拟器执行和设备 ILP32 链接。设备命令仅检查未配置签名身份的 IPA。
+
+```sh
+python3 -B evaluation/Apple/check_probe.py --tool "$WINDAOT" --external "$WATCH_PACK" \
+  --pal --assembly artifacts/pal-input/ApplePal.dll --rid watchossimulator-arm64 \
+  --run --report artifacts/pal-results/watch-simulator.json
+python3 -B evaluation/Apple/check_probe.py --tool "$WINDAOT" --external "$WATCH_PACK" \
+  --pal --assembly artifacts/pal-input/ApplePal.dll --rid watchos-arm64_32 \
+  --xcode --report artifacts/pal-results/watch-device.json
+```
+
+每份报告包含输入、目标 CoreLib、原生归档和 Mach-O 的 SHA-256，可用来确认不同目标复用同一个程序集、各自选用匹配的底层实现。还可省略 `--assembly` 临时编译程序集，或改用 `--msbuild` 验证项目集成。详见[扩展平台结果](../Apple/EXPANDED.md#输入和执行)。
 
 ## 构建与执行
 
@@ -89,14 +100,14 @@ check=(python3 -B evaluation/ApplePal/check_transport.py "$work/fixtures/Fixture
 
 测试完可删除本次创建的临时目录 `$work`。
 
-## 本轮验证范围
+## 早期 macOS 和 iOS 专项验证
 
-在 Apple Silicon 上使用 .NET 11.0.1 的目标包、Apple SDK 27.3 和 C++11。矩阵使用 Ninja、Release 配置和 `-O0 -DNDEBUG`。macOS 最低版本为 14.0，iOS 为 15.0。部署目标只说明链接产物携带的最低版本。
+以下保留原始测试范围。扩展平台主探针的复测结果单独列在[验证矩阵](../Apple/EXPANDED.md)。在 Apple Silicon 上使用 .NET 11.0.1 的目标包、Apple SDK 27.3 和 C++11。矩阵使用 Ninja、Release 配置和 `-O0 -DNDEBUG`。macOS 最低版本为 14.0，iOS 为 15.0。部署目标只说明链接产物携带的最低版本。
 
 | RID | 原生编译 | 链接 | 运行 |
 | --- | --- | --- | --- |
 | osx-arm64 | 通过 | 含严格链接通过 | macOS 27.2 主探针通过 |
-| osx-x64 | 通过 | 原包常规通过，重建包严格通过 | 当前主机不能执行 x86_64 镜像 |
+| osx-x64 | 通过 | 原包常规通过，重建包严格通过 | 当时未执行 x86_64 镜像 |
 | iossimulator-arm64 | 通过 | 含严格链接通过 | iOS 27.2 模拟器进程通过 |
 | iossimulator-x64 | 通过 | 原包常规通过，重建包严格通过 | 未在 Intel 模拟器运行 |
 | ios-arm64 | 通过 | 含严格链接通过 | 未签名，未在真机运行 |

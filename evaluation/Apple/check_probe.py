@@ -159,6 +159,8 @@ def inspect_bundle(project, build, rid, root=None):
 def check_probe(args, work):
     project = work / "export"
     build = project / "xcode" if args.xcode else work / "build"
+    fixture = HERE.parent / "ApplePal" if args.pal else HERE / "Probe"
+    csproj = fixture / (fixture.name + ".csproj")
     platform = args.rid.split("-")[0]
     pack = (args.pack or args.external).resolve(strict=True)
     tool = args.tool.resolve(strict=True)
@@ -166,27 +168,32 @@ def check_probe(args, work):
         settings = {
             "Configuration": "Release", "NuGetAudit": "false", "ArtifactsPath": work / "msbuild",
             "CustomAfterMicrosoftCommonTargets": tool.with_name("WindAOT.targets"),
-            "WindAOTPlatform": platform, "WindAOTAbi": args.rid,
+            "WindAOTPlatform": platform, "WindAOTAbi": args.rid, "WindAOTAppleOutput": "app",
             "WindAOTXcodeProject" if args.xcode else "WindAOTOutput": project,
             "WindAOTRuntimePack" if args.pack else "WindAOTExternalRuntimePack": pack,
             "WindAOTMinOS": args.min_os, "WindAOTAppleSdk": args.sdk,
             "InvariantGlobalization": "true" if args.invariant else None,
         }
-        run("dotnet", "msbuild", HERE / "Probe/Probe.csproj", "-restore", "-m:1", "-nr:false",
+        run("dotnet", "msbuild", csproj, "-restore", "-m:1", "-nr:false",
             "-t:WindAOT", *[f"-p:{k}={v}" for k, v in settings.items() if v is not None])
     else:
-        managed = work / "managed"
-        run("dotnet", "build", HERE / "Probe/Probe.csproj", "-c", "Release", "-m:1", "-nr:false",
-            "-o", managed, "--artifacts-path", work / "msbuild", "-p:NuGetAudit=false")
+        if args.assembly:
+            assembly = args.assembly.resolve(strict=True)
+        else:
+            managed = work / "managed"
+            run("dotnet", "build", csproj, "-c", "Release", "-m:1", "-nr:false",
+                "-o", managed, "--artifacts-path", work / "msbuild", "-p:NuGetAudit=false")
+            assembly = managed / (fixture.name + ".dll")
         flags = ["--runtime-pack" if args.pack else "--external-runtime-pack", pack]
+        if not args.pal:
+            flags += ["--apple-native", fixture / "Native.m", "--content", fixture / "Assets"]
         if args.sdk:
             flags += ["--apple-sdk", args.sdk]
         if args.min_os:
             flags += ["--min-os", args.min_os]
         if args.invariant:
             flags += ["--invariant-globalization", "true"]
-        run(tool, managed / "Probe.dll", "--platform", platform, "--abi", args.rid,
-            "--apple-output", "app", "--apple-native", HERE / "Probe/Native.m", "--content", HERE / "Probe/Assets",
+        run(tool, assembly, "--platform", platform, "--abi", args.rid, "--apple-output", "app",
             *flags, "--xcode-project" if args.xcode else "-o", project)
     if not args.xcode:
         extra = ["-DCMAKE_OSX_SYSROOT=" + str(args.sysroot.absolute())] if args.sysroot else []
@@ -196,16 +203,22 @@ def check_probe(args, work):
     device = platform in ("ios", "tvos", "watchos", "visionos")
     run("cmake", "--build", build, "--config", "Release", "--target", "ipa" if device else "app",
         "--parallel", JOBS)
-    report, bundle = inspect_bundle(project, build, args.rid, args.sysroot)
+    if args.pal:
+        report, bundle, _ = inspect_product(project, build, args.rid, fixture.name, args.sysroot)
+    else:
+        report, bundle = inspect_bundle(project, build, args.rid, args.sysroot)
+    if not args.msbuild:
+        report["inputSha256"] = digest(assembly)
     if args.min_os:
         require(version(report["minimum"]) == version(args.min_os), "Overridden minimum ignored")
     if args.sdk:
         require(version(report["sdk"]) == version(args.sdk), "Overridden SDK ignored")
     if args.run:
         logs = args.report.with_suffix(".logs") if args.report else work / "logs"
-        subprocess.run([sys.executable, HERE / "run_app.py", args.rid, bundle, "--work", logs], check=True)
+        subprocess.run([sys.executable, HERE / "run_app.py", args.rid, bundle, "--work", logs,
+                        *(["--pal"] if args.pal else [])], check=True)
         report.update(ran=True, gcModes=[0, 1])
-    report.update(generator="Xcode" if args.xcode else "Ninja", msbuild=args.msbuild)
+    report.update(probe=fixture.name, generator="Xcode" if args.xcode else "Ninja", msbuild=args.msbuild)
     return report
 
 
@@ -217,7 +230,10 @@ def main():
     packs.add_argument("--external", type=Path)
     parser.add_argument("--rid", required=True)
     parser.add_argument("--xcode", action="store_true")
-    parser.add_argument("--msbuild", action="store_true")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--msbuild", action="store_true")
+    source.add_argument("--assembly", type=Path, help="Reuse an already built Probe.dll or ApplePal.dll.")
+    parser.add_argument("--pal", action="store_true", help="Exercise ApplePal including globalization and TLS.")
     parser.add_argument("--run", action="store_true", help="Launch on macOS or a new temporary simulator.")
     parser.add_argument("--invariant", action="store_true", help="Use with the minimal historical PAL.")
     parser.add_argument("--sdk")
@@ -228,6 +244,10 @@ def main():
     family = args.rid.split("-")[0]
     if family not in SLICES:
         parser.error("Unknown Apple RID")
+    if args.assembly and args.assembly.name != ("ApplePal.dll" if args.pal else "Probe.dll"):
+        parser.error("--assembly must match the selected probe")
+    if args.pal and args.invariant:
+        parser.error("ApplePal requires a full PAL including globalization")
     if args.run and family in ("ios", "tvos", "visionos", "watchos"):
         parser.error("Physical devices are build-only")
     if args.sysroot and (not args.sdk or args.xcode):
@@ -237,6 +257,7 @@ def main():
         report = check_probe(args, Path(tmp).resolve())
         text = json.dumps(report, indent=2) + "\n"
         if args.report:
+            args.report.parent.mkdir(parents=True, exist_ok=True)
             args.report.write_text(text)
         print(text, end="")
 
