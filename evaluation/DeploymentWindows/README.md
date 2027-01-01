@@ -24,7 +24,11 @@ ARM64. Run `dotnet run --project evaluation/TargetProfiles -c Release` to check
 the defaults and overrides, including `--target x86 --min-os 5.1` and
 `--target x64 --min-os 5.2`. The selected version is recorded in
 `windaot.json` and passed through the generated project to the PE checker.
-XP deployment requires a compatible toolchain, CRT and imports.
+The XP targets require SP3 for x86 and XP Professional x64 SP2 for x64.
+The PE version cannot express this service pack requirement. See the
+[desktop build options](../../src/WindAOT/templates/build-windows.md) and
+[legacy regression procedure](../WindowsLegacy/README.md) for CRT selection,
+offline DLL export checks and separate guest runs.
 
 ```powershell
 cmake "-DWINDAOT_IMAGE=$PWD/app.exe" "-DWINDAOT_MIN_OS=6.1" "-DWINDAOT_CPU=x64" `

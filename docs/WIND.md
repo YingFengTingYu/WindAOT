@@ -43,14 +43,18 @@ Windows GUI 子系统、图标、版本等来自输入程序集。程序内资�
 
 | 目标 CPU | 默认最低系统 | 可显式指定的最低值 |
 | --- | --- | --- |
-| x86 | Windows 7（6.1） | XP（5.1） |
-| x64 | Windows 7（6.1） | XP x64（5.2） |
+| x86 | Windows 7（6.1） | Windows XP SP3（5.1） |
+| x64 | Windows 7（6.1） | Windows XP Professional x64 SP2（5.2） |
 | arm32 | Windows 8（6.2） | 6.2 |
 | arm64 | Windows 10（10.0） | 10.0 |
 
 Windows 7 的 x86 和 x64 构建建议安装 MSVC v143。生成的 [Build.ps1](../src/WindAOT/templates/build-windows.md) 在 v145 环境中会优先查找 v143，避免 v145 静态标准库的 Windows 8 取时依赖。显式工具集选项优先。
 
 导出时可用 `--min-os` 或 MSBuild 的 `WindAOTMinOS` 选择适用于该架构的版本，例如 `--target x64 --min-os 5.2` 或 `--target arm32 --min-os 6.3`。生成的工程固定该版本，修改时需要重新导出。编译器、CRT、依赖库和实际使用的系统 API 也须兼容目标系统。PE 检查不能证实旧系统可启动。UWP、Store 和 Phone 使用各自的应用模型规则。
+
+XP 与 Vista（`--min-os 6.0`）建议使用 MSVC 14.16 和适合目标系统的静态 UCRT。`--windows-toolset v141_xp` 只适用于桌面 x86 和 x64。生成的 Ninja 工程使用 v141 编译器系列，SDK、链接器和 CRT 可分别指定。详见[桌面构建选项](../src/WindAOT/templates/build-windows.md)与[旧版 Windows 验证步骤](../evaluation/WindowsLegacy/README.md)。
+
+桌面适配只覆盖运行时和目标 BCL 的相应调用。应用自己的 `DllImport`、插件、引擎和第三方 DLL 仍需自行检查系统 API。XP 上可取消的管道操作请使用 `PipeOptions.Asynchronous`。同步管道的可取消读写、扩展进程属性和缺少系统提供程序的加密操作会明确报错。不要依赖 XP 上的通用 CNG 支持。
 
 ### 选择目标 BCL
 
