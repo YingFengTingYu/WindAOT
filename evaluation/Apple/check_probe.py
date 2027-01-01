@@ -233,8 +233,9 @@ def check_probe(args, work):
     if args.run:
         logs = args.report.with_suffix(".logs") if args.report else work / "logs"
         subprocess.run([sys.executable, HERE / "run_app.py", args.rid, bundle, "--work", logs,
+                        "--repeat", str(args.repeat),
                         *(["--pal"] if args.pal else [])], check=True)
-        report.update(ran=True, gcModes=[0, 1])
+        report.update(ran=True, gcModes=[0, 1], runsPerGc=args.repeat)
     report.update(probe=fixture.name, generator="Xcode" if args.xcode else "Ninja", msbuild=args.msbuild)
     return report
 
@@ -252,6 +253,7 @@ def main():
     source.add_argument("--assembly", type=Path, help="Reuse an already built Probe.dll or ApplePal.dll.")
     parser.add_argument("--pal", action="store_true", help="Exercise ApplePal including globalization and TLS.")
     parser.add_argument("--run", action="store_true", help="Launch on macOS or a new temporary simulator.")
+    parser.add_argument("--repeat", type=int, default=1, help="Number of --run launches per collector.")
     parser.add_argument("--invariant", action="store_true", help="Use with the minimal historical PAL.")
     parser.add_argument("--sdk")
     parser.add_argument("--min-os")
@@ -265,6 +267,8 @@ def main():
         parser.error("--assembly must match the selected probe")
     if args.pal and args.invariant:
         parser.error("ApplePal requires a full PAL including globalization")
+    if args.repeat < 1 or (args.repeat > 1 and not args.run):
+        parser.error("Use --run with a positive --repeat count")
     if args.run and family in ("ios", "tvos", "visionos", "watchos"):
         parser.error("Physical devices are build-only")
     if args.sysroot and (not args.sdk or args.xcode):

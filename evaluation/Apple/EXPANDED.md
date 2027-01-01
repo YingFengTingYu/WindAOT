@@ -31,9 +31,15 @@
 
 [Probe](Probe/) 是普通 `net11.0`。它通过 P/Invoke 读取原生平台号、字长、实际 GC 模式与 NSBundle 资源，检查异常过滤器和 finally、泛型与反射调用、临时文件和 TCP 回环。三个工作线程同步开始，各自分配对象并主动回收四次，验证每个线程及主线程的线程静态引用。UIKit、SwiftUI 或 WatchKit 拥有事件循环，托管入口只启动一次。模拟器测试要求入口返回 0 并核对所有成功标志。
 
-[ApplePal](../ApplePal/) 还在 Catalyst arm64、tvOS 27.2、visionOS 27.3、watchOS 27.3 的 ARM64 模拟器或 Mac 上以两种 GC 运行。覆盖本地库加载、线程优先级、文件时间戳、Unicode、区域性、DNS、证书信任、TLS 1.2 和本地 HttpClient。证书和服务器仅用于本次回环测试。未验证公网连接或设备网络权限。watchOS 与 tvOS 的 SDK 无 GSS.framework，可共享不依赖该框架的纯托管网络 IL。两者分别使用自己的 CoreLib 和本平台 PAL。
+同一份 `Probe.dll` 覆盖了 22 组构建，包括 16 个现代目标、4 组历史 SDK 和 2 组 Catalyst 低部署目标。13 组在 Mac 或官方模拟器运行了两种 GC，7 组完成了设备 IPA 检查。另 2 组是历史 tvOS 9.0 x64 和 watchOS 2.0 i386 模拟器产物，仅做编译、链接和包检查。每份镜像都独立核对 CPU、Mach-O 平台、最低版本、SDK 和资源。
+
+同一份 [ApplePal.dll](../ApplePal/) 使用完整 PAL 链接了 16 个目标。macOS、Catalyst、iOS 模拟器、tvOS 模拟器、watchOS 模拟器各运行 arm64 和 x64，visionOS 模拟器运行 arm64。11 个目标都通过了两种 GC。iOS、tvOS、visionOS 设备 arm64 和 watchOS 设备 arm64_32、arm64 仅完成链接和未配置签名身份的 IPA 检查。其中 arm64_32 使用 Xcode 生成器。早期 SDK 的精简 PAL 不包含此探针的所有依赖。
+
+实跑覆盖本地库加载、线程优先级、文件时间戳、Unicode、区域性、DNS、证书信任、TLS 1.2 和本地 HttpClient。证书和服务器仅用于回环测试。未验证公网连接或设备网络权限。watchOS 与 tvOS 的 SDK 无 GSS.framework，可共享不依赖该框架的纯托管网络 IL。两者分别使用自己的 CoreLib 和本平台 PAL。
 
 watchOS 的 SDK 限制 Mach 线程挂起和寄存器读取。内置 GC 在 watchOS 上采用 pthread 信号暂停，使用 SIGUSR1、SIGUSR2 和无锁原子确认。原生宿主将托管入口放在自己创建的线程，避免系统工作队列对信号的限制。自定义宿主应保留这两个信号并使用可被暂停的线程。其他 Apple 目标保留原收集路径。
+
+watchOS 模拟器另做了重复启动测试。arm64 和 x64 各运行 8 轮，每轮分别启动暂停式和增量式 GC 的新进程。32 次均完成多线程回收、线程静态引用、异常与其余探针断言，入口返回 0。此项覆盖模拟器的 LP64 进程，设备 ILP32 仍需真机执行。
 
 ## 复现探针
 
@@ -78,9 +84,13 @@ python3 -B "$check" --tool "$tool" --external "$watch" --rid watchos-arm64_32 \
   --assembly artifacts/probe-input/Probe.dll --xcode --report artifacts/proof/ilp32.json
 python3 -B "$check" --tool "$tool" --external "$watch64" --rid watchos-arm64 \
   --assembly artifacts/probe-input/Probe.dll --report artifacts/proof/lp64.json
+python3 -B "$check" --tool "$tool" --external "$watch" --rid watchossimulator-arm64 \
+  --assembly artifacts/probe-input/Probe.dll --run --repeat 8 --report artifacts/proof/repeat.json
 ```
 
 `--report` 记录实际 Mach-O 文件头中的魔数、CPU 类型、子类型和位宽，另记镜像、CoreLib、PAL 和设备 IPA 的 SHA-256。CLI 路径还记录输入程序集摘要。执行日志放在相邻的 `.logs` 目录。设备只接受构建与检查。设备样例要求签名设置为 `off`，包内不能有描述文件和签名资源目录。链接器自动添加的临时签名不代表具有开发或分发身份。
+
+`--repeat` 默认为 1。指定多轮时只安装一次应用，每轮在 `round-01`、`round-02` 等子目录分别保存两种 GC 的启动日志。已构建的应用也可以直接交给 [run_app.py](run_app.py)，使用相同的 `--repeat` 参数。
 
 ## 原生库
 
@@ -100,7 +110,7 @@ python3 -B "$lib" --libraries-only --tool "$tool" --external "$watch" \
   --rid watchos-arm64_32
 ```
 
-Mac Catalyst、tvOS 模拟器、watchOS 模拟器的 arm64 和 x64，以及 macOS、iOS 模拟器和 visionOS 模拟器的 arm64 均运行了三个客户端。模拟器使用 `simctl spawn`，全部客户端共用同一台临时设备，退出后立即关机并删除。tvOS 和 visionOS 真机 arm64、watchOS 真机 arm64 和 arm64_32 的三个客户端仅做编译、链接和镜像检查。
+macOS、Mac Catalyst、iOS 模拟器、tvOS 模拟器和 watchOS 模拟器的 arm64、x64，以及 visionOS 模拟器的 arm64 均运行了三个客户端。模拟器使用 `simctl spawn`，每个目标的客户端共用同一台临时设备，退出后立即关机并删除。iOS、tvOS 和 visionOS 真机 arm64、watchOS 真机 arm64 和 arm64_32 的三个客户端仅做编译、链接和镜像检查。
 
 ## 官方平台项目与绑定
 
@@ -128,12 +138,12 @@ Mac Catalyst、tvOS 模拟器、watchOS 模拟器的 arm64 和 x64，以及 macO
 
 ## 兼容性检查
 
-- macOS arm64、Rosetta x64 和 iOS 27.2 arm64 模拟器通过两种 GC。iOS arm64 设备应用通过 Xcode 链接和 IPA 检查。AppKit、iOS UIKit、Catalyst UIKit 和 tvOS UIKit 的原生回调与资源读取通过，tvOS 设备项目另做了 IPA 检查。
+- macOS arm64、Rosetta x64、iOS 27.2 arm64 和 iOS 26.5 x64 模拟器通过两种 GC。iOS x64 由 MSBuild 导出，在通用模拟器的 iPhone 17 Pro 机型上运行。iOS arm64 设备应用通过 Xcode 链接和 IPA 检查。AppKit、iOS UIKit、Catalyst UIKit 和 tvOS UIKit 的原生回调与资源读取通过，tvOS 设备项目另做了 IPA 检查。
 - 多目标 [AppleUI](../AppleSdk/AppleUI/) 项目另通过 `dotnet msbuild -t:WindAOT` 分别指定官方平台 TFM、RID 和所选 SDK 版本。Mac Catalyst 与 tvOS 模拟器取得 `Palette selected Tide` 回调，tvOS 真机项目完成 Xcode 导出和 IPA 校验。
-- 重新编译 75 份 CoreLib，13 个新增目标重复构建摘要一致。48 个依赖包重新审计后，候选版本锁与仓库文件逐字节一致。10 个 Apple 官方对照全部匹配。全矩阵的两项 Linux Bionic 声明差异与[既有记录](../../tools/Bcl/CoreLib/README.md#evidence-and-controls)一致，对应 Linux 对照均匹配。
+- 重新编译 75 份 CoreLib，再单独重建 21 个 Apple 目标。原始 IL、链接后 DLL 和审计摘要均可复现。48 个依赖包重新审计后，候选版本锁与仓库文件逐字节一致。10 个 Apple 官方对照全部匹配。全矩阵官方声明匹配 22/24，两项 Linux Bionic 差异与[既有记录](../../tools/Bcl/CoreLib/README.md#evidence-and-controls)一致，对应 Linux 对照均匹配。
 - 同一份 `BclAbi.dll` 的静态转换中，64 个源码目标和全部 24 个官方目标通过。其余 11 个源码目标在缺少原生 PAL 时按预期拒绝。visionOS 和 watchOS 补齐外部 PAL 后的 8 个目标全部通过。另以 20 组真实 Mach-O 对象做反向检查，覆盖相同 CPU 的不同平台及同一平台的不同 ABI。
-- 对照起始提交 `d4f66e38`，重建的 62 份原有 CoreLib 的 SHA-256、原有依赖清单和 IL 层均未改变。合入 `1cb3ca9d` 后又在 Catalyst arm64 上运行了 [MemoryMappedFileModes](../BclTests/MemoryMappedFileModes/)、[CultureIetfTag](../BclTests/CultureIetfTag/)、[WaitAllEnumerable](../BclTests/WaitAllEnumerable/) 和 [FrameworkTypeAttributes](../BclTests/FrameworkTypeAttributes/)。四项输出都与 .NET 宿主和仓库基准逐字节相同。
-- [既有 Apple 低版本路径](LEGACY.md)另测了 macOS 12.0 arm64 静态库和原生宿主，实际运行两种 GC。macOS 10.9 i386 用 SDK 10.13 完成链接，iOS 7.0 armv7 和 arm64 用 SDK 9.3 完成应用及 IPA 检查。iOS x64 模拟器产物用 SDK 27.3 编译、链接，本机安装的 iOS 27.2 模拟器只提供 arm64。这四组没有执行。
+- 对照起始提交 `d4f66e38`，重建的 62 份原有 CoreLib 的 SHA-256、原有依赖清单和 IL 层均未改变。跟进 `main` 至 `fa40c114` 的过程中，在 Catalyst arm64 上运行了 [MemoryMappedFileModes](../BclTests/MemoryMappedFileModes/)、[CultureIetfTag](../BclTests/CultureIetfTag/)、[WaitAllEnumerable](../BclTests/WaitAllEnumerable/)、[FrameworkTypeAttributes](../BclTests/FrameworkTypeAttributes/) 和 [TypeSerializable](../BclTests/TypeSerializable/)。五项输出都与 .NET 宿主和仓库基准逐字节相同。
+- [既有 Apple 低版本路径](LEGACY.md)另测了 macOS 12.0 arm64 静态库和原生宿主，实际运行两种 GC。macOS 10.9 i386 用 SDK 10.13 完成链接，iOS 7.0 armv7 和 arm64 用 SDK 9.3 完成应用及 IPA 检查。这三组没有执行。
 
 ### 非 Apple 回归
 

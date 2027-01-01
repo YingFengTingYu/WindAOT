@@ -154,6 +154,7 @@ def main():
     parser.add_argument("rid")
     parser.add_argument("bundle", type=Path)
     parser.add_argument("--work", required=True, type=Path)
+    parser.add_argument("--repeat", type=int, default=1, help="Launch a new process for each mode in each round.")
     test = parser.add_mutually_exclusive_group()
     test.add_argument("--flipside", dest="test", action="store_const", const="flipside")
     test.add_argument("--pal", dest="test", action="store_const", const="pal")
@@ -161,6 +162,8 @@ def main():
     parser.add_argument("--runtime", help="Optional simctl runtime identifier")
     parser.add_argument("--device-type", help="Optional simctl device type identifier")
     args = parser.parse_args()
+    if args.repeat < 1:
+        parser.error("--repeat must be positive")
     os_name, arch = args.rid.rsplit("-", 1)
     if os_name not in PLATFORMS:
         parser.error("Expected a simulator, osx or maccatalyst RID")
@@ -171,8 +174,13 @@ def main():
     with context as udid:
         if udid:
             sim("install", udid, bundle)
-        for mode in ([1] if args.test == "flipside" else [0, 1]):
-            run(bundle, platform, args.rid, mode, args.work, args.test, udid)
+        for index in range(1, args.repeat + 1):
+            logs = args.work
+            if args.repeat > 1:
+                logs /= f"round-{index:02d}"
+                logs.mkdir(exist_ok=True)
+            for mode in ([1] if args.test == "flipside" else [0, 1]):
+                run(bundle, platform, args.rid, mode, logs, args.test, udid)
 
 
 if __name__ == "__main__":
