@@ -18,6 +18,10 @@ internal static class Program
         "lu" => Numeric.Factor(work),
 #if PUBLIC_INPUTS
         _ => PublicWork.Run(name, work)
+#elif PERF_PROBES
+        _ => Probes.Run(name, work)
+#elif MOLE_SIMULATION
+        _ => SimulationWork.Run(name, work)
 #else
         _ => throw new ArgumentException("Unknown workload.")
 #endif

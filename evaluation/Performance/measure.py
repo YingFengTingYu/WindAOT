@@ -18,6 +18,10 @@ WORK = dict(nbody=100, trees=9, fannkuch=3, spectral=4, lru=160,
 PUBLIC = dict(binarytrees=2, matmult=600, addarray=6000, newarray=8000,
               interface=5000, virtual=5000, delegate=400, isinst=500, covariance=300,
               monitor=6000, interlocked=2400, append=800, indexof=6000)
+PROBES = dict(cast_same=3000, cast_alternate=3000, cast_cycle=3000, cast_mixed=3000, cast_short=3000,
+              alloc_small=480, alloc_medium=640, alloc_large=640, alloc_mixed=640,
+              alloc_dense=640, alloc_threads=640, builder_short=6000, builder_format=6000)
+SIMULATION = dict(fields=100, quests=100)
 
 
 def engine_orders(labels, balanced):
@@ -108,8 +112,11 @@ def main():
     parser.add_argument("--rounds", type=int, default=6)
     parser.add_argument("--incremental", type=int, choices=(0, 1), default=0)
     parser.add_argument("--mask", type=lambda x: int(x, 0), default=0)
-    parser.add_argument("--cases", nargs="+", choices=WORK | PUBLIC)
-    parser.add_argument("--public", action="store_true", help="Run all cases from Public/prepare.py")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--cases", nargs="+", choices=WORK | PUBLIC | PROBES | SIMULATION)
+    group.add_argument("--public", action="store_true", help="Run all cases from Public/prepare.py")
+    group.add_argument("--probes", action="store_true", help="Run all supplemental distribution probes")
+    group.add_argument("--simulation", action="store_true", help="Run the offline MoleWorld simulation checks")
     parser.add_argument("--coreclr", action="store_true", help="Time CoreCLR alongside native images")
     args = parser.parse_args()
     root = args.root.resolve()
@@ -130,6 +137,12 @@ def main():
         os.environ["DOTNET_TieredCompilation"] = "0"
     meta = dict(input=il, native=digest(native), affinity=args.mask, incremental=args.incremental,
                 rounds=args.rounds, variants={}, coreclr=args.coreclr)
+    refs = {p.name: digest(p) for p in (root / "frozen").glob("*.dll") if p.name != oracle.name}
+    if refs:
+        ilc = {p.name: p for p in (Path(x[3:].strip('"')) for x in options if x.startswith("-r:"))}
+        if any(digest(oracle.parent / name) != sha or digest(ilc[name]) != sha for name, sha in refs.items()):
+            raise ValueError("NativeAOT references differ from the frozen managed inputs")
+        meta["references"] = refs
     pack = None
     for label in args.variants:
         if label in ("native", "coreclr") or not label.isidentifier():
@@ -140,6 +153,9 @@ def main():
         if meta.setdefault("settings", flags) != flags:
             raise ValueError("Compare the same compiler and build settings.")
         current = data["runtimePack"]
+        local = {item["Name"] + ".dll": item["Sha256"].lower() for item in data["assemblies"][1:]}
+        if local != refs:
+            raise ValueError(f"{label} managed references differ from the frozen inputs")
         if (data["assemblies"][0]["Sha256"].lower() != il or current["rid"] != "win-x64"
                 or current["baseVersion"] != "11.0.1" or current["origin"] != "source"
                 or not data["invariantGlobalization"] or not data["ilDiet"]
@@ -150,8 +166,8 @@ def main():
         commands[label] = [exe]
         meta["variants"][label] = dict(sha256=digest(exe), tool=data["version"],
                                       coreLib=current["coreLibSha256"])
-    work = WORK | PUBLIC
-    cases = args.cases or list(PUBLIC if args.public else WORK)
+    work = WORK | PUBLIC | PROBES | SIMULATION
+    cases = args.cases or list(PUBLIC if args.public else PROBES if args.probes else SIMULATION if args.simulation else WORK)
     if len(set(cases)) != len(cases):
         parser.error("Duplicate cases.")
     answers = {}

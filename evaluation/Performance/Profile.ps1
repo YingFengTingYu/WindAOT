@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $VariantDir,
-    [Parameter(Mandatory)][ValidateSet('trees','sparse','fft','sor','lu','game','binarytrees','isinst','append')][string] $Case,
+    [Parameter(Mandatory)][ValidateSet('trees','sparse','fft','sor','lu','game','binarytrees',
+        'isinst','append','newarray','alloc_mixed','alloc_medium','cast_mixed','quests','fields')][string] $Case,
     [ValidateSet(0,1)][int] $Incremental = 0,
     [int] $Mask = 0,
     [string] $CollectorDir = (Join-Path $env:VSINSTALLDIR 'Team Tools/DiagnosticsHub/Collector'),
@@ -13,7 +14,8 @@ $dir = (Resolve-Path -LiteralPath $VariantDir).ProviderPath
 $exe = "$dir/build/bin/WindPerf.exe"
 $collector = (Resolve-Path -LiteralPath "$CollectorDir/VSDiagnostics.exe").ProviderPath
 $Xperf = (Get-Command $Xperf -CommandType Application).Source
-$work = @{trees=92; sparse=1200; fft=380; sor=570; lu=1220; binarytrees=48; isinst=10000; append=10000}
+$work = @{trees=92; sparse=1200; fft=380; sor=570; lu=1220; binarytrees=48; isinst=10000; append=10000
+          newarray=10000; alloc_mixed=10000; alloc_medium=10000; cast_mixed=10000; quests=10000; fields=350}
 $options = @($Case,$work[$Case])
 if ($Case -eq 'game') {
     $exe = "$dir/build/bin/Flipside.Checks.exe"

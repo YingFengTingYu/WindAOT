@@ -29,6 +29,62 @@ Use `python -B evaluation/Performance/check_components.py $after $il` with
 the frozen WindPerf program to verify the dependency manifest, switches
 and reconfiguration after changing, removing or restoring the manifest.
 
+To isolate compiler changes expected to produce identical code, run
+`python -B evaluation/Performance/export_compare.py $il $out $before $after --rounds 6`.
+This rotates the tool order and reports phase times, wall time and peak
+working set. Outside the timed region it checks the ILDiet graph counters,
+every file against SHA256SUMS and all output across builds, excluding only
+the tool version in windaot.json. Use the same runtime sources in each tool.
+
+For stock build times, supply the frozen directory and a new output path.
+Use the same public sources or game inputs as the corresponding seed.
+
+```powershell
+python -B evaluation/Performance/reference_builds.py $public/frozen $out1 --public-inputs $inputs
+python -B evaluation/Performance/reference_builds.py $game/frozen $out2 --game-dir $gameDir --checks-dir $checksDir
+python -B evaluation/Performance/reference_builds.py $local/frozen $out3
+python -B evaluation/Performance/reference_builds.py $sim/frozen $out4 --simulation-root $mole
+```
+
+These are fresh framework-dependent builds and SDK NativeAOT publishes
+with a warm package cache. They include managed compilation, unlike the
+WindAOT build starting at the frozen DLL. The script checks all local
+managed input hashes, ILC options and output sizes. The sizes omit the
+shared framework, debug symbols, link maps and game assets.
+
+## Offline MoleWorld simulation
+
+Use a separate local checkout in `$mole`. The simulation project builds
+into the experiment directory. The driver links its existing field worker
+and daily quest test sources, including their assertions and save round trips.
+The stock build comparison above uses the frozen simulation DLL as a reference
+and times the host build or publish. It excludes building that DLL.
+
+```powershell
+$perf = 'evaluation/Performance'
+& "$perf/Build.ps1" -Seed -SimulationRoot $mole -Out $sim -Tool $before -Variant baseline
+& "$perf/Build.ps1" -Out $sim -Tool $after -Variant candidate
+python -B "$perf/measure.py" $sim $results baseline candidate --coreclr --simulation --incremental 1 --rounds 8 --mask 8
+python -B "$perf/verify.py" "$results/summary.json"
+```
+
+Each timed process reports completed iterations after all checks return.
+Use a fresh results directory for each collector mode. No game binaries
+or assets are distributed here.
+
+## Supplemental distribution checks
+
+For [Probes.cs](Probes.cs), seed a separate directory using
+`Build.ps1 -Seed -Probes`. Add each variant as usual, then run
+`measure.py` with `--probes --coreclr` or select cases with `--cases`.
+These local checks cover repeated, alternating and mixed receiver types,
+short loops, single and multi-threaded allocation and builder reuse. Give
+`alloc_threads` four cores with `--mask 15` in a separate run. Profile the allocation path
+outside the timed run with `Profile.ps1 -Case alloc_medium` or
+`-Case alloc_mixed` and the corresponding `-VariantDir`.
+
+## Previous comparisons
+
 The [12-round results and 24-order GC checks](results/win-x64/README.md)
 compare the original baseline with the full set of changes. The earlier
 tables below isolate intermediate builds.

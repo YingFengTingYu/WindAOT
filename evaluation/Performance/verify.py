@@ -7,7 +7,7 @@ from math import isfinite
 from pathlib import Path
 from statistics import geometric_mean, median
 
-from measure import WORK, PUBLIC, engine_orders
+from measure import WORK, PUBLIC, PROBES, SIMULATION, engine_orders
 
 
 def engines_in_order(meta):
@@ -22,7 +22,7 @@ def read(path):
     labels = engines_in_order(meta)
     if not cases or not 1 <= len(variants) <= 3 or len(set(labels)) != len(labels) or meta["rounds"] < 1:
         raise ValueError(f"{path}: invalid comparison")
-    work = WORK | PUBLIC
+    work = WORK | PUBLIC | PROBES | SIMULATION
     if {case: work[case] for case in cases} != meta["work"]:
         raise ValueError(f"{path}: changed iteration counts")
     if set(meta["answers"]) != set(cases) or set(meta["median_ms"]) != set(cases):
@@ -70,6 +70,8 @@ def main():
     common, engines, answers = {}, {}, {}
     for path in paths:
         meta, times = read(path)
+        if common.setdefault("references", meta.get("references")) != meta.get("references"):
+            raise ValueError(f"{path}: mismatched managed references")
         for key in ("input", "native", "affinity", "settings"):
             if common.setdefault(key, meta[key]) != meta[key]:
                 raise ValueError(f"{path}: mismatched {key}")

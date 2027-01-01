@@ -13,7 +13,18 @@
     <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="Public/**/*.cs;Flipside/**/*.cs" />
+    <Compile Remove="Public/**/*.cs;Flipside/**/*.cs;Probes.cs;SimulationWork.cs" />
+    <Compile Include="Probes.cs" Condition="'$(PerfProbes)' == 'true'" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(PerfProbes)' == 'true'">
+    <DefineConstants>$(DefineConstants);PERF_PROBES</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SimulationLibrary)' != ''">
+    <DefineConstants>$(DefineConstants);MOLE_SIMULATION</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SimulationLibrary)' != ''">
+    <Compile Include="SimulationWork.cs;$(SimulationChecks)/FieldWorkerTests.cs;$(SimulationChecks)/DailyQuestTests.cs" />
+    <Reference Include="$(SimulationLibrary)" />
   </ItemGroup>
   <PropertyGroup Condition="'$(PublicInputs)' != ''">
     <DefineConstants>$(DefineConstants);PUBLIC_INPUTS</DefineConstants>

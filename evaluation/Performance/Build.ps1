@@ -6,6 +6,8 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z][A-Za-z0-9_]*$')][string] $Variant,
     [switch] $Seed,
     [string] $PublicInputs,
+    [switch] $Probes,
+    [string] $SimulationRoot,
     [ValidateRange(1,64)][int] $Jobs = 4
 )
 $ErrorActionPreference = 'Stop'
@@ -40,6 +42,18 @@ if ($Seed) {
     if (Test-Path -LiteralPath $Out) { throw 'Seed into a new directory.' }
     $null = New-Item -ItemType Directory "$Out/frozen" -Force
     $props = @()
+    if (($Probes -and ($PublicInputs -or $SimulationRoot)) -or ($PublicInputs -and $SimulationRoot)) {
+        throw 'Choose one set of inputs per seed.'
+    }
+    if ($Probes) { $props += '-p:PerfProbes=true' }
+    if ($SimulationRoot) {
+        $SimulationRoot = (Resolve-Path -LiteralPath $SimulationRoot).ProviderPath
+        $sim = 'MoleWorld.Simulation'
+        $checks = "$SimulationRoot/tests/$sim.Tests"
+        Invoke-WindPerfStep "$Out/simulation.log" dotnet @('build', "$SimulationRoot/src/$sim/$sim.csproj",
+            '-c','Release','--artifacts-path',"$Out/sim-obj",'-o',"$Out/sim")
+        $props += "-p:SimulationLibrary=$Out/sim/$sim.dll", "-p:SimulationChecks=$checks"
+    }
     if ($PublicInputs) {
         $props += "-p:PublicInputs=$((Resolve-Path -LiteralPath $PublicInputs).ProviderPath)"
     }
@@ -50,8 +64,11 @@ if ($Seed) {
     # Freeze the exact input to ILC. No adjacent framework assemblies.
     $managed = (Get-Content -LiteralPath $rsp -First 1).Trim('"')
     Copy-Item -LiteralPath $managed,"$bin/WindPerf.runtimeconfig.json" -Destination "$Out/frozen"
-} elseif ($PublicInputs) {
-    throw 'Use -PublicInputs only with -Seed. Other builds reuse the frozen IL.'
+    if ($SimulationRoot) {
+        Copy-Item -LiteralPath "$bin/$sim.dll" -Destination "$Out/frozen"
+    }
+} elseif ($PublicInputs -or $Probes -or $SimulationRoot) {
+    throw 'Select inputs only with -Seed. Other builds reuse the frozen IL.'
 }
 $digest = (Get-FileHash -LiteralPath $frozen).Hash
 $options = Get-Content -LiteralPath $rsp
