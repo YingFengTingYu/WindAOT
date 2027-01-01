@@ -238,7 +238,9 @@ xcrun --sdk macosx clang++ -arch arm64 -mmacosx-version-min=14.0 -std=c++11 \
 artifacts/native-host
 ```
 
-`static` 在产物目录中合并生成对象、运行时、GC、所需编解码库、PAL 与应用指定的归档。请使用 `bin` 下的完整 `.a`，同名 `.rsp` 含系统链接依赖。`dylib` 生成使用 `@rpath` 的动态库，仅公开声明的导出。iOS 也可选择这两种库输出，须将 SDK 和架构切换到同一 ABI。由原生宿主负责嵌入、运行路径及最终签名。
+`static` 在产物目录中合并生成对象、运行时、GC、所需编解码库、PAL 与应用指定的归档。请使用 `bin` 下的完整 `.a`，同名 `.rsp` 含系统链接依赖。`dylib` 生成使用 `@rpath` 的动态库，仅公开声明的导出。各 Apple 平台都可用原生宿主调用类库。宿主负责嵌入、运行路径及最终签名，发行时还须遵守目标系统对动态库的封装要求。
+
+宿主和库须使用匹配的目标三元组。Mac Catalyst 使用 `-target arm64-apple-ios17.0-macabi` 之类的参数，单独传 `-arch arm64` 会得到普通 macOS 目标。watchOS 真机 `-target arm64_32-apple-watchos9.0` 的指针为 32 位，不能用 `arm64-apple-watchos26.0` 或 `arm64-apple-watchos9.0-simulator` 代替。示例中的部署版本均可按应用、SDK 与 PAL 调整。[原生客户端测试](../evaluation/Apple/EXPANDED.md#原生库)会同时检查宿主和库。
 
 ## 部署到旧系统
 

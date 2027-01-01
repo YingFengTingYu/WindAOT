@@ -105,6 +105,9 @@ def check(args, work):
         platform, name = "ios", "Mobile"
     mac = platform in ("macos", "maccatalyst")
     project = work / ("Tracker" if tracker else name)
+    entry = HERE / name / (name + ".csproj")
+    tfm = "net11.0-" + platform
+    rid = ("osx" if platform == "macos" else platform + ("simulator" if sim else "")) + "-" + args.arch
     tool = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
     options = ["--platform", platform, "--target", args.arch, "--jobs", JOBS,
                "--xcode-project" if args.xcode else "-o", project]
@@ -114,16 +117,32 @@ def check(args, work):
         options = [managed / "bin/Tracker/release/Tracker.dll", "--apple-native", HERE / "Tracker/tracker.cpp", *options]
         options.extend(["--apple-entry", "managed"])
     else:
-        options.extend(["--apple-sdk-project", HERE / name / (name + ".csproj"), "--apple-tfm", "net11.0-" + platform])
+        options.extend(["--apple-sdk-project", entry, "--apple-tfm", tfm])
     if not mac:
         options.extend(["--abi", "simulator" if sim else "device"])
     if args.pack:
         options.extend(["--runtime-pack", args.pack])
-    call(*tool, *options)
+    if args.sdk:
+        options.extend(["--apple-sdk", args.sdk])
+    if args.msbuild:
+        # Let the shipped targets infer the platform and ABI from the
+        # project's actual TargetFramework and RuntimeIdentifier.
+        settings = {
+            "Configuration": "Release", "ArtifactsPath": work / "msbuild",
+            "CustomAfterMicrosoftCommonTargets": args.tool.resolve().with_name("WindAOT.targets"),
+            "TargetFramework": tfm, "RuntimeIdentifier": rid, "WindAOTAppleSdk": args.sdk,
+            "WindAOTXcodeProject" if args.xcode else "WindAOTOutput": project,
+            "WindAOTRuntimePack": args.pack.resolve() if args.pack else None,
+        }
+        call("dotnet", "msbuild", entry, "-m:1", "-nr:false", "-t:WindAOT",
+             *[f"-p:{k}={v}" for k, v in settings.items() if v is not None])
+    else:
+        call(*tool, *options)
     target = json.loads((project / "windaot.json").read_text())
-    rid = ("osx" if platform == "macos" else platform + ("simulator" if sim else "")) + "-" + args.arch
     if target["targetProfile"]["runtimeIdentifier"] != rid or target["apple"]["entry"] != ("managed" if tracker else "sdk"):
         raise RuntimeError("Unexpected SDK host or ABI.")
+    if args.sdk and target["targetProfile"]["sdkVersion"] != args.sdk:
+        raise RuntimeError("The selected SDK was not propagated to the export.")
     if any(project.rglob("*.dll")):
         raise RuntimeError("Managed intermediate leaked into native export.")
     build = project / ("xcode" if args.xcode else "build")
@@ -174,11 +193,15 @@ def main():
     parser.add_argument("--tool", type=Path, default=ROOT / "src/WindAOT/bin/Release/net11.0/windaot.dll")
     parser.add_argument("--pack", type=Path)
     parser.add_argument("--arch", choices=["arm64", "x64"], default="arm64")
+    parser.add_argument("--sdk", help="Version of the selected Apple SDK, macOS for Mac Catalyst.")
+    parser.add_argument("--msbuild", action="store_true", help="Use the project's WindAOT MSBuild target.")
     parser.add_argument("--xcode", action="store_true", help="Use --xcode-project and xcodebuild.")
     parser.add_argument("--run", action="store_true", help="Launch an app that runs on this Mac.")
     parser.add_argument("--simulator", metavar="UDID|auto",
                         help="Use the only booted simulator, or 'auto' to boot and remove one temporary device.")
     args = parser.parse_args()
+    if args.msbuild and args.target.startswith("tracker"):
+        parser.error("--msbuild exercises a platform TFM. Tracker uses portable net11.0.")
     if args.target.endswith("device") and args.arch != "arm64":
         parser.error("The iOS and tvOS device ABI is arm64.")
     if (args.run and args.target not in ("macos", "maccatalyst", "tracker")) or (args.simulator and not args.target.endswith("simulator")):

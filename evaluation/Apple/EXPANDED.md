@@ -68,14 +68,41 @@ dotnet run --project evaluation/RuntimePacks -c Release -- --apple "$pack"
 
 x64 可直接更换对应的 RID，需安装支持 x86_64 的模拟器运行时。用 `xcrun simctl list runtimes --json` 检查 `supportedArchitectures`。如果使用 Apple Silicon，还要有 Rosetta。`--run` 在启动模拟器前会检查当前无模拟器运行，只在安装和执行时临时启动一台，结束时关闭并删除。`--report` 记录镜像、CoreLib、PAL 和设备 IPA 的 SHA-256，执行日志放在相邻的 `.logs` 目录。设备只接受构建与检查。设备样例要求签名设置为 `off`，包内不能有描述文件和签名资源目录。链接器自动添加的临时签名不代表具有开发或分发身份。
 
+## 原生库
+
+用 [AppleLibrary](Library/) 和 [C++ 客户端](NativeHost.cpp) 检查 `static`、`dylib`，包括替换依赖归档后重新打包、导出符号、直接链接以及 `dlopen`。运行客户端时还检查回调、并发 Join 以及原生线程重复进入托管代码后的线程静态状态。
+
+```sh
+lib=evaluation/Apple/check.py
+python3 -B "$lib" --libraries-only --tool "$tool" --pack "$pack" \
+  --rid maccatalyst-arm64 --run
+python3 -B "$lib" --libraries-only --tool "$tool" --pack "$pack" \
+  --rid tvossimulator-arm64 --simulator auto
+python3 -B "$lib" --libraries-only --tool "$tool" --external "$vision" \
+  --rid visionossimulator-arm64 --simulator auto
+python3 -B "$lib" --libraries-only --tool "$tool" --external "$watch" \
+  --rid watchossimulator-arm64 --simulator auto
+python3 -B "$lib" --libraries-only --tool "$tool" --external "$watch" \
+  --rid watchos-arm64_32
+```
+
 ## Flipside
 
 [平台项目脚本](../AppleSdk/check_flipside.py)从两个仓库的 `origin/main` 取得干净快照，具体命令见[平台项目验证](../AppleSdk/README.md#flipside)。本轮使用 FlipsideReloaded `a8558c2d6b82c3c19f2bf5f81c88f91c166871ec`、WindEngine `fc44198113c07b340e78d082679ccf8fe3e2f2dc`。上游缺少这两个平台的游戏启动项目。脚本在临时目录复用游戏的 iOS 入口，接入 WindEngine 对应的平台委托、资源构建与回放开关。游戏逻辑与回放代码未更改。
 
-Mac Catalyst arm64 与 tvOS arm64 模拟器均实跑到标题画面，使用 Metal 双人分屏，2660 帧后玩家 0 获胜，分数 1331，校验值 `239D3D68`。GPU 效果计数非零，软件回退次数 0。tvOS arm64 设备版本还完成了原生链接和未配置签名身份的 IPA 检查，三个内容寻址的资源包均与 SHA-256 文件名匹配。visionOS 和 watchOS 仅运行原生宿主和探针。
+| 产物 | 实际运行环境 | 结果 |
+| --- | --- | --- |
+| `maccatalyst-arm64` | macOS 27.2 | Metal 回放通过 |
+| `maccatalyst-x64` | macOS 27.2，Rosetta | Metal 回放通过 |
+| `tvossimulator-arm64` | tvOS 27.2，Apple TV 4K 模拟器 | Metal 回放通过 |
+| `tvossimulator-x64` | tvOS 26.5，Apple TV 4K 通用模拟器 | Metal 回放通过 |
+| `tvos-arm64` | 未执行 | 已编译、链接，检查了未配置签名身份的 IPA |
+
+四次实跑均进入双人分屏，2660 帧后玩家 0 获胜，分数 1331，校验值 `239D3D68`，随后回到标题画面。GPU 效果计数非零，软件回退次数 0。五份产物中的三个资源包总共 32,680,807 字节，内容相同，均与各自的 SHA-256 文件名匹配。visionOS 和 watchOS 仅运行原生宿主和探针。
 
 ## 兼容性检查
 
 - macOS arm64、Rosetta x64 和 iOS 27.2 arm64 模拟器通过两种 GC。iOS arm64 设备应用通过 Xcode 链接和 IPA 检查。AppKit、iOS UIKit、Catalyst UIKit 和 tvOS UIKit 的原生回调与资源读取通过，tvOS 设备项目另做了 IPA 检查。
+- 多目标 [AppleUI](../AppleSdk/AppleUI/) 项目另通过 `dotnet msbuild -t:WindAOT` 分别指定官方平台 TFM、RID 和所选 SDK 版本。Mac Catalyst 与 tvOS 模拟器取得 `Palette selected Tide` 回调，tvOS 真机项目完成 Xcode 导出和 IPA 校验。
 - 重新编译 75 份 CoreLib，13 个新增目标重复构建摘要一致。48 个依赖包重新审计后，候选版本锁与仓库文件逐字节一致。10 个 Apple 官方对照全部匹配。全矩阵的两项 Linux Bionic 声明差异与[既有记录](../../tools/Bcl/CoreLib/README.md#evidence-and-controls)一致，对应 Linux 对照均匹配。
 - 同一份 `BclAbi.dll` 的静态转换中，64 个源码目标和全部 24 个官方目标通过。其余 11 个源码目标在缺少原生 PAL 时按预期拒绝。visionOS 和 watchOS 补齐外部 PAL 后的 8 个目标全部通过。另以 20 组真实 Mach-O 对象做反向检查，覆盖相同 CPU 的不同平台及同一平台的不同 ABI。

@@ -24,12 +24,18 @@ python3 evaluation/AppleSdk/check.py macos --pack artifacts/apple-source-bcl --x
 python3 evaluation/AppleSdk/check.py simulator --pack artifacts/apple-bcl --xcode --simulator "$UDID"
 python3 evaluation/AppleSdk/check.py simulator --pack artifacts/apple-bcl --arch x64
 python3 evaluation/AppleSdk/check.py device --pack artifacts/apple-bcl
-python3 evaluation/AppleSdk/check.py maccatalyst --pack artifacts/apple-bcl --xcode --run
-python3 evaluation/AppleSdk/check.py tvos-simulator --pack artifacts/apple-bcl --simulator auto
-python3 evaluation/AppleSdk/check.py tvos-device --pack artifacts/apple-bcl --xcode
+python3 evaluation/AppleSdk/check.py maccatalyst --pack artifacts/apple-source-bcl --xcode --run
+python3 evaluation/AppleSdk/check.py tvos-simulator --pack artifacts/apple-source-bcl --simulator auto
+python3 evaluation/AppleSdk/check.py tvos-device --pack artifacts/apple-source-bcl --xcode
+python3 evaluation/AppleSdk/check.py maccatalyst --pack artifacts/apple-source-bcl --msbuild \
+  --sdk "$(xcrun --sdk macosx --show-sdk-version)" --xcode --run
+python3 evaluation/AppleSdk/check.py tvos-simulator --pack artifacts/apple-source-bcl --msbuild \
+  --sdk "$(xcrun --sdk appletvsimulator --show-sdk-version)" --simulator auto
 ```
 
 默认只构建。设置 `CMAKE_BUILD_PARALLEL_LEVEL=1` 可串行编译。使用 `--run` 时，macOS 或 Catalyst 窗口会在收到按钮回调后关闭。`check.py --simulator auto` 在构建和检查结束后启动一台临时 iOS 或 tvOS 模拟器，结束时立刻关闭并删除。已有模拟器在运行时会停止。也可用 `--simulator <UDID>` 测试唯一已启动的对应平台模拟器，传入的设备由调用者管理。如果同一标识的应用已经存在，脚本会在安装前停止。脚本最后移除自己安装的测试应用和临时构建目录。设备路径仅检查未签名 IPA 及其资源，真机运行需要有效的签名和描述文件。
+
+普通调用从命令行传入原项目、TFM 和目标。`--msbuild` 从同一项目执行 `WindAOT` 目标，由随工具发布的 `WindAOT.targets` 从 `TargetFramework` 和 `RuntimeIdentifier` 推导平台与 ABI。`--sdk` 可以显式选择 SDK 版本，Mac Catalyst 使用 macOS SDK 版本。两条路径都检查应用资源和绑定回调。Tracker 为普通 `net11.0`，不使用本脚本的 `--msbuild` 选项。
 
 ## Flipside
 
