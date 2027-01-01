@@ -741,6 +741,11 @@ else()
             # USE_SPIN_LOCK keeps the allocator lock, which threads still share for
             # refills, from becoming a pthread mutex.
             target_compile_definitions(dn2cpp_gc PUBLIC THREAD_LOCAL_ALLOC PRIVATE USE_SPIN_LOCK)
+            if(CMAKE_SYSTEM_NAME STREQUAL "Windows" AND NOT WINDOWS_STORE AND NOT WIND_WINDOWS_MODEL)
+                # Enable the measured size classes only in desktop Unity builds.
+                # gc_tiny_fl.h also checks the compiler target and block size.
+                target_compile_definitions(dn2cpp_gc PUBLIC DN2CPP_GC_MEDIUM_LISTS)
+            endif()
             if(ANDROID)
                 # r16b's unified link.h declares link_map and r_debug at every API.
                 if(ANDROID_PLATFORM_LEVEL LESS 21)
