@@ -11118,11 +11118,15 @@ struct Dn2CppStringBuilder : Dn2CppObject
     int32_t length;
     int32_t capacity;
     int32_t maxCapacity;
-    int32_t bufferSize;
+    // Capacity is in [0, INT32_MAX]. Share its word with the flag so
+    // small builders do not pay for a second length or extra padding.
+    uint32_t bufferSize : 31;
+    uint32_t tailPending : 1;
     Dn2CppSbChunk* previousChunks;
     int32_t previousCount;
     int32_t previousSlots;
 };
+void dn2cpp_sb_initialize_tail(Dn2CppStringBuilder* sb);
 // TryFormat borrows the current chunk and can reenter the same builder.
 struct Dn2CppSbFormatScope
 {
