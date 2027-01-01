@@ -3,8 +3,8 @@ using System.Runtime.CompilerServices;
 
 // Each mode produces a separate IL closure. A direct Assembly API in the
 // ResourceManager test would mask an incorrectly pruned constructor source.
-// Build in Release with -p:ResourceProbe=STRINGS, MANIFEST, DYNAMIC or SRONLY.
-#if !DYNAMIC && !SRONLY
+// Build in Release with -p:ResourceProbe=STRINGS, MANIFEST, PAYLOAD, DYNAMIC or SRONLY.
+#if !DYNAMIC && !SRONLY && !PAYLOAD
 var assembly = typeof(Enumerable).Assembly;
 const string root = "FxResources.System.Linq.SR";
 #endif
@@ -21,6 +21,58 @@ catch (InvalidOperationException e)
     if (e.Message != "Sequence contains no elements")
         throw new Exception("Incorrect framework error text: " + e.Message);
 }
+#elif PAYLOAD
+// Concurrent first reads, then repeated reads after collection. Compare
+// the complete stream (including any trailing zeros) with the reference
+// runtime built from the same framework version.
+const string root = "System.Private.CoreLib.Strings";
+const string name = root + ".resources";
+var assembly = typeof(object).Assembly;
+if (Array.IndexOf(assembly.GetManifestResourceNames(), name) < 0 ||
+    assembly.GetManifestResourceInfo(name) == null)
+    throw new Exception("Missing manifest information");
+
+byte[] ReadAll()
+{
+    using var stream = assembly.GetManifestResourceStream(name) ?? throw new Exception("Missing stream");
+    byte[] data = new byte[checked((int)stream.Length)];
+    int offset = 0;
+    while (offset < data.Length)
+    {
+        int count = stream.Read(data, offset, data.Length - offset);
+        if (count == 0) throw new Exception("Incomplete payload");
+        offset += count;
+    }
+    if (stream.ReadByte() != -1) throw new Exception("Unexpected trailing data");
+    return data;
+}
+
+using var gate = new ManualResetEventSlim();
+var readers = new Thread[4];
+var payloads = new byte[readers.Length][];
+for (int i = 0; i < readers.Length; i++)
+{
+    int slot = i;
+    readers[i] = new Thread(() =>
+    {
+        gate.Wait();
+        payloads[slot] = ReadAll();
+    });
+    readers[i].Start();
+}
+gate.Set();
+foreach (var reader in readers) reader.Join();
+GC.Collect();
+var expected = ReadAll();
+foreach (var payload in payloads)
+    if (!expected.AsSpan().SequenceEqual(payload)) throw new Exception("Payload changed");
+var manager = new ResourceManager(root, assembly);
+if (manager.GetString("ArgumentNull_Generic") != new ArgumentNullException().Message)
+    throw new Exception("Wrong payload interpretation");
+ulong digest = 0;
+foreach (byte value in expected)
+    digest = unchecked(digest * 31 + value);
+Console.WriteLine($"{expected.Length} {digest}");
 #elif MANIFEST
 var name = root + ".resources";
 var names = assembly.GetManifestResourceNames();

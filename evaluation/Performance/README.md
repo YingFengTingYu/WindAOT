@@ -131,6 +131,23 @@ counts, allocation patterns and outputs are defined in this directory. These
 numbers apply only to these inputs. The earlier Linux experiments had a different
 compiler and host and their exact managed binary was unavailable.
 
+## Supplemental framework resource probes
+
+Use a separate seed with `-ResourceProbes`. The `manifest` case opens the
+complete CoreLib string set 1,200 times, consuming its length and first
+byte. `resmanager` performs 10,000 lookups of one key. A one-operation warm-up
+in each process excludes the first read from the kernel timing. The
+separate `ResourceReachability` fixture with `-p:ResourceProbe=PAYLOAD`
+checks every byte, concurrent reads, stream termination and string lookup.
+
+Use `--coreclr --cases manifest resmanager` to measure these cases.
+The Windows SDK NativeAOT 11.0.1 control built here omitted that set.
+If a supplemental probe cannot run on the SDK, add
+`--native-unavailable "reason"`. The runner still checks the native build
+inputs and image hash, records the reason and requires timed CoreCLR
+controls. Neither the public workloads nor the game comparisons admit
+this flag.
+
 ## Windows DLL rebuilds
 
 In an x64 developer shell, give the delay-load check a fresh directory and

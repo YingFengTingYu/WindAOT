@@ -7,10 +7,15 @@ from math import isfinite
 from pathlib import Path
 from statistics import geometric_mean, median
 
-from measure import WORK, PUBLIC, PROBES, SIMULATION, engine_orders
+from measure import WORK, PUBLIC, PROBES, SIMULATION, RESOURCES, engine_orders
 
 
 def engines_in_order(meta):
+    if "native_unavailable" in meta:
+        if not (meta["native_unavailable"].strip() and meta.get("coreclr")
+                and set(meta["work"]) <= (PROBES | RESOURCES).keys()):
+            raise ValueError("Unsupported omission of the NativeAOT control")
+        return ["coreclr", *meta["variants"]]
     return ["native", *(["coreclr"] if meta.get("coreclr") else []), *meta["variants"]]
 
 
@@ -22,7 +27,7 @@ def read(path):
     labels = engines_in_order(meta)
     if not cases or not 1 <= len(variants) <= 3 or len(set(labels)) != len(labels) or meta["rounds"] < 1:
         raise ValueError(f"{path}: invalid comparison")
-    work = WORK | PUBLIC | PROBES | SIMULATION
+    work = WORK | PUBLIC | PROBES | SIMULATION | RESOURCES
     if {case: work[case] for case in cases} != meta["work"]:
         raise ValueError(f"{path}: changed iteration counts")
     if set(meta["answers"]) != set(cases) or set(meta["median_ms"]) != set(cases):

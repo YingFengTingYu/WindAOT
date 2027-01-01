@@ -22,6 +22,8 @@ internal static class Program
         _ => Probes.Run(name, work)
 #elif MOLE_SIMULATION
         _ => SimulationWork.Run(name, work)
+#elif PERF_RESOURCES
+        _ => ResourceWork.Run(name, work)
 #else
         _ => throw new ArgumentException("Unknown workload.")
 #endif

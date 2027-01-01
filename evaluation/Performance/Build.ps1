@@ -7,6 +7,7 @@ param(
     [switch] $Seed,
     [string] $PublicInputs,
     [switch] $Probes,
+    [switch] $ResourceProbes,
     [string] $SimulationRoot,
     [ValidateRange(1,64)][int] $Jobs = 4
 )
@@ -42,10 +43,12 @@ if ($Seed) {
     if (Test-Path -LiteralPath $Out) { throw 'Seed into a new directory.' }
     $null = New-Item -ItemType Directory "$Out/frozen" -Force
     $props = @()
-    if (($Probes -and ($PublicInputs -or $SimulationRoot)) -or ($PublicInputs -and $SimulationRoot)) {
+    if (($Probes -and ($PublicInputs -or $SimulationRoot)) -or ($PublicInputs -and $SimulationRoot) -or
+        ($ResourceProbes -and ($Probes -or $PublicInputs -or $SimulationRoot))) {
         throw 'Choose one set of inputs per seed.'
     }
     if ($Probes) { $props += '-p:PerfProbes=true' }
+    if ($ResourceProbes) { $props += '-p:PerfResources=true' }
     if ($SimulationRoot) {
         $SimulationRoot = (Resolve-Path -LiteralPath $SimulationRoot).ProviderPath
         $sim = 'MoleWorld.Simulation'

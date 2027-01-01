@@ -25,6 +25,7 @@ PROBES = dict(cast_same=3000, cast_alternate=3000, cast_cycle=3000, cast_mixed=3
               builder_long=800, builder_reuse=800, builder_edit=800, builder_index=220,
               dispatch_mixed=2500, dispatch_short=4000)
 SIMULATION = dict(fields=100, quests=100)
+RESOURCES = dict(manifest=1200, resmanager=10000)
 
 
 def engine_orders(labels, balanced):
@@ -116,12 +117,18 @@ def main():
     parser.add_argument("--incremental", type=int, choices=(0, 1), default=0)
     parser.add_argument("--mask", type=lambda x: int(x, 0), default=0)
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--cases", nargs="+", choices=WORK | PUBLIC | PROBES | SIMULATION)
+    group.add_argument("--cases", nargs="+", choices=WORK | PUBLIC | PROBES | SIMULATION | RESOURCES)
     group.add_argument("--public", action="store_true", help="Run all cases from Public/prepare.py")
     group.add_argument("--probes", action="store_true", help="Run all supplemental distribution probes")
     group.add_argument("--simulation", action="store_true", help="Run the offline MoleWorld simulation checks")
     parser.add_argument("--coreclr", action="store_true", help="Time CoreCLR alongside native images")
+    parser.add_argument("--native-unavailable", metavar="REASON",
+                        help="Use CoreCLR for a supplemental probe unsupported by the SDK image")
     args = parser.parse_args()
+    if args.native_unavailable is not None and not (
+            args.native_unavailable.strip() and args.coreclr and args.cases
+            and set(args.cases) <= (PROBES | RESOURCES).keys()):
+        parser.error("A missing NativeAOT control requires a reason, --coreclr and explicit supplemental cases.")
     root = args.root.resolve()
     if args.rounds < 1 or len(args.variants) > 3 or len(set(args.variants)) != len(args.variants):
         parser.error("Use one to three distinct WindAOT variants and at least one round.")
@@ -140,6 +147,9 @@ def main():
         os.environ["DOTNET_TieredCompilation"] = "0"
     meta = dict(input=il, native=digest(native), affinity=args.mask, incremental=args.incremental,
                 rounds=args.rounds, variants={}, coreclr=args.coreclr)
+    if args.native_unavailable:
+        del commands["native"]
+        meta["native_unavailable"] = args.native_unavailable
     refs = {p.name: digest(p) for p in (root / "frozen").glob("*.dll") if p.name != oracle.name}
     if refs:
         ilc = {p.name: p for p in (Path(x[3:].strip('"')) for x in options if x.startswith("-r:"))}
@@ -169,7 +179,7 @@ def main():
         commands[label] = [exe]
         meta["variants"][label] = dict(sha256=digest(exe), tool=data["version"],
                                       coreLib=current["coreLibSha256"])
-    work = WORK | PUBLIC | PROBES | SIMULATION
+    work = WORK | PUBLIC | PROBES | SIMULATION | RESOURCES
     cases = args.cases or list(PUBLIC if args.public else PROBES if args.probes else SIMULATION if args.simulation else WORK)
     if len(set(cases)) != len(cases):
         parser.error("Duplicate cases.")

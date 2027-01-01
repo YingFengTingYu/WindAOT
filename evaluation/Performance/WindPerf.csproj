@@ -16,8 +16,14 @@
     <Compile Remove="Public/**/*.cs;Flipside/**/*.cs;CompilerAllocations/**/*.cs;Probes.cs;SimulationWork.cs" />
     <Compile Include="Probes.cs" Condition="'$(PerfProbes)' == 'true'" />
   </ItemGroup>
+  <ItemGroup Condition="'$(PerfResources)' != 'true'">
+    <Compile Remove="ResourceWork.cs" />
+  </ItemGroup>
   <PropertyGroup Condition="'$(PerfProbes)' == 'true'">
     <DefineConstants>$(DefineConstants);PERF_PROBES</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PerfResources)' == 'true'">
+    <DefineConstants>$(DefineConstants);PERF_RESOURCES</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition="'$(SimulationLibrary)' != ''">
     <DefineConstants>$(DefineConstants);MOLE_SIMULATION</DefineConstants>
