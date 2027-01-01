@@ -218,6 +218,15 @@ internal sealed partial class MethodCompiler
 
     private bool TryEmitReflectionIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
     {
+        // Older reference assemblies can encode inherited members on TypeInfo.
+        // Normalize only known Type members (and the equivalent TypeInfo
+        // IsAssignableFrom overload) before placeholder/metadata handling.
+        if (declType == "System.Reflection.TypeInfo" && sig.Header.IsInstance && name is
+            "get_BaseType" or "get_IsGenericType" or "get_IsGenericTypeDefinition"
+            or "get_IsArray" or "get_IsEnum" or "get_IsValueType" or "get_IsAbstract"
+            or "get_IsSealed" or "get_Assembly" or "get_FullName" or "get_GenericTypeArguments"
+            or "GetArrayRank" or "GetElementType" or "GetGenericTypeDefinition" or "IsAssignableFrom")
+            declType = "System.Type";
         // A placeholder token is not an exact runtime type. Only proven
         // dictionary handles and folds invariant across the group may pass
         // through here. The scan covers the args plus one deeper slot (a potential
@@ -1207,6 +1216,23 @@ internal sealed partial class MethodCompiler
                 PushReflectionMemberArray($"dn2cpp_type_get_methods({Cast(t, "Dn2CppType*")}, {Cast(flags, "int32_t")})", sig.ReturnType);
                 return true;
             }
+            case ("System.Reflection.TypeInfo", "get_DeclaredMethods") when sig.ParameterTypes.Length == 0:
+            {
+                NoteValueTypeRows();
+                var t = Pop();
+                PushAttributeArray($"dn2cpp_type_get_methods({Cast(t, "Dn2CppType*")}, 62)", sig.ReturnType);
+                return true;
+            }
+            case ("System.Reflection.TypeInfo", "GetDeclaredMethod")
+                when sig.ParameterTypes.Length == 1 && sig.ParameterTypes[0].IsString:
+            {
+                NoteValueTypeRows();
+                var n = Pop();
+                var t = Pop();
+                Push(StackKind.Ref, "Dn2CppObject*",
+                    $"((Dn2CppObject*)dn2cpp_type_get_method_full({Cast(t, "Dn2CppType*")}, {Cast(n, "Dn2CppString*")}, -1, nullptr, 62, 0, nullptr, 0))");
+                return true;
+            }
             case ("System.Reflection.TypeInfo", "GetDeclaredMethods")
                 when sig.ParameterTypes.Length == 1 && sig.ParameterTypes[0].IsString:
             {
@@ -1604,6 +1630,15 @@ internal sealed partial class MethodCompiler
             // property type and types on the indexer parameter list (read off
             // the accessor rows), so overloaded indexers resolve exactly.
             // Defaults mirror .NET: BindingFlags Public|Instance|Static (28).
+            case ("System.Reflection.TypeInfo", "GetDeclaredProperty")
+                when sig.ParameterTypes.Length == 1 && sig.ParameterTypes[0].IsString:
+            {
+                var n = Pop();
+                var t = Pop();
+                Push(StackKind.Ref, "Dn2CppObject*",
+                    $"((Dn2CppObject*)dn2cpp_type_get_property_full({Cast(t, "Dn2CppType*")}, {Cast(n, "Dn2CppString*")}, 62, nullptr, nullptr, nullptr, 0))");
+                return true;
+            }
             case ("System.Type", "GetProperty"):
             {
                 if (PopLookupArgs(sig, "GetProperty") is not { } pa)
@@ -1856,6 +1891,7 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Ref, "Dn2CppType*", Cast(t, "Dn2CppType*"));
                 return true;
             }
+            case ("System.Reflection.TypeInfo", "AsType") when sig.ParameterTypes.Length == 0:
             case ("System.Type", "GetTypeInfo" or "Clone") when sig.ParameterTypes.Length == 0:
             {
                 var value = Pop();
@@ -1934,9 +1970,7 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.I4, "int32_t", $"dn2cpp_type_is_abstract(dn2cpp_type_require({Cast(a, "Dn2CppType*")}))");
                 return true;
             }
-            // Older reference assemblies can declare this inherited getter on
-            // TypeInfo. Runtime Type and TypeInfo share the same handle.
-            case ("System.Type" or "System.Reflection.TypeInfo", "get_BaseType"):
+            case ("System.Type", "get_BaseType"):
             {
                 string arrayBase = ReflectionBaseTypeInfo("Array");
                 string valueBase = ReflectionBaseTypeInfo("ValueType");
@@ -2033,6 +2067,7 @@ internal sealed partial class MethodCompiler
             // definition. GenericTypeArguments describes instantiations.
             case ("System.Type", "GetGenericArguments") when sig.ParameterTypes.Length == 0:
             case ("System.Type", "get_GenericTypeArguments"):
+            case ("System.Reflection.TypeInfo", "get_GenericTypeParameters"):
             {
                 string owner = NewTemp("Dn2CppType*");
                 Emit($"{owner} = {Cast(Pop(), "Dn2CppType*")};");
@@ -2040,8 +2075,12 @@ internal sealed partial class MethodCompiler
                 _c.NoteConstructedArrayElement(elem);
                 Comp.NoteArrayEnumerableElement(elem);
                 string ti = PreciseArrayTypeInfoExpr(elem);
-                string predicate = name == "GetGenericArguments"
-                    ? "dn2cpp_type_is_generic_type" : "dn2cpp_type_is_constructed_generic";
+                string predicate = name switch
+                {
+                    "GetGenericArguments" => "dn2cpp_type_is_generic_type",
+                    "get_GenericTypeParameters" => "dn2cpp_type_is_generic_type_definition",
+                    _ => "dn2cpp_type_is_constructed_generic",
+                };
                 string array = NewTemp("Dn2CppArrayRef*");
                 Emit($"if ({predicate}(dn2cpp_type_require({owner}))) {{");
                 Emit($"    {array} = dn2cpp_type_get_generic_arguments({owner});");
@@ -2099,6 +2138,12 @@ internal sealed partial class MethodCompiler
             case ("System.Type", "GetInterfaceMap") when sig.ParameterTypes.Length == 1:
                 EmitGetInterfaceMap(sig.ReturnType);
                 return true;
+            case ("System.Reflection.TypeInfo", "get_ImplementedInterfaces") when sig.ParameterTypes.Length == 0:
+            {
+                var a = Pop();
+                PushAttributeArray($"dn2cpp_type_get_interfaces({Cast(a, "Dn2CppType*")})", sig.ReturnType);
+                return true;
+            }
             case ("System.Type", "GetInterfaces") when sig.ParameterTypes.Length == 0:
             {
                 var a = Pop();
