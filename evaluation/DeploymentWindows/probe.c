@@ -19,6 +19,18 @@ int main(void)
     FARPROC volatile target = (FARPROC)GetSystemTimePreciseAsFileTime;
     target = (FARPROC)WaitOnAddress;
     target = (FARPROC)BCryptHash;
+#elif defined(LEGACY_IMPORTS)
+    FARPROC volatile target = (FARPROC)CreateMutexExW;
+    target = (FARPROC)CreateSemaphoreExW;
+    target = (FARPROC)QueryFullProcessImageNameW;
+    target = (FARPROC)AddMandatoryAce;
+    target = (FARPROC)BCryptDuplicateHash;
+    target = (FARPROC)InitializeProcThreadAttributeList;
+    target = (FARPROC)EnumCalendarInfoExEx;
+    target = (FARPROC)ResolveLocaleName;
+    target = (FARPROC)CoGetApartmentType;
+    target = (FARPROC)CreateThreadpoolWork;
+    target = (FARPROC)GetLogicalProcessorInformation;
 #elif defined(ASYNC_IMPORTS)
     FARPROC volatile target = (FARPROC)GetAddrInfoExCancel;
     target = (FARPROC)FreeAddrInfoExW;

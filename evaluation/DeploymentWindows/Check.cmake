@@ -77,6 +77,20 @@ expect(direct.exe x64 10.0 pass "delay 0")
 expect(delayed.exe x64 6.2 fail "delay bcrypt.dll!BCryptHash requires Windows 10.0")
 expect(delayed.exe x64 10.0 pass "delay 1")
 
+# Inspect imports independently of the fixture's own 6.1 header.
+link_probe(legacy LEGACY_IMPORTS /NODEFAULTLIB /ENTRY:main kernel32.lib ole32.lib advapi32.lib bcrypt.lib)
+expect(legacy.exe x64 5.2 fail "direct kernel32.dll!CreateMutexExW requires Windows 6.0"
+    "direct kernel32.dll!CreateSemaphoreExW requires Windows 6.0"
+    "direct kernel32.dll!QueryFullProcessImageNameW requires Windows 6.0"
+    "direct advapi32.dll!AddMandatoryAce requires Windows 6.0"
+    "direct bcrypt.dll!BCryptDuplicateHash requires Windows 6.0"
+    "direct kernel32.dll!InitializeProcThreadAttributeList requires Windows 6.0"
+    "direct kernel32.dll!EnumCalendarInfoExEx requires Windows 6.0"
+    "direct kernel32.dll!CreateThreadpoolWork requires Windows 6.0")
+expect(legacy.exe x64 6.0 fail "direct kernel32.dll!ResolveLocaleName requires Windows 6.1"
+    "direct ole32.dll!CoGetApartmentType requires Windows 6.1")
+expect(legacy.exe x64 6.1 pass "direct 11, delay 0, unverified 0")
+
 # The DNS cancellation and key derivation entry points have a higher
 # floor than the other imports from the same two modules.
 link_probe(async ASYNC_IMPORTS /NODEFAULTLIB /ENTRY:main kernel32.lib bcrypt.lib ws2_32.lib iphlpapi.lib)

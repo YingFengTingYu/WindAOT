@@ -137,62 +137,93 @@ function(minimum dll version)
         set("floor_${dll}_${symbol}" "${version}" PARENT_SCOPE)
     endforeach()
 endfunction()
-minimum(advapi32.dll 5.1 CryptAcquireContextW CryptCreateHash CryptDestroyHash CryptDestroyKey
-    CryptExportKey CryptGenKey CryptGetDefaultProviderW CryptGetHashParam CryptGetKeyParam
-    CryptGetProvParam CryptGetUserKey CryptImportKey CryptReleaseContext CryptSetHashParam
-    CryptSetProvParam CryptSignHashW GetTokenInformation ImpersonateLoggedOnUser LsaClose
-    LsaFreeMemory LsaLookupNames2 LsaLookupSids LsaNtStatusToWinError LsaOpenPolicy
-    OpenProcessToken OpenThreadToken RegCloseKey RegEnumKeyExW RegNotifyChangeKeyValue
-    RegOpenKeyExW RegQueryValueExW RevertToSelf)
+minimum(advapi32.dll 5.1 AdjustTokenPrivileges CreateProcessWithLogonW CreateWellKnownSid
+    CryptAcquireContextW CryptContextAddRef CryptCreateHash CryptDecrypt CryptDestroyHash
+    CryptDestroyKey CryptDuplicateKey CryptEncrypt CryptExportKey CryptGenKey CryptGenRandom
+    CryptGetDefaultProviderW CryptGetHashParam CryptGetKeyParam CryptGetProvParam CryptGetUserKey
+    CryptImportKey CryptReleaseContext CryptSetHashParam CryptSetKeyParam CryptSetProvParam
+    CryptSignHashW DuplicateTokenEx EqualSid GetAce GetLengthSid GetNamedSecurityInfoW
+    GetSecurityDescriptorLength GetSecurityInfo GetSidSubAuthority GetSidSubAuthorityCount
+    GetTokenInformation GetWindowsAccountDomainSid ImpersonateLoggedOnUser InitializeAcl
+    InitializeSecurityDescriptor LookupPrivilegeValueW LsaClose LsaFreeMemory LsaLookupNames2
+    LsaLookupSids LsaNtStatusToWinError LsaOpenPolicy OpenProcessToken OpenThreadToken RegCloseKey
+    RegDeleteValueW RegEnumKeyExW RegEnumValueW RegNotifyChangeKeyValue RegOpenKeyExW
+    RegQueryValueExW RegSetValueExW RevertToSelf SetEntriesInAclW SetSecurityDescriptorDacl
+    SetSecurityDescriptorGroup SetSecurityDescriptorOwner SetSecurityDescriptorSacl SetThreadToken)
+minimum(advapi32.dll 6.0 AddMandatoryAce)
 minimum(api-ms-win-core-synch-l1-2-0.dll 6.2 WaitOnAddress WakeByAddressAll WakeByAddressSingle)
 minimum(api-ms-win-core-version-l1-2-3.dll 10.0 GetSystemTimeAdjustmentPrecise)
 minimum(bcrypt.dll 10.0 BCryptHash)
 minimum(bcrypt.dll 6.2 BCryptKeyDerivation)
 minimum(bcrypt.dll 6.0 BCryptCloseAlgorithmProvider BCryptCreateHash BCryptDecrypt
-    BCryptDestroyHash BCryptDestroyKey BCryptEncrypt BCryptExportKey BCryptFinalizeKeyPair
-    BCryptFinishHash BCryptGenRandom BCryptGenerateKeyPair BCryptGenerateSymmetricKey
-    BCryptGetProperty BCryptHashData BCryptImportKey BCryptImportKeyPair BCryptOpenAlgorithmProvider
-    BCryptSetProperty BCryptSignHash)
+    BCryptDestroyHash BCryptDestroyKey BCryptDuplicateHash BCryptEncrypt BCryptExportKey
+    BCryptFinalizeKeyPair BCryptFinishHash BCryptGenRandom BCryptGenerateKeyPair
+    BCryptGenerateSymmetricKey BCryptGetProperty BCryptHashData BCryptImportKey
+    BCryptImportKeyPair BCryptOpenAlgorithmProvider BCryptSetProperty BCryptSignHash)
 minimum(iphlpapi.dll 5.1 GetAdaptersAddresses GetNetworkParams GetPerAdapterInfo)
 minimum(iphlpapi.dll 6.0 ConvertInterfaceLuidToIndex ConvertInterfaceNameToLuidW)
-minimum(kernel32.dll 10.0 GetTempPath2W GetThreadDescription QueryInterruptTime
-    QueryInterruptTimePrecise QueryUnbiasedInterruptTimePrecise SetThreadDescription VirtualAlloc2)
-minimum(kernel32.dll 5.1 BindIoCompletionCallback CloseHandle CompareStringW CopyFileExW
-    CreateDirectoryW CreateEventW CreateFileA CreateFileMappingW CreateFileW CreateIoCompletionPort CreateThread
-    DecodePointer DeleteCriticalSection DeleteFileW DeleteVolumeMountPointW DeviceIoControl
-    DuplicateHandle EncodePointer EnterCriticalSection EnumSystemLocalesW ExitProcess ExitThread
-    ExpandEnvironmentStringsW FindClose FindFirstFileExW FindNextFileW FlushFileBuffers
-    FlushViewOfFile FormatMessageW FreeEnvironmentStringsW FreeLibrary FreeLibraryAndExitThread
-    GetACP GetCPInfo GetCPInfoExW GetCommandLineA GetCommandLineW GetConsoleMode GetConsoleOutputCP
-    GetCurrentProcess GetCurrentProcessId GetCurrentThread GetCurrentThreadId GetEnvironmentStringsW
-    GetEnvironmentVariableA GetEnvironmentVariableW GetExitCodeThread GetFileAttributesExW
-    GetFileSizeEx GetFileType GetFullPathNameW GetLastError GetLocaleInfoW GetLongPathNameW
-    GetModuleFileNameA GetModuleFileNameW GetModuleHandleA GetModuleHandleExW GetModuleHandleW
-    GetNativeSystemInfo GetOEMCP GetOverlappedResult GetProcAddress GetProcessHeap GetStartupInfoW
-    GetStdHandle GetStringTypeW GetSystemInfo GetSystemTimeAsFileTime GetThreadContext
-    GetUserDefaultLCID GlobalAlloc GlobalMemoryStatusEx HeapAlloc HeapFree HeapQueryInformation
+minimum(kernel32.dll 10.0 GetTempPath2W GetThreadDescription GetUserDefaultGeoName
+    QueryInterruptTime QueryInterruptTimePrecise QueryUnbiasedInterruptTimePrecise
+    SetThreadDescription VirtualAlloc2)
+minimum(kernel32.dll 5.1 AssignProcessToJobObject BindIoCompletionCallback CancelIo
+    ChangeTimerQueueTimer CloseHandle CompareStringW ConnectNamedPipe CopyFileExW CreateDirectoryW
+    CreateEventW CreateFileA CreateFileMappingW CreateFileW CreateHardLinkW CreateIoCompletionPort
+    CreateJobObjectW CreateMutexW CreateNamedPipeW CreatePipe CreateProcessW CreateSemaphoreW
+    CreateThread CreateTimerQueue CreateTimerQueueTimer DecodePointer DeleteCriticalSection
+    DeleteFileW DeleteTimerQueueTimer DeleteVolumeMountPointW DeviceIoControl DisconnectNamedPipe
+    DuplicateHandle EncodePointer EnterCriticalSection EnumCalendarInfoExW EnumSystemLocalesW
+    EnumTimeFormatsW ExitProcess ExitThread ExpandEnvironmentStringsW FindClose FindFirstFileExW
+    FindNextFileW FlushFileBuffers FlushViewOfFile FormatMessageW FreeEnvironmentStringsW
+    FreeLibrary FreeLibraryAndExitThread GetACP GetCPInfo GetCPInfoExW GetCalendarInfoW
+    GetCommandLineA GetCommandLineW GetConsoleCP GetConsoleMode GetConsoleOutputCP
+    GetCurrentDirectoryW GetCurrentProcess GetCurrentProcessId GetCurrentThread GetCurrentThreadId
+    GetEnvironmentStringsW GetEnvironmentVariableA GetEnvironmentVariableW GetExitCodeProcess
+    GetExitCodeThread GetFileAttributesExW GetFileSizeEx GetFileType GetFullPathNameW
+    GetHandleInformation GetLastError GetLocaleInfoW GetLogicalProcessorInformation
+    GetLongPathNameW GetModuleFileNameA GetModuleFileNameW GetModuleHandleA GetModuleHandleExW
+    GetModuleHandleW GetNativeSystemInfo GetNumaHighestNodeNumber GetOEMCP GetOverlappedResult
+    GetProcAddress GetProcessAffinityMask GetProcessHeap GetProcessId GetProcessTimes
+    GetStartupInfoW GetStdHandle GetStringTypeW GetSystemDirectoryW GetSystemInfo
+    GetSystemTimeAsFileTime GetThreadContext GetThreadIOPendingFlag GetThreadPriority
+    GetThreadTimes GetTickCount GetTimeZoneInformation GetUserDefaultLCID GetUserDefaultUILanguage
+    GetVersionExW GlobalAlloc GlobalMemoryStatusEx HeapAlloc HeapFree HeapQueryInformation
     HeapReAlloc HeapSize InitializeCriticalSection InitializeCriticalSectionAndSpinCount
-    InitializeSListHead IsDebuggerPresent
-    IsProcessorFeaturePresent IsValidCodePage IsValidLocale IsWow64Process LCMapStringW
-    LeaveCriticalSection LoadLibraryExA LoadLibraryExW LocalAlloc LocalFree MapViewOfFile MoveFileExW
-    MultiByteToWideChar OpenThread QueryPerformanceCounter QueryPerformanceFrequency RaiseException
-    ReadConsoleW ReadFile RemoveDirectoryW ResetEvent ResumeThread RtlCaptureContext RtlUnwind
-    SetEnvironmentVariableW SetEvent SetFilePointer SetFilePointerEx SetLastError SetStdHandle
-    SetThreadPriority SetUnhandledExceptionFilter Sleep SuspendThread SwitchToThread TerminateProcess
-    UnhandledExceptionFilter UnmapViewOfFile VerSetConditionMask VerifyVersionInfoW VirtualAlloc
+    InitializeSListHead InterlockedFlushSList InterlockedPopEntrySList InterlockedPushEntrySList
+    IsDebuggerPresent IsProcessorFeaturePresent IsValidCodePage IsValidLocale IsWow64Process
+    LCMapStringW LeaveCriticalSection LoadLibraryExA LoadLibraryExW LoadLibraryW LocalAlloc
+    LocalFree MapViewOfFile MoveFileExW MultiByteToWideChar OpenFileMappingW OpenMutexW
+    OpenProcess OpenSemaphoreW OpenThread QueryDepthSList QueryDosDeviceW
+    QueryInformationJobObject QueryPerformanceCounter QueryPerformanceFrequency RaiseException
+    ReadConsoleW ReadDirectoryChangesW ReadFile RegisterWaitForSingleObject ReleaseMutex
+    ReleaseSemaphore RemoveDirectoryW ResetEvent ResumeThread RtlCaptureContext RtlUnwind
+    SetCurrentDirectoryW SetEnvironmentVariableW SetEvent SetFilePointer SetFilePointerEx
+    SetHandleInformation SetInformationJobObject SetLastError SetStdHandle SetThreadAffinityMask
+    SetThreadPriority SetUnhandledExceptionFilter SignalObjectAndWait Sleep SuspendThread
+    SwitchToThread TerminateProcess TlsAlloc TlsFree TlsGetValue TlsSetValue
+    TryEnterCriticalSection UnhandledExceptionFilter UnmapViewOfFile UnregisterWait
+    UnregisterWaitEx VerSetConditionMask VerifyVersionInfoW VirtualAlloc VirtualFree
     VirtualProtect VirtualQuery WaitForMultipleObjects WaitForSingleObject WaitForSingleObjectEx
-    WideCharToMultiByte WriteConsoleW WriteFile lstrcmpiW)
+    WaitNamedPipeW WideCharToMultiByte WriteConsoleW WriteFile lstrcmpiW)
 minimum(kernel32.dll 6.0 AcquireSRWLockExclusive CancelIoEx CancelSynchronousIo CancelThreadpoolIo
-    CloseThreadpoolIo CloseThreadpoolWait CreateThreadpoolIo FlsAlloc FlsFree FlsGetValue FlsSetValue
-    GetDynamicTimeZoneInformation GetFileInformationByHandleEx GetFinalPathNameByHandleW
-    GetLocaleInfoEx GetTimeZoneInformationForYear GetUserDefaultLocaleName
-    GetTickCount64 GetUserPreferredUILanguages InitOnceBeginInitialize InitOnceComplete InitializeCriticalSectionEx
-    LCMapStringEx ReleaseSRWLockExclusive SetFileCompletionNotificationModes SetFileInformationByHandle
-    SetThreadpoolWait SleepConditionVariableSRW StartThreadpoolIo WaitForThreadpoolWaitCallbacks
+    CloseThreadpool CloseThreadpoolIo CloseThreadpoolTimer CloseThreadpoolWait CloseThreadpoolWork
+    CompareStringEx CreateEventExW CreateMutexExW CreateSemaphoreExW CreateThreadpool
+    CreateThreadpoolIo CreateThreadpoolTimer CreateThreadpoolWait CreateThreadpoolWork
+    DeleteProcThreadAttributeList EnumCalendarInfoExEx EnumSystemLocalesEx EnumTimeFormatsEx
+    FindNLSStringEx FlsAlloc FlsFree FlsGetValue FlsSetValue GetCalendarInfoEx
+    GetCurrentProcessorNumber GetDynamicTimeZoneInformation GetFileInformationByHandleEx
+    GetFinalPathNameByHandleW GetLocaleInfoEx GetProcessIdOfThread GetSystemDefaultLocaleName
+    GetThreadId GetTickCount64 GetTimeZoneInformationForYear GetUserDefaultLocaleName
+    GetUserPreferredUILanguages InitOnceBeginInitialize InitOnceComplete InitOnceExecuteOnce
+    InitializeConditionVariable InitializeCriticalSectionEx InitializeProcThreadAttributeList
+    InitializeSRWLock LCIDToLocaleName LCMapStringEx LocaleNameToLCID QueryFullProcessImageNameW
+    ReleaseSRWLockExclusive SetFileCompletionNotificationModes SetFileInformationByHandle
+    SetThreadpoolTimer SetThreadpoolWait SleepConditionVariableCS SleepConditionVariableSRW
+    StartThreadpoolIo SubmitThreadpoolWork UpdateProcThreadAttribute WaitForThreadpoolIoCallbacks
+    WaitForThreadpoolTimerCallbacks WaitForThreadpoolWaitCallbacks WaitForThreadpoolWorkCallbacks
     WakeAllConditionVariable WakeConditionVariable)
 minimum(kernel32.dll 6.1 GetCurrentProcessorNumberEx GetEnabledXStateFeatures
-    GetLogicalProcessorInformationEx QueryUnbiasedInterruptTime SetThreadErrorMode
-    TryAcquireSRWLockExclusive TryAcquireSRWLockShared)
+    GetLogicalProcessorInformationEx K32EnumProcesses QueryUnbiasedInterruptTime ResolveLocaleName
+    SetThreadErrorMode TryAcquireSRWLockExclusive TryAcquireSRWLockShared)
 minimum(kernel32.dll 6.2 AddDllDirectory CreateFile2 GetCurrentThreadStackLimits
     GetOverlappedResultEx GetProcessInformation GetSystemTimePreciseAsFileTime RemoveDllDirectory
     SetDefaultDllDirectories SetProcessInformation)
@@ -200,6 +231,7 @@ minimum(kernel32.dll 6.3 DiscardVirtualMemory)
 minimum(ntdll.dll 5.1 RtlInitUnicodeString RtlNtStatusToDosError)
 minimum(ole32.dll 5.1 CoCreateGuid CoInitializeEx CoTaskMemAlloc CoTaskMemFree CoUninitialize
     CoWaitForMultipleHandles)
+minimum(ole32.dll 6.1 CoGetApartmentType)
 minimum(user32.dll 5.1 MessageBoxA)
 minimum(ws2_32.dll 6.0 FreeAddrInfoExW)
 minimum(ws2_32.dll 6.2 GetAddrInfoExCancel)
@@ -207,6 +239,10 @@ minimum(ws2_32.dll 6.2 GetAddrInfoExCancel)
 # Major.minor cannot describe service pack or build prerequisites.
 set(note_DecodePointer "XP SP2")
 set(note_EncodePointer "XP SP2")
+set(note_GetLogicalProcessorInformation "XP SP3 on x86")
+set(note_GetNumaHighestNodeNumber "XP SP2 on x86")
+set(note_GetProcessId "XP SP1")
+set(note_GetThreadIOPendingFlag "XP SP1")
 set(note_IsWow64Process "XP SP2")
 set(note_GetTimeZoneInformationForYear "Vista SP1")
 set(note_GetEnabledXStateFeatures "Windows 7 SP1")
@@ -214,6 +250,7 @@ set(note_DiscardVirtualMemory "Windows 8.1 Update")
 set(note_GetThreadDescription "a build exporting it in Kernel32 (1607 supports runtime lookup in KernelBase only)")
 set(note_SetThreadDescription "${note_GetThreadDescription}")
 set(note_GetTempPath2W "Windows 11 or Windows 10 with a supporting update")
+set(note_GetUserDefaultGeoName "Windows 10 version 1709")
 
 set(ENV{VSLANG} 1033)
 execute_process(COMMAND "${WINDAOT_DUMPBIN}" /nologo /imports "${image}"
