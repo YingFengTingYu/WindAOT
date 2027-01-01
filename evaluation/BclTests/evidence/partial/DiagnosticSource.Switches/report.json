@@ -1,0 +1,111 @@
+{
+  "project": "src/libraries/System.Diagnostics.DiagnosticSource/tests/TestWithConfigSwitches/System.Diagnostics.DiagnosticSource.Switches.Tests.csproj",
+  "assembly": "System.Diagnostics.DiagnosticSource.Switches.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_differences",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 3.56,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 14.13,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.77,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 106.94,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime": {
+      "exit": 0,
+      "elapsed": 2.98,
+      "log": "configure-shared-runtime.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 215.3,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 1,
+      "elapsed": 0.12,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "e60d2734158aed7df9d3913eeb21fdc59f4930ac7ac3ee61783740243fb9840f",
+  "input_path": "official-runtime/artifacts/bin/System.Diagnostics.DiagnosticSource.Switches.Tests/Release/net11.0/publish/System.Diagnostics.DiagnosticSource.Switches.Tests.dll",
+  "reference": {
+    "assembly": {
+      "name": "System.Diagnostics.DiagnosticSource.Switches.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "13:55:57",
+      "total": "4",
+      "passed": "4",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.215",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Diagnostics.Tests.ActivityTests.ActivityIdNonHierarchicalOverflow": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.ActivityTests.IdFormat_ZeroTraceIdAndSpanIdWithHierarchicalFormat": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.ActivityTests.IdFormat_HierarchicalIsDefault": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.ActivityTests.IdGenerationInternalParent": {
+        "Pass": 1
+      }
+    }
+  },
+  "elf_sha256": "ed4c52f077532c3ddffcfd5c36e17eec5b08b911b1f638a3921d473d73f38c8b",
+  "native": {
+    "assembly": {
+      "name": "System.Diagnostics.DiagnosticSource.Switches.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "14:01:23",
+      "total": "4",
+      "passed": "0",
+      "failed": "4",
+      "skipped": "0",
+      "time": "0.035",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Diagnostics.Tests.ActivityTests.ActivityIdNonHierarchicalOverflow": {
+        "Fail": 1
+      },
+      "System.Diagnostics.Tests.ActivityTests.IdFormat_ZeroTraceIdAndSpanIdWithHierarchicalFormat": {
+        "Fail": 1
+      },
+      "System.Diagnostics.Tests.ActivityTests.IdFormat_HierarchicalIsDefault": {
+        "Fail": 1
+      },
+      "System.Diagnostics.Tests.ActivityTests.IdGenerationInternalParent": {
+        "Fail": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": false
+}

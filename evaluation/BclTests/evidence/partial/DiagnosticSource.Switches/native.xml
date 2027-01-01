@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly name="System.Diagnostics.DiagnosticSource.Switches.Tests.dll" environment="64-bit .NET  [collection-per-class, non-parallel]" test-framework="xUnit.net 2.9.3.0" run-date="2027-01-01" run-time="14:01:23" total="4" passed="0" failed="4" skipped="0" time="0.035" errors="0">
+  <errors />
+  <collection total="4" passed="0" failed="4" skipped="0" name="Test collection for System.Diagnostics.Tests.ActivityTests" time="0.003">
+    <test name="System.Diagnostics.Tests.ActivityTests.ActivityIdNonHierarchicalOverflow" type="System.Diagnostics.Tests.ActivityTests" method="ActivityIdNonHierarchicalOverflow" time="0.0023335999999999999104938198" result="Fail">
+      <failure exception-type="Xunit.Sdk.InRangeException">
+        <message><![CDATA[Assert.InRange() Failure: Value not in range\nRange:  (55 - 56)\nActual: 27]]></message>
+        <stack-trace><![CDATA[   at System.Diagnostics.Tests.ActivityTests.ActivityIdNonHierarchicalOverflow()
+   at SingleFileTestRunner.Main()]]></stack-trace>
+      </failure>
+    </test>
+    <test name="System.Diagnostics.Tests.ActivityTests.IdFormat_ZeroTraceIdAndSpanIdWithHierarchicalFormat" type="System.Diagnostics.Tests.ActivityTests" method="IdFormat_ZeroTraceIdAndSpanIdWithHierarchicalFormat" time="0.0001424999999999999942927598" result="Fail">
+      <failure exception-type="Xunit.Sdk.EqualException">
+        <message><![CDATA[Assert.Equal() Failure: Values differ\nExpected: Hierarchical\nActual:   W3C]]></message>
+        <stack-trace><![CDATA[   at System.Diagnostics.Tests.ActivityTests.IdFormat_ZeroTraceIdAndSpanIdWithHierarchicalFormat()
+   at SingleFileTestRunner.Main()]]></stack-trace>
+      </failure>
+    </test>
+    <test name="System.Diagnostics.Tests.ActivityTests.IdFormat_HierarchicalIsDefault" type="System.Diagnostics.Tests.ActivityTests" method="IdFormat_HierarchicalIsDefault" time="0.0000941999999999999993371622" result="Fail">
+      <failure exception-type="Xunit.Sdk.EqualException">
+        <message><![CDATA[Assert.Equal() Failure: Values differ\nExpected: Hierarchical\nActual:   W3C]]></message>
+        <stack-trace><![CDATA[   at SingleFileTestRunner.Main()]]></stack-trace>
+      </failure>
+    </test>
+    <test name="System.Diagnostics.Tests.ActivityTests.IdGenerationInternalParent" type="System.Diagnostics.Tests.ActivityTests" method="IdGenerationInternalParent" time="0.0003566999999999999966700248" result="Fail">
+      <failure exception-type="Xunit.Sdk.XunitException">
+        <message><![CDATA[Expected: |96299215dafb40a5f629db0ea8c2be71.child1-1. || |96299215dafb40a5f629db0ea8c2be71.1.\nActual: 00-96299215dafb40a5f629db0ea8c2be71-9ff3e7f9625026cd-02]]></message>
+        <stack-trace><![CDATA[   at System.Diagnostics.Tests.ActivityTests.IdGenerationInternalParent()
+   at Microsoft.DotNet.XUnitExtensions.SkippedFactTestCase+<RunAsync>d__2.MoveNext()
+   at Microsoft.DotNet.XUnitExtensions.SkippedFactTestCase.RunAsync()
+   at SingleFileTestRunner.Main()]]></stack-trace>
+      </failure>
+    </test>
+  </collection>
+</assembly>

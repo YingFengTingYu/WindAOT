@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly name="System.Diagnostics.DiagnosticSource.Switches.Tests.dll" environment="64-bit .NET .NET 11.0 [collection-per-class, non-parallel]" test-framework="xUnit.net 2.9.3.0" run-date="2027-01-01" run-time="13:55:57" total="4" passed="4" failed="0" skipped="0" time="0.215" errors="0">
+  <errors />
+  <collection total="4" passed="4" failed="0" skipped="0" name="Test collection for System.Diagnostics.Tests.ActivityTests" time="0.057">
+    <test name="System.Diagnostics.Tests.ActivityTests.ActivityIdNonHierarchicalOverflow" type="System.Diagnostics.Tests.ActivityTests" method="ActivityIdNonHierarchicalOverflow" time="0.0421366000000000032188474108" result="Pass" />
+    <test name="System.Diagnostics.Tests.ActivityTests.IdFormat_ZeroTraceIdAndSpanIdWithHierarchicalFormat" type="System.Diagnostics.Tests.ActivityTests" method="IdFormat_ZeroTraceIdAndSpanIdWithHierarchicalFormat" time="0.0035057000000000000487776486" result="Pass" />
+    <test name="System.Diagnostics.Tests.ActivityTests.IdFormat_HierarchicalIsDefault" type="System.Diagnostics.Tests.ActivityTests" method="IdFormat_HierarchicalIsDefault" time="0.0002034000000000000109127984" result="Pass" />
+    <test name="System.Diagnostics.Tests.ActivityTests.IdGenerationInternalParent" type="System.Diagnostics.Tests.ActivityTests" method="IdGenerationInternalParent" time="0.0109584999999999994912958101" result="Pass" />
+  </collection>
+</assembly>
