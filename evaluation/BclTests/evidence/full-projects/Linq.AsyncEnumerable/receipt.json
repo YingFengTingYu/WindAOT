@@ -1,0 +1,33 @@
+{
+  "project": "src/libraries/System.Linq.AsyncEnumerable/tests/System.Linq.AsyncEnumerable.Tests.csproj",
+  "target": "linux-x64",
+  "input_sha256": "a729d9e0e8701a5f8154c44d3ac6bdf8e24a1c4b0aa75c080e019c47c7319eae",
+  "reference": {
+    "name": "System.Linq.AsyncEnumerable.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "15:09:55",
+    "total": "639",
+    "passed": "639",
+    "failed": "0",
+    "skipped": "0",
+    "time": "13.104",
+    "errors": "0"
+  },
+  "native": {
+    "name": "System.Linq.AsyncEnumerable.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "15:20:00",
+    "total": "639",
+    "passed": "639",
+    "failed": "0",
+    "skipped": "0",
+    "time": "8.329",
+    "errors": "0"
+  },
+  "method_multiplicity_status_match": true,
+  "exact_names": true
+}
