@@ -1,0 +1,40 @@
+{
+  "reference": {
+    "counts": {
+      "name": "Microsoft.Extensions.Caching.Memory.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "08:37:58",
+      "total": "146",
+      "passed": "146",
+      "failed": "0",
+      "skipped": "0",
+      "time": "6.099",
+      "errors": "0"
+    },
+    "sha256": "ee1d1b853a2a2524445c9a4c9f84ce4946c8381d55bd4227a72e8320f6fd6466"
+  },
+  "native": {
+    "counts": {
+      "name": "Microsoft.Extensions.Caching.Memory.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "08:58:24",
+      "total": "146",
+      "passed": "146",
+      "failed": "0",
+      "skipped": "0",
+      "time": "7.285",
+      "errors": "0"
+    },
+    "sha256": "d00e79c655e35668545ad6edce17b7d9b9c4335eeef6b9f7adb7c47ef20d1ac1"
+  },
+  "exact_test_identity_status_match": true,
+  "native_exit": 0,
+  "input_sha256": "a0d72ddb34fedcf0b67ddecf77d8d2f25daa8edc93bf194894b058ebf3f817ae",
+  "native_executable_sha256": "8332b95524ebc13e51cdaff32a2d112ebd825c9b4010942d724b62b5b962b1fb",
+  "test_only_metadata_root": "System.PlatformDetection, TestUtilities",
+  "prior_failure": "ConditionalFact discovery metadata unavailable; no test assertions changed."
+}
