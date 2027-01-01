@@ -5878,8 +5878,9 @@ struct Dn2CppIsInstSite
 {
     Dn2CppAtomicConstPtr<Dn2CppTypeInfo> yes{nullptr}, no{nullptr};
 
-    template<const Dn2CppTypeInfo* Target>
-    DN2CPP_FORCE_INLINE Dn2CppObject* test(Dn2CppObject* obj)
+    // The emitter may pack a constant type into an array. C++11 does
+    // not permit an array element address as a template argument.
+    DN2CPP_FORCE_INLINE Dn2CppObject* test(Dn2CppObject* obj, const Dn2CppTypeInfo* target)
     {
         if (obj == nullptr)
             return nullptr;
@@ -5889,7 +5890,7 @@ struct Dn2CppIsInstSite
         auto* miss = no.load(std::memory_order_relaxed);
         if (source != nullptr && source == miss) return nullptr;
         return match != nullptr && miss != nullptr
-            ? dn2cpp_isinst(obj, Target) : remember(obj, Target);
+            ? dn2cpp_isinst(obj, target) : remember(obj, target);
     }
 private:
     Dn2CppObject* remember(Dn2CppObject* obj, const Dn2CppTypeInfo* ti);

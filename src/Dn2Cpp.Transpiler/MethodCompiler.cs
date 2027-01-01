@@ -4600,7 +4600,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                     && _backend is ConsoleBackend { Hosted: false } && !_c.IsHotUpdate
                     && _c.DynamicInterfaceHelpers is null && !SharedTrial && !_method.IsRuntimeAsync;
                 string test = cache
-                    ? $"{NewTemp("static Dn2CppIsInstSite")}.test<{ti}>({receiver})"
+                    ? $"{NewTemp("static Dn2CppIsInstSite")}.test({receiver}, {ti})"
                     : TypeTest("isinst", target, receiver, ti);
                 Push(StackKind.Ref, cppType, $"({cppType}){test}");
                 break;

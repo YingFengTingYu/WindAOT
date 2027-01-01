@@ -22,6 +22,7 @@ for (int i = 0; i < workers.Length; ++i)
 }
 ready.Set();
 foreach (var worker in workers) worker.Join();
+CheckCollections([new List<Point>(), new Point[1], null, new List<int>(), new A()]);
 for (int i = 0; i < 128; ++i)
 {
     Check(items);
@@ -33,6 +34,15 @@ CheckDynamic(receiver);
 if (receiver.Calls != 64) throw new Exception("Skipped dynamic interface callback");
 #endif
 Console.WriteLine("Type tests passed");
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static void CheckCollections(object?[] items)
+{
+    // A closed generic interface can live inside a packed type-info array.
+    for (int i = 0; i < items.Length * 128; ++i)
+        if ((items[i % items.Length] is ICollection<Point>) != (i % items.Length < 2))
+            throw new Exception("Generic collection test");
+}
 
 [MethodImpl(MethodImplOptions.NoInlining)]
 static void CheckRotated(object?[] objects, int start)
@@ -86,6 +96,7 @@ sealed class Alternating : IDynamicInterfaceCastable
 }
 #endif
 interface ITag { }
+readonly record struct Point(int X, int Y);
 sealed class A : ITag { }
 sealed class B { }
 sealed class C : ITag { }
