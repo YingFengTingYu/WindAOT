@@ -9,10 +9,10 @@
 #include <sys/uio.h>
 
 // Managed Interop.Sys layouts use the target pointer width, including wasm32.
-#if defined(__ANDROID__) && !defined(__LP64__)
+#if (defined(__ANDROID__) || defined(__BIONIC__)) && !defined(__LP64__)
 // Bionic keeps time_t at 32 bits on ILP32 even with large-file support.
 static_assert(sizeof(void*) == 4 && sizeof(off_t) == 8 && sizeof(time_t) == 4,
-              "32-bit Android requires _FILE_OFFSET_BITS=64 and Bionic time32");
+              "32-bit Bionic requires _FILE_OFFSET_BITS=64 and time32");
 #elif defined(__linux__) && !defined(__ANDROID__)
 // Linux ILP32 uses _FILE_OFFSET_BITS=64 and _TIME_BITS=64 where required.
 // Some ABIs already have 64-bit off_t and time_t with 32-bit pointers.

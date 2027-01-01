@@ -1,0 +1,8 @@
+process=LoongArch64
+os=LoongArch64
+process64=True
+system64=True
+ridData=linux-musl-loongarch64
+rid=linux-musl-loongarch64
+width=8
+target=linux

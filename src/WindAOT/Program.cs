@@ -122,6 +122,7 @@ internal static class Program
                 UseILDiet = options.Trim,
                 FeatureSwitches = options.FeatureSwitches,
                 TargetOS = options.Platform,
+                TargetLibc = options.Profile.Libc,
                 TargetFrameworkPaths = framework.Assemblies,
                 VerifiedFramework = framework.Selection(options.Profile, options.Crypto, options.TlsProvider),
                 DirectPInvokes = options.Apple != null ? options.AppleSdk?.DirectPInvokes ?? ["__Internal"] :

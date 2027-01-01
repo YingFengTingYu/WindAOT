@@ -28,7 +28,8 @@ APPLE_TARGETS = ("osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64", "ios
 SOURCES = {"win": "win-x64", "linux": "linux-x64", "android": "android-arm64",
            "osx": "osx-arm64", "ios": "ios-arm64", "iossimulator": "iossimulator-arm64"}
 CONTROLS = ("win-x64", "win-x86", "win-arm64", "linux-x64", "linux-arm", "linux-arm64",
-            "android-arm", "android-arm64", "android-x64", *APPLE_TARGETS)
+            "android-arm", "android-arm64", "android-x64", *APPLE_TARGETS,
+            "linux-musl-x64", "linux-musl-arm64", "linux-musl-arm", "linux-bionic-x64", "linux-bionic-arm64")
 HEADER = ("version", "tfm", "runtimeCommit", "vmrCommit", "contract")
 FORMAT = "windaot-runtime-v1"
 

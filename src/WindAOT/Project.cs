@@ -83,7 +83,7 @@ internal static class Project
         string template = File.ReadAllText(Path.Combine(local, "templates", "CMakeLists.txt"));
         string project = template.Replace("@APP_NAME@", app).Replace("@PLATFORM@", options.Platform)
             .Replace("@RUNTIME_ROOT@", shared ? ".." : "native")
-            .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
+            .Replace("@ABI@", options.Profile.Abi).Replace("@LIBC@", options.Profile.Libc).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
             .Replace("@WINDOWS_MODEL@", options.WindowsApp == null ? "" : options.Profile.Windows!.Model)
             .Replace("@CUSTOM_NATIVE_MAIN@", options.WindowsLibrary ? "shared" : options.CustomNativeMain ?? "")
             .Replace("@WINDOWS_SDK@", options.Profile.Windows?.Sdk ?? "")
@@ -108,6 +108,8 @@ internal static class Project
         File.WriteAllText(Path.Combine(folder, "CMakeLists.txt"), project);
         void Template(string name) => files.Add(Path.Combine(local, "templates", name), name);
         Template("Deployment.cmake");
+        if (options.Profile.Libc == "musl") Template("LinuxMuslToolchain.cmake");
+        if (options.Profile.System == TargetSystem.Linux && options.Profile.Libc == "bionic") Template("LinuxBionicToolchain.cmake");
         if (options.LegacyAndroid) Template("AndroidLegacy.cmake");
         if (!options.Profile.IsApple)
             Template(options.Profile.System == TargetSystem.Windows ? "CheckWindows.cmake" : "CheckElf.cmake");
@@ -127,12 +129,14 @@ internal static class Project
         }
         string instructions = File.ReadAllText(Path.Combine(local, "templates", "BUILD.md"));
         string help = options.Apple != null ? "apple" : options.WindowsApp != null ? "windows-app" :
+            options.Profile.Libc == "musl" ? "linux-musl" :
+            options.Profile.System == TargetSystem.Linux && options.Profile.Libc == "bionic" ? "linux-bionic" :
             options.AndroidLibrary == null ? options.Platform : "android-library";
         string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{help}.md"));
         instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal)
             .Replace("@ANDROID_LIBRARY@", options.AndroidLibrary ?? "")
             .Replace("@ANDROID_TOOLCHAIN@", options.LegacyAndroid ? "NDK r16b (16.1.4479499)" : "NDK r27 or later")
-            .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "");
+            .Replace("@ABI@", options.Profile.Abi).Replace("@CPU@", options.Target).Replace("@MIN_OS@", options.Profile.MinOS ?? "");
         if (!shared && options.Sdk == null) File.WriteAllText(Path.Combine(folder, "BUILD.md"), instructions);
         if (options.Platform == "windows" && options.WindowsApp == null)
             File.Copy(Path.Combine(local, "templates", "Build.ps1"), Path.Combine(folder, "Build.ps1"));

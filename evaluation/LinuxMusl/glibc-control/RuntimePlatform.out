@@ -1,0 +1,8 @@
+process=X64
+os=X64
+process64=True
+system64=True
+ridData=linux-x64
+rid=linux-x64
+width=8
+target=linux

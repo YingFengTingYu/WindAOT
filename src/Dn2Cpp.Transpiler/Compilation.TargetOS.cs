@@ -8,12 +8,13 @@ internal sealed partial class Compilation
 {
     private readonly string? _targetOS;
     private readonly bool _appleSimulator;
+    private readonly string? _targetLibc;
     // The architecture suffix is selected by the target C++ compiler. Only
     // the OS part of the portable RID is known at export time.
     internal string? RuntimeIdentifierPrefix => _targetOS switch
     {
         "windows" => "win-",
-        "linux" => "linux-",
+        "linux" => _targetLibc switch { "musl" => "linux-musl-", "bionic" => "linux-bionic-", _ => "linux-" },
         "android" => "android-",
         "osx" => "osx-",
         "ios" => _appleSimulator ? "iossimulator-" : "ios-",

@@ -1,0 +1,8 @@
+process=S390x
+os=S390x
+process64=True
+system64=True
+ridData=linux-musl-s390x
+rid=linux-musl-s390x
+width=8
+target=linux

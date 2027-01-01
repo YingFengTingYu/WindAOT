@@ -1,0 +1,8 @@
+process=Ppc64le
+os=Ppc64le
+process64=True
+system64=True
+ridData=linux-musl-ppc64le
+rid=linux-musl-ppc64le
+width=8
+target=linux

@@ -103,6 +103,7 @@ internal sealed class Arguments
                                          Experimental Linux targets include armv5, armv6, riscv32, riscv64, ppc32,
                                          mips32, mips32le, mips64, mips64le, s390x, loongarch32, loongarch64, sparc64 and sh4.
         --platform <os>                   windows, linux, android, macos (osx), ios or iossimulator. Defaults to host.
+        --linux-libc <glibc|musl|bionic>  Linux C ABI (glibc default; experimental musl/Bionic).
         --xcode-project <new directory>   Export CMake and configure an immediately usable .xcodeproj on macOS.
         --apple-sdk <version>             Select an installed Apple SDK version. Otherwise use the selected Xcode default.
         --apple-output <product>          executable (macOS default), app (iOS default), dylib or static.
@@ -199,7 +200,7 @@ internal sealed class Arguments
     internal static Arguments Parse(string[] args)
     {
         var result = new Arguments();
-        string? platform = null, architecture = null, abi = null, minimum = null;
+        string? platform = null, architecture = null, abi = null, minimum = null, linuxLibc = null;
         string? model = null, windowsSdk = null, toolset = null, family = null;
         string? package = null, publisher = null, version = null, productId = null, winmd = null;
         string? configuration = null, msbuild = null, manifest = null, assets = null, resources = null;
@@ -308,6 +309,7 @@ internal sealed class Arguments
                 case "--application-id" when id == null: id = Next(); break;
                 case "--ndk-version" when ndk == null: ndk = Next(); break;
                 case "--platform" when platform is null: platform = Next(); break;
+                case "--linux-libc" when linuxLibc is null: linuxLibc = Next(); break;
                 case "--custom-native-main" when result.CustomNativeMain == null:
                     result.CustomNativeMain = Next().ToLowerInvariant();
                     if (result.CustomNativeMain is not ("executable" or "shared"))
@@ -513,6 +515,7 @@ internal sealed class Arguments
         result.RuntimePack ??= WindAOT.RuntimePack.Installed;
         if (android)
         {
+            if (linuxLibc != null) throw new ArgumentException("--linux-libc requires a Linux target.");
             if (platform is not (null or "android"))
                 throw new ArgumentException("--android-project requires an Android target.");
             // A library does not impose a targetSdk on its consuming application.
@@ -535,7 +538,8 @@ internal sealed class Arguments
                 architecture = "x64";
             if (windowsSdk == null && model?.ToLowerInvariant() is "uwp" or "uap")
                 windowsSdk = WindowsPackage.InstalledSdk(architecture!);
-            result.Profile = TargetProfile.Resolve(os, architecture, abi, minimum, model, windowsSdk, toolset, family, apple.Sdk);
+            result.Profile = TargetProfile.Resolve(os, architecture, abi, minimum, model, windowsSdk, toolset, family,
+                linuxLibc: linuxLibc, appleSdk: apple.Sdk);
             if (result.Profile.IsApple)
             {
                 apple.Identifier = id;

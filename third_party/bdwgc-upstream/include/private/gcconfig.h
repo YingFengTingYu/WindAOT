@@ -1146,7 +1146,7 @@ EXTERN_C_BEGIN
 #         define MPROTECT_VDB
 #       endif
 #       ifdef __ELF__
-#         if defined(__GLIBC__) && __GLIBC__ >= 2
+#         if defined(__GLIBC__) && __GLIBC__ >= 2 || defined(GC_WIND_MUSL)
 #           define SEARCH_FOR_DATA_START
 #         else /* !GLIBC2 */
             extern char **__environ;
@@ -1514,7 +1514,7 @@ EXTERN_C_BEGIN
                 /* This encourages mmap to give us low addresses,       */
                 /* thus allowing the heap to grow to ~3 GB.             */
 #       ifdef __ELF__
-#            if defined(__GLIBC__) && __GLIBC__ >= 2 \
+#            if defined(__GLIBC__) && __GLIBC__ >= 2 || defined(GC_WIND_MUSL) \
                 || defined(HOST_ANDROID) || defined(HOST_TIZEN)
 #                define SEARCH_FOR_DATA_START
 #            else
@@ -1717,9 +1717,14 @@ EXTERN_C_BEGIN
 # ifdef LOONGARCH
 #   define MACH_TYPE "LoongArch"
 #   ifdef LINUX
-#     pragma weak __data_start
-      extern int __data_start[];
-#     define DATASTART ((ptr_t)(__data_start))
+#     if defined(GC_WIND_MUSL)
+        /* musl CRT need not export __data_start. Use ELF discovery. */
+#       define SEARCH_FOR_DATA_START
+#     else
+#       pragma weak __data_start
+        extern int __data_start[];
+#       define DATASTART ((ptr_t)(__data_start))
+#     endif
       /* WindAOT: accept compilers that only expose the pointer byte count. */
 #     if defined(_LOONGARCH_SZPTR)
 #       define CPP_WORDSZ _LOONGARCH_SZPTR
@@ -1736,9 +1741,14 @@ EXTERN_C_BEGIN
 # ifdef MIPS
 #   define MACH_TYPE "MIPS"
 #   ifdef LINUX
-#     pragma weak __data_start
-      extern int __data_start[];
-#     define DATASTART ((ptr_t)(__data_start))
+#     if defined(GC_WIND_MUSL)
+        /* musl CRT need not export __data_start. Use ELF discovery. */
+#       define SEARCH_FOR_DATA_START
+#     else
+#       pragma weak __data_start
+        extern int __data_start[];
+#       define DATASTART ((ptr_t)(__data_start))
+#     endif
 #     ifdef _MIPS_SZPTR
 #       define CPP_WORDSZ _MIPS_SZPTR
 #       define ALIGNMENT (_MIPS_SZPTR/8)
@@ -1748,7 +1758,7 @@ EXTERN_C_BEGIN
 #     ifndef HBLKSIZE
 #       define HBLKSIZE 4096
 #     endif
-#     if __GLIBC__ == 2 && __GLIBC_MINOR__ >= 2 || __GLIBC__ > 2
+#     if __GLIBC__ == 2 && __GLIBC_MINOR__ >= 2 || __GLIBC__ > 2 || defined(GC_WIND_MUSL)
 #       define LINUX_STACKBOTTOM
 #     else
 #       define STACKBOTTOM ((ptr_t)0x7fff8000)
@@ -2137,8 +2147,13 @@ EXTERN_C_BEGIN
 #     endif
 #   endif
 #   ifdef LINUX
-        extern int __data_start[] __attribute__((__weak__));
-#       define DATASTART ((ptr_t)(__data_start))
+#       if defined(GC_WIND_MUSL)
+          /* musl CRT need not export __data_start. Use ELF discovery. */
+#         define SEARCH_FOR_DATA_START
+#       else
+          extern int __data_start[] __attribute__((__weak__));
+#         define DATASTART ((ptr_t)(__data_start))
+#       endif
         extern int _end[] __attribute__((__weak__));
 #       define DATAEND ((ptr_t)(_end))
 #       define CACHE_LINE_SIZE 256
@@ -2236,7 +2251,7 @@ EXTERN_C_BEGIN
 #       if !defined(REDIRECT_MALLOC)
 #           define MPROTECT_VDB
 #       endif
-#       if defined(__GLIBC__) && __GLIBC__ >= 2 \
+#       if defined(__GLIBC__) && __GLIBC__ >= 2 || defined(GC_WIND_MUSL) \
                 || defined(HOST_ANDROID) || defined(HOST_TIZEN)
 #           define SEARCH_FOR_DATA_START
 #       else
@@ -2567,9 +2582,9 @@ EXTERN_C_BEGIN
       /* Nothing specific. */
 #   endif
 #   ifdef LINUX
-#     ifdef HOST_ANDROID
-        /* Bionic DSOs need not define __data_start.  Use the Android  */
-        /* discovery path and the Clang DATAEND fallback below.        */
+#     if defined(HOST_ANDROID) || defined(GC_WIND_MUSL)
+        /* Bionic DSOs and musl CRT need not define __data_start.      */
+        /* Use the existing ELF data-start discovery path.           */
 #       define SEARCH_FOR_DATA_START
         extern int _end[];
 #       define DATAEND ((ptr_t)(_end))

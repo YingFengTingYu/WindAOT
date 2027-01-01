@@ -1,0 +1,15 @@
+Linux version 6.6.93 (agent@ffada1892e8c) (mips-buildroot-linux-musl-gcc.br_real (Buildroot 2021.11-18033-g83947c7bb6) 14.3.0, GNU ld (GNU Binutils) 2.43.1) #1 SMP Thu Dec 31 13:34:08 PST 2026
+earlycon: uart8250 at I/O port 0x3f8 (options '38400n8')
+printk: bootconsole [uart8250] enabled
+CPU0 revision is: 00019300 (MIPS 24Kc)
+FPU revision is: 00739300
+MIPS: machine is mti,malta
+Software DMA cache coherency enabled
+mtdoops: mtd device (mtddev=name/number) must be supplied
+mips
+6.6.93
+main stack available, pointer=4
+STACK_EXIT=0
+word operations, two workers, count=20000, pointer=4
+ATOMIC_EXIT=0
+reboot: Power down

@@ -2,7 +2,7 @@
   <!-- Add one unambiguous implementation directory to assembly lookup. Never
        pass targeting-pack reference assemblies or entire frameworks as roots. -->
   <Target Name="_WindAOTResolveFramework" Condition="'$(MSBuildRuntimeType)' == 'Core' and '$(TargetFramework)' == 'net11.0'
-          and '$(WindAOTRuntimePack)' == '' and '$(WindAOTExternalRuntimePack)' == ''
+          and '$(WindAOTRuntimePack)' == '' and '$(WindAOTExternalRuntimePack)' == '' and ('$(WindAOTLinuxLibc)' == '' or '$(WindAOTLinuxLibc)' == 'glibc')
           and '$(WindAOTAndroidProject)' == '' and ('$(WindAOTPlatform)' == ''
                or ('$(WindAOTPlatform)' == 'windows' and $([MSBuild]::IsOSPlatform('Windows')))
                or ('$(WindAOTPlatform)' == 'linux' and $([MSBuild]::IsOSPlatform('Linux'))))
@@ -78,6 +78,8 @@
                      ('$(TargetPlatformIdentifier)' == 'ios' and '$(_WindAOTPlatform)' != 'ios' and '$(_WindAOTPlatform)' != 'iossimulator') or
                      ('$(TargetPlatformIdentifier)' == 'macos' and '$(_WindAOTPlatform)' != 'macos' and '$(_WindAOTPlatform)' != 'osx'))"
            Text="WindAOTPlatform must match the selected Apple target framework." />
+    <Error Condition="'$(WindAOTLinuxLibc)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTLinuxLibc)', '\A(glibc|musl|bionic)\z'))"
+           Text="Set WindAOTLinuxLibc to glibc, musl or bionic." />
     <Error Condition="'$(WindAOTRuntimePack)' != '' and '$(WindAOTExternalRuntimePack)' != ''"
            Text="Choose either WindAOTRuntimePack or WindAOTExternalRuntimePack." />
     <Error Condition="'$(WindAOTCryptoBackend)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTCryptoBackend)', '\A(?i:auto|system|openssl|portable|mbedtls|disabled)\z'))"
@@ -166,6 +168,7 @@
       <_WindAOTPackFlag Condition="'$(WindAOTExternalRuntimePack)' != ''">--external-runtime-pack</_WindAOTPackFlag>
       <_WindAOTPack Condition="HasTrailingSlash('$(_WindAOTPack)')">$(_WindAOTPack).</_WindAOTPack>
       <_WindAOTOptions Condition="'$(_WindAOTPlatform)' != ''">--platform $(_WindAOTPlatform)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTLinuxLibc)' != ''">$(_WindAOTOptions) --linux-libc $(WindAOTLinuxLibc)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(InvariantGlobalization)' != ''">$(_WindAOTOptions) --invariant-globalization $(InvariantGlobalization)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(WindAOTCryptoBackend)' != ''">$(_WindAOTOptions) --crypto-backend $(WindAOTCryptoBackend)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(WindAOTTlsProvider)' != ''">$(_WindAOTOptions) --tls-provider $(WindAOTTlsProvider)</_WindAOTOptions>

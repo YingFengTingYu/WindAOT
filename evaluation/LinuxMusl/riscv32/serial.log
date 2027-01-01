@@ -1,0 +1,122 @@
+
+OpenSBI v1.6
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name               : riscv-virtio,qemu
+Platform Features           : medeleg
+Platform HART Count         : 2
+Platform IPI Device         : aclint-mswi
+Platform Timer Device       : aclint-mtimer @ 10000000Hz
+Platform Console Device     : uart8250
+Platform HSM Device         : ---
+Platform PMU Device         : ---
+Platform Reboot Device      : syscon-reboot
+Platform Shutdown Device    : syscon-poweroff
+Platform Suspend Device     : ---
+Platform CPPC Device        : ---
+Firmware Base               : 0x80000000
+Firmware Size               : 333 KB
+Firmware RW Offset          : 0x40000
+Firmware RW Size            : 77 KB
+Firmware Heap Offset        : 0x49000
+Firmware Heap Size          : 41 KB (total), 2 KB (reserved), 11 KB (used), 28 KB (free)
+Firmware Scratch Size       : 4096 B (total), 260 B (used), 3836 B (free)
+Runtime SBI Version         : 2.0
+Standard SBI Extensions     : ipi,pmu,srst,hsm,rfnc,time,base,legacy,dbcn
+Experimental SBI Extensions : sse,fwft,dbtr
+
+Domain0 Name                : root
+Domain0 Boot HART           : 1
+Domain0 HARTs               : 0*,1*
+Domain0 Region00            : 0x00100000-0x00100fff M: (I,R,W) S/U: (R,W)
+Domain0 Region01            : 0x10000000-0x10000fff M: (I,R,W) S/U: (R,W)
+Domain0 Region02            : 0x02000000-0x0200ffff M: (I,R,W) S/U: ()
+Domain0 Region03            : 0x80040000-0x8005ffff M: (R,W) S/U: ()
+Domain0 Region04            : 0x80000000-0x8003ffff M: (R,X) S/U: ()
+Domain0 Region05            : 0x0c400000-0x0c5fffff M: (I,R,W) S/U: (R,W)
+Domain0 Region06            : 0x0c000000-0x0c3fffff M: (I,R,W) S/U: (R,W)
+Domain0 Region07            : 0x00000000-0xffffffff M: () S/U: (R,W,X)
+Domain0 Next Address        : 0x80400000
+Domain0 Next Arg1           : 0x9fe00000
+Domain0 Next Mode           : S-mode
+Domain0 SysReset            : yes
+Domain0 SysSuspend          : yes
+
+Boot HART ID                : 1
+Boot HART Domain            : root
+Boot HART Priv Version      : v1.12
+Boot HART Base ISA          : rv32imafdch
+Boot HART ISA Extensions    : sstc,zicntr,zihpm,zicboz,zicbom,sdtrig,svadu
+Boot HART PMP Count         : 16
+Boot HART PMP Granularity   : 2 bits
+Boot HART PMP Address Bits  : 32
+Boot HART MHPM Info         : 16 (0x0007fff8)
+Boot HART Debug Triggers    : 2 triggers
+Boot HART MIDELEG           : 0x00001666
+Boot HART MEDELEG           : 0x00f4b509
+WINDAOT-GUEST-START
+riscv32
+6.12.60
+WIND stack-control 0
+OUT=bWFpbiBzdGFjayBhdmFpbGFibGUsIHBvaW50ZXI9NAo=
+ERR=
+WIND RuntimePlatform-loader 0
+OUT=CS9saWIvbGQtbXVzbC1yaXNjdjMyLnNvLjEgKDB4OTU2NDEwMDApCglsaWJhdG9taWMuc28uMSA9PiAvbGliL2xpYmF0b21pYy5zby4xICgweDk1MmM4MDAwKQoJbGlic3RkYysrLnNvLjYgPT4gL2xpYi9saWJzdGRjKysuc28uNiAoMHg5NTA4NzAwMCkKCWxpYmdjY19zLnNvLjEgPT4gL2xpYi9saWJnY2Nfcy5zby4xICgweDk1MDYwMDAwKQoJbGliYy5zbyA9PiAvbGliL2xkLW11c2wtcmlzY3YzMi5zby4xICgweDk1NjQxMDAwKQo=
+ERR=
+WIND RuntimePlatform-0 0
+OUT=cHJvY2Vzcz0tMQpvcz0tMQpwcm9jZXNzNjQ9RmFsc2UKc3lzdGVtNjQ9RmFsc2UKcmlkRGF0YT1saW51eC1tdXNsLXJpc2N2MzIKcmlkPWxpbnV4LW11c2wtcmlzY3YzMgp3aWR0aD00CnRhcmdldD1saW51eAo=
+ERR=
+WIND RuntimePlatform-1 0
+OUT=cHJvY2Vzcz0tMQpvcz0tMQpwcm9jZXNzNjQ9RmFsc2UKc3lzdGVtNjQ9RmFsc2UKcmlkRGF0YT1saW51eC1tdXNsLXJpc2N2MzIKcmlkPWxpbnV4LW11c2wtcmlzY3YzMgp3aWR0aD00CnRhcmdldD1saW51eAo=
+ERR=
+WIND BclAbi-loader 0
+OUT=CS9saWIvbGQtbXVzbC1yaXNjdjMyLnNvLjEgKDB4OTU2ZDkwMDApCglsaWJhdG9taWMuc28uMSA9PiAvbGliL2xpYmF0b21pYy5zby4xICgweDk1MzZmMDAwKQoJbGlic3RkYysrLnNvLjYgPT4gL2xpYi9saWJzdGRjKysuc28uNiAoMHg5NTEyZTAwMCkKCWxpYmdjY19zLnNvLjEgPT4gL2xpYi9saWJnY2Nfcy5zby4xICgweDk1MTA3MDAwKQoJbGliYy5zbyA9PiAvbGliL2xkLW11c2wtcmlzY3YzMi5zby4xICgweDk1NmQ5MDAwKQo=
+ERR=
+WIND BclAbi-0 0
+OUT=YWJpIHB0cj00IGxvbmc9NCBuZmxvYXQ9NCBsaXR0bGU9VHJ1ZQpQQVNTIEJDTCBBQkkK
+ERR=
+WIND BclAbi-1 0
+OUT=YWJpIHB0cj00IGxvbmc9NCBuZmxvYXQ9NCBsaXR0bGU9VHJ1ZQpQQVNTIEJDTCBBQkkK
+ERR=
+WIND Portability-loader 0
+OUT=CS9saWIvbGQtbXVzbC1yaXNjdjMyLnNvLjEgKDB4OTU2YjYwMDApCglsaWJhdG9taWMuc28uMSA9PiAvbGliL2xpYmF0b21pYy5zby4xICgweDk1MzY5MDAwKQoJbGlic3RkYysrLnNvLjYgPT4gL2xpYi9saWJzdGRjKysuc28uNiAoMHg5NTEyODAwMCkKCWxpYmdjY19zLnNvLjEgPT4gL2xpYi9saWJnY2Nfcy5zby4xICgweDk1MTAxMDAwKQoJbGliYy5zbyA9PiAvbGliL2xkLW11c2wtcmlzY3YzMi5zby4xICgweDk1NmI2MDAwKQo=
+ERR=
+WIND Portability-0 0
+OUT=bGF5b3V0CjQKMTEKNwo2OAoxMjAKVHJ1ZQpydmEKLTE5MDY3Mzc0OTgKNDM5NjkKZ2VuZXJpYwo0Mgpjb2xsZWN0CjgzOTc5OTUKbW90aW9uCjI4NDgzNzMxNzgKd2lkZQoyNwo0NwoyNTEwNzA2NjQ1NwoxNTY3NDc3ODUwMzA2MzAxMTMyOAotMjUxMDcwNjY0NTgKMjc3MTk2NTU3MDY0NjU0MDI4OAo1OTIzNTAwMjI1NTc0ODkzNzEyCjU5MjM1MDAyMjU1NzQ4OTM3MTIKZW5kCg==
+ERR=
+WIND Portability-1 0
+OUT=bGF5b3V0CjQKMTEKNwo2OAoxMjAKVHJ1ZQpydmEKLTE5MDY3Mzc0OTgKNDM5NjkKZ2VuZXJpYwo0Mgpjb2xsZWN0CjgzOTc5OTUKbW90aW9uCjI4NDgzNzMxNzgKd2lkZQoyNwo0NwoyNTEwNzA2NjQ1NwoxNTY3NDc3ODUwMzA2MzAxMTMyOAotMjUxMDcwNjY0NTgKMjc3MTk2NTU3MDY0NjU0MDI4OAo1OTIzNTAwMjI1NTc0ODkzNzEyCjU5MjM1MDAyMjU1NzQ4OTM3MTIKZW5kCg==
+ERR=
+WIND Portability-stop-the-world 0
+OUT=bGF5b3V0CjQKMTEKNwo2OAoxMjAKVHJ1ZQpydmEKLTE5MDY3Mzc0OTgKNDM5NjkKZ2VuZXJpYwo0Mgpjb2xsZWN0CjgzOTc5OTUKbW90aW9uCjI4NDgzNzMxNzgKd2lkZQoyNwo0NwoyNTEwNzA2NjQ1NwoxNTY3NDc3ODUwMzA2MzAxMTMyOAotMjUxMDcwNjY0NTgKMjc3MTk2NTU3MDY0NjU0MDI4OAo1OTIzNTAwMjI1NTc0ODkzNzEyCjU5MjM1MDAyMjU1NzQ4OTM3MTIKZW5kCg==
+ERR=W2RuMmNwcF0gR0MgdmVyc2lvbjogNy43LjAKW2RuMmNwcF0gR0MgbW9kZTogc3RvcC10aGUtd29ybGQKW2RuMmNwcF0gR0MgcHJvdGVjdHM6IDAgKDA9bm9uZSwgMT1wb2ludGVyZnVsIGhlYXAsIDM9K3BvaW50ZXItZnJlZSk7IGtlcm5lbC13cml0ZSBib3VuY2U6IG9mZgoKPT09IGRuMmNwcCBHQyBwYXVzZSBzdGF0cyA9PT0KY29sbGVjdGlvbnMgKEdDX25vKTogNgpoZWFwIHNpemU6ICAgICAgICAgICAwLjU4IE1CClNUVyBwYXVzZXM6ICAgICAgICAgIDUKICBtYXggcGF1c2U6ICAgICAgICAgMS44MzQgbXMKICB0b3RhbCBwYXVzZTogICAgICAgNS4xNTggbXMKICBtZWFuIHBhdXNlOiAgICAgICAgMS4wMzIgbXMKICBoaXN0b2dyYW06CiAgICA8MC4xbXMgIDAKICAgIDwwLjVtcyAgMAogICAgPDFtcyAgICA0CiAgICA8NW1zICAgIDEKICAgIDwxMG1zICAgMAogICAgPDUwbXMgICAwCiAgICA+PTUwbXMgIDAKPT09PT09PT09PT09PT09PT09PT09PT09PT09PT0K
+WIND Portability-incremental 0
+OUT=bGF5b3V0CjQKMTEKNwo2OAoxMjAKVHJ1ZQpydmEKLTE5MDY3Mzc0OTgKNDM5NjkKZ2VuZXJpYwo0Mgpjb2xsZWN0CjgzOTc5OTUKbW90aW9uCjI4NDgzNzMxNzgKd2lkZQoyNwo0NwoyNTEwNzA2NjQ1NwoxNTY3NDc3ODUwMzA2MzAxMTMyOAotMjUxMDcwNjY0NTgKMjc3MTk2NTU3MDY0NjU0MDI4OAo1OTIzNTAwMjI1NTc0ODkzNzEyCjU5MjM1MDAyMjU1NzQ4OTM3MTIKZW5kCg==
+ERR=W2RuMmNwcF0gR0MgdmVyc2lvbjogNy43LjAKW2RuMmNwcF0gR0MgbW9kZTogaW5jcmVtZW50YWwgKHRpbWUtbGltaXQgNSBtcykKW2RuMmNwcF0gR0MgcHJvdGVjdHM6IDAgKDA9bm9uZSwgMT1wb2ludGVyZnVsIGhlYXAsIDM9K3BvaW50ZXItZnJlZSk7IGtlcm5lbC13cml0ZSBib3VuY2U6IG9mZgoKPT09IGRuMmNwcCBHQyBwYXVzZSBzdGF0cyA9PT0KY29sbGVjdGlvbnMgKEdDX25vKTogNgpoZWFwIHNpemU6ICAgICAgICAgICAwLjU4IE1CClNUVyBwYXVzZXM6ICAgICAgICAgIDUKICBtYXggcGF1c2U6ICAgICAgICAgMS4yNzUgbXMKICB0b3RhbCBwYXVzZTogICAgICAgNS4wNzkgbXMKICBtZWFuIHBhdXNlOiAgICAgICAgMS4wMTYgbXMKICBoaXN0b2dyYW06CiAgICA8MC4xbXMgIDAKICAgIDwwLjVtcyAgMAogICAgPDFtcyAgICAyCiAgICA8NW1zICAgIDMKICAgIDwxMG1zICAgMAogICAgPDUwbXMgICAwCiAgICA+PTUwbXMgIDAKPT09PT09PT09PT09PT09PT09PT09PT09PT09PT0K
+WIND LinuxFileTime64-loader 0
+OUT=CS9saWIvbGQtbXVzbC1yaXNjdjMyLnNvLjEgKDB4OTU2ZjYwMDApCglsaWJhdG9taWMuc28uMSA9PiAvbGliL2xpYmF0b21pYy5zby4xICgweDk1MzgxMDAwKQoJbGlic3RkYysrLnNvLjYgPT4gL2xpYi9saWJzdGRjKysuc28uNiAoMHg5NTE0MDAwMCkKCWxpYmdjY19zLnNvLjEgPT4gL2xpYi9saWJnY2Nfcy5zby4xICgweDk1MTE5MDAwKQoJbGliYy5zbyA9PiAvbGliL2xkLW11c2wtcmlzY3YzMi5zby4xICgweDk1NmY2MDAwKQo=
+ERR=
+WIND LinuxFileTime64-0 0
+OUT=bGFyZ2UtZmlsZS1hbmQtdGltZTY0OiBwYXNzCg==
+ERR=
+WIND LinuxFileTime64-1 0
+OUT=bGFyZ2UtZmlsZS1hbmQtdGltZTY0OiBwYXNzCg==
+ERR=
+WIND UnixLibrary-loader 0
+OUT=CS9saWIvbGQtbXVzbC1yaXNjdjMyLnNvLjEgKDB4OTU2OTQwMDApCglsaWJhdG9taWMuc28uMSA9PiAvbGliL2xpYmF0b21pYy5zby4xICgweDk1MzU0MDAwKQoJbGlic3RkYysrLnNvLjYgPT4gL2xpYi9saWJzdGRjKysuc28uNiAoMHg5NTExMzAwMCkKCWxpYmdjY19zLnNvLjEgPT4gL2xpYi9saWJnY2Nfcy5zby4xICgweDk1MGVjMDAwKQoJbGliYy5zbyA9PiAvbGliL2xkLW11c2wtcmlzY3YzMi5zby4xICgweDk1Njk0MDAwKQo=
+ERR=
+WIND UnixLibrary-0 0
+OUT=bGliYyBpbXBvcnRzIGFuZCBleHBsaWNpdCBwYXRocyBwYXNzZWQK
+ERR=
+WIND UnixLibrary-1 0
+OUT=bGliYyBpbXBvcnRzIGFuZCBleHBsaWNpdCBwYXRocyBwYXNzZWQK
+ERR=
+WINDAOT-GUEST-END
+reboot: Power down

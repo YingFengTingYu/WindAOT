@@ -688,6 +688,20 @@ else()
             set(_dn2cpp_gc_root "${DN2CPP_ROOT}/third_party/bdwgc")
         endif()
         add_library(dn2cpp_gc STATIC "${_dn2cpp_gc_root}/extra/gc.c")
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "musl")
+            # Older collector ports infer main-image DATASTART from __environ,
+            # which in musl resides in libc rather than the executable's crt0.
+            # Use the collector's normal ELF data-start search, including its
+            # existing GC_no_dls path for WindAOT's explicit image roots.
+            target_compile_definitions(dn2cpp_gc PRIVATE GC_WIND_MUSL)
+        endif()
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "bionic")
+            # This is a Bionic libc ABI, even when the application's OS is
+            # Linux and __ANDROID__ is intentionally absent. Reuse the
+            # collector's Bionic pthread, data-start and loader handling;
+            # do not enable Android/JNI in generated application code.
+            target_compile_definitions(dn2cpp_gc PUBLIC HOST_ANDROID=1)
+        endif()
         # Both collectors keep SPARC register-window flushing and stack
         # clearing in a separate assembly file. Probe the collector compiler
         # so that auto exports also work with an alias for the target CPU.
@@ -830,7 +844,9 @@ else()
         # let the static codec inherit the runtime's hidden-visibility policy.
         target_compile_definitions(dn2cpp_zstd PRIVATE ZSTD_DISABLE_ASM
             ZSTDLIB_VISIBLE= ZSTDERRORLIB_VISIBLE= ZDICTLIB_VISIBLE=)
-        if(ANDROID)
+        if(ANDROID OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "bionic"))
+            # Bionic NDK profiles do not necessarily declare GNU qsort_r.
+            # Use the same existing Zstd fallback as Android.
             target_compile_definitions(dn2cpp_zstd PRIVATE ZSTD_USE_C90_QSORT=1)
         endif()
         list(APPEND _rt_export_targets dn2cpp_zstd)
@@ -1258,6 +1274,12 @@ else()
     if(APPLE AND NOT DN2CPP_HAS_APPLE_THREAD_LOCAL)
         target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_PTHREAD_TLS)
     endif()
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "musl")
+        # musl does not define a public libc macro; publish the verified export
+        # target contract to runtime headers and consumers.
+        target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_LINUX_MUSL)
+    endif()
+
     if(DN2CPP_JAVA_MARSHAL)
         if(NOT DN2CPP_USE_GC)
             message(FATAL_ERROR "Java reference tracking requires the GC.")
@@ -1276,10 +1298,10 @@ else()
         endif()
     endforeach()
     # The Unix file PAL exposes Int64 offsets and timestamps even on ILP32.
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT DN2CPP_LINUX_LIBC STREQUAL "bionic" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
         set_property(SOURCE ${DN2CPP_PLATFORM_SRCS} APPEND PROPERTY
             COMPILE_DEFINITIONS _FILE_OFFSET_BITS=64 _TIME_BITS=64)
-    elseif(ANDROID AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    elseif((ANDROID OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "bionic")) AND CMAKE_SIZEOF_VOID_P EQUAL 4)
         # Bionic supports large file offsets but retains its ILP32 time_t.
         set_property(SOURCE ${DN2CPP_PLATFORM_SRCS} APPEND PROPERTY
             COMPILE_DEFINITIONS _FILE_OFFSET_BITS=64)

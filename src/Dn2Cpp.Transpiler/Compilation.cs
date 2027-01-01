@@ -610,6 +610,7 @@ internal sealed partial class Compilation
             var value => value,
         };
         _appleSimulator = options.VerifiedFramework?.AppleSimulator == true;
+        _targetLibc = options.TargetLibc;
         UsePortableMemoryMaps = !CoreIntrinsicTypeMaps.UseWindowsPlatform(_targetOS);
         if (options.UseFrameworkHttp && !SupportsSocketPal)
             throw new NotSupportedException("Framework HTTP requires a target with a socket PAL.");

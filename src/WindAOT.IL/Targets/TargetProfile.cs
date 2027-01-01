@@ -129,7 +129,7 @@ internal sealed class TargetProfile
     internal int AndroidApi { get; }
     internal bool UsesPrivateAndroidPack => System == TargetSystem.Android &&
         Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.RiscV64;
-    internal bool Experimental => IsApple && PointerBits == 32 || Windows is { Packaged: true } || UsesPrivateAndroidPack || (System == TargetSystem.Windows && Cpu == TargetCpu.Arm32) || Cpu is
+    internal bool Experimental => (System == TargetSystem.Linux && Libc != "glibc") || IsApple && PointerBits == 32 || Windows is { Packaged: true } || UsesPrivateAndroidPack || (System == TargetSystem.Windows && Cpu == TargetCpu.Arm32) || Cpu is
         TargetCpu.Armv5 or TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
         or TargetCpu.Mips32le or TargetCpu.Mips64 or TargetCpu.Mips64le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64 or TargetCpu.Sh4 or TargetCpu.LoongArch32;
     internal string Platform => System switch
@@ -175,11 +175,7 @@ internal sealed class TargetProfile
     };
     internal int? CLongBits => System == TargetSystem.Windows ? 32 : PointerBits;
     internal int? NFloatBits => PointerBits;
-    internal string Libc => System switch
-    {
-        TargetSystem.Windows => "windows-crt", TargetSystem.Android => "bionic",
-        TargetSystem.MacOS or TargetSystem.IOS => "libSystem", _ => "glibc"
-    };
+    internal string Libc { get; }
     // Keep in step with runtime/core/dn2cpp_process_architecture.h. Several
     // Linux ports have a process RID but no .NET 11 Architecture enum value.
     internal int ArchitectureCode => Cpu switch
@@ -196,7 +192,7 @@ internal sealed class TargetProfile
     internal string BaselineKind => System switch
     {
         TargetSystem.Windows => "windows",
-        TargetSystem.Linux => "glibc",
+        TargetSystem.Linux => Libc,
         TargetSystem.Android => "android-api",
         TargetSystem.MacOS or TargetSystem.IOS => "apple-deployment-target",
         _ => throw new InvalidOperationException()
@@ -204,13 +200,14 @@ internal sealed class TargetProfile
     internal string RidOS => System == TargetSystem.Windows ? "win" : Apple?.RidOS ?? Platform;
     internal string RidArch => Cpu == TargetCpu.Arm32 ? "arm" : Architecture;
     // Linux process identifiers describe the target even when Microsoft ships no runtime pack.
-    internal string? RuntimeIdentifier => Cpu == TargetCpu.Auto || UsesPrivateAndroidPack ? null : RidOS + "-" + RidArch;
+    internal string? RuntimeIdentifier => Cpu == TargetCpu.Auto || UsesPrivateAndroidPack ? null : RidOS + (System == TargetSystem.Linux && Libc != "glibc" ? "-" + Libc + "-" : "-") + RidArch;
 
     // Experimental CoreLib builds have private identities outside the RID graph.
     internal string? ImplementationIdentifier => UsesPrivateAndroidPack ? "windaot-experimental-android-" + Abi : RuntimeIdentifier;
 
     private TargetProfile(TargetSystem system, TargetCpu cpu, string abi, string isa,
-                          string? minOS, int api = 0, WindowsTarget? windows = null, AppleTarget? apple = null)
+                          string? minOS, int api = 0, WindowsTarget? windows = null, AppleTarget? apple = null,
+                          string? linuxLibc = null)
     {
         System = system;
         Cpu = cpu;
@@ -218,14 +215,27 @@ internal sealed class TargetProfile
         InstructionSet = isa;
         MinOS = minOS;
         AndroidApi = api;
+        Libc = system switch
+        {
+            TargetSystem.Windows => "windows-crt", TargetSystem.Android => "bionic",
+            TargetSystem.MacOS or TargetSystem.IOS => "libSystem", _ => linuxLibc ?? "glibc"
+        };
         Windows = windows;
         Apple = apple;
     }
 
     internal static TargetProfile Resolve(string platform, string? architecture, string? abi, string? minOS,
         string? windowsModel = null, string? windowsSdk = null, string? windowsToolset = null, string? windowsFamily = null,
-        string? appleSdk = null)
+        string? linuxLibc = null, string? appleSdk = null)
     {
+        if (linuxLibc != null && (platform != "linux" || linuxLibc is not ("glibc" or "musl" or "bionic")))
+            throw new ArgumentException("--linux-libc glibc, musl or bionic requires --platform linux.");
+        if (linuxLibc is "musl" or "bionic" && minOS != null)
+            throw new ArgumentException("--min-os sets a glibc symbol-version ceiling, not a non-glibc version.");
+        if (linuxLibc == "bionic" && architecture is not ("x64" or "arm64" or "x86" or "arm32"))
+            throw new ArgumentException("Linux Bionic requires an explicit x64, arm64, x86 or arm32 target.");
+        if (linuxLibc == "musl" && architecture is not ("x64" or "arm64" or "x86" or "arm32" or "riscv64" or "s390x" or "ppc64le" or "ppc64" or "loongarch64" or "armv5" or "armv6" or "mips64" or "mips64le" or "mips32le" or "mips32" or "riscv32" or "ppc32" or "sh4"))
+            throw new ArgumentException("The experimental musl targets are x64, arm64, x86, arm32, riscv64, s390x, ppc64le, ppc64, loongarch64, armv5, armv6, mips64, mips64le, mips32le, mips32, riscv32, ppc32 and sh4.");
         if (platform != "windows" && (windowsModel ?? windowsSdk ?? windowsToolset ?? windowsFamily) != null)
             throw new ArgumentException("Windows deployment options require --platform windows.");
         if (AppleTarget.SystemFor(platform) is { } appleSystem)
@@ -247,8 +257,9 @@ internal sealed class TargetProfile
             "x64" => (TargetCpu.X64, windows ? "win64" : "sysv-amd64", "x86-64"),
             "arm64" => (TargetCpu.Arm64, windows ? "windows-arm64" : "aapcs64", "armv8-a"),
             "arm32" when windows => (TargetCpu.Arm32, "windows-armnt", "armv7-thumb2-vfpv3-d32-neon"),
+            "arm32" when linuxLibc == "bionic" => (TargetCpu.Arm32, "aapcs32-softfp", "armv7-a"),
             "arm32" when !windows => (TargetCpu.Arm32, "aapcs32", "arm"),
-            "ppc64" when !windows => (TargetCpu.Ppc64, "ppc64", "powerpc64"),
+            "ppc64" when !windows => (TargetCpu.Ppc64, linuxLibc == "musl" ? "ppc64-elfv2" : "ppc64", "powerpc64"),
             "ppc64le" when !windows => (TargetCpu.Ppc64le, "ppc64le", "powerpc64le"),
             "armv5" when !windows => (TargetCpu.Armv5, "aapcs32-soft", "armv5te"),
             "armv6" when !windows => (TargetCpu.Armv6, "aapcs32-soft", "armv6"),
@@ -291,7 +302,7 @@ internal sealed class TargetProfile
             else if (!minOS.StartsWith("2.", StringComparison.Ordinal) || !Number(minOS[2..], out _))
                 throw new ArgumentException("For Linux --min-os specifies a glibc ABI ceiling such as 2.17.");
         }
-        return new TargetProfile(os, cpu, nativeAbi, isa, minOS, windows: deployment);
+        return new TargetProfile(os, cpu, nativeAbi, isa, minOS, windows: deployment, linuxLibc: linuxLibc);
     }
 
     private static TargetProfile ResolveApple(TargetSystem system, string platform, string? architecture, string? abi,

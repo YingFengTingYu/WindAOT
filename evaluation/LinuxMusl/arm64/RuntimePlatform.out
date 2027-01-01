@@ -1,0 +1,8 @@
+process=Arm64
+os=Arm64
+process64=True
+system64=True
+ridData=linux-musl-arm64
+rid=linux-musl-arm64
+width=8
+target=linux

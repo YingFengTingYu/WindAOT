@@ -975,7 +975,7 @@ EXTERN_C_BEGIN
           EXTERN_C_END
 #         include <features.h>
           EXTERN_C_BEGIN
-#         if defined(__GLIBC__) && __GLIBC__ >= 2
+#         if defined(__GLIBC__) && __GLIBC__ >= 2 || defined(GC_WIND_MUSL)
 #           define SEARCH_FOR_DATA_START
 #         else /* !GLIBC2 */
             extern char **__environ;
@@ -1508,7 +1508,7 @@ EXTERN_C_BEGIN
             EXTERN_C_END
 #           include <features.h>
             EXTERN_C_BEGIN
-#            if defined(__GLIBC__) && __GLIBC__ >= 2 \
+#            if defined(__GLIBC__) && __GLIBC__ >= 2 || defined(GC_WIND_MUSL) \
                 || defined(HOST_ANDROID) || defined(HOST_TIZEN)
 #                define SEARCH_FOR_DATA_START
 #            else
@@ -1773,9 +1773,14 @@ EXTERN_C_BEGIN
 #   define MACH_TYPE "LoongArch"
 #   ifdef LINUX
 #     define OS_TYPE "LINUX"
-#     pragma weak __data_start
-      extern int __data_start[];
-#     define DATASTART ((ptr_t)(__data_start))
+#     if defined(GC_WIND_MUSL)
+        /* musl CRT need not export __data_start. Use ELF discovery. */
+#       define SEARCH_FOR_DATA_START
+#     else
+#       pragma weak __data_start
+        extern int __data_start[];
+#       define DATASTART ((ptr_t)(__data_start))
+#     endif
 #     if defined(_LOONGARCH_SZPTR)
 #       define CPP_WORDSZ _LOONGARCH_SZPTR
 #       define ALIGNMENT (_LOONGARCH_SZPTR/8)
@@ -1796,9 +1801,14 @@ EXTERN_C_BEGIN
 #     define OS_TYPE "LINUX"
 #     define DYNAMIC_LOADING
       extern int _end[];
-#     pragma weak __data_start
-      extern int __data_start[];
-#     define DATASTART ((ptr_t)(__data_start))
+#     if defined(GC_WIND_MUSL)
+        /* musl CRT need not export __data_start. Use ELF discovery. */
+#       define SEARCH_FOR_DATA_START
+#     else
+#       pragma weak __data_start
+        extern int __data_start[];
+#       define DATASTART ((ptr_t)(__data_start))
+#     endif
 #     define DATAEND ((ptr_t)(_end))
 #     ifdef _MIPS_SZPTR
 #       define CPP_WORDSZ _MIPS_SZPTR
@@ -1809,7 +1819,7 @@ EXTERN_C_BEGIN
 #     ifndef HBLKSIZE
 #       define HBLKSIZE 4096
 #     endif
-#     if __GLIBC__ == 2 && __GLIBC_MINOR__ >= 2 || __GLIBC__ > 2
+#     if __GLIBC__ == 2 && __GLIBC_MINOR__ >= 2 || __GLIBC__ > 2 || defined(GC_WIND_MUSL)
 #       define LINUX_STACKBOTTOM
 #     else
 #       define STACKBOTTOM ((ptr_t)0x7fff8000)
@@ -2304,8 +2314,13 @@ EXTERN_C_BEGIN
 #       define OS_TYPE "LINUX"
 #       define LINUX_STACKBOTTOM
 #       define DYNAMIC_LOADING
-        extern int __data_start[] __attribute__((__weak__));
-#       define DATASTART ((ptr_t)(__data_start))
+#       if defined(GC_WIND_MUSL)
+          /* musl CRT need not export __data_start. Use ELF discovery. */
+#         define SEARCH_FOR_DATA_START
+#       else
+          extern int __data_start[] __attribute__((__weak__));
+#         define DATASTART ((ptr_t)(__data_start))
+#       endif
         extern int _end[] __attribute__((__weak__));
 #       define DATAEND ((ptr_t)(_end))
 #       define CACHE_LINE_SIZE 256
@@ -2431,7 +2446,7 @@ EXTERN_C_BEGIN
             EXTERN_C_END
 #           include <features.h>
             EXTERN_C_BEGIN
-#           if defined(__GLIBC__) && __GLIBC__ >= 2 \
+#           if defined(__GLIBC__) && __GLIBC__ >= 2 || defined(GC_WIND_MUSL) \
                 || defined(HOST_ANDROID) || defined(HOST_TIZEN)
 #                define SEARCH_FOR_DATA_START
 #           else
@@ -2950,9 +2965,9 @@ EXTERN_C_BEGIN
 #   define ALIGNMENT (CPP_WORDSZ/8)
 #   ifdef LINUX
 #     define OS_TYPE "LINUX"
-#     ifdef HOST_ANDROID
-        /* Bionic DSOs need not define __data_start.  Use the Android  */
-        /* discovery path and the Clang DATAEND fallback below.        */
+#     if defined(HOST_ANDROID) || defined(GC_WIND_MUSL)
+        /* Bionic DSOs and musl CRT need not define __data_start.      */
+        /* Use the existing ELF data-start discovery path.           */
 #       define SEARCH_FOR_DATA_START
         extern int _end[];
 #       define DATAEND ((ptr_t)(_end))

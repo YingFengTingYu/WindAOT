@@ -1,0 +1,8 @@
+process=Arm
+os=Arm
+process64=False
+system64=False
+ridData=linux-musl-arm
+rid=linux-musl-arm
+width=4
+target=linux

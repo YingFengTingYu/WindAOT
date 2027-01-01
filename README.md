@@ -65,6 +65,7 @@ cmake --build artifacts/build --target app --parallel 2
 | macOS | ARM64、x64 的可执行文件、应用包、静态库与动态库 |
 | iOS | ARM64 设备和 ARM64、x64 模拟器，支持应用包、设备 IPA 与原生库 |
 | Android | 默认四种 ABI，r16b 可选七种。主线另有[实验性 riscv64](evaluation/AndroidRiscv64/README.md)，要求单独的 .NET 11 实现包与 API 35 工具链 |
+| Linux musl（实验） | `--linux-libc musl`，x64、ARM64、ARM32、x86、RISC-V64、s390x、PPC64（ELFv2）、PPC64LE、LoongArch64、ARMv5/ARMv6 soft-float、MIPS64 N64 大小端、MIPS32 O32 大小端的五项核心运行测试已全部通过；需匹配的 musl 工具链与目标 BCL |
 
 程序按入口分析可达方法，尽量沿用微软框架的原始 IL。动态反射、运行时构造的泛型、系统接口和平台相关 ABI 仍有覆盖限制。`--check` 通过后还需要实际构建和运行。MSVC 使用其可用的最低标准模式，严格 C++11 兼容性另用 GCC 验证。
 
@@ -75,6 +76,7 @@ cmake --build artifacts/build --target app --parallel 2
 - [Linux 同一份 IL 的三方对照](evaluation/check_linux.py) 与 [Linux 工具包验收](evaluation/check_linux_package.py)
 - [Linux 交叉编译和 QEMU 运行验证](docs/WIND.md#linux-交叉编译与运行) 与 [20 个 Linux 目标的验证记录及限制](docs/LINUX-ARCHITECTURE-MATRIX.md)
 - [Apple 原生构建与运行记录](evaluation/Apple/README.md)、[PAL 与 TLS 验证](evaluation/ApplePal/README.md) 和 [AppKit、UIKit 与原生绑定](evaluation/AppleSdk/README.md)
+- [Linux musl 目标配置和实际运行矩阵](evaluation/LinuxMusl/README.md)（独立于 glibc，不改变旧目标默认行为）
 - [Android Studio 工程和 APK 验收](evaluation/AndroidProject/README.md) 与 [导入单个 SDK Activity](evaluation/AndroidActivity/README.md)
 - [从现有 .NET Android 项目导出 Gradle 工程](evaluation/AndroidSdk/PROJECT.md) 与 [Java 回调和对象身份测试](evaluation/AndroidSdkPeer/README.md)（主线实验功能，晚于 0.3.0-preview.1）
 - [Android 目标配置与窗口宿主](docs/ANDROID.md) 和 [绘制、触摸、输入法与后台恢复样例](evaluation/AndroidWindow/README.md)

@@ -1,0 +1,273 @@
+PASS stock-stock rsa TLS1.2 ok sync
+PASS stock-stock rsa TLS1.2 ok async
+FAIL stock-stock rsa TLS1.2 name sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.2 name async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.2 root sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.2 root async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.2 expired sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected expired Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.2 expired async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected expired Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.2 eku sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected eku Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.2 eku async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected eku Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+PASS stock-stock rsa TLS1.3 ok sync
+PASS stock-stock rsa TLS1.3 ok async
+FAIL stock-stock rsa TLS1.3 name sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.3 name async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.3 root sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.3 root async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.3 expired sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected expired Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.3 expired async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected expired Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.3 eku sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected eku Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock rsa TLS1.3 eku async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected eku Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+PASS stock-stock ec TLS1.2 ok sync
+PASS stock-stock ec TLS1.2 ok async
+FAIL stock-stock ec TLS1.2 name sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock ec TLS1.2 name async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock ec TLS1.2 root sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock ec TLS1.2 root async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+PASS stock-stock ec TLS1.3 ok sync
+PASS stock-stock ec TLS1.3 ok async
+FAIL stock-stock ec TLS1.3 name sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock ec TLS1.3 name async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock ec TLS1.3 root sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-stock ec TLS1.3 root async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+Public SslStream 8/32

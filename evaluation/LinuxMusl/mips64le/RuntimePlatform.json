@@ -1,0 +1,76 @@
+{
+  "case": "RuntimePlatform",
+  "inputFiles": {
+    "RuntimePlatform.deps.json": "5828bc4a73c72f5c4d936ea041028508a68286054cf46bc397e2e3085fdb6df9",
+    "RuntimePlatform.dll": "4e77de5ed64533fbb8a36097d06e76ad593109c481c45a24b6f51cad9be8b253",
+    "RuntimePlatform.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+  },
+  "expected": "6596580a7118bb8ad966d352d5861acdcfcd8e95e9dfcf26ec157d1e8d142e30",
+  "runtimePack": {
+    "rid": "linux-musl-mips64le",
+    "version": "11.0.1-windaot.coreclr.linux-musl-mips64le",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "EE517D63D900CC9F6DC331D1FE1834FAED95410819693E3D1405823205D9B8CB",
+    "contract": "windaot-v1",
+    "managedSha256": "3c1a5a0fea81552451e330b1feec40643e30a4458a9e71a43f654c2719dcb3e3",
+    "coreLibSha256": "4D7F42E92608A1DA8B10717609820113CCC410A26498701F0EE44B67A46F187A",
+    "palMode": "builtin"
+  },
+  "profile": {
+    "abi": "n64",
+    "dataModel": "LP64",
+    "libc": "musl",
+    "architectureCode": -1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-musl-mips64le",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "mips64",
+    "baseline": "musl",
+    "minOS": null,
+    "experimental": true
+  },
+  "elf": {
+    "bits": 64,
+    "byteOrder": "little",
+    "machine": 8,
+    "flags": 536870919,
+    "loader": "/lib/ld-musl-mips64el.so.1",
+    "needed": [
+      "libstdc++.so.6",
+      "libgcc_s.so.1",
+      "libc.so"
+    ],
+    "sha256": "5110c61f58d6f300ea9e92ab5b51530645d6cc8a4811ad9546b27505a7a8c40b",
+    "bytes": 3137648,
+    "dependencyClosure": {
+      "libc.so": {
+        "path": "usr/lib/libc.so",
+        "sha256": "3aa7fa75cb97f8c269ebdfe2e9dad071440ee361ab74bfde775efe80b2e3dfa5",
+        "needed": []
+      },
+      "libgcc_s.so.1": {
+        "path": "lib/libgcc_s.so.1",
+        "sha256": "5e111e79d6707d510d83fefa63cdc1e4aa969b3a1409fc44a054f09b8899a4b1",
+        "needed": [
+          "libc.so"
+        ]
+      },
+      "libstdc++.so.6": {
+        "path": "lib/libstdc++.so.6.0.34",
+        "sha256": "0506ecc075cc2e0de077b80504d5855c618b468d81cf1b04debe66565e28d650",
+        "needed": [
+          "libc.so",
+          "libgcc_s.so.1"
+        ]
+      }
+    }
+  },
+  "runs": 2
+}

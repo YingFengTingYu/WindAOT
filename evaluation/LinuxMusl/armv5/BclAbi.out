@@ -1,0 +1,2 @@
+abi ptr=4 long=4 nfloat=4 little=True
+PASS BCL ABI

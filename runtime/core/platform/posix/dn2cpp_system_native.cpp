@@ -72,6 +72,16 @@
 #include <sys/system_properties.h>
 #endif
 
+// Native Linux/Bionic ILP32 retains a time32 libc ABI. Newer kernels expose
+// time64 independently of libc; preserve old kernel fallbacks for ordinary
+// timestamps without changing the Android application model.
+#if defined(__BIONIC__) && !defined(__ANDROID__) && !defined(__LP64__)
+#include <sys/syscall.h>
+#include <sys/sysmacros.h>
+#include <linux/stat.h>
+#define DN2CPP_LINUX_BIONIC_TIME32 1
+#endif
+
 #if defined(__APPLE__)
 #include <copyfile.h>
 #include <crt_externs.h>
@@ -860,8 +870,43 @@ static void dn2cpp_pal_fill_status(const struct stat& st, Dn2CppPalFileStatus* o
 #endif
 }
 
+#if defined(DN2CPP_LINUX_BIONIC_TIME32) && defined(SYS_statx)
+// Returns -2 exclusively when statx is unavailable, so the caller can use
+// the original Bionic stat ABI. Never turn real filesystem errors into success.
+static int dn2cpp_bionic_statx(int dirfd, const char* path, int flags, Dn2CppPalFileStatus* out)
+{
+    struct statx st = {};
+    int r;
+    do { r = static_cast<int>(::syscall(SYS_statx, dirfd, path, flags, STATX_BASIC_STATS, &st)); }
+    while (r < 0 && errno == EINTR);
+    if (r < 0) return errno == ENOSYS ? -2 : -1;
+    if ((st.stx_mask & STATX_BASIC_STATS) != STATX_BASIC_STATS) return -2;
+    out->Mode = st.stx_mode;
+    out->Uid = st.stx_uid;
+    out->Gid = st.stx_gid;
+    out->Size = static_cast<int64_t>(st.stx_size);
+    out->Dev = static_cast<int64_t>(makedev(st.stx_dev_major, st.stx_dev_minor));
+    out->RDev = static_cast<int64_t>(makedev(st.stx_rdev_major, st.stx_rdev_minor));
+    out->Ino = static_cast<int64_t>(st.stx_ino);
+    out->HardLinkCount = static_cast<int32_t>(st.stx_nlink);
+    out->ATime = st.stx_atime.tv_sec;
+    out->ATimeNsec = st.stx_atime.tv_nsec;
+    out->MTime = st.stx_mtime.tv_sec;
+    out->MTimeNsec = st.stx_mtime.tv_nsec;
+    out->CTime = st.stx_ctime.tv_sec;
+    out->CTimeNsec = st.stx_ctime.tv_nsec;
+    out->BirthTime = out->BirthTimeNsec = 0;
+    out->Flags = out->UserFlags = 0;
+    return 0;
+}
+#endif
+
 int32_t SystemNative_Stat(const char* path, Dn2CppPalFileStatus* output)
 {
+#if defined(DN2CPP_LINUX_BIONIC_TIME32) && defined(SYS_statx)
+    const int modern = dn2cpp_bionic_statx(AT_FDCWD, path, 0, output);
+    if (modern != -2) return modern;
+#endif
     struct stat st;
     int r;
     while ((r = dn2cpp_posix::stat(path, &st)) < 0 && errno == EINTR)
@@ -874,6 +919,10 @@ int32_t SystemNative_Stat(const char* path, Dn2CppPalFileStatus* output)
 
 int32_t SystemNative_LStat(const char* path, Dn2CppPalFileStatus* output)
 {
+#if defined(DN2CPP_LINUX_BIONIC_TIME32) && defined(SYS_statx)
+    const int modern = dn2cpp_bionic_statx(AT_FDCWD, path, AT_SYMLINK_NOFOLLOW, output);
+    if (modern != -2) return modern;
+#endif
     struct stat st;
     int r;
     while ((r = dn2cpp_posix::lstat(path, &st)) < 0 && errno == EINTR)
@@ -886,6 +935,10 @@ int32_t SystemNative_LStat(const char* path, Dn2CppPalFileStatus* output)
 
 int32_t SystemNative_FStat(intptr_t fd, Dn2CppPalFileStatus* output)
 {
+#if defined(DN2CPP_LINUX_BIONIC_TIME32) && defined(SYS_statx)
+    const int modern = dn2cpp_bionic_statx(static_cast<int>(fd), "", AT_EMPTY_PATH, output);
+    if (modern != -2) return modern;
+#endif
     struct stat st;
     int r;
     while ((r = dn2cpp_posix::fstat((int)fd, &st)) < 0 && errno == EINTR)
@@ -1085,7 +1138,7 @@ static bool convert_file_times(const Dn2CppPalTimeSpec* times, struct timespec* 
     {
         int64_t seconds = times[i].tv_sec;
         const int64_t nanos = times[i].tv_nsec;
-#if defined(__ANDROID__) && !defined(__LP64__)
+#if (defined(__ANDROID__) || defined(__BIONIC__)) && !defined(__LP64__)
         // Bionic's file APIs still take time32. Never wrap an out-of-range
         // timestamp into a different year. POSIX ignores seconds for these flags.
         if (nanos == UTIME_NOW || nanos == UTIME_OMIT)
@@ -1107,10 +1160,27 @@ static bool convert_file_times(const Dn2CppPalTimeSpec* times, struct timespec* 
     return true;
 }
 
+#if defined(DN2CPP_LINUX_BIONIC_TIME32) && defined(SYS_utimensat_time64)
+static int dn2cpp_bionic_utimens64(int dirfd, const char* path, const Dn2CppPalTimeSpec* times, int flags)
+{
+    // The kernel __kernel_timespec has two 64-bit fields, identical to the
+    // managed PAL representation. Copy to the stack before calling the kernel.
+    const Dn2CppPalTimeSpec native[2] = { times[0], times[1] };
+    int r;
+    do { r = static_cast<int>(::syscall(SYS_utimensat_time64, dirfd, path, native, flags)); }
+    while (r < 0 && errno == EINTR);
+    return r < 0 && errno == ENOSYS ? -2 : r;
+}
+#endif
+
 // pal_time.c SystemNative_UTimensat (HAVE_UTIMENSAT arm — macOS >= 10.13 and
 // Linux both have utimensat; the lutimes/utimes fallback is not needed here).
 int32_t SystemNative_UTimensat(const char* path, Dn2CppPalTimeSpec* times)
 {
+#if defined(DN2CPP_LINUX_BIONIC_TIME32) && defined(SYS_utimensat_time64)
+    const int modern = dn2cpp_bionic_utimens64(AT_FDCWD, path, times, AT_SYMLINK_NOFOLLOW);
+    if (modern != -2) return modern;
+#endif
     struct timespec updatedTimes[2];
     if (!convert_file_times(times, updatedTimes)) return -1;
     int32_t result;
@@ -1238,6 +1308,10 @@ static int dn2cpp_futimens(int fd, const struct timespec* times)
 // pal_time.c SystemNative_FUTimens (HAVE_FUTIMENS arm).
 int32_t SystemNative_FUTimens(intptr_t fd, Dn2CppPalTimeSpec* times)
 {
+#if defined(DN2CPP_LINUX_BIONIC_TIME32) && defined(SYS_utimensat_time64)
+    const int modern = dn2cpp_bionic_utimens64(static_cast<int>(fd), nullptr, times, 0);
+    if (modern != -2) return modern;
+#endif
     struct timespec updatedTimes[2];
     if (!convert_file_times(times, updatedTimes)) return -1;
     int32_t result;

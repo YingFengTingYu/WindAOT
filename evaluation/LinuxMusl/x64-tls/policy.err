@@ -1,0 +1,28 @@
+PASS system trust
+PASS no transport writes
+PASS empty root set
+PASS no transport writes
+PASS online revocation
+PASS no transport writes
+PASS offline revocation
+PASS no transport writes
+PASS implicit protocols
+PASS no transport writes
+PASS ignored errors
+PASS no transport writes
+PASS certificate callbacks
+PASS no transport writes
+PASS resumption
+PASS no transport writes
+PASS renegotiation
+PASS no transport writes
+PASS ALPN
+PASS no transport writes
+PASS IP identity
+PASS no transport writes
+PASS no target host
+PASS no transport writes
+PASS client authentication
+PASS cancel before handshake
+PASS leaveOpen
+PASS 27 managed checks

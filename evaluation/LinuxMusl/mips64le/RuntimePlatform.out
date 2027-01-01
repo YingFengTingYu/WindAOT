@@ -1,0 +1,8 @@
+process=-1
+os=-1
+process64=True
+system64=True
+ridData=linux-musl-mips64le
+rid=linux-musl-mips64le
+width=8
+target=linux

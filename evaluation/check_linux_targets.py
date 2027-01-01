@@ -243,8 +243,11 @@ def prepare_input(inputs, name, directory):
         # Older reports pinned the entry DLL only. New runs pin the whole input tree.
         report = inputs / "targets.json"
         if report.is_file():
-            rows = [r for r in json.loads(report.read_text(encoding="utf-8"))["results"] if r["name"] == name]
-            require(len(rows) == 1 and rows[0]["input"] == files[name + ".dll"]
+            rows = [r for r in json.loads(report.read_text(encoding="utf-8"))["results"] if r.get("name", r.get("case")) == name]
+            # The musl report format stores all input files rather than a
+            # duplicate standalone entry-DLL digest. Require the same exact
+            # input inventory before reusing either kind of report.
+            require(len(rows) == 1 and rows[0].get("input", rows[0].get("inputFiles", {}).get(name + ".dll")) == files[name + ".dll"]
                     and rows[0].get("inputFiles", files) == files, f"Inputs differ from {report} for {name}")
         shutil.copytree(source, dest, symlinks=True)
         require(input_files(dest) == files, f"Input copy differs for {name}")

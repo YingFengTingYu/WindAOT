@@ -1,0 +1,20 @@
+[dn2cpp] GC version: 7.7.0
+[dn2cpp] GC mode: incremental (time-limit 5 ms)
+[dn2cpp] GC protects: 0 (0=none, 1=pointerful heap, 3=+pointer-free); kernel-write bounce: off
+
+=== dn2cpp GC pause stats ===
+collections (GC_no): 6
+heap size:           0.58 MB
+STW pauses:          5
+  max pause:         15.906 ms
+  total pause:       47.042 ms
+  mean pause:        9.408 ms
+  histogram:
+    <0.1ms  0
+    <0.5ms  0
+    <1ms    0
+    <5ms    0
+    <10ms   3
+    <50ms   2
+    >=50ms  0
+=============================
