@@ -146,6 +146,7 @@ macOS、Mac Catalyst、iOS 模拟器、tvOS 模拟器和 watchOS 模拟器的 ar
 - 重新编译 75 份 CoreLib，再单独重建 21 个 Apple 目标。原始 IL、链接后 DLL 和审计摘要均可复现。48 个依赖包重新审计后，候选版本锁与仓库文件逐字节一致。10 个 Apple 官方对照全部匹配。全矩阵官方声明匹配 22/24，两项 Linux Bionic 差异与[既有记录](../../tools/Bcl/CoreLib/README.md#evidence-and-controls)一致，对应 Linux 对照均匹配。
 - 同一份 `BclAbi.dll` 的静态转换中，64 个源码目标和全部 24 个官方目标通过。其余 11 个源码目标在缺少原生 PAL 时按预期拒绝。visionOS 和 watchOS 补齐外部 PAL 后的 8 个目标全部通过。另以 20 组真实 Mach-O 对象做反向检查，覆盖相同 CPU 的不同平台及同一平台的不同 ABI。
 - 对照起始提交 `d4f66e38`，重建的 62 份原有 CoreLib 的 SHA-256、原有依赖清单和 IL 层均未改变。跟进 `main` 至 `effe6490` 的过程中，在 Catalyst arm64 上运行了 [MemoryMappedFileModes](../BclTests/MemoryMappedFileModes/)、[CultureIetfTag](../BclTests/CultureIetfTag/)、[WaitAllEnumerable](../BclTests/WaitAllEnumerable/)、[FrameworkTypeAttributes](../BclTests/FrameworkTypeAttributes/)、[TypeSerializable](../BclTests/TypeSerializable/) 和 [TypeGenericVirtual](../BclTests/TypeGenericVirtual/)。六项输出都与 .NET 宿主和仓库基准逐字节相同。
+- 合入 `531fcc28` 后，[AppContextActivitySwitch](../AppContextActivitySwitch/) 和 [AppContextRuntimeProperties](../AppContextRuntimeProperties/) 均用普通 `net11.0` 程序集和 `--apple-entry managed` 验证。Catalyst arm64 直接执行包内程序，tvOS 27.2 arm64 模拟器通过 `simctl spawn` 运行原生进程。开关覆盖、Activity 默认格式、模块初始化器读取中文键值、数组、嵌套对象和空值的输出均与 .NET 宿主逐字节相同。
 - [既有 Apple 低版本路径](LEGACY.md)另测了 macOS 12.0 arm64 静态库和原生宿主，实际运行两种 GC。macOS 10.9 i386 用 SDK 10.13 完成链接，iOS 7.0 armv7 和 arm64 用 SDK 9.3 完成应用及 IPA 检查。这三组没有执行。
 
 ### 非 Apple 回归
