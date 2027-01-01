@@ -1,6 +1,20 @@
 # Called in the runtime directory, which owns the generated target and its
 # build phases. The same product is built by Ninja and by native Xcode schemes.
 function(_wind_apple_sources target)
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+        # IL branch targets and locals can outlive a folded control-flow
+        # edge. Keep these diagnostics enabled for the runtime, SDK sources,
+        # application native files and user-provided inline C++.
+        set(_unused -Wno-unused-label -Wno-unused-variable -Wno-unused-const-variable)
+        if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 14)
+            list(APPEND _unused -Wno-unused-but-set-variable)
+        endif()
+        foreach(_unit IN LISTS DN2CPP_APP_SRCS)
+            if(NOT _unit MATCHES "generated_inlinecpp[.]cpp$")
+                set_property(SOURCE "${_unit}" APPEND PROPERTY COMPILE_OPTIONS ${_unused})
+            endif()
+        endforeach()
+    endif()
     if(_wind_entry STREQUAL "sdk")
         include("${_wind_root}/apple-sdk/AppleSdk.cmake")
         wind_apple_sdk(${target})
@@ -60,6 +74,9 @@ function(_wind_apple_bundle target)
         XCODE_ATTRIBUTE_INFOPLIST_EXPAND_BUILD_SETTINGS NO
         XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE NO XCODE_ATTRIBUTE_SKIP_INSTALL NO)
     if(_wind_cmakeSystem STREQUAL "iOS")
+        if(NOT _wind_deviceFamily MATCHES "^([12]|1,2|2,1)$")
+            message(FATAL_ERROR "Invalid iOS target device family: ${_wind_deviceFamily}")
+        endif()
         set_target_properties(${target} PROPERTIES XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "${_wind_deviceFamily}")
     endif()
     # Xcode plans Copy Bundle Resources before a scheme can regenerate its
@@ -88,12 +105,52 @@ function(_wind_apple_bundle target)
     add_custom_command(TARGET ${target} POST_BUILD ${_outputs}
         COMMAND "${CMAKE_COMMAND}" "-Dbundle=$<TARGET_BUNDLE_DIR:${target}>" "-Dfolder=${_folder}"
             "-Dsource=${_wind_root}/runfiles" "-Dexecutable=$<TARGET_FILE_NAME:${target}>"
-            "-Dxcode=$<STREQUAL:${CMAKE_GENERATOR},Xcode>"
+            "-Dxcode=$<STREQUAL:${CMAKE_GENERATOR},Xcode>" "-DdeviceFamily=${_wind_deviceFamily}"
             "-Dprevious=${CMAKE_CURRENT_BINARY_DIR}/WindResources-$<CONFIG>.installed"
             -P "${_sync}" VERBATIM)
 endfunction()
 
+function(_wind_simulated_entitlements target plist)
+    # Like macios LinkNativeCode, pass both representations to the simulator
+    # loader. These are not macOS permissions for the host process signature.
+    set(_xml "${CMAKE_CURRENT_BINARY_DIR}/Simulated.xcent")
+    set(_der "${_xml}.der")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${plist}")
+    execute_process(COMMAND /usr/bin/plutil -convert xml1 -o - "${plist}"
+        OUTPUT_VARIABLE _contents COMMAND_ERROR_IS_FATAL ANY)
+    foreach(_prefix IN ITEMS AppIdentifierPrefix TeamIdentifierPrefix)
+        string(REPLACE "$(${_prefix})" "" _contents "${_contents}")
+        string(REPLACE "\${${_prefix}}" "" _contents "${_contents}")
+    endforeach()
+    foreach(_id IN ITEMS CFBundleIdentifier PRODUCT_BUNDLE_IDENTIFIER)
+        string(REPLACE "$(${_id})" "${_wind_bundleIdentifier}" _contents "${_contents}")
+        string(REPLACE "\${${_id}}" "${_wind_bundleIdentifier}" _contents "${_contents}")
+    endforeach()
+    if(EXISTS "${_xml}")
+        file(READ "${_xml}" _previous)
+    endif()
+    if(NOT "${_previous}" STREQUAL "${_contents}")
+        file(WRITE "${_xml}" "${_contents}")
+    endif()
+    add_custom_command(OUTPUT "${_der}" DEPENDS "${_xml}"
+        COMMAND "${_wind_xcrun}" derq query -f xml -i "${_xml}" -o "${_der}" --raw VERBATIM)
+    target_sources(${target} PRIVATE "${_der}")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_xml}" "${_der}")
+    target_link_options(${target} PRIVATE
+        "SHELL:-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker \"${_xml}\""
+        "SHELL:-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker \"${_der}\"")
+endfunction()
+
 function(_wind_apple_sign target)
+    set(_plist "${_wind_root}/apple/Entitlements.plist")
+    if(_wind_entitlements)
+        if(_wind_simulator AND (NOT CMAKE_GENERATOR STREQUAL "Xcode" OR _wind_sign STREQUAL "off"))
+            _wind_simulated_entitlements(${target} "${_plist}")
+        elseif(CMAKE_GENERATOR STREQUAL "Xcode")
+            # Keep an unsigned device project's template available for later signing.
+            set_property(TARGET ${target} PROPERTY XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS "${_plist}")
+        endif()
+    endif()
     if(_wind_sign STREQUAL "off")
         return()
     endif()
@@ -111,9 +168,6 @@ function(_wind_apple_sign target)
                 set_property(TARGET ${target} PROPERTY XCODE_ATTRIBUTE_PROVISIONING_PROFILE_SPECIFIER "${_wind_provision}")
             endif()
         endif()
-        if(_wind_entitlements)
-            set_property(TARGET ${target} PROPERTY XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS "${_wind_root}/apple/Entitlements.plist")
-        endif()
     else()
         if(_wind_sign STREQUAL "automatic" OR _wind_provision OR
            (_wind_ipa AND NOT _wind_sign STREQUAL "-"))
@@ -124,9 +178,16 @@ function(_wind_apple_sign target)
             set(_signed "$<TARGET_BUNDLE_DIR:${target}>")
         endif()
         set(_args "")
-        if(_wind_entitlements)
-            list(APPEND _args --entitlements "${_wind_root}/apple/Entitlements.plist")
-            set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_wind_root}/apple/Entitlements.plist")
+        if(_wind_entitlements AND NOT _wind_simulator)
+            # AMFI's XML reader rejects some legal plist spellings, including
+            # <true />. Convert both SDK and user templates without rewriting
+            # the input that Xcode and later incremental builds consume.
+            set(_xcent "${CMAKE_CURRENT_BINARY_DIR}/${target}-$<CONFIG>.xcent")
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND /usr/bin/plutil -convert xml1 -o "${_xcent}" "${_plist}"
+                BYPRODUCTS "${_xcent}" VERBATIM)
+            list(APPEND _args --entitlements "${_xcent}")
+            set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_plist}")
         endif()
         add_custom_command(TARGET ${target} POST_BUILD
             COMMAND /usr/bin/codesign --force --sign "${_wind_sign}" ${_args} "${_signed}" VERBATIM)

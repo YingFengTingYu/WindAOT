@@ -82,7 +82,7 @@ internal sealed partial class AppleExport
             throw new ArgumentException("--apple-team expects a ten-character Apple Developer Team ID.");
         Signing ??= Provisioning != null ? "Apple Development" : Team != null ? "automatic"
             : Model.DeviceIpa || Product == "static" ? "off" : "-";
-        if (Signing == "off" && (Entitlements ?? Team ?? Provisioning) != null
+        if (Signing == "off" && ((Team ?? Provisioning) != null || Entitlements != null && !target.Apple!.Simulator)
             || Signing is "-" or "automatic" && Provisioning != null
             || Signing == "automatic" && Team == null)
             throw new ArgumentException("Automatic signing needs a team. Manual provisioning needs a signing identity. Unsigned builds cannot apply signing options.");

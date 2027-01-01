@@ -125,8 +125,10 @@ class Slice:
         if self.xcode:
             mode = (["-scheme", "program", "-derivedDataPath", build / "DerivedData"]
                     if target == "app" else ["-target", target])
-            run("xcodebuild", "-project", build / "WindApplication.xcodeproj", *mode, "-jobs", JOBS,
-                "-configuration", "Release", "-destination", "generic/platform=" + self.destination, "build")
+            result = run("xcodebuild", "-project", build / "WindApplication.xcodeproj", *mode, "-jobs", JOBS,
+                         "-configuration", "Release", "-destination", "generic/platform=" + self.destination, "build")
+            require("User supplied UIDeviceFamily" not in result.stdout + result.stderr,
+                    "Xcode should own the device family setting")
             return build / "bin/Release"
         if configure:
             options = ["-DDN2CPP_HAS_APPLE_THREAD_LOCAL=OFF"] if self.options.pthread_tls else []
@@ -177,6 +179,8 @@ class Slice:
                 and metadata["WindParameters"] == {"String": "Wind @HOME@ ${HOME} & 雪", "Flag": True},
                 "Application metadata was not preserved")
         if not mac:
+            require("UIDeviceFamily" not in plistlib.loads((project / "apple/Info.plist").read_bytes()),
+                    "Device family must come from the validated target")
             require(metadata["UIDeviceFamily"] == [1], "iPhone-only device family was changed")
         key = "LSMinimumSystemVersion" if mac else "MinimumOSVersion"
         require(version(metadata[key]) == version(self.minimum), "Deployment mismatch in Info.plist")
@@ -184,13 +188,22 @@ class Slice:
         require((resources / asset).read_bytes() == (HERE / "Bundle" / asset).read_bytes(), "Missing resource")
         result = self.report["products"]["app"] = {"linked": True, "ran": False}
         plist = project / "apple/Info.plist"
-        plist.write_text(plist.read_text().replace("WindParameters", "WindUpdated"))
+        original_plist = plist.read_bytes()
+        plist.write_bytes(original_plist.replace(b"WindParameters", b"WindUpdated"))
         self.build(project, configure=False)
         updated = plistlib.loads((content / "Info.plist").read_bytes())
         require(updated.get("WindUpdated") == metadata["WindParameters"] and "WindParameters" not in updated,
                 "The active build still uses a stale Info.plist")
+        if not mac:
+            require(updated["UIDeviceFamily"] == [1], "Plist-only rebuild lost the device family")
         if not device:
             run("codesign", "--verify", "--strict", bundle)
+        # Restore the key that the native bundle reader uses at launch.
+        plist.write_bytes(original_plist)
+        self.build(project, configure=False)
+        restored = plistlib.loads((content / "Info.plist").read_bytes())
+        require(restored.get("WindParameters") == metadata["WindParameters"] and "WindUpdated" not in restored,
+                "The active build failed to restore the original Info.plist")
         # Resource deletion alone must invalidate the signed bundle. A stale
         # file would otherwise also ship in an unsigned device IPA.
         extra = "Assets/文 件.txt"

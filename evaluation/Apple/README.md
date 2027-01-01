@@ -14,7 +14,7 @@
 
 静态库检查另用独立的 clang++ 程序，从最终 `.a` 和 `.rsp` 完成链接。动态库检查导出表、安装名、直接链接和 `dlopen` 两条路径。[宿主](NativeHost.cpp) 首次从两个原生工作线程调用托管代码，核对 Unicode、窄整数和共享状态。待两个线程退出后，在主线程和四个新线程中反复进入托管代码，检查 `SetLastError`、标量和对象线程静态字段、线程身份及强制 GC。初次进入的线程可能早于进程退出，运行时在它退出时注销初次 GC 注册。
 
-打包探针通过 NSBundle 读取资源，同时检查含空格和中文的参数、标准输出与错误流、部署版本、设备族、应用标识和嵌套 plist。增量构建会直接编辑导出后的 plist，增删、改名和修改资源，随后检查签名和 Xcode 包内的资源摘要。iOS 设备检查还对照 IPA 与构建目录内的程序、资源和清单。
+打包探针通过 NSBundle 读取资源，同时检查含空格和中文的参数、标准输出与错误流、部署版本、设备族、应用标识和嵌套 plist。iOS 由 Xcode 的 `TARGETED_DEVICE_FAMILY` 或其他生成器的签名前步骤写入设备族。测试分别在初次编译和只修改 plist 后核对仅限 iPhone 的设置。增量构建还会增删、改名和修改资源，随后检查签名和 Xcode 包内的资源摘要。iOS 设备检查还对照 IPA 与构建目录内的程序、资源和清单。
 
 ### 复现
 
@@ -115,7 +115,7 @@ python3 -B "$runner" --archive "$archive" --tool "$tool" --runtime-pack "$pack" 
 
 - [BCL 构建与锁定](../../tools/Bcl/README.md)覆盖 40 个源码配置和 14 个官方配置。`BclAbi --check` 对其中 37 个源码配置和全部官方配置通过。现代 Apple 目标验证了自建 portable CoreLib、官方实现和外部封包三条路径。
 - [重建 Apple PAL](../../tools/Bcl/Apple/) 用同一份 .NET 源码生成五个目标的原生归档，逐成员核对 CPU、平台和最低版本。macOS 12.0 部署目标的两种 CPU 和 iOS 15.0 的三种 ABI 均通过原生编译与链接。
-- `osx-x86`、`ios-arm`（v7）、`ios-armv6` 已生成 32 位 CoreLib。用[历史 SDK 及基础 PAL](LEGACY.md) 将 `BclAbi` 编译、链接为 ARMv7 和 ARM64 的 iOS 7.0 设备应用并生成未签名 IPA。ARMv6 和 i386 的静态库包含生成代码、运行时、自带 GC、编解码库和基础 PAL，分别核验了 123 和 124 个对象。两者未完成最终链接。可运行的 ARM64 Mac 对照宿主已用同类基础 PAL 在两种 GC 模式下通过。
+- `osx-x86`、`ios-arm`（v7）、`ios-armv6` 已生成 32 位 CoreLib。用[历史 SDK 及基础 PAL](LEGACY.md) 将 `BclAbi` 编译、链接为 ARMv7 和 ARM64 的 iOS 7.0 设备应用并生成未签名 IPA。ARMv6 和 i386 的静态库包含生成代码、运行时、自带 GC、编解码库和基础 PAL，分别核验了 123 和 124 个对象。ARMv6 仍缺少配套系统库。i386 原生宿主使用 SDK 10.13 和 ld64-305 完成了链接。ARM64 Mac 对照宿主已用同类基础 PAL 在两种 GC 模式下通过。
 - [PAL 测试](../ApplePal/README.md)记录文件、线程、GC、P/Invoke、异常、反射、证书和 TLS 的实际结果。x64 使用微软 GSS 原包时会产生非对齐指针警告，两个 x64 目标使用源码重建包均通过 `-Wl,-fatal_warnings`。文件监听的事件时序、TLS 1.3 默认提供程序及服务端 SNI 的限制也单独记录。
 - macOS ARM64 与 iOS 模拟器 ARM64 均运行 HttpCallback 和 HttpLoopback，额外使用 `--portable-http` 通过回环测试。UnixHttpCallback 在 macOS 通过，iOS 的 .NET 套接字实现未启用 AF_UNIX，不能据此声明 iOS 支持 Unix 域套接字。
 

@@ -221,7 +221,6 @@ bool ParseGuid(const char* s, void* out16)
 }
 
 // ── EventSourceSettings ──────────────────────────────────────────────────────────
-constexpr int32_t kThrowOnEventWriteErrors = 1;
 constexpr int32_t kEtwManifestEventFormat = 4;
 constexpr int32_t kEtwSelfDescribingEventFormat = 8;
 constexpr int32_t kEventFormatMask = kEtwManifestEventFormat | kEtwSelfDescribingEventFormat;

@@ -46,27 +46,12 @@
       _ComputeLinkNativeExecutableInputs">
     <Error Condition="'$(_XamarinRuntime)' != 'NativeAOT' or '@(IlcCompileInput)' == '' or '@(_CompileNativeExecutableFile)' == '' or '@(_XamarinMainLibraries)' == ''"
            Text="The .NET Apple SDK did not provide the managed registrar and native application entry." />
-    <!-- Leave profile selection to the exported project. A plain entitlement
-         template must retain variables such as $(AppIdentifierPrefix). Use
-         the SDK merger for projects that also declare CustomEntitlements. -->
+    <!-- Export the template and CustomEntitlements together. Running
+         CompileEntitlements without a profile would permanently replace
+         AppIdentifierPrefix and TeamIdentifierPrefix with empty strings. -->
     <PropertyGroup>
       <_WindHasSigningSettings Condition="'$(_SpecifiedCodesignKey)$(CodesignProvision)$(DevelopmentTeam)$(CodesignTeamIdentifier)$(CodesignKeychain)$(ProvisioningType)' != ''">true</_WindHasSigningSettings>
       <_WindEntitlements>$(CodesignEntitlements)</_WindEntitlements>
-    </PropertyGroup>
-    <CompileEntitlements Condition="'@(CustomEntitlements)' != ''"
-        AppBundleDir="$(IntermediateOutputPath)windaot-signing/preview.app"
-        BundleIdentifier="$(_BundleIdentifier)" CustomEntitlements="@(CustomEntitlements)"
-        Entitlements="$(CodesignEntitlements)" InjectDefaultPlatformEntitlements="false"
-        CompiledEntitlements="$(IntermediateOutputPath)windaot-signing/compiled.plist"
-        SdkDevPath="$(_SdkDevPath)" SdkIsSimulator="$(_SdkIsSimulator)" SdkPlatform="$(_SdkPlatform)"
-        SdkVersion="$(_SdkVersion)" TargetFrameworkMoniker="$(_ComputedTargetFrameworkMoniker)"
-        Debug="$(_BundlerDebug)" ValidateEntitlements="disable">
-      <Output TaskParameter="EntitlementsInExecutable" PropertyName="_WindEntitlementsInExecutable" />
-      <Output TaskParameter="EntitlementsInSignature" PropertyName="_WindEntitlementsInSignature" />
-    </CompileEntitlements>
-    <PropertyGroup>
-      <_WindEntitlements Condition="'$(_WindEntitlementsInSignature)' != ''">$(_WindEntitlementsInSignature)</_WindEntitlements>
-      <_WindEntitlements Condition="'$(_WindEntitlementsInExecutable)' != ''">$(_WindEntitlementsInExecutable)</_WindEntitlements>
     </PropertyGroup>
   </Target>
 </Project>

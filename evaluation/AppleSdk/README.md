@@ -2,7 +2,7 @@
 
 `Desk` 是 `net11.0-macos` AppKit 窗口，`Mobile` 是 `net11.0-ios` UIKit 场景。两者使用系统控件切换配色。应用从 `NSBundle` 读取随包分发的 `Palette.txt`，在完整 GC 后检查同一对象的跟踪内存和句柄，再向按钮发送原生操作。首次回调打印 `Palette selected Tide` 并更新界面。两个项目都只依赖标准 .NET 11 平台工作负载。
 
-`Tracker` 使用普通 `net11.0` 入口和原生 C++ 回调。它检查原生引用是否阻止回收、终结器入队通知、消息发送重定向、待处理异常和反向 P/Invoke 异常传播。后者同时覆盖函数指针和委托。
+`Tracker` 使用普通 `net11.0` 入口和原生 C++ 回调。它检查原生引用是否阻止回收、终结器入队通知、消息发送重定向、待处理异常和反向 P/Invoke 异常传播。后者同时覆盖函数指针和委托。测试还将同一句柄的目标清空并改为另一个对象，确认旧对象能够终结，新对象在原生端持有引用时继续存活，再清空后也能终结。运行时分别使用 STW 和增量 GC。
 
 ## 绑定与运行时的边界
 
@@ -17,6 +17,8 @@
 ```sh
 dotnet build src/WindAOT -c Release -m:1
 python3 evaluation/AppleSdk/check.py tracker --pack artifacts/apple-bcl --run
+python3 evaluation/AppleSdk/check.py tracker-simulator --pack artifacts/apple-bcl --simulator "$UDID"
+python3 evaluation/AppleSdk/check.py tracker-device --pack artifacts/apple-bcl
 python3 evaluation/AppleSdk/check.py macos --pack artifacts/apple-bcl --run
 python3 evaluation/AppleSdk/check.py macos --pack artifacts/apple-source-bcl --xcode --run
 python3 evaluation/AppleSdk/check.py simulator --pack artifacts/apple-bcl --xcode --simulator "$UDID"
@@ -62,7 +64,7 @@ python3 evaluation/AppleSdk/check_upstream.py AppWithOnDemandResources \
 
 ## 多目标项目与静态原生库
 
-`check_references.py` 在临时目录创建一个同时面向 macOS 和 iOS 的项目，通过 `ProjectReference` 引用普通 `net11.0` 类库。它为同一个 C 函数编译三个 ARM64 静态库，用 `xcodebuild -create-xcframework` 合成 XCFramework，再通过项目的 `NativeReference` 引入。脚本逐字节确认 SDK 根据平台和设备类型选择的切片，检查 `ForceLoad`、弱链接及签名设置。macOS 额外链接一个静态 Framework 并合并 `CustomEntitlements`。
+`check_references.py` 在临时目录创建一个同时面向 macOS 和 iOS 的项目，通过 `ProjectReference` 引用普通 `net11.0` 类库。它为同一个 C 函数编译三个 ARM64 静态库，用 `xcodebuild -create-xcframework` 合成 XCFramework，再通过项目的 `NativeReference` 引入。脚本逐字节确认 SDK 根据平台和设备类型选择的切片，检查 `ForceLoad`、弱链接及签名设置。macOS 额外链接一个静态 Framework。
 
 ```sh
 python3 evaluation/AppleSdk/check_references.py macos --pack artifacts/apple-bcl --run
@@ -70,7 +72,7 @@ python3 evaluation/AppleSdk/check_references.py simulator --pack artifacts/apple
 python3 evaluation/AppleSdk/check_references.py device --pack artifacts/apple-bcl
 ```
 
-执行 macOS 和模拟器程序时，脚本会分别检查原生函数的返回值 53 和 52。设备构建只验证切片和链接。
+脚本将二进制权限模板与项目中的布尔、字符串、数组和删除项合并，覆盖包标识，检查 macOS 应用签名和模拟器可执行文件的 XML、DER 权限段。设备版本保留 `$(AppIdentifierPrefix)` 等变量，供 Xcode 签名时展开。执行 macOS 和模拟器程序时，脚本会分别检查原生函数的返回值 53 和 52。设备构建不安装应用。
 
 独立 Objective-C 绑定项目、动态 Framework 的资源、相对加载路径、嵌入和签名验证见[动态 Framework](EMBEDDED.md)。
 
@@ -86,6 +88,6 @@ open artifacts/palette/xcode/WindApplication.xcodeproj
 
 只对可信的项目使用 `--apple-sdk-project`。WindAOT 运行项目的 MSBuild 目标、代码生成器、资源编译器及 ILLink，收集 macios 的托管静态注册器、原生入口、Framework 依赖和 Info.plist。目标平台只有一个匹配的 TFM 时自动选用，否则用 `--apple-tfm` 指定已声明的 TFM。导出会记录实际选中的 SDK 版本。工作负载的裁剪后 CoreLib 留在临时目录，最终的框架程序集仍由 WindAOT 包选择逻辑确认。
 
-WindAOT 保留项目的非空 `CodesignEntitlements`，有 `CustomEntitlements` 时使用工作负载合并。显式传入 `--apple-entitlements` 可覆盖该结果。开发团队、证书与描述文件需要在导出时另行指定。涉及配置文件前缀的权限应在正式签名前核对最终取值。
+WindAOT 读取工作负载求值后的 `CodesignEntitlements` 和 `CustomEntitlements`，按照 macios 的 [PListItemGroup](https://github.com/dotnet/macios/blob/34b3b25d471c22f2a62c36ec0971b021d0a0e000/msbuild/Xamarin.MacDev.Tasks/PListItemGroup.cs) 和 [CompileEntitlements](https://github.com/dotnet/macios/blob/34b3b25d471c22f2a62c36ec0971b021d0a0e000/msbuild/Xamarin.MacDev.Tasks/Tasks/CompileEntitlements.cs) 合并项目声明的权限。仅应用标识键展开通配符，域名等其他字符串保留 `*`。显式传入 `--apple-entitlements` 可覆盖合并结果。开发团队、证书与描述文件需要另行指定。涉及描述文件前缀的权限应在正式签名前核对最终取值。
 
 工作负载有独立的最低系统和架构要求。旧工具链可以从普通 `net11.0` 的 DLL 导出，再指定相应部署版本。原生库或控制台也可沿用 DLL 入口。带扩展或额外签名步骤的工程尚未纳入本组验证。包含依赖反射的绑定时，应核查导出目录中的 `generated/reflection-unrecognized.tsv` 并按需要声明保留项。

@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import plistlib
+import re
 import subprocess
 import tempfile
 
@@ -16,6 +17,8 @@ SLICES = {
     "device": ("iphoneos", "ios15.0", 51),
 }
 IDENTIFIER = "org.windaot.bindings.references"
+EXPORTED_ID = IDENTIFIER + ".exported"
+DOMAINS = ["applinks:*.example.invalid", "webcredentials:example.invalid"]
 
 
 def archive(output, target, function, value):
@@ -51,7 +54,13 @@ def prepare(work):
         "UIDeviceFamily": [1, 2], "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": False},
         "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft",
                                             "UIInterfaceOrientationLandscapeRight"]}))
-    (work / "Entitlements.plist").write_bytes(plistlib.dumps({}))
+    (work / "Entitlements.plist").write_bytes(plistlib.dumps({
+        "com.apple.security.network.client": False,
+        "com.apple.security.network.server": True,
+        "com.apple.application-identifier": "",
+        "application-identifier": "$(AppIdentifierPrefix)org.windaot.*",
+        "keychain-access-groups": ["$(AppIdentifierPrefix)$(CFBundleIdentifier)"],
+        "com.apple.developer.associated-domains": ["applinks:obsolete.invalid"]}, fmt=plistlib.FMT_BINARY))
     support = work / "Support"
     support.mkdir()
     (support / "Support.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
@@ -71,18 +80,29 @@ def prepare(work):
   <PropertyGroup>
     <TargetFrameworks>net11.0-ios;net11.0-macos</TargetFrameworks>
     <OutputType>Exe</OutputType>
+    <CodesignEntitlements>Entitlements.plist</CodesignEntitlements>
     <SupportedOSPlatformVersion Condition="'$(TargetFramework)' == 'net11.0-macos'">14.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="'$(TargetFramework)' == 'net11.0-ios'">15.0</SupportedOSPlatformVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Support/**/*.cs" />
     <ProjectReference Include="Support/Support.csproj" />
+    <CustomEntitlements Include="com.apple.security.network.server" Type="Remove" />
     <NativeReference Include="Flavor.xcframework" Kind="Static" ForceLoad="true"
                      Frameworks="CoreMedia" WeakFrameworks="WebKit" LinkerFlags="-ObjC -lz" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-macos'">
     <NativeReference Include="Accent.framework" Kind="Framework" ForceLoad="true" />
     <CustomEntitlements Include="com.apple.security.network.client" Type="Boolean" Value="true" />
+    <CustomEntitlements Include="application-identifier" Type="Remove" />
+    <CustomEntitlements Include="keychain-access-groups" Type="Remove" />
+    <CustomEntitlements Include="com.apple.developer.associated-domains" Type="Remove" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-ios'">
+    <CustomEntitlements Include="com.apple.security.network.client" Type="Remove" />
+    <CustomEntitlements Include="com.apple.application-identifier" Type="Remove" />
+    <CustomEntitlements Include="com.apple.developer.associated-domains" type="StringArray" arrayseparator="|"
+                        value="applinks:*.example.invalid|webcredentials:example.invalid" />
   </ItemGroup>
 </Project>
 """)
@@ -105,6 +125,49 @@ static class Program
     return archives
 
 
+def check_signing(work, bundle, target, expected):
+    mac = target == "macos"
+    info = bundle / ("Contents" if mac else "") / "Info.plist"
+    if plistlib.loads(info.read_bytes())["CFBundleIdentifier"] != EXPORTED_ID:
+        raise RuntimeError("Bundle identifier override was lost.")
+    if target == "device":
+        image = subprocess.check_output(["xcrun", "otool", "-l", bundle / "References"], text=True)
+        if (bundle / "embedded.mobileprovision").exists() or (bundle / "_CodeSignature").exists() or \
+                "LC_CODE_SIGNATURE" in image:
+            raise RuntimeError("Device export unexpectedly received a signature or profile.")
+        return
+    call("codesign", "--verify", "--strict", bundle)
+    signature = subprocess.check_output(["codesign", "--display", "--entitlements", "-", "--xml", bundle])
+    permissions = plistlib.loads(signature) if signature else {}
+    if mac:
+        if any(permissions.get(key) != value for key, value in expected.items()):
+            raise RuntimeError("macOS signature did not receive merged entitlements.")
+        return
+    if permissions.keys() & expected.keys():
+        raise RuntimeError("Simulator app permissions leaked into the host signature.")
+    binary = bundle / "References"
+    commands = subprocess.check_output(["xcrun", "otool", "-l", binary], text=True)
+
+    def section(name):
+        match = re.search(rf"sectname {name}\s+segname __TEXT\s+addr \S+\s+size (0x\w+)\s+offset (\d+)", commands)
+        if not match:
+            raise RuntimeError(f"Missing simulator {name} section.")
+        with binary.open("rb") as image:
+            image.seek(int(match[2]))
+            return image.read(int(match[1], 16))
+
+    xml, der = work / "actual.xcent", work / "expected.der"
+    xml.write_bytes(section("__entitlements").rstrip(b"\0"))
+    actual = plistlib.loads(xml.read_bytes())
+    # Xcode may assign its own simulated team prefix to the app identifier.
+    if not actual.get("application-identifier", "").endswith(EXPORTED_ID) or any(
+            actual.get(key) != value for key, value in expected.items() if key != "application-identifier"):
+        raise RuntimeError("Simulator executable does not contain the requested entitlements.")
+    call("xcrun", "derq", "query", "-f", "xml", "-i", xml, "-o", der, "--raw")
+    if der.read_bytes() != section("__ents_der"):
+        raise RuntimeError("Simulator XML and DER permissions differ.")
+
+
 def check(args, work):
     if args.simulator:
         require_booted(args.simulator)
@@ -116,13 +179,17 @@ def check(args, work):
     if args.pack:
         options.extend(["--runtime-pack", args.pack])
     call(*tool, "--apple-sdk-project", work / "References.csproj", *options, "--target", "arm64", "--jobs", JOBS,
-         "--xcode-project" if args.xcode else "-o", project)
+         "--application-id", EXPORTED_ID, "--xcode-project" if args.xcode else "-o", project)
 
     target = json.loads((project / "windaot.json").read_text())
-    if not target["targetProfile"]["sdkVersion"] or target["apple"]["entitlements"] != mac:
+    if not target["targetProfile"]["sdkVersion"] or not target["apple"]["entitlements"]:
         raise RuntimeError("SDK version or merged entitlement selection failed.")
-    if mac and not plistlib.loads((project / "apple/Entitlements.plist").read_bytes())["com.apple.security.network.client"]:
-        raise RuntimeError("Missing merged macOS entitlement.")
+    prefix = "$(AppIdentifierPrefix)" if args.target == "device" else ""
+    expected = {"com.apple.security.network.client": True} if mac else {
+        "application-identifier": prefix + EXPORTED_ID,
+        "keychain-access-groups": [prefix + EXPORTED_ID], "com.apple.developer.associated-domains": DOMAINS}
+    if plistlib.loads((project / "apple/Entitlements.plist").read_bytes()) != expected:
+        raise RuntimeError("Entitlement override, removal or identifier expansion failed.")
     sdk = project / "apple-sdk"
     if sources[args.target].read_bytes() not in [f.read_bytes() for f in (sdk / "libraries").glob("force-*.a")]:
         raise RuntimeError("XCFramework variant selection or ForceLoad failed.")
@@ -135,8 +202,20 @@ def check(args, work):
     bundle = build / "bin" / ("Release" if args.xcode else "") / "References.app"
     if any(bundle.rglob("*.framework")):
         raise RuntimeError("A static framework was embedded.")
-    if args.target != "device":
-        call("codesign", "--verify", "--strict", bundle)
+    check_signing(work, bundle, args.target, expected)
+    if mac and not args.xcode:
+        # An edit to just the entitlement file must regenerate the signature.
+        # Both binary plists and the XML spelling <true /> are valid inputs.
+        template = project / "apple/Entitlements.plist"
+        original = template.read_bytes()
+        updated = {"com.apple.security.network.client": False}
+        for contents, permissions in ((plistlib.dumps(updated, fmt=plistlib.FMT_BINARY), updated),
+                                      (original, expected)):
+            template.write_bytes(contents)
+            call("cmake", "--build", build, "--target", "app", "--parallel", JOBS)
+            if template.read_bytes() != contents:
+                raise RuntimeError("Signing overwrote the entitlement template.")
+            check_signing(work, bundle, args.target, permissions)
     if args.run or args.simulator:
         command = [bundle / "Contents/MacOS/References"] if mac else [
             "xcrun", "simctl", "spawn", args.simulator, bundle / "References"]

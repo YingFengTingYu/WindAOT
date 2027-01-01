@@ -2308,17 +2308,6 @@ Dn2CppType* dn2cpp_type_get_by_name(Dn2CppString* name, int32_t throwOnError,
 #define DN2CPP_BF_OPTIONAL_PARAM_BINDING 0x40000
 #define DN2CPP_BF_DO_NOT_WRAP_EXCEPTIONS 0x02000000
 
-// Whole-string compare of a managed UTF-16 string against an ASCII C string.
-static bool dn2cpp_ascii_str_eq(const char* c, const Dn2CppString* s)
-{
-    int32_t i = 0;
-    for (; i < s->length; i++)
-        if (c[i] == '\0' ||
-            static_cast<char16_t>(static_cast<unsigned char>(c[i])) != s->chars[i])
-            return false;
-    return c[i] == '\0';
-}
-
 static bool dn2cpp_member_name_matches(const char* candidate, Dn2CppString* name, int32_t flags, bool pattern);
 
 // A method-flavored reflected handle header: MethodInfo or ConstructorInfo
@@ -4644,7 +4633,7 @@ static const Dn2CppTypeInfo* dn2cpp_method_definition_type(
 static bool dn2cpp_symbolic_parameters_equal(Dn2CppMetadataHandle<Dn2CppMethodInfo> a,
     Dn2CppMetadataHandle<Dn2CppMethodInfo> b, const Dn2CppTypeInfo* reflected, bool positional)
 {
-    if (a->paramCount != b->paramCount || positional && a->genericParamCount != b->genericParamCount)
+    if (a->paramCount != b->paramCount || (positional && a->genericParamCount != b->genericParamCount))
         return false;
     std::lock_guard<std::recursive_mutex> lock(g_formal_types_mtx);
     std::vector<const Dn2CppTypeInfo*> methods;

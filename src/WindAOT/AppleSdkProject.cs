@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Xml.Linq;
 using Dn2Cpp;
 
 namespace WindAOT;
@@ -7,7 +8,7 @@ namespace WindAOT;
 // The macios SDK is the authority for application projections, generated
 // callbacks and resources. Its trimmed framework is never a WindAOT BCL.
 internal sealed record AppleSdkProject(string FileName, string Configuration = "Release", string? TargetFramework = null,
-    bool? Invariant = null, bool? Predefined = null)
+    bool? Invariant = null, bool? Predefined = null, string? ApplicationId = null)
 {
     internal AppleSdkInput Capture(string scratch, TargetProfile profile, bool verbose)
     {
@@ -62,7 +63,7 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
                     "DirectPInvoke,_CompileNativeExecutableFile," +
                     "_NativeExecutableFrameworks,_XamarinMainLibraries,_NativeReferences,_MainLinkWith,_BindingLibraryLinkWith," +
                     "_BindingLibraryFrameworks,_AssemblyLinkerFlags,_MainLinkerFlags,LinkerArgument,_DynamicLibraryToPublish,_FrameworkToPublish," +
-                    "_ResolvedAppExtensionReferences"
+                    "_ResolvedAppExtensionReferences,CustomEntitlements"
             }
         };
         if (Invariant is { } invariant) build.ArgumentList.Add("-p:InvariantGlobalization=" + (invariant ? "true" : "false"));
@@ -136,7 +137,7 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         }
     }
 
-    internal static System.Xml.Linq.XElement ReadPlist(string source, string output)
+    internal static XElement ReadPlist(string source, string output)
     {
         Execute(new ProcessStartInfo("/usr/bin/plutil")
         {
@@ -145,11 +146,84 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         }, $"Cannot read Apple property list {source}.");
         var settings = new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Ignore, XmlResolver = null };
         using var reader = System.Xml.XmlReader.Create(output, settings);
-        return System.Xml.Linq.XDocument.Load(reader).Root?.Element("dict")
+        return XDocument.Load(reader).Root?.Element("dict")
             ?? throw new InvalidDataException($"Expected a property list dictionary in {source}.");
     }
 
-    private static AppleSdkInput Read(JsonElement report, string scratch, string project, TargetProfile profile, string rid)
+    // Match macios PListItemGroup.Merge on evaluated MSBuild metadata, but
+    // leave provisioning variables to Xcode. The capture has no profile and
+    // its CFBundleIdentifier may be overridden when exporting the application.
+    private static string? MergeEntitlements(string? template, string output, JsonElement.ArrayEnumerator items,
+        string identifier, TargetProfile profile)
+    {
+        static string Metadata(JsonElement item, string key)
+        {
+            foreach (var property in item.EnumerateObject())
+                if (property.Name.Equals(key, StringComparison.OrdinalIgnoreCase))
+                    return property.Value.GetString()!;
+            return "";
+        }
+        var dict = template == null ? new XElement("dict") : ReadPlist(template, output);
+        string idKey = profile.System == TargetSystem.MacOS ? "com.apple.application-identifier" : "application-identifier";
+        XElement? Find(string key) => dict.Elements("key").FirstOrDefault(k => k.Value == key);
+        void Remove(XElement key)
+        {
+            key.ElementsAfterSelf().First().Remove();
+            key.Remove();
+        }
+        if (Find(idKey) is { } id && id.ElementsAfterSelf().First().Value.Length == 0)
+            Remove(id);
+        foreach (var item in items)
+        {
+            string key = Metadata(item, "Identity");
+            string type = Metadata(item, "Type");
+            string value = Metadata(item, "Value");
+            string separator = Metadata(item, "ArraySeparator");
+            XElement? entry = type.ToLowerInvariant() switch
+            {
+                "remove" when value.Length == 0 => null,
+                "boolean" when value.ToLowerInvariant() is "true" or "false" => new XElement(value.ToLowerInvariant()),
+                "string" => new XElement("string", value),
+                "stringarray" => new XElement("array", value.Split(separator.Length == 0 ? ";" : separator,
+                    StringSplitOptions.None).Select(s => new XElement("string", s))),
+                _ => throw new InvalidDataException($"Invalid CustomEntitlements type or value for '{key}' ({type}).")
+            };
+            if (Find(key) is { } existing) Remove(existing);
+            if (entry != null) dict.Add(new XElement("key", key), entry);
+        }
+        if (!dict.HasElements) return null;
+        var appId = Find(idKey)?.ElementsAfterSelf().First();
+        foreach (var text in dict.Descendants("string"))
+        {
+            string value = text.Value;
+            void Expand(string name, string replacement) => value = value
+                .Replace("$(" + name + ")", replacement, StringComparison.OrdinalIgnoreCase)
+                .Replace("${" + name + "}", replacement, StringComparison.OrdinalIgnoreCase);
+            Expand("CFBundleIdentifier", identifier);
+            Expand("PRODUCT_BUNDLE_IDENTIFIER", identifier);
+            string prefix = "";
+            foreach (string name in new[] { "AppIdentifierPrefix", "TeamIdentifierPrefix" })
+            {
+                string token = "$(" + name + ")";
+                Expand(name, profile.Apple!.Simulator ? "" : token);
+                if (value.StartsWith(token, StringComparison.Ordinal)) prefix = token;
+            }
+            // CompileEntitlements expands wildcards only in the application
+            // identifier. Wildcards in domains and other keys are literal.
+            int star = value.IndexOf('*');
+            if (text == appId && star >= 0)
+            {
+                string stem = value[prefix.Length..star];
+                value = identifier.StartsWith(stem, StringComparison.Ordinal)
+                    ? prefix + identifier : value.Replace("*", identifier, StringComparison.Ordinal);
+            }
+            text.Value = value;
+        }
+        new XDocument(new XElement("plist", new XAttribute("version", "1.0"), dict)).Save(output);
+        return output;
+    }
+
+    private AppleSdkInput Read(JsonElement report, string scratch, string project, TargetProfile profile, string rid)
     {
         string Property(string key) => report.GetProperty("Properties").GetProperty(key).GetString()!;
         string PathOf(string key) => Path.GetFullPath(Property(key), project);
@@ -213,13 +287,9 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             ?.ElementsAfterSelf().FirstOrDefault()?.Value;
         if (string.IsNullOrEmpty(identifier))
             throw new InvalidDataException("The SDK-generated Info.plist is missing CFBundleIdentifier.");
-        string? entitlements = null;
-        if (!string.IsNullOrWhiteSpace(Property("_WindEntitlements")))
-        {
-            string path = Path.Combine(scratch, "Entitlements.plist");
-            if (ReadPlist(PathOf("_WindEntitlements"), path).HasElements)
-                entitlements = path;
-        }
+        string? template = string.IsNullOrWhiteSpace(Property("_WindEntitlements")) ? null : PathOf("_WindEntitlements");
+        string? entitlements = MergeEntitlements(template, Path.Combine(scratch, "Entitlements.plist"),
+            Items("CustomEntitlements"), ApplicationId ?? identifier, profile);
 
         // Match macios LinkNativeCode's actual item groups. In particular the
         // SDK has already resolved XCFramework platform, variant and CPU here.

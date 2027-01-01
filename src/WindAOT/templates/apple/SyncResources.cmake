@@ -25,6 +25,15 @@ elseif(folder STREQUAL "" AND NOT executable STREQUAL "")
         message(FATAL_ERROR "Executable name conflicts with the resource manifest")
     endif()
     list(APPEND reserved "${binary}" info.plist pkginfo embedded.mobileprovision _codesignature contents resources frameworks)
+    if(NOT xcode AND deviceFamily)
+        # Xcode sets this in ProcessInfoPlistFile. Other generators start
+        # from CMake's expanded plist and apply the same family before signing.
+        if(IS_SYMLINK "${root}/Info.plist")
+            message(FATAL_ERROR "Unexpected link at ${root}/Info.plist")
+        endif()
+        execute_process(COMMAND /usr/bin/plutil -replace UIDeviceFamily -json "[${deviceFamily}]"
+            "${root}/Info.plist" COMMAND_ERROR_IS_FATAL ANY)
+    endif()
 else()
     message(FATAL_ERROR "Unexpected bundle resource layout")
 endif()

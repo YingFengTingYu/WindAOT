@@ -142,6 +142,9 @@ internal sealed partial class AppleExport
                 families.Select(e => e.Value).Distinct().Count() != families.Length)
                 throw new InvalidDataException("UIDeviceFamily must contain iPhone (1), iPad (2) or both.");
             DeviceFamily = string.Join(",", families.Select(e => e.Value));
+            // Xcode owns this key through TARGETED_DEVICE_FAMILY. Other
+            // generators apply the same selection to the built bundle.
+            values.Remove("UIDeviceFamily");
             int? sdkMajor = profile.Apple!.SdkVersion is { } sdk ? AppleTarget.VersionNumber(sdk, "--apple-sdk").Major : null;
             if (sdkMajor is not < 14 && !values.ContainsKey("UILaunchStoryboardName"))
                 values.TryAdd("UILaunchScreen", new XElement("dict"));

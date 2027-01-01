@@ -486,7 +486,7 @@ internal sealed class Arguments
                 || !Path.GetExtension(appleProject).Equals(".csproj", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("--apple-sdk-project requires a trusted .csproj and an explicit Apple platform, without another input.");
             result.Input = appleProject;
-            result.AppleProject = new AppleSdkProject(appleProject, appleConfiguration ?? "Release", appleTfm, invariant, predefined);
+            result.AppleProject = new AppleSdkProject(appleProject, appleConfiguration ?? "Release", appleTfm, invariant, predefined, id);
             result.ExplicitMinimum = minimum != null;
             result.AppleGlobalization = (invariant, predefined);
         }
@@ -672,7 +672,7 @@ internal sealed class Arguments
         Apple.Entitlements ??= source.Entitlements;
         if (source.HasSigningSettings && Apple.Signing is "off" or "-")
             Console.Error.WriteLine("warning: SDK signing credentials are not imported. Select --apple-team or --apple-sign and --apple-provision to sign the exported target.");
-        if (Apple.Signing == "off" && Apple.Entitlements != null)
+        if (Apple.Signing == "off" && Apple.Entitlements != null && !Profile.Apple!.Simulator)
             Console.Error.WriteLine("warning: preserving apple/Entitlements.plist for a later signing step. This export is unsigned.");
         Apple.Frameworks.AddRange(source.Frameworks);
         foreach (var pair in source.RuntimeProperties)
