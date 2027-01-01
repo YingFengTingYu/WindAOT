@@ -1015,6 +1015,7 @@ internal sealed partial class CppEmitter
         ValidateObfuscationTargets(requireTarget: _c.SharedGenericsEnabled);
         if (splitBytes > 0)
             _c.PlanGvmInlining();
+        PlanShadowFrameOwners();
         // The real pass, and only it, fills the emitter's literal pool and the output —
         // and so it is the only one whose named symbols the linker will ever be handed,
         // which is why the audit is armed here and nowhere else.
@@ -1273,6 +1274,7 @@ internal sealed partial class CppEmitter
         o.Data.AppendLine($"// Source assembly: {asmName}");
         o.Data.AppendLine(GeneratedFiles.HeaderInclude);
         o.Data.AppendLine();
+        EmitShadowFrameOwners(o);
 
         // Managed type layouts go in the header (every TU needs the complete struct defs).
         // After EmitStructs: a P/Invoke entry point may pass/return a blittable value

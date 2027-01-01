@@ -274,6 +274,7 @@ internal sealed partial class Compilation
     /// their bodies decoded and emitted (tree-shaking). This is what lets us
     /// pull in large library assemblies without compiling unused code.</summary>
     public ReachableSet Reachable { get; } = new();
+    internal Dictionary<string, int>? ShadowFrameOwners;
 
     /// <summary>Static methods needing a target-slot adapter because a delegate was
     /// created over them, each paired with the shape that delegate wants (populated

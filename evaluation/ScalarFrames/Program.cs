@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Diagnostics;
 
 var value = new Scalar(int.MaxValue - args.Length);
 if (value.Scale(3) != unchecked((int.MaxValue - args.Length) * 3))
@@ -9,6 +10,7 @@ Check<DivideByZeroException>(() => value.Divide(0), nameof(Scalar.Divide));
 Check<OverflowException>(() => value.Increase(42), nameof(Scalar.Increase));
 Check<OverflowException>(() => value.Narrow(), nameof(Scalar.Narrow));
 Check<NullReferenceException>(() => Scalar.Read(null), nameof(Scalar.Read));
+RepeatedDeclaringTypeForStackTraceChecks.Verify();
 Console.WriteLine("Scalar frames passed");
 
 static void Check<T>(Action action, string method) where T : Exception
@@ -43,4 +45,41 @@ readonly struct Scalar(int value)
     public static int Read(Box? box) => box!.Value;
     [MethodImpl(MethodImplOptions.NoInlining)]
     public string Capture() => Environment.StackTrace;
+}
+
+static class RepeatedDeclaringTypeForStackTraceChecks
+{
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static string Live() => Environment.StackTrace;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void Fail() => throw new InvalidOperationException();
+
+    [MethodImpl(MethodImplOptions.NoInlining), StackTraceHidden]
+    static void Hidden() => Fail();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void Outer() => Hidden();
+
+    static void Check(string? trace, string method)
+    {
+        if (trace == null || !trace.Contains(nameof(RepeatedDeclaringTypeForStackTraceChecks) + "." + method + "(")
+            || trace.Contains("." + nameof(Hidden) + "("))
+            throw new Exception("Incomplete or unfiltered trace for " + method + "\n" + trace);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Verify()
+    {
+        Check(Live(), nameof(Live));
+        Check(new StackTrace().ToString(), nameof(Verify));
+        try { Outer(); }
+        catch (InvalidOperationException ex)
+        {
+            Check(ex.StackTrace, nameof(Fail));
+            Check(new StackTrace(ex, true).ToString(), nameof(Outer));
+            return;
+        }
+        throw new Exception("Exception was lost");
+    }
 }

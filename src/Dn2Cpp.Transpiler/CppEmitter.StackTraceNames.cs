@@ -2,6 +2,46 @@ namespace Dn2Cpp;
 
 internal sealed partial class CppEmitter
 {
+    // Store a repeated type name once. Keep unprofitable prefixes, late
+    // discoveries, trace points and diagnostic entries in the full form.
+    private void PlanShadowFrameOwners()
+    {
+        _c.ShadowFrameOwners = null;
+        if (!_c.ShadowStackEnabled || _c.NeedsDiagnosticMethods || _hotUpdateBase
+            || _c.IsHotUpdate || _c.ObfuscationEnabled || _backend is not ConsoleBackend { Hosted: false })
+            return;
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var seen = new HashSet<MethodInfo>();
+        foreach (var method in _c.Reachable)
+        {
+            var body = method.Emittable;
+            if (body.Rva == 0 || !seen.Add(body)
+                || body.Module.StackTraceLocations?.ContainsKey(body.Handle) == true)
+                continue;
+            string name = MethodCompiler.ShadowFrameOwner(body);
+            counts[name] = counts.GetValueOrDefault(name) + 1;
+        }
+        // Charge a site, relocations and one extra address per method.
+        // Freeze the order before the parallel method workers look it up.
+        var indices = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (name, count) in counts.OrderBy(row => row.Key, StringComparer.Ordinal))
+            if ((long)(count - 1) * name.Length > 48L + count * 8L)
+                indices.Add(name, indices.Count);
+        if (indices.Count != 0)
+            _c.ShadowFrameOwners = indices;
+    }
+
+    private void EmitShadowFrameOwners(CppOutput output)
+    {
+        if (_c.ShadowFrameOwners is not { } owners) return;
+        output.Header.AppendLine("extern const Dn2CppTraceSite dn2cpp_shadow_owners[];");
+        var data = output.BeginDataBlock();
+        data.AppendLine("extern const Dn2CppTraceSite dn2cpp_shadow_owners[] = {");
+        foreach (var (name, _) in owners.OrderBy(row => row.Value))
+            data.AppendLine($"    {{ nullptr, {CppUtf8Literal(name + ".")}, Dn2CppTraceSite::NamePrefix }},");
+        data.AppendLine("};");
+    }
+
     internal static string TraceParameters(MethodInfo method)
     {
         var parameters = ClrSignatureParameters(method.DeclaringClass, method);

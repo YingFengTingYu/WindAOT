@@ -5152,8 +5152,14 @@ struct Dn2CppTraceMethod
 struct Dn2CppTraceSite
 {
     const Dn2CppTraceMethod* diagnostic;
+    // A source location and a shared name prefix are mutually exclusive.
+    // Sequence point lines are nonnegative. Reuse the same three words so
+    // PDB and diagnostic entries keep their original size and layout.
+    enum { NamePrefix = -1 };
     const char* file;
     int32_t line;
+    const char* owner() const { return line == NamePrefix ? file : nullptr; }
+    const char* source_file() const { return line == NamePrefix ? nullptr : file; }
 };
 struct Dn2CppShadowEntry
 {

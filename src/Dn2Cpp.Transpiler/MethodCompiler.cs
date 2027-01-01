@@ -1525,55 +1525,47 @@ internal sealed partial class MethodCompiler : IEvalStack
         AppendTemporaryDeclarations(sb, _decls);
     }
 
-    /// <summary>The frame name the shadow-stack prologue bakes into this body's
-    /// guard: the full rendered frame line minus its "   at " prefix,
-    /// <c>Ns.Type.Method()</c> — matching what <c>dn2cpp_exc_trace_render</c>
-    /// prints for a kind-0 (PC) frame, so the two trace kinds read alike. The
-    /// type name is the reflection name (<see cref="Compilation.ReflectionTypeName"/>,
-    /// what <c>Dn2CppTypeInfo.name</c> carries; decode-free, so this mints no
-    /// closed generic), the method name the simple name (<c>.ctor</c>/<c>.cctor</c>
-    /// as-is — <c>Ns.Type..ctor()</c>; a generic-method instantiation keeps its
-    /// simple name, no NameSuffix mangling). The trimmed member policies
-    /// include parameter names when the application kept the method row.
+    /// <summary>The declaring type's unescaped display name. Use the same
+    /// decode-free reflection name for both the prefix table and each frame.
     /// <para>A canonical shared body serves every instantiation in its group and
     /// cannot name its placeholder class in a user-facing line: it names the
     /// Ordinal-least <see cref="ClassInfo.SharedUsers"/> reflection name instead —
     /// deterministic whatever order grouping ran in — with the kind-0 render's
     /// " [shared generic]" mark. No users yet falls back to the placeholder
     /// <see cref="ClassInfo.FullName"/>, still deterministic; a method-dimension
-    /// canonical on a real class keeps the real class name, mark included.</para>
-    /// Escaped for a raw C string literal (the CppEmitter trap-body idiom).</summary>
-    private string ShadowFrameName()
+    /// canonical on a real class keeps the real class name.</para></summary>
+    internal static string ShadowFrameOwner(MethodInfo method)
     {
-        var cls = _method.DeclaringClass;
-        string typeName;
-        string mark = "";
-        if (Compilation.IsCanonicalMethod(_method))
+        var cls = method.DeclaringClass;
+        if (!Compilation.IsCanonicalMethod(method) || !Compilation.ContainsCanonPlaceholder(cls))
+            return Compilation.ReflectionTypeName(cls);
+        string? best = null;
+        foreach (var user in cls.SharedUsers)
         {
-            mark = " [shared generic]";
-            if (Compilation.ContainsCanonPlaceholder(cls))
-            {
-                string? best = null;
-                foreach (var user in cls.SharedUsers)
-                {
-                    string name = Compilation.ReflectionTypeName(user);
-                    if (best is null || string.CompareOrdinal(name, best) < 0)
-                        best = name;
-                }
-                typeName = best ?? cls.FullName;
-            }
-            else
-            {
-                typeName = Compilation.ReflectionTypeName(cls);
-            }
+            string name = Compilation.ReflectionTypeName(user);
+            if (best is null || string.CompareOrdinal(name, best) < 0)
+                best = name;
         }
-        else
-        {
-            typeName = Compilation.ReflectionTypeName(cls);
-        }
+        return best ?? cls.FullName;
+    }
+
+    // Always render Ns.Type.Method(), keeping the simple IL name (including
+    // .ctor) and the original parameter and shared-generic annotations. A
+    // frame without another site can store the declaring type separately.
+    private string ShadowFrameName(ref string detail)
+    {
+        string typeName = ShadowFrameOwner(_method);
+        string mark = Compilation.IsCanonicalMethod(_method) ? " [shared generic]" : "";
         string parameters = _method.Signature.ParameterTypes.Length != 0 && _c.KeepsTraceParameters(_method)
             ? CppEmitter.TraceParameters(_method) : "";
-        return CppEmitter.CppUtf8Literal(typeName + "." + _method.Name + "(" + parameters + ")" + mark);
+        string suffix = _method.Name + "(" + parameters + ")" + mark;
+        if (detail.Length == 0 && _tracePoints is null && _c.ShadowFrameOwners is { } owners
+            && owners.TryGetValue(typeName, out int index))
+        {
+            detail = $", &dn2cpp_shadow_owners[{index}]";
+            return CppEmitter.CppUtf8Literal(suffix);
+        }
+        return CppEmitter.CppUtf8Literal(typeName + "." + suffix);
     }
 
     private StackTraceLocation[]? _tracePoints;
@@ -1602,7 +1594,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             }
             sb.AppendLine("    };");
         }
-        sb.AppendLine($"    Dn2CppShadowFrame __shadowFrame({ShadowFrameName()}{detail});");
+        string name = ShadowFrameName(ref detail);
+        sb.AppendLine($"    Dn2CppShadowFrame __shadowFrame({name}{detail});");
     }
 
     /// <summary>Compiles a synthesized body for a method whose managed body is
