@@ -160,7 +160,7 @@ internal sealed partial class MethodCompiler
 
     private void CopyTaskResultCacheLeaf(string value, string root, string bits)
     {
-        Emit($"std::memcpy({bits}.bytes + ((const uint8_t*)&({value}) - (const uint8_t*)&({root})), &({value}), sizeof({value}));");
+        Emit($"dn2cpp_task_copy_result_bytes({bits}.bytes, &({root}), &({value}), sizeof({value}));");
     }
 
     /// <summary>True for the binary-integer primitives whose generic-math conversions

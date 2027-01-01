@@ -9554,13 +9554,24 @@ struct Dn2CppTaskResultCacheBits
     uint8_t bytes[16];
 };
 
+// The caller rejects large result types before walking their fields. Keep
+// each emitted copy within the cache as well, even when a nested field's
+// offset is already larger than the entire buffer in the target ABI.
+inline void dn2cpp_task_copy_result_bytes(uint8_t* bits, const void* root, const void* field, size_t width)
+{
+    const size_t offset = reinterpret_cast<uintptr_t>(field) - reinterpret_cast<uintptr_t>(root);
+    constexpr size_t capacity = sizeof(Dn2CppTaskResultCacheBits::bytes);
+    if (offset > capacity || width > capacity - offset)
+        dn2cpp_fail("Invalid cached Task result layout");
+    std::memcpy(bits + offset, field, width);
+}
+
 // Modeled storage arrays preserve managed bytes outside declared fields.
 template <typename T>
 inline auto dn2cpp_task_copy_declared_result_bits(uint8_t* bits, const void* root, const T& value, int)
     -> decltype(value.__explicit_pad, bool())
 {
-    std::memcpy(bits + (reinterpret_cast<const uint8_t*>(&value.__explicit_pad)
-        - static_cast<const uint8_t*>(root)), value.__explicit_pad, sizeof(value.__explicit_pad));
+    dn2cpp_task_copy_result_bytes(bits, root, value.__explicit_pad, sizeof(value.__explicit_pad));
     return true;
 }
 
@@ -9568,8 +9579,7 @@ template <typename T>
 inline auto dn2cpp_task_copy_declared_result_bits(uint8_t* bits, const void* root, const T& value, long)
     -> decltype(value.__struct_size_pad, bool())
 {
-    std::memcpy(bits + (reinterpret_cast<const uint8_t*>(&value.__struct_size_pad)
-        - static_cast<const uint8_t*>(root)), value.__struct_size_pad, sizeof(value.__struct_size_pad));
+    dn2cpp_task_copy_result_bytes(bits, root, value.__struct_size_pad, sizeof(value.__struct_size_pad));
     return true;
 }
 
@@ -9583,8 +9593,7 @@ template <typename T>
 inline auto dn2cpp_task_copy_fixed_result_bits(uint8_t* bits, const void* root, const T& value, int)
     -> decltype(value.__fixedbuffer_pad, void())
 {
-    std::memcpy(bits + (reinterpret_cast<const uint8_t*>(&value.__fixedbuffer_pad)
-        - static_cast<const uint8_t*>(root)), value.__fixedbuffer_pad, sizeof(value.__fixedbuffer_pad));
+    dn2cpp_task_copy_result_bytes(bits, root, value.__fixedbuffer_pad, sizeof(value.__fixedbuffer_pad));
 }
 
 template <typename T>

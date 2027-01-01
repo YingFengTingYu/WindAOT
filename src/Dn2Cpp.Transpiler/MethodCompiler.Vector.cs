@@ -722,7 +722,13 @@ internal sealed partial class MethodCompiler
             case "ConditionalSelect":
             { var b = Pop(); var a = Pop(); var m = Pop(); PushVec($"{Vec("conditional_select")}({Val(m, vecCpp)}, {Val(a, vecCpp)}, {Val(b, vecCpp)})"); return true; }
             case "ExtractMostSignificantBits":
-            { var v = Pop(); PushScalar($"{Vec("extract_msb")}({Val(v, vecCpp)})"); return true; }
+            {
+                // The helper spans Vector64 through Vector512. The managed
+                // signature uses uint for up to 32 lanes and ulong for 512.
+                var v = Pop();
+                PushScalar($"static_cast<{CppTypes.Of(sig.ReturnType)}>({Vec("extract_msb")}({Val(v, vecCpp)}))");
+                return true;
+            }
 
             // --- numeric-category predicates (1 vector -> mask vector) ---
             case "IsNaN": return Un("is_nan");

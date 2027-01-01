@@ -10288,7 +10288,7 @@ internal sealed partial class CppEmitter
         if (gap.Wide == 0 || gap.Narrow == 0)
             sb.AppendLine(gap.Wide > 0 ? "#if INTPTR_MAX == INT64_MAX" : "#if INTPTR_MAX == INT32_MAX");
         if (copy)
-            sb.AppendLine($"        std::memcpy(bits + (reinterpret_cast<const uint8_t*>(&value.{name}) - static_cast<const uint8_t*>(root)), value.{name}, sizeof(value.{name}));");
+            sb.AppendLine($"        dn2cpp_task_copy_result_bytes(bits, root, value.{name}, sizeof(value.{name}));");
         else
         {
             string size = gap.Wide > 0 && gap.Narrow > 0
