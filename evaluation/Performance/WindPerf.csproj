@@ -13,7 +13,7 @@
     <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="Public/**/*.cs;Flipside/**/*.cs;Probes.cs;SimulationWork.cs" />
+    <Compile Remove="Public/**/*.cs;Flipside/**/*.cs;CompilerAllocations/**/*.cs;Probes.cs;SimulationWork.cs" />
     <Compile Include="Probes.cs" Condition="'$(PerfProbes)' == 'true'" />
   </ItemGroup>
   <PropertyGroup Condition="'$(PerfProbes)' == 'true'">

@@ -40,6 +40,8 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("tools", type=Path, nargs="+")
     parser.add_argument("--rounds", type=int, default=6)
+    parser.add_argument("--allocations", type=Path, metavar="CompilerAllocations.dll",
+                        help="Observe total managed bytes in each CLI process at exit")
     args = parser.parse_args()
     names = [tool.resolve().parent.name for tool in args.tools]
     if args.rounds < 1 or len(set(x.casefold() for x in names)) != len(names):
@@ -48,6 +50,12 @@ def main():
     args.out.mkdir(parents=True)
     data = dict(input=digest(args.il), tools={k: digest(t) for k, t in zip(names, args.tools)}, samples=[])
     env = dict(os.environ, DN2CPP_TIME="1")
+    if args.allocations:
+        hook = args.allocations.resolve(strict=True)
+        if not hook.is_file() or hook.name != "CompilerAllocations.dll":
+            parser.error("Expected the CompilerAllocations.dll from the performance project")
+        env["DOTNET_STARTUP_HOOKS"] = str(hook)
+        data["observer"] = digest(hook)
     n = len(names)
     for r in range(args.rounds):
         # Rotate each variant through every position, then reverse the order.
@@ -79,6 +87,11 @@ def main():
                 total = int(timings[-1][2])
                 data["samples"].append(dict(round=r+1, tool=name, version=version, wall_ms=round(elapsed, 2),
                                             transpile_ms=total, stages_ms=stages, peak_bytes=peak))
+                if args.allocations:
+                    allocated, = re.findall(r"^windperf-compiler-allocated: (\d+)$", log, flags=re.MULTILINE)
+                    if int(allocated) <= 0 or digest(hook) != data["observer"]:
+                        raise ValueError("Invalid compiler allocation sample")
+                    data["samples"][-1]["allocated_bytes"] = int(allocated)
                 (args.out / "exports.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf8")
                 print(r+1, name, round(elapsed), total, stages["ildiet"], stages["emit-typeinfos"], peak, flush=True)
 

@@ -43,6 +43,16 @@ working set. Outside the timed region it checks the ILDiet graph counters,
 every file against SHA256SUMS and all output across builds, excluding only
 the tool version in windaot.json. Use the same runtime sources in each tool.
 
+To include cumulative managed allocations across the compiler's threads,
+build the optional observer outside the checkout. Pass its path to the
+comparison script. The observer runs inside each managed CLI child and
+reads the process total once at exit. Use it on all sides of a comparison.
+
+```powershell
+dotnet build evaluation/Performance/CompilerAllocations -c Release --artifacts-path "$tmp/obj" -o "$tmp/probe"
+python -B evaluation/Performance/export_compare.py $il $out $before $after --rounds 6 --allocations "$tmp/probe/CompilerAllocations.dll"
+```
+
 For stock build times, supply the frozen directory and a new output path.
 Use the same public sources or game inputs as the corresponding seed.
 
