@@ -163,3 +163,21 @@ Destroy=PAL EINVAL and IsAbandoned=false. This preserves the upstream
 unsupported contract and avoids missing link symbols; it is not working
 cross-process locking. The 64-bit targets still use their existing bundled
 upstream PAL. Android and other Linux libc implementations are unchanged.
+
+## Actual 32-bit application regression
+
+The completed records `results/x86.json` and `results/arm32.json` now prove
+all six unchanged managed cases per architecture in the official AOSP Bionic
+userspaces via QEMU on Linux: RuntimePlatform, BclAbi, Portability,
+LinuxFileTime64, UnixLibrary, UnixCrypto. Each case had two successful program
+runs matching the pinned managed output (only RID/ABI-specific expected fields
+vary); Portability additionally exercised STW and incremental GC with six
+collections each. LinuxFileTime64 used a sparse file larger than 4 GiB and
+verified the exact year-2042 UTC timestamp on both architectures using
+statx/time64 kernel interfaces. Old kernels lacking these syscalls still use
+the checked time32 fallback; this test does not certify time64 on old kernels.
+UnixCrypto tested RSA sign/verify and SHA256. Total core/crypto result for
+all four ABIs is now **24/24**, separate from positive TLS tests. The 32-bit
+TLS programs are still being built. The initial ARM32 preflight rejection of
+GNU/Linux hard-float versus Bionic softfp was fixed and retried without
+weakening the CPU/ABI verification.
