@@ -21,7 +21,8 @@ internal sealed record AppleApplicationModel(string PlatformName, string Minimum
         TargetSystem.VisionOS => Mobile(profile, "XROS", "XRSimulator"),
         TargetSystem.WatchOS => new(profile.Apple!.Simulator ? "WatchSimulator" : "WatchOS",
             "MinimumOSVersion", ConsoleHost: AppleTarget.VersionNumber(profile.MinOS!, "--min-os").Major >= 9
-                ? new("WatchConsole.swift", ["SwiftUI"]) : null, DeviceIpa: !profile.Apple.Simulator),
+                ? new("WatchConsole.swift", ["SwiftUI"]) : new("WatchExtension.m", ["WatchKit"]),
+            DeviceIpa: !profile.Apple.Simulator),
         _ => throw new NotSupportedException($"No application model for {profile.Platform}.")
     };
 
@@ -51,6 +52,7 @@ internal sealed partial class AppleExport
     internal string? Provisioning { get; set; }
     internal List<string> Frameworks { get; } = [];
     internal List<string> NativeFiles { get; } = [];
+    private bool WatchKit => Entry == "console" && Model.ConsoleHost?.Source == "WatchExtension.m";
     internal bool Library => Product is "static" or "dylib";
     internal bool Bundle => Product == "app";
     internal bool Specified => Xcode || (Sdk ?? Product ?? Entry ?? InfoPlist ?? Entitlements ??
@@ -94,6 +96,9 @@ internal sealed partial class AppleExport
             || Signing is "-" or "automatic" && Provisioning != null
             || Signing == "automatic" && Team == null)
             throw new ArgumentException("Automatic signing needs a team. Manual provisioning needs a signing identity. Unsigned builds cannot apply signing options.");
+        if (WatchKit && (Signing is not ("off" or "-") || Team != null || Provisioning != null || Entitlements != null))
+            throw new ArgumentException("The legacy WatchKit app and extension need separate signing settings. " +
+                "Export unsigned, then provision them in the companion project.");
         ValidateSetting(Signing, "--apple-sign");
         if (Provisioning != null) ValidateSetting(Provisioning, "--apple-provision");
         if (Identifier != null) ValidateIdentifier(Identifier);

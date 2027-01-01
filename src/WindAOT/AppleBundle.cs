@@ -47,7 +47,15 @@ internal sealed partial class AppleExport
                     Copy(console.Source);
                     Copy("WatchMain.h");
                 }
-                else files.Add(Path.Combine(templates, console.Source), "apple/ConsoleMain.m");
+                else
+                {
+                    files.Add(Path.Combine(templates, console.Source), "apple/ConsoleMain.m");
+                    if (WatchKit)
+                    {
+                        Copy("Interface.storyboard");
+                        Copy("WatchKit.cmake");
+                    }
+                }
                 Frameworks.AddRange(console.Frameworks);
             }
             else Copy("ManagedMain.m");
@@ -114,7 +122,7 @@ internal sealed partial class AppleExport
         if (Identifier == null && values.TryGetValue("CFBundleIdentifier", out var id) &&
             id.Value is not ("$(PRODUCT_BUNDLE_IDENTIFIER)" or "${PRODUCT_BUNDLE_IDENTIFIER}"))
             Identifier = id.Value;
-        Identifier ??= "org.windaot." + app.Replace('_', '-').Replace('.', '-');
+        Identifier ??= "org.windaot." + app.Replace('_', '-').Replace('.', '-') + (WatchKit ? ".watchkitapp" : "");
         ValidateIdentifier(Identifier);
 
         static XElement Text(string value) => new("string", value);
@@ -161,7 +169,40 @@ internal sealed partial class AppleExport
             // generators apply the same selection to the built bundle.
             values.Remove("UIDeviceFamily");
             int? sdkMajor = profile.Apple!.SdkVersion is { } sdk ? AppleTarget.VersionNumber(sdk, "--apple-sdk").Major : null;
-            if (profile.System == TargetSystem.WatchOS)
+            if (WatchKit)
+            {
+                var extension = new Dictionary<string, XElement>(values, StringComparer.Ordinal);
+                foreach (string key in values.Keys.Where(k => k.StartsWith("WK", StringComparison.Ordinal)))
+                    extension.Remove(key);
+                extension["CFBundlePackageType"] = Text("XPC!");
+                string extensionId = Identifier + ".watchkitextension";
+                ValidateIdentifier(extensionId);
+                extension["CFBundleIdentifier"] = Text(extensionId);
+                var point = Dict("NSExtensionPointIdentifier", Text("com.apple.watchkit"));
+                point.Add(new XElement("key", "NSExtensionAttributes"), Dict("WKAppBundleIdentifier", Text(Identifier)));
+                extension["NSExtension"] = point;
+                Save(Path.Combine(Path.GetDirectoryName(output)!, "Extension.plist"), extension, false);
+
+                values.Remove("WKApplication");
+                Set("WKWatchKitApp", new XElement("true"));
+                Set("UIDeviceFamily", new XElement("array", new XElement("integer", 4)));
+                if (AppleTarget.VersionNumber(profile.MinOS!, "--min-os").Major >= 6 &&
+                    !values.ContainsKey("WKCompanionAppBundleIdentifier"))
+                    Set("WKWatchOnly", new XElement("true"));
+                else
+                {
+                    values.Remove("WKWatchOnly");
+                    int split = Identifier.LastIndexOf('.');
+                    if (split <= 0)
+                        throw new InvalidDataException("The WatchKit app needs a bundle identifier prefixed by its companion app ID.");
+                    values.TryAdd("WKCompanionAppBundleIdentifier", Text(Identifier[..split]));
+                    string companion = values["WKCompanionAppBundleIdentifier"].Value;
+                    ValidateIdentifier(companion);
+                    if (!Identifier.StartsWith(companion + ".", StringComparison.Ordinal))
+                        throw new InvalidDataException("The WatchKit app ID must start with WKCompanionAppBundleIdentifier followed by a dot.");
+                }
+            }
+            else if (profile.System == TargetSystem.WatchOS)
             {
                 Set("WKApplication", new XElement("true"));
                 values.TryAdd("WKWatchOnly", new XElement("true"));
@@ -184,6 +225,11 @@ internal sealed partial class AppleExport
                 values.Remove("NSMainNibFile");
             }
         }
+        Save(output, values, profile.System == TargetSystem.MacCatalyst);
+    }
+
+    private static void Save(string output, Dictionary<string, XElement> values, bool catalyst)
+    {
         var data = new XElement("dict");
         foreach (var (key, value) in values)
             data.Add(new XElement("key", key), value);
@@ -197,7 +243,7 @@ internal sealed partial class AppleExport
             result.Save(writer);
         string xml = System.Text.Encoding.UTF8.GetString(bytes.ToArray());
         string template = xml.Replace("$", "&#36;").Replace("@", "&#64;");
-        if (profile.System == TargetSystem.MacCatalyst)
+        if (catalyst)
             template = template.Replace("<!--WIND_MAC_MINIMUM-->", "@WIND_MAC_MINIMUM@");
         File.WriteAllText(output, template);
     }

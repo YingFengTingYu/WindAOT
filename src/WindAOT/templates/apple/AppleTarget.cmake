@@ -1,5 +1,15 @@
 # Called in the runtime directory, which owns the generated target and its
 # build phases. The same product is built by Ninja and by native Xcode schemes.
+if(_wind_cmakeSystem STREQUAL "watchOS" AND _wind_minOS VERSION_LESS 9 AND _wind_entry STREQUAL "console")
+    set(_wind_watchkit TRUE)
+    set(_wind_watch_bundle "${CMAKE_BINARY_DIR}/bin")
+    get_property(_wind_multi GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    if(_wind_multi)
+        string(APPEND _wind_watch_bundle "/$<CONFIG>")
+    endif()
+    string(APPEND _wind_watch_bundle "/${_wind_app}.app")
+endif()
+
 # A static SDK or binding archive and the SwiftUI host can pull in Swift
 # compatibility objects. Resolve them for this SDK, including simulators.
 function(_wind_apple_swift target)
@@ -22,12 +32,15 @@ function(_wind_apple_swift target)
         endif()
         set(_swift "${_wind_root}/apple/WatchConsole.swift")
         set(_header "${_wind_root}/apple/WatchMain.h")
-        set(_object "${CMAKE_CURRENT_BINARY_DIR}/WatchConsole-$<CONFIG>.o")
+        # The host is configuration-independent. Xcode also indexes the
+        # source list with no configuration, before choosing a scheme.
+        set(_object "${CMAKE_CURRENT_BINARY_DIR}/WatchConsole.o")
         add_custom_command(OUTPUT "${_object}"
             COMMAND "${_swiftc}" -target "${_triple}" -sdk "${_wind_sdk_path}"
                 -swift-version 5 -parse-as-library -whole-module-optimization -O
                 -import-objc-header "${_header}" -emit-object "${_swift}" -o "${_object}"
             DEPENDS "${_swift}" "${_header}" VERBATIM)
+        set_source_files_properties("${_object}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
         target_sources(${target} PRIVATE "${_object}")
     endif()
 endfunction()
@@ -53,6 +66,10 @@ function(_wind_apple_sources target)
     if(_wind_entry STREQUAL "sdk")
         include("${_wind_root}/apple-sdk/AppleSdk.cmake")
         wind_apple_sdk(${target})
+    elseif(_wind_watchkit)
+        set(_host "${_wind_root}/apple/ConsoleMain.m")
+        target_compile_options(${target} PRIVATE -fapplication-extension)
+        target_link_options(${target} PRIVATE -fapplication-extension "LINKER:-e,_NSExtensionMain")
     elseif(_wind_entry STREQUAL "console" AND _wind_cmakeSystem STREQUAL "watchOS")
         _wind_apple_swift(${target})
     elseif(_wind_entry STREQUAL "console")
@@ -65,7 +82,7 @@ function(_wind_apple_sources target)
         set_source_files_properties("${_host}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
         # ManagedMain only uses an autorelease pool. Forcing ARC there
         # also excludes macOS 10.5 and the legacy Objective-C runtime.
-        if(_wind_entry STREQUAL "console" AND (NOT _wind_minOS VERSION_LESS 5.0 OR _wind_cmakeSystem STREQUAL "visionOS"))
+        if(_wind_entry STREQUAL "console" AND (NOT _wind_minOS VERSION_LESS 5.0 OR _wind_cmakeSystem STREQUAL "visionOS" OR _wind_watchkit))
             set_source_files_properties("${_host}" PROPERTIES COMPILE_OPTIONS -fobjc-arc)
         endif()
     endif()
@@ -104,6 +121,14 @@ endfunction()
 
 function(_wind_apple_bundle target)
     set(_plist "${_wind_root}/apple/Info.plist")
+    if(_wind_watchkit)
+        set(_plist "${_wind_root}/apple/Extension.plist")
+        string(APPEND _wind_bundleIdentifier ".watchkitextension")
+        set_target_properties(${target} PROPERTIES BUNDLE_EXTENSION appex XCODE_PRODUCT_TYPE com.apple.product-type.watchkit2-extension
+            XCODE_ATTRIBUTE_APPLICATION_EXTENSION_API_ONLY YES)
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_wind_root}/apple/Interface.storyboard"
+            "${_wind_root}/apple/Info.plist" "${_wind_root}/apple/WatchKit.cmake")
+    endif()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_plist}")
     if(_wind_machPlatform EQUAL 6)
         set(WIND_MAC_MINIMUM "${_wind_deployment}")
@@ -264,6 +289,13 @@ function(wind_apple_target target)
             "-Dplatform=${_wind_machPlatform}" "-Dminimum=${_wind_minOS}" "-Dsdk=${_wind_sdk_version}"
             -P "${_wind_root}/apple/CheckMachO.cmake" VERBATIM)
     _wind_apple_sign(${target})
+    if(_wind_watchkit)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" "-Dbundle=${_wind_watch_bundle}" "-Dextension=$<TARGET_BUNDLE_DIR:${target}>"
+                "-Dsource=${_wind_root}/apple" "-Dname=${_wind_app}" "-Dsdk=${_wind_sdk_path}"
+                "-Dminimum=${_wind_minOS}" "-Darch=${_wind_nativeArchitecture}" "-Dsign=${_wind_sign}"
+                -P "${_wind_root}/apple/WatchKit.cmake" VERBATIM)
+    endif()
 endfunction()
 
 function(wind_apple_products target)
@@ -275,8 +307,12 @@ function(wind_apple_products target)
     elseif(_wind_product STREQUAL "app")
         add_custom_target(app ALL DEPENDS ${target})
         if(_wind_ipa)
+            set(_bundle "$<TARGET_BUNDLE_DIR:${target}>")
+            if(_wind_watchkit)
+                set(_bundle "${_wind_watch_bundle}")
+            endif()
             add_custom_target(ipa DEPENDS ${target}
-                COMMAND "${CMAKE_COMMAND}" "-Dbundle=$<TARGET_BUNDLE_DIR:${target}>"
+                COMMAND "${CMAKE_COMMAND}" "-Dbundle=${_bundle}"
                     "-Doutput=${CMAKE_BINARY_DIR}/ipa/$<CONFIG>" "-Dname=${_wind_app}" "-Dsign=${_wind_sign}"
                     -P "${_wind_root}/apple/PackageIPA.cmake" VERBATIM)
         endif()

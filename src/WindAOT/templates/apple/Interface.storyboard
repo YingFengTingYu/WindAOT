@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder.WatchKit.Storyboard" version="3.0" toolsVersion="17150" targetRuntime="watchKit" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" initialViewController="WAT-C0-run">
+    <dependencies>
+        <deployment identifier="watchOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBWatchKitPlugin" version="17032"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="WAT-C0-app">
+            <objects>
+                <controller id="WAT-C0-run" customClass="WindWatchController" title="WindAOT">
+                    <items>
+                        <label alignment="center" text="Running" id="WAT-C0-log"/>
+                    </items>
+                    <connections><outlet property="result" destination="WAT-C0-log" id="WAT-C0-out"/></connections>
+                </controller>
+            </objects>
+        </scene>
+    </scenes>
+</document>
