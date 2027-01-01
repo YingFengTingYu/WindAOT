@@ -1464,7 +1464,12 @@ internal sealed partial class CppEmitter
             baseAbiJson = AbiContract.ManifestJson(abiHash, vtableClasses, itfClasses,
                 genericInstantiations, _c.DefaultRefRecord);
         }
-        EmitAssemblyRegistry(o, forwardingScopes);
+        bool closedResourceUsers = _backend is ConsoleBackend { Hosted: false }
+            && !_hotUpdateBase && !_c.IsHotUpdate && inlineCppBodies.Count == 0
+            && !_c.PInvokeCalls.Any(static m => !m.Module.IsTargetFramework)
+            && !_c.LazyPInvokeCaches.Values.Any(static m => !m.Module.IsTargetFramework)
+            && !compiledMethods.Any(static m => m.UnmanagedEntryPoint is not null);
+        EmitAssemblyRegistry(o, forwardingScopes, closedResourceUsers);
         _c.ValidateReflectionMetadataFormats();
         FinishMetadataEncoding(o);
         EmitStringLiterals(o);
@@ -7656,7 +7661,7 @@ internal sealed partial class CppEmitter
     /// conditional bound as the member tables: an attribute renders only when its ctor
     /// was reached (a recognized attribute read selects it), so a program that never
     /// reflects attributes gets name-only rows.</summary>
-    private void EmitAssemblyRegistry(CppOutput output, string[] forwardingScopes)
+    private void EmitAssemblyRegistry(CppOutput output, string[] forwardingScopes, bool closedResourceUsers)
     {
         if (_c.AssemblyReferencesUsed) EmitAssemblyReferences(output);
         var sb = output.Data;
@@ -7693,7 +7698,7 @@ internal sealed partial class CppEmitter
             {
                 // A module without a decodable assembly definition keeps a name-only row.
             }
-            var res = BuildManifestResourceTable(definitions, module, output.SplitData);
+            var res = BuildManifestResourceTable(definitions, module, output.SplitData, closedResourceUsers);
             // [assembly: NeutralResourcesLanguage(...)], read only when the program reads
             // manifest resources at all: EVERY BCL assembly declares this attribute, so an
             // unconditional read would lengthen the registry row of every program to carry
@@ -7766,9 +7771,9 @@ internal sealed partial class CppEmitter
     /// with or without the flag, so its null/empty stays truthful and needs no
     /// throw.</para></summary>
     private (string Expr, int Count, bool Dropped) BuildManifestResourceTable(
-        StringBuilder sb, Module module, bool external)
+        StringBuilder sb, Module module, bool external, bool closedResourceUsers)
     {
-        if (!_c.ManifestResourcesUsed)
+        if (!_c.ManifestResourcesUsed || (closedResourceUsers && !_c.MayReadResources(module)))
             return ("nullptr", 0, false);
         List<(string Name, byte[] Bytes)> blobs;
         try

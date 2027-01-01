@@ -5867,9 +5867,7 @@ internal sealed partial class Compilation
 
     /// <summary>Whether any emitted body lowered a manifest-resource read
     /// (<c>Assembly.GetManifestResourceStream</c> / <c>GetManifestResourceNames</c> /
-    /// <c>GetManifestResourceInfo</c>) — the condition under which
-    /// <see cref="CppEmitter.EmitAssemblyRegistry"/> carries every loaded module's
-    /// embedded resource blobs into the image.
+    /// <c>GetManifestResourceInfo</c>) or a ResourceManager lookup.
     ///
     /// <para>This is an EMIT-time mark, not a scan-time one, and deliberately so: the
     /// registry is emitted after every body has been compiled, so the exact set of
@@ -5880,7 +5878,7 @@ internal sealed partial class Compilation
     /// direction: a canonical body that trial-compiles a resource read and is later
     /// dropped costs blobs nothing names, never a missing one.</para>
     ///
-    /// <para>The blobs are carried for EVERY loaded module, framework ones included.
+    /// <para>Direct Assembly reads carry blobs for every loaded module.
     /// Narrowing to the app module SILENTLY would be a lie: a missing resource and a
     /// dropped one are indistinguishable at <c>GetManifestResourceStream</c>, which
     /// answers both with null. Narrowing LOUDLY is <c>--no-manifest-resources</c>: the
@@ -5888,15 +5886,31 @@ internal sealed partial class Compilation
     /// miss throws naming the assembly and the remedy instead of answering that null (see
     /// <see cref="DropsManifestResources"/>).</para>
     ///
-    /// <para>It stays ONE bit rather than a per-assembly keep-set: every reader
-    /// spills to a temporary (<c>IEvalStack.Push</c>), so no site's receiver assembly
-    /// is a constant and such an analysis would answer "all" anyway. See
-    /// <c>docs/EDITOR-EXPORT-DESIGN.md</c> §10.</para></summary>
+    /// <para>For ResourceManager alone the constructor fixes the assembly, even
+    /// when the receiver at the lookup site is unknown. Keep whole modules,
+    /// including their neutral culture and every dynamically chosen key.</para></summary>
     internal bool ManifestResourcesUsed { get; private set; }
 
-    /// <summary>Records that an emitted body reads manifest resources — see
-    /// <see cref="ManifestResourcesUsed"/>.</summary>
-    internal void NoteManifestResourceUse() => ManifestResourcesUsed = true;
+    private bool _anyResourceAssembly;
+    private readonly HashSet<string> _resourceManagerSources = new(StringComparer.Ordinal);
+
+    internal void NoteManifestResourceUse() => _anyResourceAssembly = ManifestResourcesUsed = true;
+    internal void NoteResourceManagerRead() => ManifestResourcesUsed = true;
+
+    internal void NoteResourceManagerSource(Module? module)
+    {
+        if (module is null || module.AssemblyName.Length == 0)
+            _anyResourceAssembly = true;
+        else
+            _resourceManagerSources.Add(module.AssemblyName);
+    }
+
+    // No constructor evidence, an explicit resource policy or any unknown
+    // source keeps the original registry. CoreLib is the runtime fallback.
+    internal bool MayReadResources(Module module) =>
+        _anyResourceAssembly || _resourceManagerSources.Count == 0 || _noManifestResources.Count != 0
+        || !module.IsTargetFramework || module.AssemblyName == "System.Private.CoreLib"
+        || _resourceManagerSources.Contains(module.AssemblyName);
 
     // Like resource reads, the receiver can be any registered assembly.
     internal bool AssemblyReferencesUsed { get; private set; }

@@ -1600,6 +1600,7 @@ internal sealed partial class MethodCompiler
                 : ResolveMethodDef((MethodDefinitionHandle)handle).Signature.ParameterTypes;
             if (rmParams is [{ IsString: true }, { Kind: TypeKind.Class, Class.FullName: "System.Reflection.Assembly" }])
             {
+                _c.NoteResourceManagerSource(null);
                 string asm = AssemblyNameOf(Pop());
                 string bn = Cast(Pop(), "Dn2CppString*");
                 Push(StackKind.Ref, "Dn2CppResourceManager*",
@@ -1610,7 +1611,13 @@ internal sealed partial class MethodCompiler
                 // new ResourceManager(Type resourceSource): .NET's base name is the
                 // type's FullName and the assembly is the type's own. Composed in the
                 // runtime, where both are one call away from the Type handle.
-                string t = Cast(Pop(), "Dn2CppType*");
+                var resourceType = Pop();
+                // Only a literal, embedded typeof from the same framework module
+                // proves the assembly. A token alone may survive a conversion.
+                _c.NoteResourceManagerSource(ReferenceEquals(resourceType, _embeddedTypeObject)
+                    && resourceType.TypeToken is { Kind: TypeKind.Class, Class: { GenericArity: 0, IntrinsicCppName: null } cls }
+                    && Module.IsTargetFramework && cls.Module == Module ? Module : null);
+                string t = Cast(resourceType, "Dn2CppType*");
                 Push(StackKind.Ref, "Dn2CppResourceManager*",
                     $"dn2cpp_resourcemanager_new_for_type({t})");
             }
