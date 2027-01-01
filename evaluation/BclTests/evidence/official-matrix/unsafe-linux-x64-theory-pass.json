@@ -1,0 +1,37 @@
+{
+  "target": "linux-x64",
+  "baseline_compiler_commit": "e9f2b199ba482bf20e2baef336dcf4fea7a4093c",
+  "original_source_unchanged": true,
+  "test_input_sha256": "e92864c4829766e1ed14460fb50959d90db338c6e2eb5a1efbb0d8412ad48478",
+  "reference": {
+    "name": "OfficialBclRunner.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "07:22:10",
+    "total": "133",
+    "passed": "133",
+    "failed": "0",
+    "skipped": "0",
+    "time": "0.681",
+    "errors": "0"
+  },
+  "native": {
+    "name": "OfficialBclRunner.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "07:37:32",
+    "total": "133",
+    "passed": "133",
+    "failed": "0",
+    "skipped": "0",
+    "time": "1.465",
+    "errors": "0"
+  },
+  "exact_case_name_and_status_match": true,
+  "missing": [],
+  "unexpected": [],
+  "descriptor": "<linker>\n  <assembly fullname=\"xunit.execution.dotnet\">\n    <type fullname=\"Xunit.Sdk.TheoryDiscoverer\" preserve=\"all\" />\n  </assembly>\n</linker>\n",
+  "note": "Explicitly retained TheoryDiscoverer. No changes to xUnit, upstream runner, tests or assertions. All 133 are actual native executions."
+}

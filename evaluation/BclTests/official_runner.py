@@ -61,6 +61,11 @@ def preserve_test_types(path):
     assembly = ET.SubElement(linker, "assembly", fullname="OfficialBclRunner")
     for name in sorted({c["type"] for c in MANIFEST["cases"]}):
         ET.SubElement(assembly, "type", fullname=name, preserve="all")
+    # xUnit resolves the discoverer named by TheoryAttribute through reflection.
+    # NativeAOT's upstream descriptor roots FactDiscoverer but WindAOT's
+    # conservative analysis does not retain the string-named TheoryDiscoverer.
+    execution = ET.SubElement(linker, "assembly", fullname="xunit.execution.dotnet")
+    ET.SubElement(execution, "type", fullname="Xunit.Sdk.TheoryDiscoverer", preserve="all")
     ET.indent(linker)
     ET.ElementTree(linker).write(path, encoding="utf-8", xml_declaration=True)
 

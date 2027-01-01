@@ -2696,6 +2696,20 @@ internal sealed partial class MethodCompiler
                         && ps[0] is { Kind: TypeKind.Class, Class.FullName:
                             "System.IO.FileStream" or "Microsoft.Win32.SafeHandles.SafeFileHandle" }:
                         return TryEmitMemoryMappedHandleFactory(ps[0]);
+                    // The other path overloads forward to the five-argument overload in
+                    // the locked CoreLib: FileMode.Open (3), null mapName, DefaultSize (0),
+                    // and MemoryMappedFileAccess.ReadWrite (0) for omitted arguments.
+                    case "CreateFromFile" when ps.Length is 1 or 3 or 4:
+                    {
+                        string capacity = ps.Length == 4 ? Cast(Pop(), "int64_t") : "0";
+                        string mapName = ps.Length >= 3 ? Cast(Pop(), "Dn2CppString*") : "nullptr";
+                        string mode = ps.Length >= 2 ? Pop().Expr : "3";
+                        var path = Pop();
+                        _c.NoteIntrinsicInterfaces("System.IO.MemoryMappedFiles.MemoryMappedFile");
+                        Push(StackKind.Ref, "Dn2CppMappedFile*",
+                            $"dn2cpp_mmap_create_from_file({Cast(path, "Dn2CppString*")}, {mapName}, {mode}, 0, {capacity})");
+                        return true;
+                    }
                     // CreateFromFile(path, mode): the default access is ReadWrite (0),
                     // capacity 0 (= file size), no named map.
                     case "CreateFromFile" when ps.Length == 2:
