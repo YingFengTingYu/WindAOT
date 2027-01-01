@@ -6018,15 +6018,11 @@ internal sealed partial class Compilation
                 Reach(cc);
         }
 
-        // [UnmanagedCallersOnly] methods are native entry points: native code takes
-        // their address (an exported symbol, or ldftn flowing out through another
-        // native callback) with no managed call edge, so they are roots in every
-        // loaded module — even private methods of internal types, and in reference
-        // modules pulled in with -r. Framework assemblies are exempt: the BCL's own
-        // UnmanagedCallersOnly methods are CoreCLR-host / PAL callbacks (ComActivator,
-        // EventPipe, ConsolePal's terminal signal handler, …) wired up by native
-        // runtime code dn2cpp does not implement, and rooting them drags
-        // untranspilable subtrees into every program that references the assembly.
+        // Named [UnmanagedCallersOnly] methods are native exports: native code can
+        // call their symbols without a managed edge. Unnamed callbacks have no
+        // exported symbol and are reached by ldftn or another actual reference.
+        // Rooting every unused callback in every dependency retains unrelated
+        // native interop subtrees. Framework callbacks are exempt as before.
         foreach (var cls in Classes.ToList())
         {
             if (!SuppliesStartupRoots(cls.Module) || !cls.MembersReady)
@@ -6038,7 +6034,7 @@ internal sealed partial class Compilation
             // rooting it would compile the skipped body and collide on the symbol.
             foreach (var m in cls.Methods)
                 if (m.IsUnmanagedCallersOnly && m.Rva != 0
-                    && (_unmanagedEntryPointAssemblies == null || m.UnmanagedEntryPoint != null)
+                    && m.UnmanagedEntryPoint != null
                     && _backend?.ShouldSkipMethodBody(cls, m) is not true)
                 {
                     if (_unmanagedSources.TryGetValue(m, out var source))
