@@ -38,7 +38,7 @@ def names(project):
         rendered.append(prefix[int(index)] + label if index else label)
     print(project.name, len(prefix), "owners,", shared, "shared,", len(rendered), "frames,",
           len(set(rendered)), "distinct,", sha256(json.dumps(rendered).encode()).hexdigest())
-    return rendered
+    return rendered, shared
 
 
 if __name__ == "__main__":
@@ -46,6 +46,9 @@ if __name__ == "__main__":
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     args = parser.parse_args()
-    original, optimized = names(args.before), names(args.after)
+    original, _ = names(args.before)
+    optimized, shared = names(args.after)
     if not original or original != optimized:
         raise ValueError("Missing or changed shadow frame sequence")
+    if not shared:
+        raise ValueError("No frame used a shared name in the candidate")

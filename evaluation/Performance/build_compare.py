@@ -57,6 +57,7 @@ def measure(args, tool, dest, folder, env):
     reconfigure = step(cfg, dest / "reconfigure.log", env)
     rebuild = step(cmd, dest / "rebuild.log", env)
     recompiled = objects() - compiled
+    relinked = exe.stat().st_mtime_ns != stamp
     # Simulate a single translation unit edit without changing semantics.
     changed = next(iter(sorted(generated.glob("generated_b*.cpp"))), generated / "generated.cpp")
     changed.touch(exist_ok=True)
@@ -68,7 +69,7 @@ def measure(args, tool, dest, folder, env):
     return dict(version=meta["version"], tool_sha256=digest(tool), corelib=pack["coreLibSha256"], export_s=seconds,
                 export_peak_bytes=peak, configure_s=configure, compile_s=compile_time,
                 noop_s=repeat, objects=compiled, exe_bytes=size,
-                reconfigure_s=reconfigure, rebuild_s=rebuild, recompiled=recompiled,
+                reconfigure_s=reconfigure, rebuild_s=rebuild, recompiled=recompiled, relinked=relinked,
                 incremental_s=edit, edited_objects=edited, edited_file=changed.name,
                 cpp_bytes=sum(p.stat().st_size for p in generated.glob("*.cpp")),
                 header_bytes=sum(p.stat().st_size for p in generated.glob("*.h")))
