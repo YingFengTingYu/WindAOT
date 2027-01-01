@@ -1338,7 +1338,7 @@ Dn2CppMDArray* dn2cpp_raw_md_owner(const void* slot)
 
 // Each image owns both its array storage and this fixed list of object starts.
 // Registers only process-lifetime data. Readers need no lock or allocation.
-static std::atomic<const Dn2CppStaticArrayTable*> g_static_arrays{nullptr};
+static Dn2CppAtomicConstPtr<Dn2CppStaticArrayTable> g_static_arrays{nullptr};
 
 void dn2cpp_register_static_arrays(Dn2CppStaticArrayTable* table)
 {
