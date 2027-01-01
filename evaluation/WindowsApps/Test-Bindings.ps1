@@ -30,6 +30,9 @@ function Test-Import([string]$Id, [string]$Interface, [string]$Name, [string]$Pa
     @"
 using System.Runtime.InteropServices;
 using WindAOT.Windows;
+[StructLayout(LayoutKind.Sequential)]
+internal struct Point { public float X, Y; }
+
 internal static unsafe class Program
 {
     [WinRTMethod("$Interface", "$Name")]
@@ -61,4 +64,6 @@ Test-Import MissingCount $array GetData 'byte** data' 'WinRT ABI mismatch'
 Test-Import WrongDepth $array GetData 'uint* count, byte* data' 'WinRT ABI mismatch'
 Test-Import BadOut $vector IndexOf 'nint item, uint index, byte* found' 'WinRT ABI mismatch'
 Test-Import SignedFlags $item IsOfType 'int types, byte* result' 'WinRT ABI mismatch'
-Test-Import Struct 'Windows.Foundation.IPropertyValue' GetPoint 'long* point' 'Expected a WinRT Int32 or UInt32 enum'
+# A scalar with the same byte size does not have Point's field layout.
+Test-Import Point 'Windows.Foundation.IPropertyValue' GetPoint 'Point* point'
+Test-Import Struct 'Windows.Foundation.IPropertyValue' GetPoint 'long* point' 'WinRT ABI mismatch for Windows.Foundation.IPropertyValue.GetPoint'
