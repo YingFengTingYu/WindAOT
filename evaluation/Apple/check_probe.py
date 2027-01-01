@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -30,6 +31,7 @@ SLICES = {
     "watchos": ("watchos", 4, [4]),
     "watchossimulator": ("watchsimulator", 9, [4]),
 }
+DEVICES = {"ios", "tvos", "watchos", "visionos"}
 
 # CPU type, base subtype, magic of a little-endian single-architecture image.
 # AArch64 ILP32 uses MH_MAGIC even though the instruction set is 64-bit.
@@ -90,7 +92,7 @@ def inspect_product(project, build, rid, name, root=None):
         require(p["instructionSet"] == "armv8-a" and p["architectureCode"] == 3, "Expected AArch64 ILP32")
     minimum = p["minOS"]
     mac = platform in (1, 6)
-    device = platform in (2, 3, 4, 11)
+    device = family in DEVICES
     if root is None:
         root = Path(run("xcrun", "--sdk", p["sdk"], "--show-sdk-path").stdout.strip())
     settings_file = root / "SDKSettings.json"
@@ -217,8 +219,7 @@ def check_probe(args, work):
         run("cmake", "-S", project, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", *extra)
     else:
         require((build / "WindApplication.xcodeproj/project.pbxproj").is_file(), "No Xcode project")
-    device = platform in ("ios", "tvos", "watchos", "visionos")
-    run("cmake", "--build", build, "--config", "Release", "--target", "ipa" if device else "app",
+    run("cmake", "--build", build, "--config", "Release", "--target", "ipa" if platform in DEVICES else "app",
         "--parallel", JOBS)
     if args.pal:
         report, bundle, _ = inspect_product(project, build, args.rid, fixture.name, args.sysroot)
@@ -230,6 +231,10 @@ def check_probe(args, work):
         require(version(report["minimum"]) == version(args.min_os), "Overridden minimum ignored")
     if args.sdk:
         require(version(report["sdk"]) == version(args.sdk), "Overridden SDK ignored")
+    if args.save_ipa:
+        args.save_ipa.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(build / f"ipa/Release/{fixture.name}.ipa", args.save_ipa)
+        require(digest(args.save_ipa) == report["ipaSha256"], "Saved IPA differs from the verified package")
     if args.run:
         logs = args.report.with_suffix(".logs") if args.report else work / "logs"
         subprocess.run([sys.executable, HERE / "run_app.py", args.rid, bundle, "--work", logs,
@@ -259,6 +264,7 @@ def main():
     parser.add_argument("--min-os")
     parser.add_argument("--sysroot", type=Path)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--save-ipa", type=Path, help="Keep the verified unsigned device IPA at this path.")
     args = parser.parse_args()
     family = args.rid.split("-")[0]
     if family not in SLICES:
@@ -269,8 +275,13 @@ def main():
         parser.error("ApplePal requires a full PAL including globalization")
     if args.repeat < 1 or (args.repeat > 1 and not args.run):
         parser.error("Use --run with a positive --repeat count")
-    if args.run and family in ("ios", "tvos", "visionos", "watchos"):
+    if args.run and family in DEVICES:
         parser.error("Physical devices are build-only")
+    if args.save_ipa:
+        if family not in DEVICES or args.save_ipa.suffix.lower() != ".ipa":
+            parser.error("--save-ipa requires an .ipa path and a physical device RID")
+        if args.report and args.save_ipa.resolve() == args.report.resolve():
+            parser.error("--save-ipa requires a different path from --report")
     if args.sysroot and (not args.sdk or args.xcode):
         parser.error("A standalone SDK requires --sdk and the Ninja generator")
     os.environ.setdefault("DOTNET_PROCESSOR_COUNT", "2")

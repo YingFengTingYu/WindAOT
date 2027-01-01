@@ -82,14 +82,16 @@ x64 可直接更换对应的 RID，需安装支持 x86_64 的模拟器运行时�
 ```sh
 dotnet build evaluation/Apple/Probe -c Release -m:1 -o artifacts/probe-input
 python3 -B "$check" --tool "$tool" --external "$watch" --rid watchos-arm64_32 \
-  --assembly artifacts/probe-input/Probe.dll --xcode --report artifacts/proof/ilp32.json
+  --assembly artifacts/probe-input/Probe.dll --xcode --report artifacts/proof/ilp32.json \
+  --save-ipa artifacts/proof/ilp32.ipa
 python3 -B "$check" --tool "$tool" --external "$watch64" --rid watchos-arm64 \
-  --assembly artifacts/probe-input/Probe.dll --report artifacts/proof/lp64.json
+  --assembly artifacts/probe-input/Probe.dll --report artifacts/proof/lp64.json \
+  --save-ipa artifacts/proof/lp64.ipa
 python3 -B "$check" --tool "$tool" --external "$watch" --rid watchossimulator-arm64 \
   --assembly artifacts/probe-input/Probe.dll --run --repeat 8 --report artifacts/proof/repeat.json
 ```
 
-`--report` 记录实际 Mach-O 文件头中的魔数、CPU 类型、子类型和位宽，另记镜像、CoreLib、PAL 和设备 IPA 的 SHA-256。CLI 路径还记录输入程序集摘要。执行日志放在相邻的 `.logs` 目录。设备只接受构建与检查。设备样例要求签名设置为 `off`，包内不能有描述文件和签名资源目录。链接器自动添加的临时签名不代表具有开发或分发身份。
+`--report` 记录实际 Mach-O 文件头中的魔数、CPU 类型、子类型和位宽，另记镜像、CoreLib、PAL 和设备 IPA 的 SHA-256。CLI 路径还记录输入程序集摘要。执行日志放在相邻的 `.logs` 目录。设备只接受构建与检查。可用 `--save-ipa` 保留通过检查的 IPA。脚本会再核对副本的 SHA-256，然后删除临时工程。设备样例要求签名设置为 `off`，包内不能有描述文件和签名资源目录。链接器自动添加的临时签名不代表具有开发或分发身份。
 
 `--repeat` 默认为 1。指定多轮时只安装一次应用，每轮在 `round-01`、`round-02` 等子目录分别保存两种 GC 的启动日志。已构建的应用也可以直接交给 [run_app.py](run_app.py)，使用相同的 `--repeat` 参数。
 
