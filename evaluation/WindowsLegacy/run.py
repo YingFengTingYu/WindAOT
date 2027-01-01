@@ -15,24 +15,28 @@ HERE = Path(__file__).resolve().parent
 EVAL = HERE.parent
 SYSTEMS = {"xp": "5.1.2600 sp=3 arch=0", "win7": "6.1.7601 sp=1 arch=9", "win8": "6.2.9200 sp=0 arch=9"}
 NUMERIC = ("FloatBoundaries", "FloatingFormats", "FloatingSpanFormats")
-COMPARE = (*NUMERIC, "TypeSerializable")
+REFLECTION = ("TypeSerializable", "TypeGenericVirtual")
+COMPARE = (*NUMERIC, *REFLECTION)
 SMOKE = dict((p.split("/")[-1], p) for p in (
     "FrameworkStrings/Baseline", "Exceptions/Exceptions", "UnitTests/UnitTests",
     "Reflection/Reflection", "DynamicGenerics/DynamicGenerics",
     "AttributeTrimming/AttributeTrimming", "Preinitialization/Preinitialization",
-    "StackTraceMetadata/StackTraceMetadata", "Win32Resources/Win32Resources"))
+    "StackTraceMetadata/StackTraceMetadata", "Win32Resources/Win32Resources",
+    "FrameworkStrings/UseSystemResourceKeys", "Reflection/Reflection_FromUsage",
+    "StackTraceMetadata/StackTraceMetadata_Stripped", "PInvoke/PInvoke"))
 BCL = (
-    "LegacyStorage", "LegacyCrypto", "LegacyCipher", "LegacyCancellation", "GenericDispatch", "GenericReflectionCalls",
+    "LegacyStorage", "LegacyCrypto", "LegacyCipher", "LegacyCancellation", "LegacyImports",
+    "GenericDispatch", "GenericReflectionCalls",
     "ExceptionEvents", "AtomicCounters", "AsyncWaits", "RegisteredWaits", "BlockingPool",
     "TaskContracts", "NamedMutexHandles", "WindowsPipes", "MappedFiles", "MappedFilePortable",
     "WindowsOverlappedFiles", "WindowsFilePaths", "AsyncFiles", "ProcessTimes",
-    "SocketEvents", "HttpLoopback", "WindowsDateData", "WindowsCalendars", "WindowsInterop",
+    "SocketEvents", "HttpLoopback", "HttpCallback", "WindowsDateData", "WindowsCalendars", "WindowsInterop",
     "WindowsMarshalling", "WindowsHResults", "WindowsApartments", "ProcessEnvironment",
     "ProcessExitEvents", "ThreadIds", "FileWatch", "SyncFileCancellation",
     *NUMERIC)
 EXTRA = ("ManagedWaits", "ThreadLocalValues", "SharedThreadStatics", "CancellationEvents",
          "CancellationDisposeAsync", "UserInterfaceCulture", "CultureFlow", "WindowsStringOwnership",
-         "ArchiveFiles", "TypeSerializable")
+         "ArchiveFiles", *REFLECTION)
 
 
 def sha(path):
@@ -84,7 +88,7 @@ def single_cpu():
 def export_bcl(args, case, path, row):
     project = (HERE if case.startswith("Legacy") else EVAL) / case
     properties = []
-    if case == "TypeSerializable":
+    if case in REFLECTION:
         project = EVAL / "BclTests" / case / "Probe.csproj"
         properties.append("-p:AssemblyName=" + case)
     il = path / "managed"
@@ -103,12 +107,14 @@ def export_bcl(args, case, path, row):
 
 
 def build_case(args, case, path, row, runtimes):
+    companions = {}
     if case in SMOKE:
         report = load(path / "report.json")
         row["managed"] = report["steps"].get("build", {}).get("exit")
         row["export"] = report["classification"]
         if row["export"] != "export-only" or not report["original_sources_unchanged"]:
             return
+        companions = report.get("companion", {})
     else:
         path.mkdir()
         export_bcl(args, case, path, row)
@@ -154,6 +160,21 @@ def build_case(args, case, path, row, runtimes):
     stamp = build / "CMakeFiles/windaot-program-Release.verified"
     if row["build"] or row["dumpbin"] or row["pe"] or not stamp.is_file():
         return
+    for name, digest in companions.items():
+        if Path(name).name != name or not name.lower().endswith(".dll"):
+            raise ValueError("Invalid native companion name")
+        dll = path / "companion" / "native" / name
+        if sha(dll) != digest:
+            raise ValueError("Native companion changed")
+        companion = row.setdefault("companion", {})[name] = {"sha256": digest}
+        companion["dumpbin"] = run(path / (name + "-imports.txt"), ["dumpbin", "/headers", "/imports", dll])
+        companion["pe"] = run(path / (name + "-pe.log"), [
+            "cmake", "-DWINDAOT_IMAGE=" + str(dll), "-DWINDAOT_CPU=" + args.arch,
+            "-DWINDAOT_DESKTOP_DLL=ON", "-DWINDAOT_MIN_OS=" + (args.min_os or "6.1"),
+            "-DWINDAOT_DUMPBIN=" + shutil.which("dumpbin"), "-P", gen / "CheckWindows.cmake"])
+        if companion["dumpbin"] or companion["pe"]:
+            return
+        shutil.copyfile(dll, args.out / "images" / name)
     shutil.copyfile(stamp, path / stamp.name)
     image = args.out / "images" / exe.name
     shutil.copyfile(exe, image)
@@ -227,6 +248,21 @@ def classify(case, system, codes, expected, base):
         return "unsupported"
     if codes != [expected, expected]:
         return "failed"
+    if case == "Exceptions-single":
+        for mode in (0, 1):
+            log = base.with_suffix(f".{mode}.log").read_bytes()
+            if not all(message in log for message in (b"Exception triggered FirstChanceException event handler",
+                                                       b"Exception triggered UnhandledExceptionHandler")):
+                return "failed"
+    if case == "LegacyImports":
+        # This application requests the very same API that the BCL adapts.
+        # A global symbol rewrite would hide the missing entry point on XP.
+        observed = (b"App observed the absent Windows API" if system.startswith("version=5.")
+                    else b"App called the Windows API")
+        for mode in (0, 1):
+            if base.with_suffix(f".{mode}.log").read_bytes().splitlines() != [
+                    b"Local time zone resolved", b"App-owned module stays independent", observed]:
+                return "failed"
     if case == "UserInterfaceCulture":
         # The default UI language belongs to the guest, not the build host.
         for mode in (0, 1):
@@ -260,22 +296,27 @@ def guest(args):
             name = case + ("-single" if single else "")
             base = args.share / (args.label + "-" + name)
             marker = base.with_suffix(".ready")
+            images = {row["image"]: row["sha256"]}
+            images.update({dll: data["sha256"] for dll, data in row.get("companion", {}).items()})
+            if any(Path(file).name != file for file in images):
+                raise ValueError(f"Invalid image name for {name}")
             if args.action == "stage":
                 base.mkdir()
-                target = base / row["image"]
-                shutil.copyfile(args.out / "images" / target.name, target)
-                if sha(target) != row["sha256"]:
-                    raise ValueError(f"Hash mismatch for {target}")
+                for file, digest in images.items():
+                    target = base / file
+                    shutil.copyfile(args.out / "images" / file, target)
+                    if sha(target) != digest:
+                        raise ValueError(f"Hash mismatch for {target}")
                 if single:
                     base.with_suffix(".single").touch()
-                marker.write_text(target.name + " " + row["sha256"], encoding="ascii")
+                marker.write_text(row["image"] + " " + row["sha256"], encoding="ascii")
                 continue
             report = base.with_suffix(".result")
             if not report.is_file():
                 observed[name] = {"status": "unrun-or-pending"}
                 continue
             text = report.read_text(encoding="ascii")
-            if (sha(base / row["image"]) != row["sha256"] or
+            if (any(sha(base / file) != digest for file, digest in images.items()) or
                     marker.read_text(encoding="ascii").strip() != row["image"] + " " + row["sha256"] or
                     "image=" + row["image"] + "\n" not in text or
                     single != ("affinity=one" in text)):
@@ -297,6 +338,8 @@ def guest(args):
                     status = "control-mismatch"
             observed[name] = {"status": status, "exit": codes, "ms": [int(r[2]) for r in runs],
                               "system": system, "sha256": row["sha256"]}
+            if row.get("companion"):
+                observed[name]["companions"] = {dll: images[dll] for dll in row["companion"]}
     if args.action == "collect":
         save(args.out / ("guest-" + args.label + ".json"), observed)
         return int(not observed or any(r["status"] != "pass" for r in observed.values()))

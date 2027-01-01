@@ -1,0 +1,88 @@
+"""Check guest receipt validation independently of the Windows test runner."""
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+import run
+
+
+class GuestTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        self.base = self.root / "job-Probe"
+
+    def logs(self, *messages):
+        for mode, text in enumerate(messages):
+            self.base.with_suffix(f".{mode}.log").write_text(text, encoding="ascii")
+
+    def test_imports_are_system_specific(self):
+        prefix = "Local time zone resolved\nApp-owned module stays independent\n"
+        missing = prefix + "App observed the absent Windows API\n"
+        present = prefix + "App called the Windows API\n"
+
+        def check(system):
+            return run.classify("LegacyImports", "version=" + run.SYSTEMS[system], [0, 0], 0, self.base)
+
+        self.logs(missing, missing)
+        self.assertEqual(check("xp"), "pass")
+        self.assertEqual(check("win7"), "failed")
+        self.logs(present, present)
+        self.assertEqual(check("xp"), "failed")
+        self.assertEqual(check("win8"), "pass")
+        self.logs(missing, present)
+        self.assertEqual(check("xp"), "failed")
+        self.assertEqual(check("win8"), "failed")
+
+    def test_cancellation_requires_both_diagnostics(self):
+        partial = "read unsupported: test\n"
+        both = partial + "write unsupported: test\n"
+        self.logs(both, partial)
+        args = ("SyncFileCancellation", "version=" + run.SYSTEMS["xp"], [77, 77], 0, self.base)
+        self.assertEqual(run.classify(*args), "failed")
+        self.logs(both, both)
+        self.assertEqual(run.classify(*args), "unsupported")
+        self.assertEqual(run.classify(args[0], "version=" + run.SYSTEMS["win7"], *args[2:]), "failed")
+
+    def test_receipt_must_match_os_modes_image_and_hash(self):
+        args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None, system="win8")
+        (self.root / "images").mkdir()
+        image = self.root / "images" / "Probe.exe"
+        image.write_bytes(b"fixture")
+        companion = image.with_name("Companion.dll")
+        companion.write_bytes(b"native")
+        run.save(self.root / "results.json", {
+            "cases": {"Probe": {"image": image.name, "sha256": run.sha(image), "expected": 0,
+                                "companion": {companion.name: {"sha256": run.sha(companion)}}}}})
+        self.assertEqual(run.guest(args), 0)
+        args.action = "collect"
+        self.assertNotEqual(run.guest(args), 0)
+        self.logs("", "")
+        receipt = self.base.with_suffix(".result")
+        full = ("version=" + run.SYSTEMS["win8"] + "\nversion-api=RtlGetVersion\nimage=Probe.exe\n"
+                "gc=0 exit=0 ms=2\ngc=1 exit=0 ms=3\n")
+        for invalid in (full.replace("version-api=RtlGetVersion\n", ""),
+                        full.replace("Probe.exe", "Other.exe"),
+                        full.replace(run.SYSTEMS["win8"], run.SYSTEMS["win7"])):
+            receipt.write_text(invalid, encoding="ascii")
+            with self.assertRaises(ValueError):
+                run.guest(args)
+        receipt.write_text(full.replace("gc=1", "gc=0"), encoding="ascii")
+        self.assertNotEqual(run.guest(args), 0)
+        receipt.write_text(full, encoding="ascii")
+        self.assertEqual(run.guest(args), 0)
+        self.assertEqual(run.load(self.root / "guest-job.json")["Probe"]["companions"],
+                         {companion.name: run.sha(companion)})
+        (self.base / companion.name).write_bytes(b"other")
+        with self.assertRaises(ValueError):
+            run.guest(args)
+        (self.base / companion.name).write_bytes(companion.read_bytes())
+        (self.base / image.name).write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            run.guest(args)
+
+
+if __name__ == "__main__":
+    unittest.main()

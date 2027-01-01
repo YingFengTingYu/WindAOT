@@ -23,8 +23,11 @@ py -B $suite build --out $out --tool $cli --runtime-pack $pack --archive $archiv
 Repeat with a fresh output path in an x64 shell and `--arch x64 --min-os 5.2`.
 Omit `--min-os` to check the 6.1 default. Repeat `--case` to limit the cases.
 The full selection includes the NativeAOT smoke projects, managed waits,
-thread-local storage, cancellation, UI culture, archive operations and the
-`TypeSerializable` reflection probe.
+thread-local storage, independent cancellation on the same pipe handle,
+HTTP callbacks, UI culture, archive operations and the `TypeSerializable`
+and `TypeGenericVirtual` reflection probes. `LegacyImports` checks that
+application P/Invokes with the same entry point as a framework import
+remain bound to the requested module, even when XP lacks that entry point.
 Each run uses a fresh runtime per globalization setting, shared only within
 that build. `results.json` records managed build, export, configuration, native
 compile, link, PE audit, executable hash and host exits independently.
@@ -32,6 +35,18 @@ The smoke driver's `export-only` denotes successful C++ generation. A linker
 failure can still have a successful compile. Look in the case directory for
 dumpbin headers and imports, including any imports requiring manual review.
 Only binaries with a completed verification stamp are staged.
+
+The PInvoke smoke project builds the original `PInvokeNative.dll` for the
+selected architecture. Its wrapper uses static CRT and the same subsystem
+floor. On x86 it also uses `/Gz` for the otherwise unannotated `CheckString`
+callback assigned to a stdcall function pointer. Check both the executable
+and DLL PE logs. The driver verifies both hashes at staging and collection.
+For the x86 CoreCLR control install a matching .NET 11 x86 runtime or set
+`DOTNET_ROOT_X86` to its directory. An x64 apphost cannot load the x86 DLL.
+
+The ILC-specific `HardwareIntrinsics/X64Baseline` executable-size and
+instruction-set policy test is outside the default selection. Keep separate
+results for any policy comparisons with ILC.
 
 ## Verify imports against offline DLLs
 
@@ -86,7 +101,7 @@ then unshare it. Preserve the logs and JSON before cleaning generated files.
 ## Interpreting results
 
 Smoke projects and GenericReflectionCalls expect 100. Other BCL probes
-expect 0. Numeric and type-attribute output must match the .NET 11 reference
+expect 0. Numeric and type reflection output must match the .NET 11 reference
 line by line. The guest's default UI language can differ from the host's.
 Build and collect return nonzero for
 nonpassing cases even when other cases completed. Keep the following separate.
@@ -99,3 +114,6 @@ nonpassing cases even when other cases completed. Keep the following separate.
 * On XP, synchronous pipe cancellation reports unsupported (77). Both the
   read and write diagnostics must be present. Overlapped I/O and pipe
   connection cancellation have independent tests.
+
+Run `py -B -m unittest discover -s evaluation/WindowsLegacy -v` to check
+offline PE parsing and guest receipt validation without a VM.

@@ -34,8 +34,13 @@ static void Pipe()
             throw new Exception("Pipe did not recover");
     }
     // With no reader a message well above the local pipe quota stays pending.
+    // Cancel the read without cancelling the write on the same server handle.
     using var write = new CancellationTokenSource();
-    CancelPending(server.WriteAsync(new byte[256 * 1024].AsMemory(), write.Token).AsTask(), write);
+    using var read = new CancellationTokenSource();
+    Task pending = server.WriteAsync(new byte[256 * 1024].AsMemory(), write.Token).AsTask();
+    CancelPending(server.ReadAsync(new byte[1].AsMemory(), read.Token).AsTask(), read);
+    CancelPending(pending, write);
+    Console.WriteLine("Independent cancellation on the same pipe handle passed");
 }
 
 static void Tcp()

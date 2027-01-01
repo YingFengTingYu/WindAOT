@@ -198,8 +198,18 @@ def execute(args, key, files):
             "set(CLR_CMAKE_HOST_WIN32 ON)\nadd_compile_definitions(TARGET_WINDOWS)\n"
             'add_subdirectory("' + original.parent.as_posix() + '" native)\n', encoding="utf-8")
         dep = out / "companion"
+        companion_flags = []
+        if args.min_os or args.export_only:
+            # Use the selected PE floor on both sides of the interop test.
+            # Keep the upstream source and its CMake project untouched.
+            companion_flags.extend(["-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
+                                    "-DCMAKE_SHARED_LINKER_FLAGS=/SUBSYSTEM:WINDOWS," + (args.min_os or "6.1")])
+        if key == "PInvoke/PInvoke" and args.arch == "x86":
+            # The unannotated CheckString callback is used as StringFuncPtr
+            # (__stdcall). The convention is significant on x86 only.
+            companion_flags.append("-DCMAKE_CXX_FLAGS=/Gz")
         if step("companion-configure", ["cmake", "-G", "Ninja", "-S", wrapper, "-B", dep,
-                                        "-DCMAKE_BUILD_TYPE=Release"]):
+                                        "-DCMAKE_BUILD_TYPE=Release", *companion_flags]):
             return finish("native-companion-configure-failed")
         if step("companion-build", ["cmake", "--build", dep, "--parallel", args.jobs]):
             return finish("native-companion-build-failed")
@@ -211,7 +221,16 @@ def execute(args, key, files):
             env["PATH"] = str(dep / "native") + os.pathsep + env["PATH"]
 
     # The apphost (not dotnet.exe) owns the main module's Win32 resources.
-    code = step("coreclr", [managed / (name + ".exe")], timeout=180)
+    control_command = [managed / (name + ".exe")]
+    if args.arch == "x86" and report.get("companion"):
+        # TargetArchitecture alone leaves the standalone SDK apphost at the
+        # host bitness. A 64-bit control cannot load the x86 companion.
+        root = os.environ.get("DOTNET_ROOT_X86")
+        if not root and os.environ.get("ProgramFiles(x86)"):
+            root = Path(os.environ["ProgramFiles(x86)"]) / "dotnet"
+        if root and (Path(root) / "dotnet.exe").is_file():
+            control_command = [Path(root) / "dotnet.exe", dll]
+    code = step("coreclr", control_command, timeout=180)
     report["coreclr_matches_expected"] = code == EXPECTED_EXIT
     if args.nativeaot_packages:
         # The SDK removes the global TargetFramework property while evaluating
@@ -339,7 +358,8 @@ def main():
     ap.add_argument("--nativeaot-packages", type=Path, help="Offline .NET 11.0.1 SDK NativeAOT control cache")
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--arch", choices=("x64", "x86"), default="x64")
-    ap.add_argument("--min-os", help="Windows deployment target passed to the WindAOT export only")
+    ap.add_argument("--min-os", choices=("5.1", "5.2", "6.0", "6.1", "6.2", "6.3", "10.0"),
+                    help="Windows deployment target for the WindAOT export and its native companion")
     ap.add_argument("--reflection-discovery", choices=("strict", "retained"), default="retained")
     ap.add_argument("--reflection-members", choices=("project", "default", "roots", "usage"), default="project",
                     help="Map IlcTrimMetadata for every project or use an explicit comparison policy")
