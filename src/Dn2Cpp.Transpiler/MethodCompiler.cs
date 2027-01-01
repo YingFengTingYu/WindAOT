@@ -1286,6 +1286,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             EndRuntimeAsyncBody();
         else if (_guardLines is not null)
             PruneCctorGuards(insns, bodyBlock);
+        if (_c.ShadowStackEnabled && _c.Phase == EmitPhase.Emission && bodyBlock.ExceptionRegions.Length == 0)
+            _unobservableLeaf = IsUnobservableLeaf(insns);
         return FinishBody();
     }
 
@@ -1437,7 +1439,8 @@ internal sealed partial class MethodCompiler : IEvalStack
         // The name is a raw C string literal, NOT a LiteralPool entry: the pool
         // is numbered during the planning pass, and pooling the name would perturb
         // that numbering.
-        AppendShadowFrame(sb);
+        if (!_unobservableLeaf)
+            AppendShadowFrame(sb);
         // Only a native reflection handle, which has no vtable, is rejected; a
         // managed subclass keeps its override and this body's own behavior.
         if (CoreIntrinsics.ReflectionNativeReceiverUnsupported(_method) is { } unsupported)
@@ -3898,6 +3901,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 }
                 NoteFieldOwnerLayout(cls);
                 var obj = Pop();
+                ObserveValueField(cls, fld, obj);
                 // A shared-layout member is declared with the owner's erased
                 // spelling; cast the load back to this site's real spelling.
                 string? copied = CopiedFieldRead(cls, fld, obj);
@@ -3978,6 +3982,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 }
                 // Store with the member's declared spelling — the owner's erased
                 // type when the declaring class shares its struct layout.
+                ObserveValueField(cls, fld, obj);
                 string storeType = LayoutFieldType(cls, fld);
                 bool refs = (fld.Type.ContainsGcReferences() || CoreIntrinsics.HoldsWeakSlot(fld)) && StoresReference(val);
                 bool release = refs && !obj.SlotAddr && obj.Kind != StackKind.Struct;
