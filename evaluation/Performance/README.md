@@ -95,7 +95,11 @@ For [Probes.cs](Probes.cs), seed a separate directory using
 `Build.ps1 -Seed -Probes`. Add each variant as usual, then run
 `measure.py` with `--probes --coreclr` or select cases with `--cases`.
 These local checks cover repeated, alternating and mixed receiver types,
-short loops, single and multi-threaded allocation and builder reuse. Give
+short loops, single and multi-threaded allocation and builder reuse. The
+`dispatch_*` cases exercise one or eight implementations of the same
+interface. The `builder_*` cases include short messages, literals and
+variable strings, fresh and reused long buffers, edits and a full index
+scan. Keep the public inputs in their own seed directory. Give
 `alloc_threads` four cores with `--mask 15` in a separate run. Profile the allocation path
 outside the timed run with `Profile.ps1 -Case alloc_medium` or
 `-Case alloc_mixed` and the corresponding `-VariantDir`.

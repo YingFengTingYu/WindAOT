@@ -26,8 +26,92 @@ internal static class Probes
         "alloc_threads" => ConcurrentAllocation(work),
         "builder_short" => BuildText(work, false),
         "builder_format" => BuildText(work, true),
+        "builder_literals" => AppendText(work, true),
+        "builder_variable" => AppendText(work, false),
+        "builder_long" => LongText(work, false, false, false),
+        "builder_reuse" => LongText(work, true, false, false),
+        "builder_edit" => LongText(work, false, true, false),
+        "builder_index" => LongText(work, false, false, true),
+        "dispatch_same" => Dispatch(work, 1, 1024),
+        "dispatch_mixed" => Dispatch(work, 8, 1024),
+        "dispatch_short" => Dispatch(work, 8, 8),
         _ => throw new ArgumentException("Unknown workload.")
     };
+
+    private static long AppendText(int work, bool literal)
+    {
+        string?[] parts = ["[", "name = ", "\u03bb \ud83c\udf31", null, "", " | ", "collision enabled", "]\n"];
+        long checksum = 0;
+        for (int i = 0; i < work * 16; ++i)
+        {
+            var text = new StringBuilder(7 + (i & 31));
+            for (int j = 0; j < 64; ++j)
+            {
+                if (literal)
+                    text.Append("[").Append("name = ").Append("\u03bb \ud83c\udf31").Append((string?)null)
+                        .Append("").Append(" | ").Append("collision enabled").Append("]\n");
+                else
+                    foreach (string? part in parts)
+                        text.Append(part);
+            }
+            checksum += text.Length + text[i % text.Length] + text.Capacity;
+        }
+        return checksum;
+    }
+
+    private static long LongText(int work, bool reuse, bool edit, bool scan)
+    {
+        string part = new string('x', 251) + "\u03bb\ud83c\udf31";
+        StringBuilder? shared = reuse ? new StringBuilder() : null;
+        long checksum = 0;
+        for (int i = 0; i < work; ++i)
+        {
+            var text = shared?.Clear() ?? new StringBuilder();
+            for (int j = 0; j < 512; ++j)
+                text.Append(part).Append(j).Append('\n');
+            if (edit)
+                text.Insert(10, "prefix").Remove(8191, 127).Replace('x', 'z', 2107, 32000);
+            if (scan)
+                for (int j = 0; j < text.Length; j++) checksum += text[j];
+            else
+            {
+                string s = text.ToString();
+                checksum += s.Length + s[i % s.Length] + s[^1];
+            }
+            checksum += text.Capacity;
+        }
+        return checksum;
+    }
+
+    private interface IOperation { int Apply(int x); }
+    private sealed class Add : IOperation { public int Apply(int x) => x + 13; }
+    private sealed class Subtract : IOperation { public int Apply(int x) => x - 5; }
+    private sealed class Multiply : IOperation { public int Apply(int x) => x * 3; }
+    private sealed class Negate : IOperation { public int Apply(int x) => -x; }
+    private sealed class Combine : IOperation { public int Apply(int x) => x | 127; }
+    private sealed class Mask : IOperation { public int Apply(int x) => x & 127; }
+    private sealed class Flip : IOperation { public int Apply(int x) => x ^ 13; }
+    private sealed class Shift : IOperation { public int Apply(int x) => x >> 3; }
+
+    private static long Dispatch(int work, int types, int size)
+    {
+        IOperation[] implementations = [new Add(), new Subtract(), new Multiply(), new Negate(),
+            new Combine(), new Mask(), new Flip(), new Shift()];
+        var rng = new Random(37);
+        var sequence = new IOperation[size];
+        for (int i = 0; i < size; i++) sequence[i] = implementations[rng.Next(types)];
+        long total = 0;
+        for (int i = 0; i < work * (8192 / size); ++i) total += ApplyAll(sequence, i & 255);
+        return total;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ApplyAll(IOperation[] sequence, int start)
+    {
+        int sum = 0;
+        for (int i = 0; i < sequence.Length; i++) sum += sequence[i].Apply(start + i);
+        return sum;
+    }
 
     private static long BuildText(int work, bool composite)
     {

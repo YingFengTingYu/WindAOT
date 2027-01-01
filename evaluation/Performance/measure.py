@@ -20,7 +20,10 @@ PUBLIC = dict(binarytrees=2, matmult=600, addarray=6000, newarray=8000,
               monitor=6000, interlocked=2400, append=800, indexof=6000)
 PROBES = dict(cast_same=3000, cast_alternate=3000, cast_cycle=3000, cast_mixed=3000, cast_short=3000,
               alloc_small=480, alloc_medium=640, alloc_large=640, alloc_mixed=640,
-              alloc_dense=640, alloc_threads=640, builder_short=6000, builder_format=6000)
+              alloc_dense=640, alloc_threads=640, builder_short=6000, builder_format=6000,
+              builder_literals=2400, builder_variable=2400, dispatch_same=4000,
+              builder_long=800, builder_reuse=800, builder_edit=800, builder_index=220,
+              dispatch_mixed=2500, dispatch_short=4000)
 SIMULATION = dict(fields=100, quests=100)
 
 
