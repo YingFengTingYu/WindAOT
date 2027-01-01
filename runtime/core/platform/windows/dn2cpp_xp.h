@@ -8,10 +8,15 @@
 
 namespace dn2cpp_xp
 {
-using StartAccept = BOOL (*)(void*);
-BOOL issue_accept(HANDLE file, OVERLAPPED* operation, StartAccept start, void* parameters);
-void complete_accept(OVERLAPPED* operation);
-BOOL cancel_accept(HANDLE file, OVERLAPPED* operation);
+using StartIo = BOOL (*)(void*);
+BOOL issue_io(HANDLE file, OVERLAPPED* operation, StartIo start, void* parameters);
+template<class Start> BOOL issue_io(HANDLE file, OVERLAPPED* operation, Start start)
+{
+    // issue_io returns only after the issuer has consumed the call arguments.
+    return issue_io(file, operation, [](void* p) -> BOOL { return (*static_cast<Start*>(p))(); }, &start);
+}
+void complete_io(OVERLAPPED* operation);
+BOOL cancel_io(HANDLE file, OVERLAPPED* operation);
 
 template<class T> inline T kernel(const char* name)
 {

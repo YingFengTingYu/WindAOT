@@ -55,7 +55,8 @@ then unshare it. Preserve the logs and JSON before cleaning generated files.
 
 ## Interpreting results
 
-Smoke projects expect 100, BCL probes expect 0. Numeric output must match
+Smoke projects and GenericReflectionCalls expect 100. Other BCL probes
+expect 0. Numeric output must match
 the .NET 11 reference line by line. Build and collect return nonzero for
 nonpassing cases even when other cases completed. Keep the following separate.
 

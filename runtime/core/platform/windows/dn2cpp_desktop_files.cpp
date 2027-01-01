@@ -109,7 +109,7 @@ extern "C" int32_t WINAPI dn2cpp_win_CancelIoEx(intptr_t file, void* overlapped)
     using Cancel = BOOL (WINAPI*)(intptr_t, void*);
     static auto cancel = dn2cpp_xp::kernel<Cancel>("CancelIoEx");
     if (cancel) return cancel(file, overlapped);
-    return dn2cpp_xp::cancel_accept(reinterpret_cast<HANDLE>(file), static_cast<OVERLAPPED*>(overlapped));
+    return dn2cpp_xp::cancel_io(reinterpret_cast<HANDLE>(file), static_cast<OVERLAPPED*>(overlapped));
 }
 
 extern "C" int32_t WINAPI dn2cpp_win_CancelSynchronousIo(intptr_t thread)

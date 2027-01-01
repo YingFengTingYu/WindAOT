@@ -1178,7 +1178,7 @@ static Dn2CppStatusToError dn2cpp_io_error_mapper()
 static void CALLBACK dn2cpp_complete_io(DWORD error, DWORD transferred, OVERLAPPED* operation)
 {
 #ifdef DN2CPP_WIN32_XP
-    dn2cpp_xp::complete_accept(operation);
+    dn2cpp_xp::complete_io(operation);
 #endif
     Dn2CppGCThread registered;
     try

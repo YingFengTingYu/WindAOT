@@ -75,20 +75,41 @@ BOOL WINAPI xp_accept(SOCKET listener, SOCKET accepted, PVOID buffer, DWORD rece
     if (::WSAIoctl(listener, SIO_GET_EXTENSION_FUNCTION_POINTER, &id, sizeof(id), &accept,
                    sizeof(accept), &written, nullptr, nullptr) != 0)
         return FALSE;
-    struct Args
-    {
-        LPFN_ACCEPTEX fn;
-        SOCKET listener, accepted;
-        PVOID buffer;
-        DWORD receive, local, remote;
-        LPDWORD bytes;
-        LPOVERLAPPED operation;
-    } args{accept, listener, accepted, buffer, receive, local, remote, bytes, operation};
-    return dn2cpp_xp::issue_accept(reinterpret_cast<HANDLE>(listener), operation, [](void* arg) -> BOOL {
-        auto p = static_cast<Args*>(arg);
-        return p->fn(p->listener, p->accepted, p->buffer, p->receive, p->local, p->remote, p->bytes, p->operation);
-    }, &args);
+    return dn2cpp_xp::issue_io(reinterpret_cast<HANDLE>(listener), operation, [=] {
+        return accept(listener, accepted, buffer, receive, local, remote, bytes, operation);
+    });
 }
+
+template<class Start>
+int transfer(intptr_t socket, LPWSAOVERLAPPED operation, intptr_t callback, Start start)
+{
+    static auto cancel = dn2cpp_xp::kernel<FARPROC>("CancelIoEx");
+    if (cancel || !operation || operation->hEvent || callback) return start();
+    BOOL ok = dn2cpp_xp::issue_io(reinterpret_cast<HANDLE>(socket), operation, [=] {
+        return start() != SOCKET_ERROR;
+    });
+    return ok ? 0 : SOCKET_ERROR;
+}
+}
+
+extern "C" int32_t WINAPI dn2cpp_win_WSARecv(intptr_t socket, void* buffers, int32_t count,
+    void* bytes, void* flags, void* overlapped, intptr_t callback)
+{
+    auto operation = static_cast<LPWSAOVERLAPPED>(overlapped);
+    return transfer(socket, operation, callback, [=] {
+        return ::WSARecv(socket, static_cast<LPWSABUF>(buffers), count, static_cast<LPDWORD>(bytes),
+            static_cast<LPDWORD>(flags), operation, reinterpret_cast<LPWSAOVERLAPPED_COMPLETION_ROUTINE>(callback));
+    });
+}
+
+extern "C" int32_t WINAPI dn2cpp_win_WSASend(intptr_t socket, void* buffers, int32_t count,
+    void* bytes, int32_t flags, void* overlapped, intptr_t callback)
+{
+    auto operation = static_cast<LPWSAOVERLAPPED>(overlapped);
+    return transfer(socket, operation, callback, [=] {
+        return ::WSASend(socket, static_cast<LPWSABUF>(buffers), count, static_cast<LPDWORD>(bytes),
+            flags, operation, reinterpret_cast<LPWSAOVERLAPPED_COMPLETION_ROUTINE>(callback));
+    });
 }
 
 extern "C" int32_t WINAPI dn2cpp_win_WSAIoctl(intptr_t socket, int32_t code, void* input, int32_t inSize,

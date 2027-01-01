@@ -123,6 +123,10 @@ internal sealed partial class CppEmitter
                     ps is ["int32_t", "int32_t", "int32_t", "intptr_t", "uint32_t" or "int32_t", "int32_t"] => "0x0602",
                 "WSAIoctl" when ret == "int32_t" && ps is
                     ["intptr_t", "int32_t", "void*", "int32_t", "void*", "int32_t", "void*", "intptr_t", "intptr_t"] => "0x0600",
+                "WSARecv" when ret == "int32_t" && ps is
+                    ["intptr_t", "void*", "int32_t", "void*", "void*", "void*", "intptr_t"] => "0x0600",
+                "WSASend" when ret == "int32_t" && ps is
+                    ["intptr_t", "void*", "int32_t", "void*", "int32_t", "void*", "intptr_t"] => "0x0600",
                 "GetAddrInfoExCancel" when ret == "int32_t" && ps is ["void*"] => "0x0602",
                 "FreeAddrInfoExW" when ret == "void" && ps is ["void*"] => "0x0600",
                 "GetAddrInfoExW" when ret == "int32_t" && ps is
@@ -151,6 +155,8 @@ internal sealed partial class CppEmitter
             "GetFileInformationByHandleEx" or "SetFileInformationByHandle" =>
                 ret == "int32_t" && ps is ["intptr_t", "int32_t", "void*", "uint32_t"],
             "CancelIoEx" => ret == "int32_t" && ps is ["intptr_t", "void*"],
+            "ReadFile" or "WriteFile" => ret == "int32_t" &&
+                ps is ["intptr_t", "void*", "int32_t", "intptr_t", "void*"],
             "ConnectNamedPipe" => ret == "int32_t" && ps is ["intptr_t", "void*"],
             "OpenProcess" => ret == "intptr_t" && ps is ["int32_t", "int32_t", "int32_t"],
             "QueryFullProcessImageNameW" => ret == "int32_t" && ps is ["intptr_t", "uint32_t", "void*", "void*"],

@@ -21,7 +21,7 @@ SMOKE = dict((p.split("/")[-1], p) for p in (
     "AttributeTrimming/AttributeTrimming", "Preinitialization/Preinitialization",
     "StackTraceMetadata/StackTraceMetadata", "Win32Resources/Win32Resources"))
 BCL = (
-    "LegacyStorage", "LegacyCrypto", "LegacyCipher", "GenericDispatch", "GenericReflectionCalls",
+    "LegacyStorage", "LegacyCrypto", "LegacyCipher", "LegacyCancellation", "GenericDispatch", "GenericReflectionCalls",
     "ExceptionEvents", "AtomicCounters", "AsyncWaits", "RegisteredWaits", "BlockingPool",
     "TaskContracts", "NamedMutexHandles", "WindowsPipes", "MappedFiles", "MappedFilePortable",
     "WindowsOverlappedFiles", "WindowsFilePaths", "AsyncFiles", "ProcessTimes",
@@ -195,7 +195,8 @@ def build_all(args):
     runtimes = {}
     for case in cases:
         path = (args.out / "smoke" if case in SMOKE else args.out) / case
-        row = result["cases"][case] = {"expected": 100 if case in SMOKE else 0}
+        expected = 100 if case in SMOKE or case == "GenericReflectionCalls" else 0
+        row = result["cases"][case] = {"expected": expected}
         try:
             build_case(args, case, path, row, runtimes)
         except (OSError, ValueError, KeyError) as e:
