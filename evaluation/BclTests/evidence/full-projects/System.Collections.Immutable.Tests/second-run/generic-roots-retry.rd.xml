@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Directives>
+  <Application>
+    <Assembly Name="System.Collections.Immutable.Tests">
+      <Type Name="System.Collections.Immutable.Tests.ImmutableArrayTest">
+        <Method Name="Sort" Dynamic="Required All">
+          <GenericArgument Name="System.String, System.Private.CoreLib" />
+        </Method>
+        <Method Name="ContainsNull" Dynamic="Required All">
+          <GenericArgument Name="System.String, System.Private.CoreLib" />
+        </Method>
+        <Method Name="ContainsNull" Dynamic="Required All">
+          <GenericArgument Name="System.Object, System.Private.CoreLib" />
+        </Method>
+        <Method Name="ContainsNull" Dynamic="Required All">
+          <GenericArgument Name="System.Collections.Immutable.Tests.GenericParameterHelper, System.Collections.Immutable.Tests" />
+        </Method>
+        <Method Name="EnumeratorTraversalNull" Dynamic="Required All">
+          <GenericArgument Name="System.String, System.Private.CoreLib" />
+        </Method>
+        <Method Name="EnumeratorTraversalNull" Dynamic="Required All">
+          <GenericArgument Name="System.Object, System.Private.CoreLib" />
+        </Method>
+      </Type>
+    </Assembly>
+  </Application>
+</Directives>

@@ -1,0 +1,286 @@
+{
+  "reference": {
+    "name": "System.Collections.Immutable.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "08:30:16",
+    "total": "22686",
+    "passed": "22686",
+    "failed": "0",
+    "skipped": "0",
+    "time": "268.673",
+    "errors": "0"
+  },
+  "native": {
+    "name": "System.Collections.Immutable.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "09:38:43",
+    "total": "22577",
+    "passed": "22544",
+    "failed": "9",
+    "skipped": "24",
+    "time": "163.207",
+    "errors": "0"
+  },
+  "missing_by_method": [
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_Null",
+      "count": 53
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_Dictionary",
+      "count": 24
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_List",
+      "count": 28
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayTest",
+      "method": "DebuggerAttributesValid_AdditionalCases",
+      "count": 4
+    }
+  ],
+  "extra_by_method": [],
+  "not_passed": [
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListBuilderTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableListBuilderTest.DebuggerAttributesValid",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListBuilderTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableListBuilderTest.TestDebuggerAttributes_Null",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetBuilderTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableSortedSetBuilderTest.DebuggerAttributesValid",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetBuilderTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableSortedSetBuilderTest.TestDebuggerAttributes_Null",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableHashSetBuilderTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableHashSetBuilderTest.DebuggerAttributesValid",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayBuilderTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableArrayBuilderTest.DebuggerAttributesValid",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayBuilderTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableArrayBuilderTest.TestDebuggerAttributes_Null",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableHashSetTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableHashSetTest.TestDebuggerAttributes_Null",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableHashSetTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableHashSetTest.DebuggerAttributesValid",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableArrayTest.DebuggerAttributesValid",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableArrayTest.DebuggerAttributesValid_AdditionalCases",
+      "method": "DebuggerAttributesValid_AdditionalCases",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableListTest.RandomOperationsTest",
+      "method": "RandomOperationsTest",
+      "result": "Fail",
+      "message": "System.PlatformNotSupportedException : Reflection over the members of 'System.Collections.Immutable.ImmutableList`1+Node[System.Int32]' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'System.Collections.Immutable.ImmutableList`1+Node[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable', or transpile with --reflection-trim-level none."
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableListTest.AddRangeBalanceTest",
+      "method": "AddRangeBalanceTest",
+      "result": "Fail",
+      "message": "System.PlatformNotSupportedException : Reflection over the members of 'System.Collections.Immutable.ImmutableList`1+Node[System.Int32]' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'System.Collections.Immutable.ImmutableList`1+Node[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable', or transpile with --reflection-trim-level none."
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableListTest.DebuggerAttributesValid",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableListTest.UsableWithCollectibleAssemblies",
+      "method": "UsableWithCollectibleAssemblies",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsReflectionEmitSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableListTest.InsertBalanceTest",
+      "method": "InsertBalanceTest",
+      "result": "Fail",
+      "message": "System.PlatformNotSupportedException : Reflection over the members of 'System.Collections.Immutable.ImmutableList`1+Node[System.Int32]' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'System.Collections.Immutable.ImmutableList`1+Node[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable', or transpile with --reflection-trim-level none."
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableListTest.TestDebuggerAttributes_Null",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableListTest.InsertRangeRandomBalanceTest",
+      "method": "InsertRangeRandomBalanceTest",
+      "result": "Fail",
+      "message": "System.PlatformNotSupportedException : Reflection over the members of 'System.Collections.Immutable.ImmutableList`1+Node[System.Int32]' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'System.Collections.Immutable.ImmutableList`1+Node[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable', or transpile with --reflection-trim-level none."
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "name": "System.Collections.Tests.DebugView_Tests.TestDebuggerAttributes_Null",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "name": "System.Collections.Tests.DebugView_Tests.TestDebuggerAttributes_Dictionary",
+      "method": "TestDebuggerAttributes_Dictionary",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "name": "System.Collections.Tests.DebugView_Tests.TestDebuggerAttributes_List",
+      "method": "TestDebuggerAttributes_List",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "name": "System.Collections.Tests.DebugView_Tests.TestDebuggerAttributes_OrderedDictionary",
+      "method": "TestDebuggerAttributes_OrderedDictionary",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableStackTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableStackTest.TestDebuggerAttributes_Null",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableStackTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableStackTest.DebuggerAttributesValid",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetBuilderDebuggerProxyTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableSortedSetBuilderDebuggerProxyTest.DoesNotCacheContents",
+      "method": "DoesNotCacheContents",
+      "result": "Fail",
+      "message": "System.NullReferenceException : Object reference not set to an instance of an object."
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableQueueTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableQueueTest.DebuggerAttributesValid",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableQueueTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableQueueTest.TestDebuggerAttributes_Null",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableSortedSetTest.DebuggerAttributesValid",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableSortedSetTest.ExceptTest",
+      "method": "ExceptTest",
+      "result": "Fail",
+      "message": "System.PlatformNotSupportedException : Reflection over the members of 'System.Collections.Immutable.ImmutableSortedSet`1+Node[System.Int32]' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'System.Collections.Immutable.ImmutableSortedSet`1+Node[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable', or transpile with --reflection-trim-level none."
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableSortedSetTest.UnionTest",
+      "method": "UnionTest",
+      "result": "Fail",
+      "message": "System.PlatformNotSupportedException : Reflection over the members of 'System.Collections.Immutable.ImmutableSortedSet`1+Node[System.Int32]' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'System.Collections.Immutable.ImmutableSortedSet`1+Node[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable', or transpile with --reflection-trim-level none."
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableSortedSetTest.IntersectTest",
+      "method": "IntersectTest",
+      "result": "Fail",
+      "message": "System.PlatformNotSupportedException : Reflection over the members of 'System.Collections.Immutable.ImmutableSortedSet`1+Node[System.Int32]' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'System.Collections.Immutable.ImmutableSortedSet`1+Node[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable', or transpile with --reflection-trim-level none."
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableSortedSetTest.SymmetricExceptTest",
+      "method": "SymmetricExceptTest",
+      "result": "Fail",
+      "message": "System.PlatformNotSupportedException : Reflection over the members of 'System.Collections.Immutable.ImmutableSortedSet`1+Node[System.Int32]' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'System.Collections.Immutable.ImmutableSortedSet`1+Node[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable', or transpile with --reflection-trim-level none."
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetTest",
+      "name": "System.Collections.Immutable.Tests.ImmutableSortedSetTest.TestDebuggerAttributes_Null",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "message": "Condition(s) not met: \\\"IsDebuggerTypeProxyAttributeSupported\\\""
+    }
+  ],
+  "exit": 1,
+  "note": "Same official source and assertions; test-only reflection and closed generic roots expanded. No claim of whole-project parity."
+}
