@@ -1,12 +1,18 @@
 #pragma once
 #include "dn2cpp_core.h"
 
-#if __cplusplus >= 201703L || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L)
+// The v141 STL declares the precision overload of to_chars as deleted.
+#if (__cplusplus >= 201703L || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L)) && \
+    (!defined(_MSC_VER) || _MSC_VER >= 1920)
+#define DN2CPP_REAL_CHARCONV
 #include <charconv>
 #else
 #include <cmath>
 #include <locale>
 #include <sstream>
+#if defined(_MSC_VER) && _MSC_VER < 1920 && !defined(DN2CPP_WINDOWS_APP)
+#include "platform/windows/dn2cpp_legacy_numbers.h"
+#endif
 #endif
 
 // Callers have already handled NaN and infinity. They expect an ASCII point
@@ -14,7 +20,7 @@
 template<class Float>
 inline char* dn2cpp_real_chars(char* begin, char* end, Float value, bool scientific, int precision = -1)
 {
-#if __cplusplus >= 201703L || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L)
+#ifdef DN2CPP_REAL_CHARCONV
     auto style = scientific ? std::chars_format::scientific : std::chars_format::fixed;
     auto result = precision < 0 ? std::to_chars(begin, end, value, style)
                                : std::to_chars(begin, end, value, style, precision);
@@ -35,10 +41,28 @@ inline char* dn2cpp_real_chars(char* begin, char* end, Float value, bool scienti
         && std::frexp(std::abs(value), &exponent) == Float(0.5);
     for (int digits = precision < 0 ? 0 : precision; digits <= limit; ++digits)
     {
-        out.str(std::string());
-        out.precision(digits);
-        out << value;
-        std::string text = out.str();
+        std::string text;
+#if defined(_MSC_VER) && _MSC_VER < 1920 && !defined(DN2CPP_WINDOWS_APP)
+        // v141 num_put treats scientific precision zero as six. A trial
+        // with one significant digit must not accept those extra digits.
+        if (digits == 0 && scientific)
+        {
+            char one[16];
+            int n = std::snprintf(one, sizeof(one), "%.0e", static_cast<double>(value));
+            if (n < 0 || n >= static_cast<int>(sizeof(one))) dn2cpp_throw_invalid_operation();
+            text.assign(one, n);
+        }
+        else
+#endif
+        {
+            out.str(std::string());
+            out.precision(digits);
+            out << value;
+            text = out.str();
+        }
+#if defined(_MSC_VER) && _MSC_VER < 1920 && !defined(DN2CPP_WINDOWS_APP)
+        dn2cpp_msvc_even_digit(text, value, scientific, digits);
+#endif
         if (precision < 0 && digits < limit)
         {
             std::istringstream in(text);
@@ -70,3 +94,4 @@ inline char* dn2cpp_real_chars(char* begin, char* end, Float value, bool scienti
     dn2cpp_throw_invalid_operation();
 #endif
 }
+#undef DN2CPP_REAL_CHARCONV
