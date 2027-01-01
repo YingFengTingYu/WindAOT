@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<linker>
+  <assembly fullname="Microsoft.CSharp.Tests" preserve="all" />
+  <assembly fullname="xunit.execution.dotnet">
+    <type fullname="Xunit.Sdk.TheoryDiscoverer" preserve="all" />
+  </assembly>
+  <assembly fullname="Microsoft.DotNet.XUnitExtensions" preserve="all" />
+</linker>

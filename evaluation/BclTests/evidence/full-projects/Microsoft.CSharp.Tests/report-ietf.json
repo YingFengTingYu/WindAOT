@@ -1,0 +1,68 @@
+{
+  "project": "src/libraries/Microsoft.CSharp/tests/Microsoft.CSharp.Tests.csproj",
+  "assembly": "Microsoft.CSharp.Tests",
+  "target": "linux-x64",
+  "tfm": "net11.0",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "tested_patch_main": "b75b3419ed58a015a44c3b22a3f81ef6bfd17c30",
+  "compiler": "compiler-ietf",
+  "reference_xml_counts": {
+    "Pass": 4802
+  },
+  "native_xml_counts": {
+    "Fail": 4726,
+    "Pass": 75
+  },
+  "native_runner_summary": {
+    "run": 4802,
+    "failures": 4727,
+    "errors": 1,
+    "skip": 0,
+    "exit": 1
+  },
+  "native_error_rows": [
+    {
+      "type": "fatal",
+      "message": "System.ObjectDisposedException : Cannot write to a closed TextWriter."
+    }
+  ],
+  "native_xml_missing_one_row": true,
+  "failure_families": [
+    {
+      "exception": "System.PlatformNotSupportedException",
+      "message": "System.PlatformNotSupportedException : System.Runtime.CompilerServices.CallSite.Create requires dynamic code generation",
+      "count": 4599
+    },
+    {
+      "exception": "Xunit.Sdk.ThrowsException",
+      "message": "Assert.Throws() Failure: Exception type was not an exact match\\nExpected: typeof(Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)\\nActual:   typeof(System.PlatformNotSupportedException)",
+      "count": 73
+    },
+    {
+      "exception": "System.PlatformNotSupportedException",
+      "message": "System.PlatformNotSupportedException : System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly requires dynamic code generation",
+      "count": 30
+    },
+    {
+      "exception": "Xunit.Sdk.ThrowsException",
+      "message": "Assert.Throws() Failure: Exception type was not an exact match\\nExpected: typeof(System.OverflowException)\\nActual:   typeof(System.PlatformNotSupportedException)",
+      "count": 16
+    },
+    {
+      "exception": "System.TypeInitializationException",
+      "message": "System.TypeInitializationException : The type initializer for 'Microsoft.CSharp.RuntimeBinder.Tests.DynamicDebuggerProxyTests' threw an exception.",
+      "count": 5
+    },
+    {
+      "exception": "Xunit.Sdk.ThrowsException",
+      "message": "Assert.Throws() Failure: Exception type was not an exact match\\nExpected: typeof(System.DivideByZeroException)\\nActual:   typeof(System.PlatformNotSupportedException)",
+      "count": 3
+    }
+  ],
+  "classification": "Raw actual execution: predominantly dynamic-code-dependent Microsoft.CSharp runtime binder and Reflection.Emit, which WindAOT rejects; these are not a passing suite and are not filtered by the test runner. Do not count as full parity or silently declare official skips. A runner TextWriter disposal error and one missing XML row are recorded separately; investigate the 75 passed and non-dynamic paths as appropriate.",
+  "hashes": {
+    "reference.xml": "ab0493cf57d5f4c76f2dee1404ec14e81b1d8c1fdbba3038dcb1f595ad8f4720",
+    "native-ietf.xml": "1c82c3bc06d05d726a7bfc08c89436bbfd2557ea9c49ef1973dffe34ba1b2845",
+    "build-ietf/bin/Microsoft.CSharp.Tests": "36a73651d98e4abaf4ff1cd15f9a8287f68a063d30b33261c64c83141a4f9a01"
+  }
+}
