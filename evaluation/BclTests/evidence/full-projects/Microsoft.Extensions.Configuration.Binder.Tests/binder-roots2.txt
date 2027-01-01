@@ -1,0 +1,50 @@
+--reflection-root
+System.Collections.Generic.Dictionary`2[[Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+NestedOptions, Microsoft.Extensions.Configuration.Binder.Tests],[System.String, System.Private.CoreLib]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.Dictionary`2[[System.String, System.Private.CoreLib],[System.Collections.Generic.ISet`1[[System.String, System.Private.CoreLib]], System.Private.CoreLib]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+KeyEnum, Microsoft.Extensions.Configuration.Binder.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=adb9793829ddae60],[System.Collections.Generic.IDictionary`2[[Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+KeyUintEnum, Microsoft.Extensions.Configuration.Binder.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=adb9793829ddae60],[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+KeyEnum, Microsoft.Extensions.Configuration.Binder.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=adb9793829ddae60],[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderCollectionTests+KeyUintEnum, Microsoft.Extensions.Configuration.Binder.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=adb9793829ddae60],[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderTests+TestSettingsEnum, Microsoft.Extensions.Configuration.Binder.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=adb9793829ddae60],[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[System.Byte, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[System.Int16, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[System.Int64, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[System.SByte, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Boolean, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Collections.Generic.IDictionary`2[[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Int32[], System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.String[], System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[System.UInt16, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[System.UInt32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.IDictionary`2[[System.UInt64, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.KeyValuePair`2[[System.String, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.List`1[[Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderTests+QueueNamespaces, Microsoft.Extensions.Configuration.Binder.Tests]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.List`1[[Microsoft.Extensions.Configuration.Binder.Tests.ConfigurationBinderTests+TreeElement, Microsoft.Extensions.Configuration.Binder.Tests]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.List`1[[System.Collections.Generic.List`1[[System.String, System.Private.CoreLib]], System.Private.CoreLib]], System.Private.CoreLib
+--reflection-root
+System.Collections.Generic.SortedSet`1[[System.String, System.Private.CoreLib]], System.Collections
+--reflection-root
+System.Diagnostics.TraceSwitch, System.Diagnostics.TraceSource
+--reflection-root
+System.Text.Json.JsonWriterOptions, System.Text.Json
