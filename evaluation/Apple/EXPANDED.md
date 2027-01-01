@@ -68,7 +68,19 @@ dotnet run --project evaluation/RuntimePacks -c Release -- --apple-objects
 dotnet run --project evaluation/RuntimePacks -c Release -- --apple "$pack"
 ```
 
-x64 可直接更换对应的 RID，需安装支持 x86_64 的模拟器运行时。用 `xcrun simctl list runtimes --json` 检查 `supportedArchitectures`。如果使用 Apple Silicon，还要有 Rosetta。`--run` 在启动模拟器前会检查当前无模拟器运行，只在安装和执行时临时启动一台，结束时关闭并删除。`--report` 记录镜像、CoreLib、PAL 和设备 IPA 的 SHA-256，执行日志放在相邻的 `.logs` 目录。设备只接受构建与检查。设备样例要求签名设置为 `off`，包内不能有描述文件和签名资源目录。链接器自动添加的临时签名不代表具有开发或分发身份。
+x64 可直接更换对应的 RID，需安装支持 x86_64 的模拟器运行时。用 `xcrun simctl list runtimes --json` 检查 `supportedArchitectures`。如果使用 Apple Silicon，还要有 Rosetta。`--run` 在启动模拟器前会检查当前无模拟器运行，只在安装和执行时临时启动一台，结束时关闭并删除。
+
+也可以只编译一次托管输入，向每个 CLI 测试传入相同的 `--assembly`。例如，下面两个命令分别生成 watchOS 的 ILP32 与 LP64 设备包。使用完整 PAL 的独立测试见 [ApplePal](../ApplePal/README.md#扩展平台)。
+
+```sh
+dotnet build evaluation/Apple/Probe -c Release -m:1 -o artifacts/probe-input
+python3 -B "$check" --tool "$tool" --external "$watch" --rid watchos-arm64_32 \
+  --assembly artifacts/probe-input/Probe.dll --xcode --report artifacts/proof/ilp32.json
+python3 -B "$check" --tool "$tool" --external "$watch64" --rid watchos-arm64 \
+  --assembly artifacts/probe-input/Probe.dll --report artifacts/proof/lp64.json
+```
+
+`--report` 记录实际 Mach-O 文件头中的魔数、CPU 类型、子类型和位宽，另记镜像、CoreLib、PAL 和设备 IPA 的 SHA-256。CLI 路径还记录输入程序集摘要。执行日志放在相邻的 `.logs` 目录。设备只接受构建与检查。设备样例要求签名设置为 `off`，包内不能有描述文件和签名资源目录。链接器自动添加的临时签名不代表具有开发或分发身份。
 
 ## 原生库
 
@@ -88,7 +100,17 @@ python3 -B "$lib" --libraries-only --tool "$tool" --external "$watch" \
   --rid watchos-arm64_32
 ```
 
-Mac Catalyst arm64 和 iOS、tvOS、visionOS、watchOS 的 arm64 模拟器均运行了三个客户端。模拟器使用 `simctl spawn`，全部客户端共用同一台临时设备，退出后立即关机并删除。watchOS arm64_32 的三个客户端仅做编译、链接和镜像检查。
+Mac Catalyst、tvOS 模拟器、watchOS 模拟器的 arm64 和 x64，以及 macOS、iOS 模拟器和 visionOS 模拟器的 arm64 均运行了三个客户端。模拟器使用 `simctl spawn`，全部客户端共用同一台临时设备，退出后立即关机并删除。tvOS 和 visionOS 真机 arm64、watchOS 真机 arm64 和 arm64_32 的三个客户端仅做编译、链接和镜像检查。
+
+## 官方平台项目与绑定
+
+[静态引用](../AppleSdk/README.md#多目标项目与静态原生库)在同一份 XCFramework 中放入相同 CPU、符号相同而返回值不同的切片。逐字节校验 macios 的选择，同时核对强制加载、弱链接、反射保留项及权限。Catalyst ARM64 返回 54，tvOS ARM64 模拟器返回 55。tvOS 设备目标完成 Xcode 链接和签名状态检查。
+
+[动态 Framework 测试](../AppleSdk/EMBEDDED.md)使用独立 Objective-C 绑定项目。应用直接调用 Origin，再通过 Relay 调用 Origin 并从 Relay 自身读取资源。两次构建之间只删 Origin 的同名资源，验证变更、签名和设备 IPA。Catalyst 与 tvOS 模拟器各在 arm64 和 x64 执行。Catalyst 还分别用 Ninja 和 Xcode 检查版本化 Framework，验证本地临时签名的应用能实际装载动态库。tvOS 设备目标已链接并检查 IPA。macOS 库替换 Catalyst 库、tvOS 设备和模拟器库互换均被拒绝。
+
+作为对照，macOS arm64 和 iOS arm64 模拟器对静态、动态两种输入分别返回 53 和 52。iOS arm64 的设备项目均完成 Xcode 链接和未配置身份的包检查。没有使用开发或分发证书。Catalyst 嵌入库的本地临时签名与团队身份采用不同的 [Xcode 构建设置](../../docs/APPLE.md#原生依赖资源与签名)。
+
+[UIKit HTTP 处理器](../AppleSdk/README.md#uikit-http-处理器)在 Mac Catalyst、tvOS 模拟器和 iOS 模拟器的 arm64 环境各完成 8 次请求。默认 `NSUrlSessionHandler` 与显式选用的 `SocketsHttpHandler` 均覆盖 UIKit 与无界面入口、两种 GC，逐次核对响应、线程与请求次数。Catalyst 无界面入口经 Launch Services 启动。
 
 ## Flipside
 
@@ -110,3 +132,15 @@ Mac Catalyst arm64 和 iOS、tvOS、visionOS、watchOS 的 arm64 模拟器均运
 - 多目标 [AppleUI](../AppleSdk/AppleUI/) 项目另通过 `dotnet msbuild -t:WindAOT` 分别指定官方平台 TFM、RID 和所选 SDK 版本。Mac Catalyst 与 tvOS 模拟器取得 `Palette selected Tide` 回调，tvOS 真机项目完成 Xcode 导出和 IPA 校验。
 - 重新编译 75 份 CoreLib，13 个新增目标重复构建摘要一致。48 个依赖包重新审计后，候选版本锁与仓库文件逐字节一致。10 个 Apple 官方对照全部匹配。全矩阵的两项 Linux Bionic 声明差异与[既有记录](../../tools/Bcl/CoreLib/README.md#evidence-and-controls)一致，对应 Linux 对照均匹配。
 - 同一份 `BclAbi.dll` 的静态转换中，64 个源码目标和全部 24 个官方目标通过。其余 11 个源码目标在缺少原生 PAL 时按预期拒绝。visionOS 和 watchOS 补齐外部 PAL 后的 8 个目标全部通过。另以 20 组真实 Mach-O 对象做反向检查，覆盖相同 CPU 的不同平台及同一平台的不同 ABI。
+- 对照起始提交 `d4f66e38`，重建的 62 份原有 CoreLib 的 SHA-256、原有依赖清单和 IL 层均未改变。合入 `1cb3ca9d` 后又在 Catalyst arm64 上运行了 [MemoryMappedFileModes](../BclTests/MemoryMappedFileModes/)、[CultureIetfTag](../BclTests/CultureIetfTag/)、[WaitAllEnumerable](../BclTests/WaitAllEnumerable/) 和 [FrameworkTypeAttributes](../BclTests/FrameworkTypeAttributes/)。四项输出都与 .NET 宿主和仓库基准逐字节相同。
+- [既有 Apple 低版本路径](LEGACY.md)另测了 macOS 12.0 arm64 静态库和原生宿主，实际运行两种 GC。macOS 10.9 i386 用 SDK 10.13 完成链接，iOS 7.0 armv7 和 arm64 用 SDK 9.3 完成应用及 IPA 检查。iOS x64 模拟器产物用 SDK 27.3 编译、链接，本机安装的 iOS 27.2 模拟器只提供 arm64。这四组没有执行。
+
+### 非 Apple 回归
+
+| 平台 | 产物与范围 | 实际执行 |
+| --- | --- | --- |
+| Linux arm64、x64 | 同一份 [BclAbi](../BclAbi/) 使用 Zig 0.14.1 的 glibc 2.28 目标交叉链接，检查 ELF 架构、依赖和版本化符号 | 两者均输出 `PASS BCL ABI`。使用 Apple Virtualization 的 Debian arm64 临时虚拟机，x64 经 Linux Rosetta 执行 |
+| Windows x86、x64、arm64 | 同一份 BclAbi 在临时导出副本中用 llvm-mingw UCRT 交叉链接，核对 PE 机器类型、位宽、导入和子系统版本。x86 和 x64 为 6.1，arm64 为 10.0 | 没有运行。Mac 上没有 MSVC，交叉编译只在副本中替换了部署参数脚本，未覆盖正式 MSVC 构建 |
+| Android armeabi-v7a、arm64-v8a、x86、x86_64 | [AndroidRuntime](../AndroidRuntime/) 使用 NDK r27c、API 24 编译及链接四份 JNI 共享库，核对 ELF、JNI 入口和导出。64 位库的 LOAD 段对齐均至少 16 KiB | 没有在 Android 上安装或运行 |
+
+Linux x64 的 Zig 编译命令另外传入 `-mevex512` 以编译带独立目标属性的指令集函数。没有全局开启 AVX、AVX2 或 AVX512F。以上交叉编译设置仅用于本机回归，未改变产品默认配置。可用 [check_native.py](../RuntimePacks/check_native.py) 的 `--inspect-only` 检查二进制，或传入 `--runner` 核对真实输出。

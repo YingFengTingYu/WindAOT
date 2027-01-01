@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,16 @@ SLICES = {
     "watchossimulator": ("watchsimulator", 9, [4]),
 }
 
+# CPU type, base subtype, magic of a little-endian single-architecture image.
+# AArch64 ILP32 uses MH_MAGIC even though the instruction set is 64-bit.
+MACH_CPUS = {
+    "x86": (7, 3, 0xfeedface),
+    "x64": (0x01000007, 3, 0xfeedfacf),
+    "armv7k": (12, 12, 0xfeedface),
+    "arm64_32": (0x0200000c, 1, 0xfeedface),
+    "arm64": (0x0100000c, 0, 0xfeedfacf),
+}
+
 
 def digest(path):
     with path.open("rb") as source:
@@ -40,6 +51,10 @@ def digest(path):
 
 
 def inspect_image(image, cpu, platform, minimum, sdk):
+    with image.open("rb") as stream:
+        magic, kind, subtype, filetype = struct.unpack("<4I", stream.read(16))
+    require(filetype == 2 and (kind, subtype & 0xffffff, magic) == MACH_CPUS[cpu],
+            f"Expected a {cpu} Mach-O executable, got {magic:#x} cpu={kind:#x}/{subtype:#x} filetype={filetype}")
     arch = {"x64": "x86_64", "x86": "i386"}.get(cpu, cpu)
     require(run("xcrun", "lipo", "-archs", image).stdout.strip() == arch, "Wrong native architecture")
     output = run("xcrun", "otool", "-l", image).stdout
@@ -56,6 +71,8 @@ def inspect_image(image, cpu, platform, minimum, sdk):
         require(system == platform, command)
     require(version(re.search(r"\b(?:minos|version)\s+([\d.]+)", command)[1]) == version(minimum)
             and version(re.search(r"\bsdk\s+([\d.]+)", command)[1]) == version(sdk), command)
+    return dict(magic=f"0x{magic:08x}", cpuType=f"0x{kind:08x}", cpuSubtype=subtype,
+                headerBits=32 if magic == 0xfeedface else 64)
 
 
 def inspect_product(project, build, rid, name, root=None):
@@ -120,10 +137,10 @@ def inspect_product(project, build, rid, name, root=None):
         require(manifest.get("WKApplication") and manifest.get("WKWatchOnly")
                 and "WKCompanionAppBundleIdentifier" not in manifest, "Missing single-target watch-only app")
     image = app / ("MacOS" if mac else "") / name
-    inspect_image(image, cpu, platform, minimum, sdk_version)
+    header = inspect_image(image, cpu, platform, minimum, sdk_version)
     require(not any(bundle.rglob("*.dll")), "Managed assembly in native bundle")
     pack = info["runtimePack"]
-    report = dict(rid=rid, machPlatform=platform, bits=bits, sdk=actual, minimum=minimum,
+    report = dict(rid=rid, machPlatform=platform, machHeader=header, bits=bits, sdk=actual, minimum=minimum,
                   compiled=True, linked=True, ran=False, ipa=False, imageSha256=digest(image),
                   bcl=pack["origin"], coreLibSha256=pack["coreLibSha256"], palSha256=pack["palSha256"])
     if device:
