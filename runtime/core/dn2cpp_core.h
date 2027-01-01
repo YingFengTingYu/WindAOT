@@ -21,6 +21,9 @@
 #include <type_traits>
 #include <limits>
 #include <string>
+#if defined(_MSVC_STL_VERSION)
+#include <algorithm>
+#endif
 #include "dn2cpp_atomic_word.h"
 #include "dn2cpp_metadata.h"
 #include "dn2cpp_wide_product.h"
@@ -8446,6 +8449,16 @@ DN2CPP_NOINLINE int32_t dn2cpp_scan_first(const T* p, int32_t start, int32_t cou
                 return start + i;
         return -1;
     }
+#if defined(_MSVC_STL_VERSION)
+    // MSVC unrolls the block reduction into scalar compares. Its STL has
+    // vectorized find for contiguous integral ranges with a bounded tail.
+    if (Equal && std::is_integral<T>::value && !std::is_same<T, bool>::value)
+    {
+        const T* end = p + count;
+        const T* match = std::find(p, end, value);
+        return match == end ? -1 : start + static_cast<int32_t>(match - p);
+    }
+#endif
     while (i < count - 16 && !dn2cpp_scan_block_any<Equal>(p + i, value))
         i += 16;
     if (i > count - 16)
