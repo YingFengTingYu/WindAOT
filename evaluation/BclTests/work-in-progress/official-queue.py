@@ -36,7 +36,9 @@ def item(row):
  report=w/'report.json'
  if report.exists():
   old=json.loads(report.read_text())
-  if old.get('state') not in ('started','managed_built','exported'): return
+  if old.get('state') not in ('started','managed_built','exported') and ('--retry-incomplete' not in sys.argv or old.get('state') not in ('managed_restore_failed','managed_build_failed','managed_reference_no_xml','native_reference_missing')): return
+  if '--retry-incomplete' in sys.argv:
+   (w/'previous-report.json').write_text(report.read_text())
  d={'project':project,'assembly':name,'tfm':tfm,'target':'linux-x64','state':'started','phases':{}}
  def save(state=None):
   if state:d['state']=state
@@ -54,7 +56,9 @@ def item(row):
   if 'Unable to find package' not in log.read_text(errors='replace'):break
   phase(f'fetch-packages-{i}',['python3',root/'fetch-graph.py',log],timeout=300)
  if e!=0:save('managed_restore_failed');return
- if phase('managed-build',cmd+['-p:BuildProjectReferences=false','-t:Build'],timeout=300)!=0:save('managed_build_failed');return
+ if phase('managed-build',cmd+['-p:BuildProjectReferences=false','-t:Build'],timeout=300)!=0:
+  if phase('build-support-projects',['python3',root/'support-projects.py',project,tfm],timeout=1200)!=0:save('managed_build_failed');return
+  if phase('managed-build-retry',cmd+['-p:BuildProjectReferences=false','-t:Build'],timeout=300)!=0:save('managed_build_failed');return
  # Official runner is compiled through the upstream project file.
  dirs=[p for p in (root/'official-runtime/artifacts/bin').glob('**/publish') if p.parent.name==tfm and (p/(name+'.dll')).exists()]
  if not dirs:save('managed_output_missing');return
@@ -67,7 +71,8 @@ def item(row):
  try:d['reference']=stats(w/'reference.xml')
  except Exception as ex:d['reference_parse_error']=str(ex)
  save()
- if not d.get('reference'):save('managed_reference_no_xml');return
+ # Keep native export independent of reference timeout. Missing reference is an incomplete comparison, not a pass.
+ if not d.get('reference'): d['reference_incomplete']=True;save()
  descriptor=ET.Element('linker')
  ET.SubElement(descriptor,'assembly',fullname=name,preserve='all')
  ass=ET.SubElement(descriptor,'assembly',fullname='xunit.execution.dotnet')
@@ -79,7 +84,12 @@ def item(row):
  if p.exists():descriptors+=['--rdxml',p]
  if phase('wind-export',[root/'dotnet/dotnet',compiler,dll,'-o',w/'export','--platform','linux','--target','x64','--runtime-pack',root/'packs/linux-x64','--invariant-globalization','false','--jobs','3',*descriptors],timeout=600)!=0:save('export_failed');return
  save('exported')
- if phase('configure',['cmake','-S',w/'export','-B',w/'build','-G','Ninja','-DCMAKE_BUILD_TYPE=Release'],timeout=300)!=0:save('configure_failed');return
+ runtime=root/'unsafe-official-run/build/dn2cpp-targets.cmake'
+ cfg=['cmake','-S',w/'export','-B',w/'build','-G','Ninja','-DCMAKE_BUILD_TYPE=Release']
+ if runtime.exists():
+  if phase('configure-shared-runtime',cfg+['-DDN2CPP_RUNTIME_EXPORT='+str(runtime)],timeout=300)!=0:
+   if phase('configure',cfg+['-DDN2CPP_RUNTIME_EXPORT='],timeout=300)!=0:save('configure_failed');return
+ elif phase('configure',cfg,timeout=300)!=0:save('configure_failed');return
  if phase('native-build',['cmake','--build',w/'build','-j','4'],timeout=1800)!=0:save('native_build_failed');return
  exe=w/'build/bin'/name
  d['elf_sha256']=hashlib.sha256(exe.read_bytes()).hexdigest() if exe.exists() else None
@@ -88,8 +98,8 @@ def item(row):
  try:d['native']=stats(w/'native.xml')
  except Exception as ex:d['native_parse_error']=str(ex)
  if d.get('native'):
-  d['method_multiplicity_status_match']=d['native']['by_method']==d['reference']['by_method']
-  save('native_match' if d['method_multiplicity_status_match'] and d['phases']['native']['exit']==0 else 'native_differences')
+  d['method_multiplicity_status_match']=bool(d.get('reference')) and d['native']['by_method']==d['reference']['by_method']
+  save('native_match' if d['method_multiplicity_status_match'] and d['phases']['native']['exit']==0 else ('native_reference_missing' if not d.get('reference') else 'native_differences'))
  else:save('native_no_xml')
  # Retain raw XML and receipts, remove only this generated build and source.
  for child in ('export','build'):

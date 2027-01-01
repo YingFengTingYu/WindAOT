@@ -13,6 +13,7 @@ for p in root.rglob('*.nuget.dgspec.json'):
 if len(sys.argv)>1:
  s=pathlib.Path(sys.argv[1]).read_text()
  missing=set(re.findall(r'Unable to find package ([\w.\-]+)\. No packages',s))
+ missing.update(re.findall(r'depends on ([\w.\-]+) \(>=[^)]+\) but .*? was not found',s))
  deps={d for d in deps if d[0].lower() in {m.lower() for m in missing}}
  for p in packages.glob('*.nupkg'):
   try:
@@ -23,6 +24,7 @@ if len(sys.argv)>1:
       deps.add((el.get('id'),el.get('version')))
   except Exception: continue
 feeds=['https://api.nuget.org/v3-flatcontainer','https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-eng/nuget/v3/flat2','https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet11/nuget/v3/flat2','https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-tools/nuget/v3/flat2','https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public/nuget/v3/flat2']
+feeds += [f"https://pkgs.dev.azure.com/dnceng/public/_packaging/{n}/nuget/v3/flat2" for n in ("dotnet-libraries","dotnet-libraries-transport","dotnet10","dotnet10-transport","dotnet11-transport","darc-pub-dotnet-dotnet-2900cad7")]
 def get(pair):
  n,v=pair
  if not v:return
