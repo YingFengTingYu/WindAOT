@@ -154,3 +154,12 @@ The Linux/Bionic-only PAL now selects those kernel interfaces where available,
 with checked Bionic time32 fallbacks on older kernels. Android app behavior,
 glibc, musl and 64-bit Bionic PAL paths are unchanged. Actual 32-bit WindAOT
 application regression is pending.
+
+The built-in 32-bit Bionic PAL also implements the explicit unsupported named
+cross-process mutex ABI from upstream `pal_crossprocessmutex_unsupported.c`
+(dotnet/runtime pinned commit ee358105ac01d75539f3b08a5afd8230664af4ff). ARM32
+and x86 independent native controls verified Size=1, Init/Acquire/Release/
+Destroy=PAL EINVAL and IsAbandoned=false. This preserves the upstream
+unsupported contract and avoids missing link symbols; it is not working
+cross-process locking. The 64-bit targets still use their existing bundled
+upstream PAL. Android and other Linux libc implementations are unchanged.

@@ -124,6 +124,25 @@ void SystemNative_LowLevelCrossProcessMutex_SetAbandoned(SharedMutex* m, uint8_t
     __atomic_store_n(&m->abandoned, value, __ATOMIC_RELAXED);
 }
 }
+#elif !defined(__LP64__)
+// The source-built 32-bit Linux Bionic packs have no bundled System.Native
+// archive. Supply the same explicit unsupported contract as upstream
+// pal_crossprocessmutex_unsupported.c (MIT, .NET Foundation). This does not
+// implement a robust mutex; managed callers receive PAL EINVAL on use.
+#include "platform/dn2cpp_unix_errno.h"
+namespace { struct SharedMutex { bool dummy; }; }
+extern "C"
+{
+int32_t SystemNative_LowLevelCrossProcessMutex_Size() { return sizeof(SharedMutex); }
+int32_t SystemNative_LowLevelCrossProcessMutex_Init(SharedMutex*) { return dn2cpp_pal_error_from_platform(EINVAL); }
+int32_t SystemNative_LowLevelCrossProcessMutex_Acquire(SharedMutex*, int32_t) { return dn2cpp_pal_error_from_platform(EINVAL); }
+int32_t SystemNative_LowLevelCrossProcessMutex_Release(SharedMutex*) { return dn2cpp_pal_error_from_platform(EINVAL); }
+int32_t SystemNative_LowLevelCrossProcessMutex_Destroy(SharedMutex*) { return dn2cpp_pal_error_from_platform(EINVAL); }
+void SystemNative_LowLevelCrossProcessMutex_GetOwnerProcessAndThreadId(SharedMutex*, uint32_t*, uint64_t*) { }
+void SystemNative_LowLevelCrossProcessMutex_SetOwnerProcessAndThreadId(SharedMutex*, uint32_t, uint64_t) { }
+uint8_t SystemNative_LowLevelCrossProcessMutex_IsAbandoned(SharedMutex*) { return 0; }
+void SystemNative_LowLevelCrossProcessMutex_SetAbandoned(SharedMutex*, uint8_t) { }
+}
 #endif
 
 #endif // Linux non-Android
