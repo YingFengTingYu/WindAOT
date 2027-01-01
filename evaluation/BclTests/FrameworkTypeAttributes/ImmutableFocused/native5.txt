@@ -1,0 +1,9 @@
+PASS RandomOperationsTest
+PASS AddRangeBalanceTest
+PASS InsertBalanceTest
+PASS InsertRangeRandomBalanceTest
+PASS ExceptTest
+PASS UnionTest
+PASS IntersectTest
+PASS SymmetricExceptTest
+PASS DoesNotCacheContents

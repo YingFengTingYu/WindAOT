@@ -1,0 +1,12 @@
+--reflection-root
+System.Collections.Immutable.ImmutableList`1[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable
+--reflection-root
+System.Collections.Immutable.ImmutableList`1+Node[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable
+--reflection-root
+System.Collections.Immutable.ImmutableList`1+Builder[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable
+--reflection-root
+System.Collections.Immutable.ImmutableSortedSet`1[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable
+--reflection-root
+System.Collections.Immutable.ImmutableSortedSet`1+Node[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable
+--reflection-root
+System.Collections.Immutable.ImmutableSortedSet`1+Builder[[System.Int32, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Collections.Immutable

@@ -1,0 +1,5 @@
+# Typed framework attributes on explicitly retained types
+
+An explicitly retained framework type must preserve matching typed custom-attribute rows. Do not make all framework attributes reachable. The probe reads the real DebuggerTypeProxyAttribute on ImmutableSortedSet<int>.Builder and then constructs its closed debugger proxy, accesses Contents and verifies existence. Linux x64 CoreCLR 11.0.1/native outputs match exactly (8 lines; exit 0; SHA-256 `926a8b28293acdd11e914c1e605e45ecb661450574b5832040234c3d5afbe09d`).
+
+The focused adapter calls the 9 failing methods in the unmodified official System.Collections.Immutable.Tests assembly from dotnet/runtime `ee358105ac01d75539f3b08a5afd8230664af4ff`. Explicit test-only reflection roots and runtime directives are included. All 9 statements pass on CoreCLR and WindAOT native (exit 0; identical SHA-256 `f21af1195efef06894e67b767edd15f06654ed25d8e389fc554c4b488d4d6e6c`). The complete official project is not yet confirmed by this focused result.
