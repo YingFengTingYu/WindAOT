@@ -2926,11 +2926,18 @@ internal sealed partial class MethodCompiler : IEvalStack
         return true;
     }
 
-    private FieldInfo ReflectionStaticFieldAlias(FieldInfo field) =>
-        field.DeclaringClass.FullName == "System.Type" && field.Name == "Missing"
-            && field.DeclaringClass.Module.AssemblyName is "System.Private.CoreLib" or "mscorlib"
-        ? _c.ReflectionMissingValue ?? throw new InvalidOperationException("Type.Missing was not reached as Missing.Value.")
-        : field;
+    private FieldInfo ReflectionStaticFieldAlias(FieldInfo field)
+    {
+        if (field.DeclaringClass.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib")) return field;
+        return (field.DeclaringClass.FullName, field.Name) switch
+        {
+            ("System.Type", "Missing") => _c.ReflectionMissingValue
+                ?? throw new InvalidOperationException("Type.Missing was not reached as Missing.Value."),
+            ("System.Convert", "DBNull") => _c.ReflectionDBNullValue
+                ?? throw new InvalidOperationException("Convert.DBNull was not reached as DBNull.Value."),
+            _ => field,
+        };
+    }
 
     /// <summary>A shared body's address expression for a placeholder-bearing
     /// class's static field: the per-instantiation storage address out of an

@@ -1,0 +1,9 @@
+{
+  "target": "linux-x64",
+  "output_lines": 9,
+  "exact_match": true,
+  "reference_sha256": "7aca206bdcb320569bb6e7be68ec5ffab4309d1ba97c8c37975a85297fba0a28",
+  "native_sha256": "7aca206bdcb320569bb6e7be68ec5ffab4309d1ba97c8c37975a85297fba0a28",
+  "native_exit": 0,
+  "coverage": "DBNull.Value, Convert.DBNull, boxed values, null, and custom IConvertible.GetTypeCode dispatch"
+}

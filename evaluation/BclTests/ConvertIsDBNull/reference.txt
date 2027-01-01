@@ -1,0 +1,9 @@
+True:DBNull
+False:Int32
+False:Boolean
+False:Char
+False:Double
+False:Empty
+False:Object
+True:DBNull
+False:Int32

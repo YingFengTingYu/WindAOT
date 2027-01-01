@@ -31,7 +31,7 @@ internal static class ConvertManagedBodyContract
             or "ThrowInt64OverflowException" or "ThrowUInt64OverflowException";
 
     internal static bool IsName(string? owner, string name) =>
-        owner == "System.Convert" && (name is "GetTypeCode" or "ChangeType" or "DefaultToType" or "ToDecimal" or "ToDateTime"
+        owner == "System.Convert" && (name is "GetTypeCode" or "IsDBNull" or "ChangeType" or "DefaultToType" or "ToDecimal" or "ToDateTime"
             || PrimitiveResult(name) != 0 || IsOverflowHelper(name));
 
     // Use the same checked CoreLib entry points for dependency discovery and code generation.
@@ -93,6 +93,8 @@ internal static class ConvertManagedBodyContract
         bool match = name switch
         {
             "GetTypeCode" => count == 1 && Named(SignatureTypeKind.ValueType, "TypeCode")
+                && Primitive(SignatureTypeCode.Object),
+            "IsDBNull" => count == 1 && Primitive(SignatureTypeCode.Boolean)
                 && Primitive(SignatureTypeCode.Object),
             "ChangeType" => count is 2 or 3 && Primitive(SignatureTypeCode.Object) && Primitive(SignatureTypeCode.Object)
                 && Target() && (count == 2 || Named(SignatureTypeKind.Class, "IFormatProvider")),

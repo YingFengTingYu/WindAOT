@@ -1258,22 +1258,33 @@ internal sealed partial class Compilation
 
     private void ReachParameterDefaultSentinels()
     {
-        if (ReflectionDBNullValue != null) return;
-        var owner = FindClassByFullName("System.DBNull");
-        if (owner?.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib")) return;
-        EnsureCompleted(owner);
-        ReflectionDBNullValue = owner.Fields.FirstOrDefault(f => f.IsStatic && f.Name == "Value");
+        if (ReflectionDBNullValue != null && ReflectionMissingValue != null) return;
+        if (ReflectionDBNullValue == null)
+        {
+            var owner = FindClassByFullName("System.DBNull");
+            if (owner?.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib")) return;
+            EnsureCompleted(owner);
+            ReflectionDBNullValue = owner.Fields.FirstOrDefault(f => f.IsStatic && f.Name == "Value");
+        }
         if (ReflectionDBNullValue == null) return;
-        ReachCctor(owner);
+        ReachCctor(ReflectionDBNullValue.DeclaringClass);
         ReachCctor(ReflectionMissingOwner());
     }
 
     private ClassInfo ReflectionStaticFieldOwner(ClassInfo owner, string name)
     {
-        if (owner.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib")
-            || (owner.FullName, name) is not (("System.Type", "Missing") or ("System.Reflection.Missing", "Value")))
+        if (owner.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib"))
             return owner;
-        return ReflectionMissingOwner();
+        if ((owner.FullName, name) is ("System.Convert", "DBNull"))
+        {
+            // CoreLib's public readonly sentinel is initialized to DBNull.Value.
+            ReachParameterDefaultSentinels();
+            return ReflectionDBNullValue?.DeclaringClass
+                ?? throw new NotSupportedException("Convert.DBNull requires the loaded DBNull.Value definition.");
+        }
+        if ((owner.FullName, name) is ("System.Type", "Missing") or ("System.Reflection.Missing", "Value"))
+            return ReflectionMissingOwner();
+        return owner;
     }
 
     private ClassInfo ReflectionMissingOwner()
