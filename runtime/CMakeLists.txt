@@ -843,6 +843,18 @@ else()
             # Bionic NDK profiles do not necessarily declare GNU qsort_r.
             # Use the same existing Zstd fallback as Android.
             target_compile_definitions(dn2cpp_zstd PRIVATE ZSTD_USE_C90_QSORT=1)
+        elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "musl")
+            # Older musl lacks GNU qsort_r. Detect the actual target headers and
+            # link library, rather than pinning a compiler or libc version.
+            include(CheckSymbolExists)
+            include(CMakePushCheckState)
+            cmake_push_check_state(RESET)
+            set(CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
+            check_symbol_exists(qsort_r "stdlib.h" DN2CPP_MUSL_HAS_QSORT_R)
+            cmake_pop_check_state()
+            if(NOT DN2CPP_MUSL_HAS_QSORT_R)
+                target_compile_definitions(dn2cpp_zstd PRIVATE ZSTD_USE_C90_QSORT=1)
+            endif()
         endif()
         list(APPEND _rt_export_targets dn2cpp_zstd)
     endif()
