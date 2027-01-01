@@ -3676,6 +3676,7 @@ Dn2CppString* dn2cpp_reflection_handle_tostring(Dn2CppObject* member);
 // carry the real word (ilAttrs); hand-written/synthetic type-infos synthesize a
 // best-effort word from the flags bits (visibility Public — every hand-written
 // handle is a public BCL type — plus Sealed/Interface/Abstract).
+void dn2cpp_set_runtime_type_attrs(const Dn2CppTypeInfo* ti, const char* name, int32_t attrs);
 int32_t dn2cpp_type_il_attrs(const Dn2CppTypeInfo* ti);
 int32_t dn2cpp_type_is_public(const Dn2CppTypeInfo* ti);
 int32_t dn2cpp_type_is_not_public(const Dn2CppTypeInfo* ti);
