@@ -1,0 +1,9 @@
+PASS RandomOperationsTest
+PASS AddRangeBalanceTest
+PASS InsertBalanceTest
+PASS InsertRangeRandomBalanceTest
+PASS ExceptTest
+PASS UnionTest
+PASS IntersectTest
+PASS SymmetricExceptTest
+FAIL DoesNotCacheContents System.NullReferenceException Object reference not set to an instance of an object.
