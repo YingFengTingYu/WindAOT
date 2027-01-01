@@ -1,0 +1,143 @@
+{
+  "input": "08860a4cc9fb14502810bc4ab3e623daa416e0a70d7e5222a720d4e0dc337c4d",
+  "native": "c4f58e59cfc42bfc9c428bd79483c9ad0b93489f96532b62e903cdd6ba21e417",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 10,
+  "variants": {
+    "tracepack": {
+      "sha256": "68af29dd0238eae7ab666aa6893f9dc0aa610afb1355d4f94d86db0ad679bb12",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "chunks": {
+      "sha256": "1eec25ff0226e50a7ca3647ec4ccec585e43b93580578dc7ac52ac9512bf5dfb",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "strcopy": {
+      "sha256": "700ea84fb6c572c4e67264b46b0ca41f2d1fe4f187d64e244d9c532244e9c004",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "builder_short": [
+      -1770101170535484165,
+      -704284519054675258
+    ],
+    "builder_format": [
+      -1770101170535484165,
+      -704284519054675258
+    ],
+    "builder_literals": [
+      197728,
+      334122736
+    ],
+    "builder_variable": [
+      197728,
+      334122736
+    ],
+    "builder_long": [
+      268244,
+      214933921
+    ],
+    "builder_edit": [
+      268002,
+      214740255
+    ],
+    "builder_reuse": [
+      268244,
+      214933921
+    ],
+    "builder_index": [
+      73722120,
+      16218866400
+    ]
+  },
+  "work": {
+    "builder_short": 6000,
+    "builder_format": 6000,
+    "builder_literals": 2400,
+    "builder_variable": 2400,
+    "builder_long": 800,
+    "builder_edit": 800,
+    "builder_reuse": 800,
+    "builder_index": 220
+  },
+  "median_ms": {
+    "builder_short": {
+      "native": 37.99495,
+      "coreclr": 26.205849999999998,
+      "tracepack": 38.5626,
+      "chunks": 41.759,
+      "strcopy": 39.224000000000004
+    },
+    "builder_format": {
+      "native": 58.62365,
+      "coreclr": 50.24295,
+      "tracepack": 94.8227,
+      "chunks": 95.9438,
+      "strcopy": 90.70830000000001
+    },
+    "builder_literals": {
+      "native": 67.77995,
+      "coreclr": 29.8289,
+      "tracepack": 142.95409999999998,
+      "chunks": 143.2119,
+      "strcopy": 127.4399
+    },
+    "builder_variable": {
+      "native": 78.7465,
+      "coreclr": 80.20070000000001,
+      "tracepack": 139.71895,
+      "chunks": 142.51704999999998,
+      "strcopy": 129.1397
+    },
+    "builder_long": {
+      "native": 112.9527,
+      "coreclr": 105.3152,
+      "tracepack": 96.89405,
+      "chunks": 54.12205,
+      "strcopy": 97.3971
+    },
+    "builder_edit": {
+      "native": 111.71940000000001,
+      "coreclr": 105.51015000000001,
+      "tracepack": 117.11715,
+      "chunks": 110.39025000000001,
+      "strcopy": 117.09710000000001
+    },
+    "builder_reuse": {
+      "native": 66.9155,
+      "coreclr": 63.00035,
+      "tracepack": 29.5561,
+      "chunks": 30.533549999999998,
+      "strcopy": 29.040750000000003
+    },
+    "builder_index": {
+      "native": 101.95644999999999,
+      "coreclr": 136.155,
+      "tracepack": 39.75085,
+      "chunks": 40.7473,
+      "strcopy": 39.537800000000004
+    }
+  }
+}

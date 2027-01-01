@@ -1,0 +1,71 @@
+{
+  "input": "ed49d1e2c192eaa42b7ec70e44d3c1e9cec40a20b835d172b426c189dc687bee",
+  "native": "cd7f287f2fffa5fc9afdbdea2d40397c09c6e795c33af852d44d2f12b60326f1",
+  "affinity": 8,
+  "incremental": 0,
+  "rounds": 10,
+  "variants": {
+    "depfix": {
+      "sha256": "cdf47ceafda8071dd6c908e40e34fdce1b8ca75d8901e9ce5dfc569f200412e7",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "sbtail": {
+      "sha256": "28068a2d3d88706da993e5191dc46d0c0cdca4a7119c3a8110b86b3efe17e0e1",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "sbbit": {
+      "sha256": "8abbfac30af6fdfd9dfd6fc985e64a4c3e5744dbc10133b98fba466ab55dbffa",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "builder_short": [
+      -1770101170535484165,
+      -704284519054675258
+    ],
+    "builder_format": [
+      -1770101170535484165,
+      -704284519054675258
+    ]
+  },
+  "work": {
+    "builder_short": 6000,
+    "builder_format": 6000
+  },
+  "median_ms": {
+    "builder_short": {
+      "native": 39.24205,
+      "coreclr": 27.496650000000002,
+      "depfix": 43.494150000000005,
+      "sbtail": 40.882149999999996,
+      "sbbit": 40.76675
+    },
+    "builder_format": {
+      "native": 60.310900000000004,
+      "coreclr": 52.700500000000005,
+      "depfix": 96.138,
+      "sbtail": 97.46735,
+      "sbbit": 93.45384999999999
+    }
+  }
+}

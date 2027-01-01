@@ -1,0 +1,86 @@
+{
+  "input": "a3d1a3cb57874e5570720b9ebf6c01aa38126a101eba664768186e3c7a6546bb",
+  "native": "58b076013aaa2b53bcc6e0338ec8adbb390b7b453545af7a1152a16f1be5e274",
+  "affinity": 8,
+  "incremental": 0,
+  "rounds": 12,
+  "variants": {
+    "sitefix": {
+      "sha256": "99292901fbef11e999b9671930286c72ca568becc9e32aa60282c4efb4002e8c",
+      "tool": "0.3.0-preview.2+6fa2a2fa8a44d164a0a1b5121256bb85bbb15234",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "guardfix": {
+      "sha256": "6abcb98465022fce2f5d4ebe4e42ff61a24dafdaab6aace3620fec00a0fb5ccb",
+      "tool": "0.3.0-preview.2+6fa2a2fa8a44d164a0a1b5121256bb85bbb15234",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "newarray": [
+      100000,
+      800000000
+    ],
+    "binarytrees": [
+      14985902,
+      29971804
+    ],
+    "addarray": [
+      1,
+      6000
+    ],
+    "append": [
+      275111,
+      220088800
+    ]
+  },
+  "work": {
+    "newarray": 8000,
+    "binarytrees": 2,
+    "addarray": 6000,
+    "append": 800
+  },
+  "median_ms": {
+    "newarray": {
+      "native": 27.81355,
+      "coreclr": 27.76165,
+      "sitefix": 143.39645000000002,
+      "guardfix": 125.31524999999999
+    },
+    "binarytrees": {
+      "native": 149.36880000000002,
+      "coreclr": 105.637,
+      "sitefix": 182.79739999999998,
+      "guardfix": 184.0229
+    },
+    "addarray": {
+      "native": 78.1477,
+      "coreclr": 78.96355,
+      "sitefix": 124.05799999999999,
+      "guardfix": 126.3056
+    },
+    "append": {
+      "native": 50.42635,
+      "coreclr": 30.68505,
+      "sitefix": 159.1457,
+      "guardfix": 170.6782
+    }
+  }
+}

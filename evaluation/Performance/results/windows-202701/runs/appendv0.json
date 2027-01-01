@@ -1,0 +1,59 @@
+{
+  "input": "a3d1a3cb57874e5570720b9ebf6c01aa38126a101eba664768186e3c7a6546bb",
+  "native": "58b076013aaa2b53bcc6e0338ec8adbb390b7b453545af7a1152a16f1be5e274",
+  "affinity": 8,
+  "incremental": 0,
+  "rounds": 10,
+  "variants": {
+    "tracepack": {
+      "sha256": "e27ed8c18fa516617e947b64bab8a97dbb488d0e1cd4fa68dd881dcaac3e5987",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "chunks": {
+      "sha256": "6d5861fed94b8ec8eec8802430906fa37fbd9acdbdd2d1b5a229298120fb2c1f",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "strcopy": {
+      "sha256": "20576e8ce9157bded7061427a7aea971eb7ca11824fcb2331a4966fd8b320427",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "append": [
+      275111,
+      220088800
+    ]
+  },
+  "work": {
+    "append": 800
+  },
+  "median_ms": {
+    "append": {
+      "native": 55.901650000000004,
+      "coreclr": 33.1771,
+      "tracepack": 144.282,
+      "chunks": 77.792,
+      "strcopy": 136.35070000000002
+    }
+  }
+}

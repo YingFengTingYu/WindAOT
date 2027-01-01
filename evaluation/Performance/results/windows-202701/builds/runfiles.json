@@ -1,0 +1,593 @@
+{
+  "cmake": "cmake version 4.3.1-msvc1",
+  "project": {
+    "files": 18,
+    "total_bytes": 279501,
+    "manifest": "7ba9dfa7de713c08cb7436d660212c81209cd1fd8ed9793d00014ff77c55041e",
+    "samples": [
+      {
+        "round": 1,
+        "command": "copy_directory",
+        "ms": 29.6835,
+        "touched": 18
+      },
+      {
+        "round": 1,
+        "command": "copy_directory_if_different",
+        "ms": 21.8778,
+        "touched": 0
+      },
+      {
+        "round": 2,
+        "command": "copy_directory_if_different",
+        "ms": 21.074,
+        "touched": 0
+      },
+      {
+        "round": 2,
+        "command": "copy_directory",
+        "ms": 100.9731,
+        "touched": 18
+      },
+      {
+        "round": 3,
+        "command": "copy_directory",
+        "ms": 106.4169,
+        "touched": 18
+      },
+      {
+        "round": 3,
+        "command": "copy_directory_if_different",
+        "ms": 20.2647,
+        "touched": 0
+      },
+      {
+        "round": 4,
+        "command": "copy_directory_if_different",
+        "ms": 20.4008,
+        "touched": 0
+      },
+      {
+        "round": 4,
+        "command": "copy_directory",
+        "ms": 97.163,
+        "touched": 18
+      },
+      {
+        "round": 5,
+        "command": "copy_directory",
+        "ms": 109.3943,
+        "touched": 18
+      },
+      {
+        "round": 5,
+        "command": "copy_directory_if_different",
+        "ms": 20.1975,
+        "touched": 0
+      },
+      {
+        "round": 6,
+        "command": "copy_directory_if_different",
+        "ms": 20.989,
+        "touched": 0
+      },
+      {
+        "round": 6,
+        "command": "copy_directory",
+        "ms": 105.7208,
+        "touched": 18
+      },
+      {
+        "round": 7,
+        "command": "copy_directory",
+        "ms": 107.3636,
+        "touched": 18
+      },
+      {
+        "round": 7,
+        "command": "copy_directory_if_different",
+        "ms": 20.7096,
+        "touched": 0
+      },
+      {
+        "round": 8,
+        "command": "copy_directory_if_different",
+        "ms": 20.7675,
+        "touched": 0
+      },
+      {
+        "round": 8,
+        "command": "copy_directory",
+        "ms": 102.5955,
+        "touched": 18
+      },
+      {
+        "round": 9,
+        "command": "copy_directory",
+        "ms": 111.4343,
+        "touched": 18
+      },
+      {
+        "round": 9,
+        "command": "copy_directory_if_different",
+        "ms": 20.5869,
+        "touched": 0
+      },
+      {
+        "round": 10,
+        "command": "copy_directory_if_different",
+        "ms": 19.6898,
+        "touched": 0
+      },
+      {
+        "round": 10,
+        "command": "copy_directory",
+        "ms": 102.1717,
+        "touched": 18
+      },
+      {
+        "round": 11,
+        "command": "copy_directory",
+        "ms": 110.2012,
+        "touched": 18
+      },
+      {
+        "round": 11,
+        "command": "copy_directory_if_different",
+        "ms": 20.5428,
+        "touched": 0
+      },
+      {
+        "round": 12,
+        "command": "copy_directory_if_different",
+        "ms": 20.5911,
+        "touched": 0
+      },
+      {
+        "round": 12,
+        "command": "copy_directory",
+        "ms": 169.3035,
+        "touched": 18
+      },
+      {
+        "round": 13,
+        "command": "copy_directory",
+        "ms": 110.9766,
+        "touched": 18
+      },
+      {
+        "round": 13,
+        "command": "copy_directory_if_different",
+        "ms": 21.2682,
+        "touched": 0
+      },
+      {
+        "round": 14,
+        "command": "copy_directory_if_different",
+        "ms": 20.3231,
+        "touched": 0
+      },
+      {
+        "round": 14,
+        "command": "copy_directory",
+        "ms": 112.9639,
+        "touched": 18
+      },
+      {
+        "round": 15,
+        "command": "copy_directory",
+        "ms": 117.2161,
+        "touched": 18
+      },
+      {
+        "round": 15,
+        "command": "copy_directory_if_different",
+        "ms": 20.2255,
+        "touched": 0
+      },
+      {
+        "round": 16,
+        "command": "copy_directory_if_different",
+        "ms": 20.3236,
+        "touched": 0
+      },
+      {
+        "round": 16,
+        "command": "copy_directory",
+        "ms": 126.4715,
+        "touched": 18
+      },
+      {
+        "round": 17,
+        "command": "copy_directory",
+        "ms": 107.3776,
+        "touched": 18
+      },
+      {
+        "round": 17,
+        "command": "copy_directory_if_different",
+        "ms": 20.8573,
+        "touched": 0
+      },
+      {
+        "round": 18,
+        "command": "copy_directory_if_different",
+        "ms": 20.0598,
+        "touched": 0
+      },
+      {
+        "round": 18,
+        "command": "copy_directory",
+        "ms": 104.2406,
+        "touched": 18
+      },
+      {
+        "round": 19,
+        "command": "copy_directory",
+        "ms": 112.8562,
+        "touched": 18
+      },
+      {
+        "round": 19,
+        "command": "copy_directory_if_different",
+        "ms": 21.9365,
+        "touched": 0
+      },
+      {
+        "round": 20,
+        "command": "copy_directory_if_different",
+        "ms": 20.8265,
+        "touched": 0
+      },
+      {
+        "round": 20,
+        "command": "copy_directory",
+        "ms": 98.7249,
+        "touched": 18
+      },
+      {
+        "round": 21,
+        "command": "copy_directory",
+        "ms": 111.0943,
+        "touched": 18
+      },
+      {
+        "round": 21,
+        "command": "copy_directory_if_different",
+        "ms": 21.473,
+        "touched": 0
+      },
+      {
+        "round": 22,
+        "command": "copy_directory_if_different",
+        "ms": 21.7911,
+        "touched": 0
+      },
+      {
+        "round": 22,
+        "command": "copy_directory",
+        "ms": 103.4267,
+        "touched": 18
+      },
+      {
+        "round": 23,
+        "command": "copy_directory",
+        "ms": 98.5971,
+        "touched": 18
+      },
+      {
+        "round": 23,
+        "command": "copy_directory_if_different",
+        "ms": 23.7325,
+        "touched": 0
+      },
+      {
+        "round": 24,
+        "command": "copy_directory_if_different",
+        "ms": 22.2862,
+        "touched": 0
+      },
+      {
+        "round": 24,
+        "command": "copy_directory",
+        "ms": 100.576,
+        "touched": 18
+      }
+    ]
+  },
+  "game": {
+    "files": 23,
+    "total_bytes": 33198867,
+    "manifest": "044b7363ab02199ad46d6b8273974682deaeada05b7968796b741c975f7108be",
+    "samples": [
+      {
+        "round": 1,
+        "command": "copy_directory",
+        "ms": 81.2407,
+        "touched": 23
+      },
+      {
+        "round": 1,
+        "command": "copy_directory_if_different",
+        "ms": 55.3437,
+        "touched": 0
+      },
+      {
+        "round": 2,
+        "command": "copy_directory_if_different",
+        "ms": 55.9191,
+        "touched": 0
+      },
+      {
+        "round": 2,
+        "command": "copy_directory",
+        "ms": 235.8182,
+        "touched": 23
+      },
+      {
+        "round": 3,
+        "command": "copy_directory",
+        "ms": 218.8442,
+        "touched": 23
+      },
+      {
+        "round": 3,
+        "command": "copy_directory_if_different",
+        "ms": 55.5569,
+        "touched": 0
+      },
+      {
+        "round": 4,
+        "command": "copy_directory_if_different",
+        "ms": 55.2758,
+        "touched": 0
+      },
+      {
+        "round": 4,
+        "command": "copy_directory",
+        "ms": 228.8239,
+        "touched": 23
+      },
+      {
+        "round": 5,
+        "command": "copy_directory",
+        "ms": 213.7724,
+        "touched": 23
+      },
+      {
+        "round": 5,
+        "command": "copy_directory_if_different",
+        "ms": 56.272,
+        "touched": 0
+      },
+      {
+        "round": 6,
+        "command": "copy_directory_if_different",
+        "ms": 55.8369,
+        "touched": 0
+      },
+      {
+        "round": 6,
+        "command": "copy_directory",
+        "ms": 217.1056,
+        "touched": 23
+      },
+      {
+        "round": 7,
+        "command": "copy_directory",
+        "ms": 224.2057,
+        "touched": 23
+      },
+      {
+        "round": 7,
+        "command": "copy_directory_if_different",
+        "ms": 59.0416,
+        "touched": 0
+      },
+      {
+        "round": 8,
+        "command": "copy_directory_if_different",
+        "ms": 55.7138,
+        "touched": 0
+      },
+      {
+        "round": 8,
+        "command": "copy_directory",
+        "ms": 238.203,
+        "touched": 23
+      },
+      {
+        "round": 9,
+        "command": "copy_directory",
+        "ms": 221.343,
+        "touched": 23
+      },
+      {
+        "round": 9,
+        "command": "copy_directory_if_different",
+        "ms": 55.4038,
+        "touched": 0
+      },
+      {
+        "round": 10,
+        "command": "copy_directory_if_different",
+        "ms": 56.6366,
+        "touched": 0
+      },
+      {
+        "round": 10,
+        "command": "copy_directory",
+        "ms": 239.7451,
+        "touched": 23
+      },
+      {
+        "round": 11,
+        "command": "copy_directory",
+        "ms": 233.4644,
+        "touched": 23
+      },
+      {
+        "round": 11,
+        "command": "copy_directory_if_different",
+        "ms": 56.4867,
+        "touched": 0
+      },
+      {
+        "round": 12,
+        "command": "copy_directory_if_different",
+        "ms": 54.9025,
+        "touched": 0
+      },
+      {
+        "round": 12,
+        "command": "copy_directory",
+        "ms": 210.4585,
+        "touched": 23
+      },
+      {
+        "round": 13,
+        "command": "copy_directory",
+        "ms": 230.8806,
+        "touched": 23
+      },
+      {
+        "round": 13,
+        "command": "copy_directory_if_different",
+        "ms": 55.2841,
+        "touched": 0
+      },
+      {
+        "round": 14,
+        "command": "copy_directory_if_different",
+        "ms": 54.7749,
+        "touched": 0
+      },
+      {
+        "round": 14,
+        "command": "copy_directory",
+        "ms": 222.7066,
+        "touched": 23
+      },
+      {
+        "round": 15,
+        "command": "copy_directory",
+        "ms": 223.0728,
+        "touched": 23
+      },
+      {
+        "round": 15,
+        "command": "copy_directory_if_different",
+        "ms": 55.106,
+        "touched": 0
+      },
+      {
+        "round": 16,
+        "command": "copy_directory_if_different",
+        "ms": 56.5141,
+        "touched": 0
+      },
+      {
+        "round": 16,
+        "command": "copy_directory",
+        "ms": 221.9412,
+        "touched": 23
+      },
+      {
+        "round": 17,
+        "command": "copy_directory",
+        "ms": 232.977,
+        "touched": 23
+      },
+      {
+        "round": 17,
+        "command": "copy_directory_if_different",
+        "ms": 56.4347,
+        "touched": 0
+      },
+      {
+        "round": 18,
+        "command": "copy_directory_if_different",
+        "ms": 55.381,
+        "touched": 0
+      },
+      {
+        "round": 18,
+        "command": "copy_directory",
+        "ms": 219.5238,
+        "touched": 23
+      },
+      {
+        "round": 19,
+        "command": "copy_directory",
+        "ms": 222.6187,
+        "touched": 23
+      },
+      {
+        "round": 19,
+        "command": "copy_directory_if_different",
+        "ms": 57.5441,
+        "touched": 0
+      },
+      {
+        "round": 20,
+        "command": "copy_directory_if_different",
+        "ms": 57.7552,
+        "touched": 0
+      },
+      {
+        "round": 20,
+        "command": "copy_directory",
+        "ms": 228.0772,
+        "touched": 23
+      },
+      {
+        "round": 21,
+        "command": "copy_directory",
+        "ms": 226.3918,
+        "touched": 23
+      },
+      {
+        "round": 21,
+        "command": "copy_directory_if_different",
+        "ms": 57.1519,
+        "touched": 0
+      },
+      {
+        "round": 22,
+        "command": "copy_directory_if_different",
+        "ms": 56.1527,
+        "touched": 0
+      },
+      {
+        "round": 22,
+        "command": "copy_directory",
+        "ms": 231.288,
+        "touched": 23
+      },
+      {
+        "round": 23,
+        "command": "copy_directory",
+        "ms": 238.024,
+        "touched": 23
+      },
+      {
+        "round": 23,
+        "command": "copy_directory_if_different",
+        "ms": 57.5188,
+        "touched": 0
+      },
+      {
+        "round": 24,
+        "command": "copy_directory_if_different",
+        "ms": 55.7898,
+        "touched": 0
+      },
+      {
+        "round": 24,
+        "command": "copy_directory",
+        "ms": 217.5127,
+        "touched": 23
+      }
+    ]
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "input": "08860a4cc9fb14502810bc4ab3e623daa416e0a70d7e5222a720d4e0dc337c4d",
+  "native": "c4f58e59cfc42bfc9c428bd79483c9ad0b93489f96532b62e903cdd6ba21e417",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 10,
+  "variants": {
+    "tracepack": {
+      "sha256": "68af29dd0238eae7ab666aa6893f9dc0aa610afb1355d4f94d86db0ad679bb12",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "iface": {
+      "sha256": "79cb1628d06ed1bc84e0f9a9fed018a0008cc9bdc2fddf93f8347c612ee45916",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "dispatch_same": [
+      4325376,
+      21364736000
+    ],
+    "dispatch_mixed": [
+      3434800,
+      10400845744
+    ],
+    "dispatch_short": [
+      187520,
+      750080000
+    ]
+  },
+  "work": {
+    "dispatch_same": 4000,
+    "dispatch_mixed": 2500,
+    "dispatch_short": 4000
+  },
+  "median_ms": {
+    "dispatch_same": {
+      "native": 26.609299999999998,
+      "coreclr": 33.3837,
+      "tracepack": 62.35065,
+      "iface": 54.7664
+    },
+    "dispatch_mixed": {
+      "native": 73.5998,
+      "coreclr": 74.01204999999999,
+      "tracepack": 115.24435,
+      "iface": 108.81325
+    },
+    "dispatch_short": {
+      "native": 68.4965,
+      "coreclr": 57.2078,
+      "tracepack": 74.8622,
+      "iface": 70.84705
+    }
+  }
+}

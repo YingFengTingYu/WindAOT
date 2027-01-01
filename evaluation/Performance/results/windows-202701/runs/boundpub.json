@@ -1,0 +1,108 @@
+{
+  "input": "a3d1a3cb57874e5570720b9ebf6c01aa38126a101eba664768186e3c7a6546bb",
+  "native": "58b076013aaa2b53bcc6e0338ec8adbb390b7b453545af7a1152a16f1be5e274",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 12,
+  "variants": {
+    "policy": {
+      "sha256": "a17559ed663288d4d41fb514936bcbce6b19e59bf9b9de0b8212e74eb6a831d0",
+      "tool": "0.3.0-preview.2+974f33cc1e17a58867e0d7de76f5a153c3fd05a7",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "bounds": {
+      "sha256": "56d1f9ca1e81ffac0dde1134806a912a34a03c815acfae048b61969defbb8a19",
+      "tool": "0.3.0-preview.2+974f33cc1e17a58867e0d7de76f5a153c3fd05a7",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "matmult": [
+      -8076400404552663733,
+      -8076400404552663733
+    ],
+    "addarray": [
+      1,
+      6000
+    ],
+    "indexof": [
+      -1000,
+      -6000000
+    ],
+    "newarray": [
+      100000,
+      800000000
+    ],
+    "interface": [
+      384780,
+      1923900000
+    ],
+    "virtual": [
+      384780,
+      1923900000
+    ]
+  },
+  "work": {
+    "matmult": 600,
+    "addarray": 6000,
+    "indexof": 6000,
+    "newarray": 8000,
+    "interface": 5000,
+    "virtual": 5000
+  },
+  "median_ms": {
+    "matmult": {
+      "native": 130.60365000000002,
+      "coreclr": 135.31965,
+      "policy": 210.32580000000002,
+      "bounds": 204.4008
+    },
+    "addarray": {
+      "native": 77.8031,
+      "coreclr": 77.72229999999999,
+      "policy": 128.3956,
+      "bounds": 129.61145
+    },
+    "indexof": {
+      "native": 50.5286,
+      "coreclr": 55.03905,
+      "policy": 29.8786,
+      "bounds": 29.44955
+    },
+    "newarray": {
+      "native": 27.802500000000002,
+      "coreclr": 28.3447,
+      "policy": 142.29500000000002,
+      "bounds": 139.34425
+    },
+    "interface": {
+      "native": 41.23485,
+      "coreclr": 149.27095,
+      "policy": 35.2227,
+      "bounds": 35.655649999999994
+    },
+    "virtual": {
+      "native": 41.08835,
+      "coreclr": 242.22415,
+      "policy": 35.72215,
+      "bounds": 35.78295
+    }
+  }
+}

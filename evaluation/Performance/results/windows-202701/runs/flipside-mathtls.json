@@ -1,0 +1,488 @@
+{
+  "seed": {
+    "core_build_ms": 1059.212,
+    "core_il_bytes": 11776,
+    "core_managed_bytes": 4160512.0,
+    "native_publish_ms": 9662.517,
+    "native_exe_bytes": 8872448,
+    "native_sha256": "cb9fe5f6626848fa539d3a7513e47ec105b5bbd836605051917f52f3009886ff",
+    "replay_source": "0d8678810916c7077e605595d6e6bb1e9e5d706f8bff6a080b0c48f7f02b8e83",
+    "performance_source": "ce5977ad5286f457e6af3801cfcbb6b2c509e21c9359f12f57c87e3aae79b8e2",
+    "manifest_sha256": "b54f7ad7f0d9dba037d8eb11ccc09cec75d30184c5d4e081cc5f75c30515da3d",
+    "manifest_count": 32,
+    "assemblies": {
+      "Flipside.Checks.dll": "7f515ba55868b0b860f5266a91794effc6c9aeaed8bed24ad30778a85f6d0517",
+      "Flipside.Game.dll": "5abc8e2cdec80de24d717d0d434e71a2e132a302ad9b7d4b4e98c77b09177d02",
+      "Markdig.dll": "c438c1b57432c18b5ca7b7ec41ea3b2486f303d9ca761e28e114d6c84822871f",
+      "NLayer.dll": "2cb48f87143445245a8161e9a823a83aa5b369dccae977a2311d0b42685caffa",
+      "StbImageSharp.dll": "0ff268f51876e7924192c70a164bac8da402ed0a3ca30e9d2a2840e7f0deda84",
+      "StbImageWriteSharp.dll": "70921000beb9ca762a8acdb93ac6f6c39db8a351a6fa12aca3eddbc652855f04",
+      "StbTrueTypeSharp.dll": "4ae517ff01487ec3e16ab100215da7a87530618211882c2275df0a53e5f66711",
+      "WindEngine.dll": "19e3bb5b4de288f5965a782463be82e75731f95fcf1efb8b3ced5bdae024928e",
+      "ZstdSharp.dll": "b285bb9f59928becb8e048bf2a75e872f6555f8773d7b72386a9f77f447f425c"
+    }
+  },
+  "variants": {
+    "leaf": {
+      "tool": "0.3.0-preview.2+5e6d406030ef6f218b31fb4a4e7b63dbc965b4f4",
+      "jobs": 3,
+      "export_ms": 99704.1236,
+      "configure_ms": 7208.828,
+      "compile_ms": 155568.556,
+      "cpp_files": 66,
+      "cpp_bytes": 66407621.0,
+      "header_bytes": 13674372.0,
+      "exe_bytes": 19789824,
+      "sha256": "93daa504f3dd5367b918f4db8c9ecf9c65bb980adf49a7e32476cb013959f072"
+    },
+    "bigmul": {
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "jobs": 3,
+      "export_ms": 35548.489,
+      "configure_ms": 3686.209,
+      "compile_ms": 115279.831,
+      "cpp_files": 66,
+      "cpp_bytes": 66407621.0,
+      "header_bytes": 13674372.0,
+      "exe_bytes": 19789312,
+      "sha256": "308f8458b09a137aad894a6b3c255a5eeb2d4ccac85604a47064f3b25c3b3dd7"
+    },
+    "tls": {
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "jobs": 3,
+      "export_ms": 56676.244,
+      "configure_ms": 3905.762,
+      "compile_ms": 118908.045,
+      "cpp_files": 66,
+      "cpp_bytes": 66407621.0,
+      "header_bytes": 13674372.0,
+      "exe_bytes": 19789312,
+      "sha256": "c884bdc00393f2230f7c2dd539c83d1daf1390aabfbd4e36ce7c927fe3290a3d"
+    }
+  },
+  "pack": {
+    "rid": "win-x64",
+    "version": "11.0.1-windaot.coreclr.win-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "E7A157049D2E94D373715E97336AED6004E64C88BD5D0AFAF7D2EE3B83B4F45E",
+    "contract": "windaot-v1",
+    "managedSha256": "b56b98d0ad754af5ea8a4899b4439df33ba947d7448dcd7fc2e17deb6a40e3a4",
+    "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+  },
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "jobs": 3,
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 6,
+  "tracks": [
+    1,
+    6,
+    9,
+    13,
+    15
+  ],
+  "orders": [
+    [
+      "leaf",
+      "tls",
+      "bigmul"
+    ],
+    [
+      "bigmul",
+      "leaf",
+      "tls"
+    ],
+    [
+      "tls",
+      "bigmul",
+      "leaf"
+    ],
+    [
+      "bigmul",
+      "tls",
+      "leaf"
+    ],
+    [
+      "tls",
+      "leaf",
+      "bigmul"
+    ],
+    [
+      "leaf",
+      "bigmul",
+      "tls"
+    ]
+  ],
+  "replay": {
+    "core": "All 2660 ticks match the reference on both axles and four wheels. Final state 239D3D68.",
+    "native": "All 2660 ticks match the reference on both axles and four wheels. Final state 239D3D68.",
+    "leaf": "All 2660 ticks match the reference on both axles and four wheels. Final state 239D3D68.",
+    "bigmul": "All 2660 ticks match the reference on both axles and four wheels. Final state 239D3D68.",
+    "tls": "All 2660 ticks match the reference on both axles and four wheels. Final state 239D3D68."
+  },
+  "answers": {
+    "1": {
+      "solo": "7F152E70",
+      "split": "28502632"
+    },
+    "6": {
+      "solo": "4452294F",
+      "split": "61349534"
+    },
+    "9": {
+      "solo": "73B2B6D9",
+      "split": "28A5BD99"
+    },
+    "13": {
+      "solo": "BEA2C483",
+      "split": "D914B22F"
+    },
+    "15": {
+      "solo": "31F3988B",
+      "split": "3E13BB6E"
+    }
+  },
+  "medians": {
+    "1-solo": {
+      "leaf": {
+        "tick_ms": 0.9524999999999999,
+        "tick_p95_ms": 1.7345000000000002,
+        "tick_bytes": 65.0,
+        "draw_ms": 0.0275,
+        "draw_p95_ms": 0.037,
+        "draw_bytes": 177.0,
+        "process_ms": 1863.8982,
+        "peak_bytes": 24397824.0
+      },
+      "tls": {
+        "tick_ms": 0.9395,
+        "tick_p95_ms": 1.7075,
+        "tick_bytes": 65.0,
+        "draw_ms": 0.027,
+        "draw_p95_ms": 0.0365,
+        "draw_bytes": 177.0,
+        "process_ms": 1859.8213,
+        "peak_bytes": 24449024.0
+      },
+      "bigmul": {
+        "tick_ms": 0.9544999999999999,
+        "tick_p95_ms": 1.726,
+        "tick_bytes": 65.0,
+        "draw_ms": 0.0295,
+        "draw_p95_ms": 0.0385,
+        "draw_bytes": 177.0,
+        "process_ms": 1868.7961,
+        "peak_bytes": 24457216.0
+      }
+    },
+    "1-split": {
+      "leaf": {
+        "tick_ms": 0.6425000000000001,
+        "tick_p95_ms": 1.1265,
+        "tick_bytes": 21.0,
+        "draw_ms": 0.038,
+        "draw_p95_ms": 0.046,
+        "draw_bytes": 62.0,
+        "process_ms": 1863.8982,
+        "peak_bytes": 24397824.0
+      },
+      "tls": {
+        "tick_ms": 0.6435,
+        "tick_p95_ms": 1.1204999999999998,
+        "tick_bytes": 21.0,
+        "draw_ms": 0.038,
+        "draw_p95_ms": 0.046,
+        "draw_bytes": 62.0,
+        "process_ms": 1859.8213,
+        "peak_bytes": 24449024.0
+      },
+      "bigmul": {
+        "tick_ms": 0.646,
+        "tick_p95_ms": 1.1185,
+        "tick_bytes": 21.0,
+        "draw_ms": 0.039,
+        "draw_p95_ms": 0.046,
+        "draw_bytes": 62.0,
+        "process_ms": 1868.7961,
+        "peak_bytes": 24457216.0
+      }
+    },
+    "6-solo": {
+      "bigmul": {
+        "tick_ms": 1.1255000000000002,
+        "tick_p95_ms": 1.6075,
+        "tick_bytes": 60.0,
+        "draw_ms": 0.059,
+        "draw_p95_ms": 0.068,
+        "draw_bytes": 6.0,
+        "process_ms": 2260.14175,
+        "peak_bytes": 27701248.0
+      },
+      "leaf": {
+        "tick_ms": 1.1389999999999998,
+        "tick_p95_ms": 1.6295,
+        "tick_bytes": 60.0,
+        "draw_ms": 0.059,
+        "draw_p95_ms": 0.07,
+        "draw_bytes": 6.0,
+        "process_ms": 2302.28455,
+        "peak_bytes": 27643904.0
+      },
+      "tls": {
+        "tick_ms": 1.1099999999999999,
+        "tick_p95_ms": 1.557,
+        "tick_bytes": 60.0,
+        "draw_ms": 0.0575,
+        "draw_p95_ms": 0.066,
+        "draw_bytes": 6.0,
+        "process_ms": 2236.2409500000003,
+        "peak_bytes": 27703296.0
+      }
+    },
+    "6-split": {
+      "bigmul": {
+        "tick_ms": 0.725,
+        "tick_p95_ms": 1.0375,
+        "tick_bytes": 15.0,
+        "draw_ms": 0.0925,
+        "draw_p95_ms": 0.104,
+        "draw_bytes": 13.0,
+        "process_ms": 2260.14175,
+        "peak_bytes": 27701248.0
+      },
+      "leaf": {
+        "tick_ms": 0.7395,
+        "tick_p95_ms": 1.0470000000000002,
+        "tick_bytes": 15.0,
+        "draw_ms": 0.0945,
+        "draw_p95_ms": 0.107,
+        "draw_bytes": 13.0,
+        "process_ms": 2302.28455,
+        "peak_bytes": 27643904.0
+      },
+      "tls": {
+        "tick_ms": 0.722,
+        "tick_p95_ms": 1.032,
+        "tick_bytes": 15.0,
+        "draw_ms": 0.093,
+        "draw_p95_ms": 0.104,
+        "draw_bytes": 13.0,
+        "process_ms": 2236.2409500000003,
+        "peak_bytes": 27703296.0
+      }
+    },
+    "9-solo": {
+      "tls": {
+        "tick_ms": 0.6745000000000001,
+        "tick_p95_ms": 1.097,
+        "tick_bytes": 144.0,
+        "draw_ms": 0.0645,
+        "draw_p95_ms": 0.0725,
+        "draw_bytes": 6.0,
+        "process_ms": 1381.8926999999999,
+        "peak_bytes": 24907776.0
+      },
+      "bigmul": {
+        "tick_ms": 0.684,
+        "tick_p95_ms": 1.1155,
+        "tick_bytes": 144.0,
+        "draw_ms": 0.0635,
+        "draw_p95_ms": 0.0725,
+        "draw_bytes": 6.0,
+        "process_ms": 1385.9195,
+        "peak_bytes": 24915968.0
+      },
+      "leaf": {
+        "tick_ms": 0.698,
+        "tick_p95_ms": 1.151,
+        "tick_bytes": 144.0,
+        "draw_ms": 0.063,
+        "draw_p95_ms": 0.073,
+        "draw_bytes": 6.0,
+        "process_ms": 1401.766,
+        "peak_bytes": 24858624.0
+      }
+    },
+    "9-split": {
+      "tls": {
+        "tick_ms": 0.362,
+        "tick_p95_ms": 0.5894999999999999,
+        "tick_bytes": 16.0,
+        "draw_ms": 0.106,
+        "draw_p95_ms": 0.1175,
+        "draw_bytes": 177.0,
+        "process_ms": 1381.8926999999999,
+        "peak_bytes": 24907776.0
+      },
+      "bigmul": {
+        "tick_ms": 0.3655,
+        "tick_p95_ms": 0.5874999999999999,
+        "tick_bytes": 16.0,
+        "draw_ms": 0.107,
+        "draw_p95_ms": 0.1185,
+        "draw_bytes": 177.0,
+        "process_ms": 1385.9195,
+        "peak_bytes": 24915968.0
+      },
+      "leaf": {
+        "tick_ms": 0.371,
+        "tick_p95_ms": 0.605,
+        "tick_bytes": 16.0,
+        "draw_ms": 0.1055,
+        "draw_p95_ms": 0.116,
+        "draw_bytes": 177.0,
+        "process_ms": 1401.766,
+        "peak_bytes": 24858624.0
+      }
+    },
+    "13-solo": {
+      "bigmul": {
+        "tick_ms": 1.859,
+        "tick_p95_ms": 2.3259999999999996,
+        "tick_bytes": 54.0,
+        "draw_ms": 0.057,
+        "draw_p95_ms": 0.068,
+        "draw_bytes": 6.0,
+        "process_ms": 4288.35295,
+        "peak_bytes": 27273216.0
+      },
+      "tls": {
+        "tick_ms": 1.8225,
+        "tick_p95_ms": 2.283,
+        "tick_bytes": 54.0,
+        "draw_ms": 0.056,
+        "draw_p95_ms": 0.066,
+        "draw_bytes": 6.0,
+        "process_ms": 4232.15965,
+        "peak_bytes": 27258880.0
+      },
+      "leaf": {
+        "tick_ms": 1.9249999999999998,
+        "tick_p95_ms": 2.375,
+        "tick_bytes": 54.0,
+        "draw_ms": 0.059,
+        "draw_p95_ms": 0.069,
+        "draw_bytes": 6.0,
+        "process_ms": 4458.8889,
+        "peak_bytes": 27205632.0
+      }
+    },
+    "13-split": {
+      "bigmul": {
+        "tick_ms": 1.588,
+        "tick_p95_ms": 2.0695,
+        "tick_bytes": 102.0,
+        "draw_ms": 0.1,
+        "draw_p95_ms": 0.116,
+        "draw_bytes": 119.0,
+        "process_ms": 4288.35295,
+        "peak_bytes": 27273216.0
+      },
+      "tls": {
+        "tick_ms": 1.5975000000000001,
+        "tick_p95_ms": 2.107,
+        "tick_bytes": 102.0,
+        "draw_ms": 0.0995,
+        "draw_p95_ms": 0.117,
+        "draw_bytes": 119.0,
+        "process_ms": 4232.15965,
+        "peak_bytes": 27258880.0
+      },
+      "leaf": {
+        "tick_ms": 1.656,
+        "tick_p95_ms": 2.132,
+        "tick_bytes": 102.0,
+        "draw_ms": 0.1005,
+        "draw_p95_ms": 0.115,
+        "draw_bytes": 119.0,
+        "process_ms": 4458.8889,
+        "peak_bytes": 27205632.0
+      }
+    },
+    "15-solo": {
+      "tls": {
+        "tick_ms": 0.5475000000000001,
+        "tick_p95_ms": 0.8534999999999999,
+        "tick_bytes": 52.0,
+        "draw_ms": 0.052,
+        "draw_p95_ms": 0.057,
+        "draw_bytes": 6.0,
+        "process_ms": 1171.18545,
+        "peak_bytes": 24897536.0
+      },
+      "leaf": {
+        "tick_ms": 0.5475000000000001,
+        "tick_p95_ms": 0.869,
+        "tick_bytes": 52.0,
+        "draw_ms": 0.05,
+        "draw_p95_ms": 0.0575,
+        "draw_bytes": 6.0,
+        "process_ms": 1160.36895,
+        "peak_bytes": 24838144.0
+      },
+      "bigmul": {
+        "tick_ms": 0.5505,
+        "tick_p95_ms": 0.8705,
+        "tick_bytes": 52.0,
+        "draw_ms": 0.05,
+        "draw_p95_ms": 0.0575,
+        "draw_bytes": 6.0,
+        "process_ms": 1169.45425,
+        "peak_bytes": 24899584.0
+      }
+    },
+    "15-split": {
+      "tls": {
+        "tick_ms": 0.339,
+        "tick_p95_ms": 0.654,
+        "tick_bytes": 61.0,
+        "draw_ms": 0.089,
+        "draw_p95_ms": 0.1,
+        "draw_bytes": 13.0,
+        "process_ms": 1171.18545,
+        "peak_bytes": 24897536.0
+      },
+      "leaf": {
+        "tick_ms": 0.3355,
+        "tick_p95_ms": 0.6545000000000001,
+        "tick_bytes": 61.0,
+        "draw_ms": 0.0865,
+        "draw_p95_ms": 0.0985,
+        "draw_bytes": 13.0,
+        "process_ms": 1160.36895,
+        "peak_bytes": 24838144.0
+      },
+      "bigmul": {
+        "tick_ms": 0.33899999999999997,
+        "tick_p95_ms": 0.655,
+        "tick_bytes": 61.0,
+        "draw_ms": 0.086,
+        "draw_p95_ms": 0.099,
+        "draw_bytes": 13.0,
+        "process_ms": 1169.45425,
+        "peak_bytes": 24899584.0
+      }
+    }
+  },
+  "coreclr_tiered": false
+}

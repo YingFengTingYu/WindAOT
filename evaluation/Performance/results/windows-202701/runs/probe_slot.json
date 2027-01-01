@@ -1,0 +1,97 @@
+{
+  "input": "572369e580a0fa5957b6d2263dd11823bad0961f6d71622e4c38addec4ec5ef1",
+  "native": "4558e5f1daecfc5fad1c3f8cba22cdca62ebc538d67b4439ad4fb581953086b6",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 12,
+  "variants": {
+    "atomic": {
+      "sha256": "6bda99365dbe046b25f3a620e1b91606dc76191616cf67d4fb735e6cf01cf0c1",
+      "tool": "0.3.0-preview.2+1bd21c12c9a24ff2cc01c21eb56ef0fce05c3afe",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "slot": {
+      "sha256": "1b1ba8b08632eac3005e346dace1205716e4a7ea5e707713713021374314c4ed",
+      "tool": "0.3.0-preview.2+67fc33abe37bdc054f89913fa89bf4e4a9b4bb28",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "cast_same": [
+      8192,
+      24576000
+    ],
+    "cast_alternate": [
+      4096,
+      12288000
+    ],
+    "cast_cycle": [
+      4096,
+      12288000
+    ],
+    "cast_mixed": [
+      2856,
+      8568000
+    ],
+    "cast_short": [
+      5120,
+      15360000
+    ]
+  },
+  "work": {
+    "cast_same": 3000,
+    "cast_alternate": 3000,
+    "cast_cycle": 3000,
+    "cast_mixed": 3000,
+    "cast_short": 3000
+  },
+  "median_ms": {
+    "cast_same": {
+      "native": 10.89015,
+      "coreclr": 38.1048,
+      "atomic": 40.43845,
+      "slot": 13.236699999999999
+    },
+    "cast_alternate": {
+      "native": 9.690650000000002,
+      "coreclr": 43.58285,
+      "atomic": 41.61905,
+      "slot": 14.99995
+    },
+    "cast_cycle": {
+      "native": 10.557500000000001,
+      "coreclr": 43.43445,
+      "atomic": 41.3668,
+      "slot": 34.0051
+    },
+    "cast_mixed": {
+      "native": 24.776699999999998,
+      "coreclr": 47.5868,
+      "atomic": 47.188500000000005,
+      "slot": 41.465599999999995
+    },
+    "cast_short": {
+      "native": 9.45135,
+      "coreclr": 47.5081,
+      "atomic": 44.1772,
+      "slot": 32.704049999999995
+    }
+  }
+}

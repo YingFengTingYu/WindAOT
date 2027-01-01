@@ -1,0 +1,97 @@
+{
+  "input": "a3d1a3cb57874e5570720b9ebf6c01aa38126a101eba664768186e3c7a6546bb",
+  "native": "58b076013aaa2b53bcc6e0338ec8adbb390b7b453545af7a1152a16f1be5e274",
+  "affinity": 8,
+  "incremental": 0,
+  "rounds": 10,
+  "variants": {
+    "tracepack": {
+      "sha256": "e27ed8c18fa516617e947b64bab8a97dbb488d0e1cd4fa68dd881dcaac3e5987",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "iface": {
+      "sha256": "9d845cd63889fe6750d3229781c2aba149c41616326b6b54bb7de44d5f3bba16",
+      "tool": "0.3.0-preview.2+61e21e8afbefe346c1386d8fe710622196457327",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "interface": [
+      384780,
+      1923900000
+    ],
+    "virtual": [
+      384780,
+      1923900000
+    ],
+    "delegate": [
+      100,
+      40000
+    ],
+    "isinst": [
+      1,
+      500
+    ],
+    "covariance": [
+      1,
+      300
+    ]
+  },
+  "work": {
+    "interface": 5000,
+    "virtual": 5000,
+    "delegate": 400,
+    "isinst": 500,
+    "covariance": 300
+  },
+  "median_ms": {
+    "interface": {
+      "native": 41.048199999999994,
+      "coreclr": 152.5205,
+      "tracepack": 35.53945,
+      "iface": 35.57135
+    },
+    "virtual": {
+      "native": 41.44085,
+      "coreclr": 245.6805,
+      "tracepack": 35.6075,
+      "iface": 35.9798
+    },
+    "delegate": {
+      "native": 62.33045,
+      "coreclr": 78.8832,
+      "tracepack": 79.55709999999999,
+      "iface": 79.15265
+    },
+    "isinst": {
+      "native": 67.20994999999999,
+      "coreclr": 22.8256,
+      "tracepack": 54.94625,
+      "iface": 54.03445
+    },
+    "covariance": {
+      "native": 133.52814999999998,
+      "coreclr": 13.70115,
+      "tracepack": 32.3832,
+      "iface": 32.2891
+    }
+  }
+}
