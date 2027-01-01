@@ -7576,6 +7576,13 @@ internal sealed partial class Compilation
         if (_targetOS is "linux" or "android" or "osx" or "ios" or "freebsd"
             && pinv.ModuleName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             return false;
+        // CoreCLR's one-shot CNG path probes Windows 10 before calling
+        // BCryptHash. An eager PE import would fail at load time on 8.x,
+        // before the BCL can select its incremental hashing path.
+        if (_targetOS == "windows" && WindowsAppModel == null && method.Module.IsTargetFramework
+            && assembly == "System.Security.Cryptography" && pinv.ModuleName == "BCrypt.dll"
+            && pinv.RawEntryPoint == "BCryptHash")
+            return false;
         // Match WindowsDateData's feature probe. An explicit direct binding
         // above still wins, as it does for any other platform import.
         if (UseWindowsDateData && assembly == "System.Private.CoreLib" && pinv.ModuleName == "kernel32.dll"
