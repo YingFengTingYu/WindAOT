@@ -22,7 +22,7 @@
 | `watchossimulator-x64` | x86_64 LP64 | 9 | 27.3 | 9.0 | 9.0 | .app 通过 | watchOS 26.5 通用模拟器 |
 | `watchossimulator-arm64` | arm64 LP64 | 9 | 27.3 | 9.0 | 9.0 | .app 通过 | watchOS 27.3 |
 
-- Mac Catalyst 从 macOS SDK 选 `iosmac` 变体。该 SDK 将 13.1、14.0、17.0 分别映射为 macOS 10.15、11.0、14.0。13.1 和 14.0 的测试使用自建 PAL 与直接托管入口。17.0 另测了默认 UIKit 入口和官方 TFM。低部署目标的链接成功不能证明老系统提供程序所需的每一个符号。
+- Mac Catalyst 从 macOS SDK 选 `iosmac` 变体。该 SDK 将 13.1、14.0、17.0 分别映射为 macOS 10.15、11.0、14.0。13.1 和 14.0 的测试使用自建 PAL，直接托管入口和默认 UIKit 宿主都在这台 Mac 上通过两种 GC。17.0 另测了官方 TFM。低部署目标的链接成功不能证明老系统提供程序所需的每一个符号。
 - SDK 27.3 的 `SupportedTargets` 规定 tvOS 最低 15.0、visionOS 最低 1.0、watchOS 最低 9.0。较早 ABI 可以配合其他 Xcode、SDK 和 PAL。tvOS arm64 模拟器在目标配置中从 14.0 起允许，watchOS arm64_32 从 5.0 起允许，watchOS arm64 模拟器从 7.0 起允许。这些早期组合未做链接验证。当前工具链将 watchOS 设备 arm64 的最低版本提升至 26.0，导出前据此拒绝更低的值。
 - Apple Watch 的 `arm64_32` 进程报告 `Architecture.Arm64`，CoreLib 同时设置 `TARGET_ARM64` 和 `TARGET_32BIT`。应用是 32 位 Mach-O，CPU 类型 `0x0200000c`、子型 1，指针、`nint`、`CLong` 和 `NFloat` 均占 4 字节。LP64 arm64 的类型为 `0x0100000c`。armv7k 的类型为 12、子型 12。真机与模拟器按平台号区分，老格式 `LC_VERSION_MIN_*` 另按 CPU 区分 Intel 模拟器。归档的每个成员均参与检查。
 - [早期 SDK 测试](LEGACY.md#tvos-9-和-watchos-2)使用 Xcode 7.3.1 的 SDK、精简 PAL 和固定区域性。armv7k 的默认值适用于支持该 CPU 的早期工具链。实际测试将其覆盖为 2.0。历史链接不代表现代 Xcode 仍能安装这些应用。watchOS 早期宿主需要配套项目及分别签名的 WatchKit App 和扩展。对照 [Apple 的单目标迁移说明](https://developer.apple.com/documentation/watchos-apps/migrating-to-a-single-target-watchos-app)及 [64 位架构要求](https://developer.apple.com/news/?id=zt8rydnt)。
@@ -87,6 +87,8 @@ python3 -B "$lib" --libraries-only --tool "$tool" --external "$watch" \
 python3 -B "$lib" --libraries-only --tool "$tool" --external "$watch" \
   --rid watchos-arm64_32
 ```
+
+Mac Catalyst arm64 和 iOS、tvOS、visionOS、watchOS 的 arm64 模拟器均运行了三个客户端。模拟器使用 `simctl spawn`，全部客户端共用同一台临时设备，退出后立即关机并删除。watchOS arm64_32 的三个客户端仅做编译、链接和镜像检查。
 
 ## Flipside
 
