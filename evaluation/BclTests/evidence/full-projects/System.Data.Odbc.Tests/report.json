@@ -1,0 +1,210 @@
+{
+  "project": "src/libraries/System.Data.Odbc/tests/System.Data.Odbc.Tests.csproj",
+  "assembly": "System.Data.Odbc.Tests",
+  "tfm": "net11.0-unix",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 8.51,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 1,
+      "elapsed": 4.61,
+      "log": "managed-build.log"
+    },
+    "build-support-projects": {
+      "exit": 0,
+      "elapsed": 55.38,
+      "log": "build-support-projects.log"
+    },
+    "managed-build-retry": {
+      "exit": 0,
+      "elapsed": 18.28,
+      "log": "managed-build-retry.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.32,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 157.96,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime": {
+      "exit": 1,
+      "elapsed": 2.62,
+      "log": "configure-shared-runtime.log"
+    },
+    "configure": {
+      "exit": 0,
+      "elapsed": 31.3,
+      "log": "configure.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 1108.75,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.03,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.27,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "7513e27f5f30024b5979f79c86ba693cb97fc9c3e10c48aa2f3599c5d5c11df6",
+  "input_path": "official-runtime/artifacts/bin/System.Data.Odbc.Tests/Release/net11.0-unix/publish/System.Data.Odbc.Tests.dll",
+  "reference": {
+    "assembly": {
+      "name": "System.Data.Odbc.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "13:14:02",
+      "total": "18",
+      "passed": "3",
+      "failed": "0",
+      "skipped": "15",
+      "time": "0.097",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Data.Odbc.Tests.SmokeTest.CreateInsertSelectTest": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.DependencyCheckTest.OdbcConnection_OpenWhenOdbcNotInstalled_ThrowsException": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ConnectionTests.DbConnectionFactories_GetFactory_from_connection": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.CommandBuilderTests.QuoteIdentifier_UseConnection": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.CommandBuilderTests.QuoteIdentifier_CustomPrefixSuffix": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.OdbcConnectionSchemaTests.TestConnectionSchemaOnOpenConnection": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.OdbcConnectionSchemaTests.TestConnectionSchemaOnNonOpenConnection": {
+        "Pass": 1
+      },
+      "System.Data.Odbc.Tests.OdbcParameterTests.TestParameterNameAutoGenerationCompatibility": {
+        "Pass": 1
+      },
+      "System.Data.Odbc.Tests.OdbcParameterTests.ParametersWithNoNameAreAssignedUniqueNames": {
+        "Pass": 1
+      },
+      "System.Data.Odbc.Tests.OdbcParameterTests.RunTest": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.GetDataTypeName": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.GetFieldTypeIsNotSupportedInSqlite": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.IsDbNullIsNotSupportedInSqlite": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.InvalidRowName": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.GetValueFailsWithBigIntWithBackwardsCompatibility": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.EmptyReader": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.InvalidRowIndex": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.GetValues": {
+        "Skip": 1
+      }
+    }
+  },
+  "elf_sha256": "bacaf89c71c24c001121220877aa7fd130375ec4b906114ae56d3d03cafdd764",
+  "native": {
+    "assembly": {
+      "name": "System.Data.Odbc.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "13:35:43",
+      "total": "18",
+      "passed": "3",
+      "failed": "0",
+      "skipped": "15",
+      "time": "0.121",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Data.Odbc.Tests.SmokeTest.CreateInsertSelectTest": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.OdbcParameterTests.TestParameterNameAutoGenerationCompatibility": {
+        "Pass": 1
+      },
+      "System.Data.Odbc.Tests.OdbcParameterTests.ParametersWithNoNameAreAssignedUniqueNames": {
+        "Pass": 1
+      },
+      "System.Data.Odbc.Tests.OdbcParameterTests.RunTest": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.OdbcConnectionSchemaTests.TestConnectionSchemaOnOpenConnection": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.OdbcConnectionSchemaTests.TestConnectionSchemaOnNonOpenConnection": {
+        "Pass": 1
+      },
+      "System.Data.Odbc.Tests.CommandBuilderTests.QuoteIdentifier_UseConnection": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.CommandBuilderTests.QuoteIdentifier_CustomPrefixSuffix": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.DependencyCheckTest.OdbcConnection_OpenWhenOdbcNotInstalled_ThrowsException": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.GetDataTypeName": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.GetFieldTypeIsNotSupportedInSqlite": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.IsDbNullIsNotSupportedInSqlite": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.InvalidRowName": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.GetValueFailsWithBigIntWithBackwardsCompatibility": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.EmptyReader": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.InvalidRowIndex": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ReaderTests.GetValues": {
+        "Skip": 1
+      },
+      "System.Data.Odbc.Tests.ConnectionTests.DbConnectionFactories_GetFactory_from_connection": {
+        "Skip": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}

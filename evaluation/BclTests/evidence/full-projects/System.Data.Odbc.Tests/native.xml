@@ -1,0 +1,66 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<assembly name="System.Data.Odbc.Tests.dll" environment="64-bit .NET  [collection-per-class, non-parallel]" test-framework="xUnit.net 2.9.3.0" run-date="2027-01-01" run-time="13:35:43" total="18" passed="3" failed="0" skipped="15" time="0.121" errors="0">
+  <errors />
+  <collection total="1" passed="0" failed="0" skipped="1" name="Test collection for System.Data.Odbc.Tests.SmokeTest" time="0.000">
+    <test name="System.Data.Odbc.Tests.SmokeTest.CreateInsertSelectTest" type="System.Data.Odbc.Tests.SmokeTest" method="CreateInsertSelectTest" time="0" result="Skip">
+      <reason><![CDATA[ERROR [01000] [unixODBC][Driver Manager]Can't open lib 'SQLite3' : file not found]]></reason>
+    </test>
+  </collection>
+  <collection total="3" passed="2" failed="0" skipped="1" name="Test collection for System.Data.Odbc.Tests.OdbcParameterTests" time="0.000">
+    <test name="System.Data.Odbc.Tests.OdbcParameterTests.TestParameterNameAutoGenerationCompatibility" type="System.Data.Odbc.Tests.OdbcParameterTests" method="TestParameterNameAutoGenerationCompatibility" time="0.0001261000000000000022346708" result="Pass" />
+    <test name="System.Data.Odbc.Tests.OdbcParameterTests.ParametersWithNoNameAreAssignedUniqueNames" type="System.Data.Odbc.Tests.OdbcParameterTests" method="ParametersWithNoNameAreAssignedUniqueNames" time="0.0000056999999999999996361851" result="Pass" />
+    <test name="System.Data.Odbc.Tests.OdbcParameterTests.RunTest" type="System.Data.Odbc.Tests.OdbcParameterTests" method="RunTest" time="0" result="Skip">
+      <reason><![CDATA[Connection Strings Not Setup]]></reason>
+    </test>
+  </collection>
+  <collection total="2" passed="1" failed="0" skipped="1" name="Test collection for System.Data.Odbc.Tests.OdbcConnectionSchemaTests" time="0.000">
+    <test name="System.Data.Odbc.Tests.OdbcConnectionSchemaTests.TestConnectionSchemaOnOpenConnection" type="System.Data.Odbc.Tests.OdbcConnectionSchemaTests" method="TestConnectionSchemaOnOpenConnection" time="0" result="Skip">
+      <reason><![CDATA[Connection Strings Not Setup]]></reason>
+    </test>
+    <test name="System.Data.Odbc.Tests.OdbcConnectionSchemaTests.TestConnectionSchemaOnNonOpenConnection" type="System.Data.Odbc.Tests.OdbcConnectionSchemaTests" method="TestConnectionSchemaOnNonOpenConnection" time="0.0001259999999999999998039762" result="Pass" />
+  </collection>
+  <collection total="2" passed="0" failed="0" skipped="2" name="Test collection for System.Data.Odbc.Tests.CommandBuilderTests" time="0.000">
+    <test name="System.Data.Odbc.Tests.CommandBuilderTests.QuoteIdentifier_UseConnection" type="System.Data.Odbc.Tests.CommandBuilderTests" method="QuoteIdentifier_UseConnection" time="0" result="Skip">
+      <reason><![CDATA[ERROR [01000] [unixODBC][Driver Manager]Can't open lib 'SQLite3' : file not found]]></reason>
+    </test>
+    <test name="System.Data.Odbc.Tests.CommandBuilderTests.QuoteIdentifier_CustomPrefixSuffix" type="System.Data.Odbc.Tests.CommandBuilderTests" method="QuoteIdentifier_CustomPrefixSuffix" time="0" result="Skip">
+      <reason><![CDATA[ERROR [01000] [unixODBC][Driver Manager]Can't open lib 'SQLite3' : file not found]]></reason>
+    </test>
+  </collection>
+  <collection total="1" passed="0" failed="0" skipped="1" name="Test collection for System.Data.Odbc.Tests.DependencyCheckTest" time="0.000">
+    <test name="System.Data.Odbc.Tests.DependencyCheckTest.OdbcConnection_OpenWhenOdbcNotInstalled_ThrowsException" type="System.Data.Odbc.Tests.DependencyCheckTest" method="OdbcConnection_OpenWhenOdbcNotInstalled_ThrowsException" time="0" result="Skip">
+      <reason><![CDATA[Condition(s) not met: \"CheckOdbcNotAvailable\"]]></reason>
+    </test>
+  </collection>
+  <collection total="8" passed="0" failed="0" skipped="8" name="Test collection for System.Data.Odbc.Tests.ReaderTests" time="0.000">
+    <test name="System.Data.Odbc.Tests.ReaderTests.GetDataTypeName" type="System.Data.Odbc.Tests.ReaderTests" method="GetDataTypeName" time="0" result="Skip">
+      <reason><![CDATA[ERROR [01000] [unixODBC][Driver Manager]Can't open lib 'SQLite3' : file not found]]></reason>
+    </test>
+    <test name="System.Data.Odbc.Tests.ReaderTests.GetFieldTypeIsNotSupportedInSqlite" type="System.Data.Odbc.Tests.ReaderTests" method="GetFieldTypeIsNotSupportedInSqlite" time="0" result="Skip">
+      <reason><![CDATA[ERROR [01000] [unixODBC][Driver Manager]Can't open lib 'SQLite3' : file not found]]></reason>
+    </test>
+    <test name="System.Data.Odbc.Tests.ReaderTests.IsDbNullIsNotSupportedInSqlite" type="System.Data.Odbc.Tests.ReaderTests" method="IsDbNullIsNotSupportedInSqlite" time="0" result="Skip">
+      <reason><![CDATA[ERROR [01000] [unixODBC][Driver Manager]Can't open lib 'SQLite3' : file not found]]></reason>
+    </test>
+    <test name="System.Data.Odbc.Tests.ReaderTests.InvalidRowName" type="System.Data.Odbc.Tests.ReaderTests" method="InvalidRowName" time="0" result="Skip">
+      <reason><![CDATA[ERROR [01000] [unixODBC][Driver Manager]Can't open lib 'SQLite3' : file not found]]></reason>
+    </test>
+    <test name="System.Data.Odbc.Tests.ReaderTests.GetValueFailsWithBigIntWithBackwardsCompatibility" type="System.Data.Odbc.Tests.ReaderTests" method="GetValueFailsWithBigIntWithBackwardsCompatibility" time="0" result="Skip">
+      <reason><![CDATA[ERROR [01000] [unixODBC][Driver Manager]Can't open lib 'SQLite3' : file not found]]></reason>
+    </test>
+    <test name="System.Data.Odbc.Tests.ReaderTests.EmptyReader" type="System.Data.Odbc.Tests.ReaderTests" method="EmptyReader" time="0" result="Skip">
+      <reason><![CDATA[ERROR [01000] [unixODBC][Driver Manager]Can't open lib 'SQLite3' : file not found]]></reason>
+    </test>
+    <test name="System.Data.Odbc.Tests.ReaderTests.InvalidRowIndex" type="System.Data.Odbc.Tests.ReaderTests" method="InvalidRowIndex" time="0" result="Skip">
+      <reason><![CDATA[ERROR [01000] [unixODBC][Driver Manager]Can't open lib 'SQLite3' : file not found]]></reason>
+    </test>
+    <test name="System.Data.Odbc.Tests.ReaderTests.GetValues" type="System.Data.Odbc.Tests.ReaderTests" method="GetValues" time="0" result="Skip">
+      <reason><![CDATA[ERROR [01000] [unixODBC][Driver Manager]Can't open lib 'SQLite3' : file not found]]></reason>
+    </test>
+  </collection>
+  <collection total="1" passed="0" failed="0" skipped="1" name="Test collection for System.Data.Odbc.Tests.ConnectionTests" time="0.000">
+    <test name="System.Data.Odbc.Tests.ConnectionTests.DbConnectionFactories_GetFactory_from_connection" type="System.Data.Odbc.Tests.ConnectionTests" method="DbConnectionFactories_GetFactory_from_connection" time="0" result="Skip">
+      <reason><![CDATA[ERROR [01000] [unixODBC][Driver Manager]Can't open lib 'SQLite3' : file not found]]></reason>
+    </test>
+  </collection>
+</assembly>
