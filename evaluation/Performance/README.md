@@ -29,6 +29,13 @@ Use `python -B evaluation/Performance/check_components.py $after $il` with
 the frozen WindPerf program to verify the dependency manifest, switches
 and reconfiguration after changing, removing or restoring the manifest.
 
+Use `python -B evaluation/Performance/check_runfiles.py $runfiles $out --assets $assets`
+to measure the content-copy command separately. Pass the exported project's
+`runfiles` directory and optionally a local `wind-assets` directory. The
+script compares both commands in alternating order and checks missing, new
+and same-size modified files. The generated project uses the original copy
+command on CMake versions before [3.26](https://cmake.org/cmake/help/latest/release/3.26.html).
+
 To isolate compiler changes expected to produce identical code, run
 `python -B evaluation/Performance/export_compare.py $il $out $before $after --rounds 6`.
 This rotates the tool order and reports phase times, wall time and peak

@@ -339,8 +339,14 @@ endif()
 if(ANDROID)
     add_custom_target(app ALL DEPENDS program)
 else()
+    # Check content even on a no-op build. A destination can have been
+    # removed or replaced independently of its timestamp and the executable.
+    set(_wind_copy_runfiles copy_directory)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.26)
+        set(_wind_copy_runfiles copy_directory_if_different)
+    endif()
     add_custom_target(app ALL
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        COMMAND "${CMAKE_COMMAND}" -E ${_wind_copy_runfiles}
             "${CMAKE_CURRENT_SOURCE_DIR}/runfiles" "$<TARGET_FILE_DIR:program>"
         DEPENDS program VERBATIM)
 endif()
