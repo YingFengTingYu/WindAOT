@@ -66,6 +66,22 @@ internal readonly record struct GlobalizationSettings(
                     NativeSwitch(Dn2Cpp.FeatureGuardMetadata.StackTraceSwitch);
                     NativeSwitch(Dn2Cpp.FeatureGuardMetadata.ResourceKeysSwitch);
                     NativeSwitch(Dn2Cpp.FeatureGuardMetadata.StartupHookSwitch);
+                    // Hostfxr supplies application configProperties through AppContext.
+                    // Preserve the actual application data, not the build host's own
+                    // configuration. SDK captures, target RID, and globalization
+                    // overrides keep their existing authority.
+                    var seenProperties = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var pair in properties.EnumerateObject())
+                    {
+                        if (!seenProperties.Add(pair.Name))
+                            throw new JsonException($"Duplicate property '{pair.Name}'.");
+                        if (pair.Name is InvariantKey or PredefinedKey or "RUNTIME_IDENTIFIER")
+                            continue;
+                        if (pair.Value.ValueKind == JsonValueKind.String)
+                            runtimeProperties.TryAdd(pair.Name, pair.Value.GetString()!);
+                        else
+                            runtimeProperties.TryAdd(pair.Name, JsonSerializer.Serialize(pair.Value));
+                    }
                     if (!invariant.HasValue && Property(properties, InvariantKey) is { } mode)
                     {
                         modeText = BooleanText(InvariantKey, mode);
