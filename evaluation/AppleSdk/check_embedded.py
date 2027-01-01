@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Build SDK bindings against real, relocatable dynamic Apple frameworks."""
 import argparse
+import hashlib
+import os
 from pathlib import Path
 import plistlib
 import subprocess
@@ -166,6 +168,48 @@ def negative_checks(command, inputs, target):
     reject(command, "requires --min-os 99.0")
 
 
+def check_staging(project, mac):
+    # Replacing an old framework must never follow a symlink at an
+    # intermediate destination, even after a successful export.
+    sdk = project / "apple-sdk"
+    source = sdk / "embedded/Origin"
+    app = project.parent / "previous.app"
+    layout = "Contents/Frameworks" if mac else "Frameworks"
+    outside = project.parent / "outside"
+    marker = outside / "Origin.framework/keep"
+    marker.parent.mkdir(parents=True)
+    marker.write_bytes(b"unrelated")
+    folder = app / layout
+    folder.parent.mkdir(parents=True)
+    folder.symlink_to(outside, target_is_directory=True)
+    digest = hashlib.sha256((source / "Origin").read_bytes()).hexdigest()
+    command = ["cmake", f"-Dapp={app}", f"-Dlayout={layout}", f"-Dsource={source}",
+               "-Dname=Origin", f"-Ddigest={digest}", "-Dxcode=1"]
+    script = ["-P", sdk / "AppleSdkEmbed.cmake"]
+    result = subprocess.run([*command, "-Dsign=off", *script], capture_output=True, text=True)
+    if (result.returncode == 0 or "Expected a framework directory" not in result.stderr
+            or marker.read_bytes() != b"unrelated"):
+        raise RuntimeError("Embedded framework replacement followed a destination symlink.")
+    folder.unlink()
+    if mac:
+        folder.parent.rmdir()
+        folder.parent.symlink_to(outside, target_is_directory=True)
+        result = subprocess.run([*command, "-Dsign=off", *script], capture_output=True, text=True)
+        if result.returncode == 0 or "Unexpected macOS application layout" not in result.stderr:
+            raise RuntimeError("Embedded framework replacement followed Contents.")
+        return
+    # Changing the Xcode settings after export must also affect the nested
+    # signature. Use a separate staging directory and no signing identity.
+    framework = folder / "Origin.framework"
+    for default, allowed in (("off", "YES"), ("-", "NO")):
+        env = dict(os.environ, CODE_SIGNING_ALLOWED=allowed, EXPANDED_CODE_SIGN_IDENTITY="-")
+        subprocess.run([*command, f"-Dsign={default}", *script], env=env, check=True)
+        if allowed == "YES":
+            call("codesign", "--verify", "--strict", framework)
+        elif (framework / "_CodeSignature").exists():
+            raise RuntimeError("Framework retained a signature after disabling signing in Xcode.")
+
+
 def check(args, work):
     if args.simulator:
         require_booted(args.simulator)
@@ -185,15 +229,46 @@ def check(args, work):
     build = project / ("xcode" if args.xcode else "build")
     if not args.xcode:
         call("cmake", "-G", "Ninja", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release")
-    call("cmake", "--build", build, "--target", "ipa" if device else "app", "--config", "Release", "--parallel", JOBS)
+    rebuild = ["cmake", "--build", build, "--target", "ipa" if device else "app",
+               "--config", "Release", "--parallel", JOBS]
+    resource = Path("Resources/delta.txt" if mac else "delta.txt")
+    call(*rebuild)
+    verify_product(args, build, resource, removed=False)
+    # Origin and Relay start with identically named resources. Delete just
+    # Origin's copy in the export, without touching any other link input.
+    (project / "apple-sdk/embedded/Origin" / resource).unlink()
+    call(*rebuild)
+    main = verify_product(args, build, resource, removed=True)
+    if original != (inputs[args.target][0] / "Origin").read_bytes():
+        raise RuntimeError("An input binary was modified.")
+    if args.run or args.simulator:
+        run = [main] if mac else ["xcrun", "simctl", "spawn", args.simulator, main]
+        status = subprocess.run(run, timeout=30).returncode
+        if status != SLICES[args.target][2]:
+            raise RuntimeError(f"Unexpected framework result {status}.")
+    if args.negative:
+        check_staging(project, mac)
+        negative_checks(command, inputs, args.target)
+
+
+def verify_product(args, build, resource, removed):
+    mac = args.target == "macos"
+    device = args.target == "device"
     bundle = build / "bin" / ("Release" if args.xcode else "") / "Embedded.app"
     contents = bundle / "Contents" if mac else bundle
     main = contents / ("MacOS/Embedded" if mac else "Embedded")
     frameworks_dir = contents / "Frameworks"
     relay = frameworks_dir / "Relay.framework/Relay"
     origin = frameworks_dir / "Origin.framework/Origin"
-    if original != (inputs[args.target][0] / "Origin").read_bytes():
-        raise RuntimeError("An input binary was modified.")
+    for directory in (bundle, contents, frameworks_dir, origin.parent, relay.parent):
+        if not directory.is_dir() or directory.is_symlink():
+            raise RuntimeError(f"Expected an ordinary directory: {directory}")
+    obsolete = origin.parent / resource
+    retained = relay.parent / resource
+    if removed and obsolete.exists():
+        raise RuntimeError("Deleted resource still present in Origin.framework.")
+    if retained.read_bytes() != b"5" or (not removed and obsolete.read_bytes() != b"5"):
+        raise RuntimeError("Missing or corrupt framework resource.")
     for binary in (main, relay, origin):
         architecture = subprocess.check_output(["xcrun", "lipo", "-archs", binary], text=True).strip()
         if architecture != ("arm64" if args.arch == "arm64" else "x86_64"):
@@ -214,19 +289,19 @@ def check(args, work):
         with zipfile.ZipFile(build / "ipa/Release/Embedded.ipa") as archive:
             if any("_CodeSignature/" in f or f.endswith(".mobileprovision") for f in archive.namelist()):
                 raise RuntimeError("Unexpected device signing material.")
-            for binary in (main, relay, origin):
-                if archive.read("Payload/Embedded.app/" + str(binary.relative_to(bundle))) != binary.read_bytes():
-                    raise RuntimeError(f"IPA differs from {binary}.")
+            prefix = "Payload/Embedded.app/"
+            expected = [main, relay, origin, retained]
+            if not removed:
+                expected.append(obsolete)
+            elif prefix + str(obsolete.relative_to(bundle)) in archive.namelist():
+                raise RuntimeError("Deleted framework resource still present in IPA.")
+            for item in expected:
+                if archive.read(prefix + str(item.relative_to(bundle))) != item.read_bytes():
+                    raise RuntimeError(f"IPA differs from {item}.")
     else:
         for package in (origin.parent, relay.parent, bundle):
             call("codesign", "--verify", "--strict", package)
-    if args.run or args.simulator:
-        run = [main] if mac else ["xcrun", "simctl", "spawn", args.simulator, main]
-        status = subprocess.run(run, timeout=30).returncode
-        if status != SLICES[args.target][2]:
-            raise RuntimeError(f"Unexpected framework result {status}.")
-    if args.negative:
-        negative_checks(command, inputs, args.target)
+    return main
 
 
 if __name__ == "__main__":

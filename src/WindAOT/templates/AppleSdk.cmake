@@ -74,14 +74,22 @@ function(_wind_sdk_embed target root)
             message(FATAL_ERROR "Invalid Apple framework name.")
         endif()
         set(_source "${root}/embedded/${_name}")
-        file(GLOB_RECURSE _files CONFIGURE_DEPENDS "${_source}/*")
+        file(GLOB_RECURSE _files CONFIGURE_DEPENDS LIST_DIRECTORIES false "${_source}/*")
+        if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
+            # Deleting an input shortens LINK_DEPENDS without making any
+            # remaining file newer. Record membership to rerun POST_BUILD
+            # and sign the updated framework and application in that case.
+            set(_manifest "${CMAKE_CURRENT_BINARY_DIR}/WindEmbedded-${_name}.list")
+            file(GENERATE OUTPUT "${_manifest}" CONTENT "${_files}")
+            list(APPEND _files "${_manifest}")
+        endif()
         set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_script}" ${_files})
         # Objective-C class lookup can be the only reference to a framework.
         # Keep the load command even when ld sees no direct symbol references.
         target_link_options(${target} PRIVATE "SHELL:-Xlinker -needed_library -Xlinker \"${_source}/${_name}\"")
         add_custom_command(TARGET ${target} POST_BUILD
             COMMAND "${CMAKE_COMMAND}" "-Dsource=${_source}" "-Dname=${_name}" "-Drevision=${_revision}"
-                "-Dfolder=$<TARGET_BUNDLE_DIR:${target}>/${_path}" "-Ddigest=${_digest}"
+                "-Dapp=$<TARGET_BUNDLE_DIR:${target}>" "-Dlayout=${_path}" "-Ddigest=${_digest}"
                 "-Dsign=${_wind_sign}" "-Dxcode=$<STREQUAL:${CMAKE_GENERATOR},Xcode>" -P "${_script}"
             VERBATIM)
     endforeach()
