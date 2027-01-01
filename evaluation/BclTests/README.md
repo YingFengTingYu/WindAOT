@@ -92,3 +92,22 @@ The unchanged upstream runner now progresses past BaseType but fails at
 export on a separate missing `TypeInfo.get_IsGenericType` mapping in
 `Xunit.Sdk.AsyncUtility.IsAsync`. No upstream-runner native cases have yet
 executed; the direct-Fact native 5/5 result remains separate.
+
+## Full official runner native pilot: PASS
+
+The first complete native runner build discovered all five expected Facts,
+but all five failed before entering test bodies because metadata-only roots did
+not retain executable test methods/constructors. See
+`official-runner-native-first-report.json`.
+
+The adapter now generates `test-type-roots.xml` with preserve=all for the
+staged test classes, analogous to retaining the test assembly in the upstream
+partial-trimming workflow. Upstream runner and test sources, xUnit assertions,
+upstream linker descriptor and rd.xml are unchanged. The same input assembly
+was re-exported, built, and actually run on Linux x64. All five discovered test
+names and outcomes exactly match the CoreCLR control: 5 passed, 0 failed,
+0 skipped, 0 errors, no missing or unexpected tests. See
+`official-runner-native-pass-report.json`. This validates the pilot, not all
+419 upstream projects or all xUnit theory/fixture scenarios. The codebase
+contract and TypeInfo/Assembly enumeration fixes have separate native
+regression reports.

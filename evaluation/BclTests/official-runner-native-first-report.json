@@ -1,0 +1,81 @@
+{
+  "main": "4c120e0fd90d7e953bce6f2d003df4b8b8920e6b",
+  "target": "linux-x64",
+  "reference": {
+    "xml_present": true,
+    "cases": [
+      {
+        "name": "System.Collections.Tests.PriorityQueue_NonGeneric_Tests.PriorityQueue_DijkstraSmokeTest",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.Equals_UsesReferenceEquals",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.TypeHasNoPublicCtors",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.InstanceProperty_ReturnsSingleton",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.GetHashCode_UsesRuntimeHelpers",
+        "result": "Pass"
+      }
+    ],
+    "counts": {
+      "Pass": 5,
+      "Fail": 0,
+      "Skip": 0
+    },
+    "expected_facts": 5,
+    "missing": [],
+    "unexpected": [],
+    "errors": 0
+  },
+  "native": {
+    "xml_present": true,
+    "cases": [
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.Equals_UsesReferenceEquals",
+        "result": "Fail"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.TypeHasNoPublicCtors",
+        "result": "Fail"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.InstanceProperty_ReturnsSingleton",
+        "result": "Fail"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.GetHashCode_UsesRuntimeHelpers",
+        "result": "Fail"
+      },
+      {
+        "name": "System.Collections.Tests.PriorityQueue_NonGeneric_Tests.PriorityQueue_DijkstraSmokeTest",
+        "result": "Fail"
+      }
+    ],
+    "counts": {
+      "Pass": 0,
+      "Fail": 5,
+      "Skip": 0
+    },
+    "expected_facts": 5,
+    "missing": [],
+    "unexpected": [],
+    "errors": 0
+  },
+  "stages": {
+    "export": 0,
+    "configure": 0,
+    "build": 0,
+    "nativeExit": 1
+  },
+  "elfSha256": "fffd0c877a30f4e3334a6e739ba03ab1409219b8f60932c5fcef379f7535af14",
+  "classification": "All five discovered, none reached test body: reflection target method/constructor execution bodies not retained by metadata-only reflection roots. No tests, assertions, discovery logic or runner source changed in retry; generated linker descriptor preserves staged test classes.",
+  "testBodiesExecuted": 0
+}
