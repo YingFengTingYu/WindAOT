@@ -228,28 +228,32 @@ endif()
 # Keep automatic decisions out of the boolean cache. Otherwise a component
 # needed once would be pinned ON forever by option() in the runtime.
 file(GLOB _unused_file CONFIGURE_DEPENDS "${DN2CPP_APP_DIR}/generated-unused-libraries.txt")
+file(GLOB _native_assets_file CONFIGURE_DEPENDS "${DN2CPP_APP_DIR}/native-assets.txt")
+if(_native_assets_file)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_native_assets_file}")
+endif()
 set(_unused_libraries "")
 # A host or native link input can require libraries outside the IL graph.
 if(NOT _custom_main AND NOT DN2CPP_RUNTIME_EXPORT AND NOT DN2CPP_SHARED
    AND NOT DN2CPP_GDEXTENSION AND NOT DN2CPP_DOTNET_MODULE
-   AND NOT DN2CPP_APP_LINK_LIBS AND NOT DN2CPP_APP_LINK_FLAGS
+   AND NOT DN2CPP_APP_LINK_LIBS AND NOT DN2CPP_APP_LINK_FLAGS AND NOT _native_assets_file
    AND NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/@RUNTIME_ROOT@/prebuilt")
     if(_unused_file)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_unused_file}")
         file(STRINGS "${_unused_file}" _unused_libraries)
     endif()
-    foreach(_library IN ITEMS CURL ZLIB BROTLI ZSTD)
-        if(NOT DEFINED DN2CPP_USE_${_library})
-            set(DN2CPP_USE_${_library} AUTO CACHE STRING "Build ${_library} when required by this app")
-            set_property(CACHE DN2CPP_USE_${_library} PROPERTY STRINGS AUTO ON OFF)
-        endif()
-    endforeach()
 endif()
-# Normal variables under CMP0077 leave explicit options untouched. A missing
-# manifest, native host or prebuilt runtime uses the original ON defaults.
+# Keep AUTO even when starting with a native host or link input, so removing
+# it can restore trimming. Normal variables under CMP0077 leave explicit
+# options untouched. Windows packages use a system HTTP transport.
 foreach(_library IN ITEMS CURL ZLIB BROTLI ZSTD)
+    if(NOT DEFINED DN2CPP_USE_${_library})
+        set(DN2CPP_USE_${_library} AUTO CACHE STRING "Build ${_library} when required by this app")
+        set_property(CACHE DN2CPP_USE_${_library} PROPERTY STRINGS AUTO ON OFF)
+    endif()
     if("${DN2CPP_USE_${_library}}" STREQUAL "AUTO")
-        if(_library IN_LIST _unused_libraries)
+        if(_library IN_LIST _unused_libraries OR
+           (_library STREQUAL "CURL" AND (WINDOWS_STORE OR WIND_WINDOWS_MODEL)))
             set(DN2CPP_USE_${_library} OFF)
         else()
             set(DN2CPP_USE_${_library} ON)

@@ -53,6 +53,16 @@ def main():
         check(project, build, LIBS, "-DDN2CPP_APP_LINK_LIBS=", "-DDN2CPP_APP_LINK_FLAGS=/DEBUG",
               "-DDN2CPP_USE_CURL=AUTO")
         check(project, build, [], "-DDN2CPP_APP_LINK_FLAGS=")
+        # A native link input on the very first configure must not turn
+        # the conservative defaults into permanent explicit opt-ins.
+        linked = root / "linked-first"
+        check(project, linked, LIBS, "-DDN2CPP_APP_LINK_LIBS=kernel32.lib")
+        check(project, linked, [], "-DDN2CPP_APP_LINK_LIBS=")
+        assets = marker.with_name("native-assets.txt")
+        assets.write_text("", encoding="utf8")
+        check(project, linked, LIBS)
+        assets.unlink()
+        check(project, linked, [])
 
 
 if __name__ == "__main__":
