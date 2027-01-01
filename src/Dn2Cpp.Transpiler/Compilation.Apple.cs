@@ -42,6 +42,10 @@ internal sealed partial class Compilation
             else if (AppleFramework(import.ModuleName) is { } framework)
                 frameworks.Add(framework);
         }
+        // The macOS host restores the terminal on exit when the managed
+        // program initializes it. Include that native call in pack validation.
+        if (_targetOS == "osx" && imports.Contains("libSystem.Native\tSystemNative_InitializeTerminalAndSignalHandling"))
+            imports.Add("libSystem.Native\tSystemNative_UninitializeTerminal");
         if (NeedsCalendarIcuProbe || PInvokeCalls.Any(IsOptionalCalendarImport))
             imports.Add("libSystem.Globalization.Native\tGlobalizationNative_LoadICU");
         // Projected CultureInfo and string operations also call this PAL from

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check Apple export contracts without contacting a signing service or booting a device."""
 import argparse
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -38,6 +39,31 @@ def check_members(root, sdk_version, device, arm, x64, newer):
     merge(arm, x64, "15.0", "Missing arm64 slice")
     merge(arm, newer, "16.0", "Deployment target")
     require(output.read_bytes() == valid, "A failed merge replaced the delivered library")
+
+
+def check_optional_pal(tool, pack, root, application, newer):
+    # A valid pack can support two deployment floors. Repack a real PAL
+    # with a final object compiled for iOS 16, keeping the remaining native
+    # modules, managed files and symbols identical.
+    producer = root / "producer"
+    run("dotnet", "build", HERE.parents[1] / "tools/Bcl/External", "-c", "Release", "-o", producer,
+        "-m:1", "-nr:false", "--artifacts-path", root / "msbuild", "-p:NuGetAudit=false")
+    external = root / "external"
+    rid = "iossimulator-arm64"
+    command = ["dotnet", producer / "External.dll"]
+    run(*command, "stage", pack, external, rid)
+    pal = external / "targets" / rid / "native/libSystem.Globalization.Native.a"
+    merged = root / "mixed.a"
+    run("xcrun", "libtool", "-static", "-o", merged, pal, newer)
+    merged.replace(pal)
+    version = json.loads((pack / "windaot-runtime.json").read_bytes())["version"]
+    run(*command, "seal", external, "apple-mixed-floor", version)
+    args = [tool, application, "--external-runtime-pack", external, "--jobs", JOBS,
+            "--platform", "ios", "--abi", rid, "--check"]
+    run(*args, "--min-os", "15.0", "--invariant-globalization", "true")
+    run(*args, "--min-os", "15.0", "--invariant-globalization", "false",
+        expect_error="libSystem.Globalization.Native.a requires --min-os 16.0")
+    run(*args, "--min-os", "16.0", "--invariant-globalization", "false")
 
 
 def check_resources(project, root):
@@ -164,6 +190,7 @@ def check(tool, pack, root):
     source = root / "standalone"
     version = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version").stdout.strip()
     check_members(root, version, device, arm, x64, newer)
+    check_optional_pal(tool, pack, root, managed / "BclAbi.dll", newer)
     run(*sim, "--apple-sdk", version, "-o", source)
     check_resources(source, root)
     for sdk in ("iphonesimulator", "iphoneos"):
@@ -171,6 +198,16 @@ def check(tool, pack, root):
         run("cmake", "-S", source, "-B", root / sdk, "-G", "Ninja",
             "-DCMAKE_OSX_SYSROOT=" + sdk_path,
             expect_error="CMAKE_OSX_SYSROOT" if sdk == "iphoneos" else None)
+    # Paths supplied by users may contain the other ABI's name. Select
+    # the PAL using the checked target, even under a misleading parent.
+    sdk = Path(run("xcrun", "--sdk", "iphoneos", "--show-sdk-path").stdout.strip())
+    alias = root / "iPhoneSimulator backup" / sdk.name
+    alias.parent.mkdir()
+    alias.symlink_to(sdk, target_is_directory=True)
+    device_version = run("xcrun", "--sdk", "iphoneos", "--show-sdk-version").stdout.strip()
+    run(*ios, "--abi", "ios-arm64", "--apple-sdk", device_version, "-o", root / "device")
+    run("cmake", "-S", root / "device", "-B", root / "device-build", "-G", "Ninja",
+        f"-DCMAKE_OSX_SYSROOT={alias}")
 
     for name in ("Resources", "Frameworks"):
         assets = root / name

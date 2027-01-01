@@ -23,11 +23,14 @@ internal sealed partial class RuntimePack
             $"Use tools/Bcl/pack.py create --target {Rid} to assemble a complete --runtime-pack.");
     }
 
-    private void CheckAppleDeployment(TargetProfile profile)
+    private void CheckAppleDeployment(TargetProfile profile, IEnumerable<string>? linked = null)
     {
+        // Before IL analysis only System.Native and a supplied minipal are
+        // unconditional links. Check optional PALs once the imports are known.
+        linked ??= ["libSystem.Native.a", "libaotminipal.a"];
         var minimum = AppleTarget.VersionNumber(profile.MinOS!, "--min-os");
-        foreach (var (file, pal) in _applePal)
-            if (pal.Minimum > minimum)
+        foreach (string file in linked)
+            if (_applePal.TryGetValue(file, out var pal) && pal.Minimum > minimum)
                 throw new InvalidDataException($"The {Rid} PAL {file} requires --min-os " +
                     $"{pal.Minimum.ToString(pal.Minimum.Build == 0 ? 2 : 3)} or later, got {profile.MinOS}. " +
                     "For an older deployment supply an --external-runtime-pack built for that OS.");
@@ -37,7 +40,6 @@ internal sealed partial class RuntimePack
     {
         if (!profile.IsApple || Rid != profile.ImplementationIdentifier)
             throw new InvalidDataException($"Expected a matching Apple target for {Rid}.");
-        CheckAppleDeployment(profile);
         var linked = new HashSet<string>(StringComparer.Ordinal);
         void Require(string library, string symbol)
         {
@@ -61,6 +63,7 @@ internal sealed partial class RuntimePack
         // A custom PAL may include minipal in the same archive. Otherwise
         // the link must supply the referenced functions and TLS variables.
         if (_applePal.ContainsKey("libaotminipal.a")) linked.Add("libaotminipal.a");
+        CheckAppleDeployment(profile, linked);
         foreach (string name in linked)
             foreach (string symbol in _applePal[name].MinipalImports)
                 if (!linked.Any(file => _applePal[file].Symbols.Contains(symbol)))
