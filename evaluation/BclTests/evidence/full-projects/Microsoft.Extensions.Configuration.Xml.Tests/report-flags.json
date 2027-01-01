@@ -1,0 +1,32 @@
+{
+  "project": "src/libraries/Microsoft.Extensions.Configuration.Xml/tests/Microsoft.Extensions.Configuration.Xml.Tests.csproj",
+  "assembly": "Microsoft.Extensions.Configuration.Xml.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "compiler": "compiler-parameterflags2",
+  "tested_patch_main": "d4f66e38ca27dfea75895db9b6d66bdca90bc7be",
+  "reference": {
+    "pass": 44,
+    "exit": 0
+  },
+  "native": {
+    "pass": 43,
+    "fail": 0,
+    "skip": 0,
+    "exit": 0
+  },
+  "excluded_by_native_aot_filter": [
+    {
+      "method": "Microsoft.Extensions.Configuration.Xml.Test.XmlConfigurationTest.LoadKeyValuePairsFromValidEncryptedXml",
+      "reason": "Official ActiveIssue #73432 when PlatformDetection.IsBuiltWithAggressiveTrimming (includes IsNativeAot); runner -notrait category=failing excludes this row. Not executed and not a pass."
+    }
+  ],
+  "input_sha256": "b6264cfef29443ee472af3c3535593e58aa6098568dbf08b211ec1faf8dbf6cb",
+  "hashes": {
+    "reference.xml": "73d3a958504efa92bd0004ef880b81bdfc8730436d02ff0bc608e716b49cfc94",
+    "native-flags.xml": "506724b5e6cdd714a66f52b2495a4d1d2446e058f03316d20edeba0b017cfbee",
+    "build-flags/bin/Microsoft.Extensions.Configuration.Xml.Tests": "44b21b474ae3ec8f8857f68736b82adce9dd8fb2e186a17c732f18cee59f42fc"
+  },
+  "state": "native_applicable_match"
+}
