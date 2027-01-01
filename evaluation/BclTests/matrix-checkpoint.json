@@ -1,0 +1,48 @@
+{
+  "base": "e9f2b199ba482bf20e2baef336dcf4fea7a4093c",
+  "stage": "managed reference and locked packs; native matrix still underway",
+  "targets": [
+    "linux-x64",
+    "linux-x86",
+    "linux-arm64",
+    "linux-s390x",
+    "linux-ppc32"
+  ],
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "source_archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "corelib_sha256": {
+    "linux-x86": "d6e26dd94dbf9f8b2c22939a0973c0b80d6075ae5a2694b186dbf86cfd8b2c7a",
+    "linux-x64": "2e5433bfa80a3db4491a85c4dc41b2c65339ec67e7eb6975c7b8c080683e5764",
+    "linux-arm64": "7a05949033c6f1dc98b73e9fe2cd5c8cbf48d8d9b2f984d6f4bd0868142606b3",
+    "linux-s390x": "6f7d0b8f3b10f7b4de43a377e200570032ab993b730e9ae132398207db7a5ecf",
+    "linux-ppc32": "11681e91cc757d2c6e9398df45e85e6ba2faf0f75aa528eb6703462256f368ee"
+  },
+  "managed_input_sha256": "e92864c4829766e1ed14460fb50959d90db338c6e2eb5a1efbb0d8412ad48478",
+  "upstream_additional_sources": {
+    "src/libraries/System.Runtime/tests/System.Runtime.CompilerServices.Unsafe.Tests/UnsafeTests.cs": {
+      "sha256": "d6e9a016e76f225e16202a4bf445f22971aa944705ed8a763a4bb0135b795097",
+      "type": "System.Runtime.CompilerServices.UnsafeTests"
+    }
+  },
+  "reference": {
+    "name": "OfficialBclRunner.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "07:22:10",
+    "total": "133",
+    "passed": "133",
+    "failed": "0",
+    "skipped": "0",
+    "time": "0.681",
+    "errors": "0"
+  },
+  "toolchains": {
+    "x86-i686--glibc--stable-2024.02-1.tar.bz2": "3341c76890fa04873e0cf56b921a54e046d63d8ea8ecf16e82fb66a1b81a9695",
+    "powerpc-e300c3--glibc--stable-2024.02-1.tar.bz2": "f780144616fa6e04f9f237df5ae08b1871f087204e7cd41ad2df06ee4fc3ed2f",
+    "aarch64--glibc--stable-2024.02-1.tar.bz2": "30a7a7e8f1c7165ca0c6ad6a11403e94ea65144a3c0181c2fa1f619ab972f26f"
+  },
+  "qemu_version": "10.0.13 Debian",
+  "s390x_toolchain": "Debian GCC14.2/glibc2.41",
+  "note": "No native pass claimed. Official runner and test sources unchanged. Managed reference includes the original five pilot cases and UnsafeTests."
+}
