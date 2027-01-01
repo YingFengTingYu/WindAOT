@@ -29,6 +29,9 @@ TARGETS = (
     "linux-mips64le", "linux-sh4", "linux-loongarch32", "win-arm",
     "osx-x64", "osx-arm64", "ios-arm64", "iossimulator-arm64", "iossimulator-x64",
     "osx-x86", "ios-arm", "ios-armv6",
+    "maccatalyst-x64", "maccatalyst-arm64", "tvos-arm64", "tvossimulator-arm64", "tvossimulator-x64",
+    "visionos-arm64", "visionossimulator-arm64",
+    "watchos-armv7k", "watchos-arm64_32", "watchos-arm64", "watchossimulator-arm64", "watchossimulator-x64", "watchossimulator-x86",
     "linux-musl-x64", "linux-musl-arm64", "linux-musl-x86", "linux-musl-arm", "linux-musl-riscv64", "linux-musl-s390x", "linux-musl-ppc64le", "linux-musl-ppc64", "linux-musl-loongarch64", "linux-musl-armv5", "linux-musl-armv6", "linux-musl-mips64", "linux-musl-mips64le", "linux-musl-mips32le", "linux-musl-mips32", "linux-musl-riscv32", "linux-musl-ppc32", "linux-musl-sh4",
     "linux-bionic-x64", "linux-bionic-arm64", "linux-bionic-x86", "linux-bionic-arm",
 )
@@ -37,6 +40,7 @@ TARGETS = (
 ARCH = {
     "x86": (32, "X86", 0), "x64": (64, "X64", 1),
     "arm": (32, "Arm", 2), "arm64": (64, "Arm64", 3),
+    "armv7k": (32, "Arm", 2), "arm64_32": (32, "Arm64", 3),
     "s390x": (64, "S390x", 5), "loongarch64": (64, "LoongArch64", 6),
     "armv6": (32, "Armv6", 7), "ppc64le": (64, "Ppc64le", 8), "riscv64": (64, "RiscV64", 9),
     "armv5te": (32, "WindArmV5TE", 100), "mipsel": (32, "WindMipsO32", 101),
@@ -136,6 +140,37 @@ def needs_overlay(cpu):
     return code < 0 or code >= 100 or cpu == "armv5"
 
 
+def apple_overlay(src, sources, work, os_name):
+    # Select the mobile Apple sources using the upstream project, then give
+    # them their own OS predicate. Keep the shared Foundation/ICU branches,
+    # without making OperatingSystem.IsIOS() true on a watch or a headset.
+    symbol = "TARGET_" + os_name.upper()
+    patch = []
+    for i, path in enumerate(sources):
+        if b"TARGET_IOS" not in path.read_bytes():
+            continue
+        text = path.read_text(encoding="utf-8-sig")
+        updated = text.replace("TARGET_IOS || TARGET_TVOS", symbol + " || TARGET_TVOS")
+        updated = updated.replace("!TARGET_IOS && !TARGET_TVOS", "!" + symbol + " && !TARGET_TVOS")
+        if path.name == "OperatingSystem.cs":
+            updated = updated.replace('#elif TARGET_IOS\n        "IOS"', f'#elif {symbol}\n        "{os_name.upper()}"')
+        if path.name == "RuntimeInformation.Unix.cs" and os_name == "visionos":
+            updated = updated.replace('#elif TARGET_IOS\n            $"iOS ', '#elif TARGET_VISIONOS\n            $"visionOS ')
+        if updated == text:
+            continue
+        rel = path.relative_to(src)
+        copy = work / "apple" / rel
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_bytes(updated.encode())
+        sources[i] = copy
+        patch.extend(difflib.unified_diff(text.splitlines(True), updated.splitlines(True),
+                                          "a/" + rel.as_posix(), "b/" + rel.as_posix()))
+    require(patch, "Review the mobile Apple branches in the pinned CoreLib")
+    output = work / "apple.patch"
+    output.write_bytes("".join(patch).encode())
+    return sha(output)
+
+
 def overlay(src, sources, work, symbol, name, number):
     # Retain the private ABI enum values used by the historical Android packs.
     code = "Architecture." + name if name else "(Architecture)(-1)"
@@ -192,7 +227,8 @@ def descriptor(msbuild, work, project, core, linker, windows, defines, exclusion
 
 
 def identity(work, metadata):
-    version = f"11.0.1-windaot.coreclr.{metadata['Target']}+{VMR}"
+    # SemVer labels exclude underscores. Preserve the exact RID in metadata.
+    version = f"11.0.1-windaot.coreclr.{metadata['Target'].replace('_', '-')}+{VMR}"
     path = work / "Identity.g.cs"
     path.write_bytes(('using System.Reflection;\n[assembly: AssemblyVersion("11.0.0.0")]\n'
                       '[assembly: AssemblyFileVersion("11.0.1.0")]\n[assembly: AssemblyConfiguration("Release")]\n'
@@ -293,7 +329,10 @@ def build(args):
         windows = platform == "win"
         android = platform == "android"
         osx = platform == "osx"
-        ios = platform in ("ios", "iossimulator")
+        apple_os = platform.removesuffix("simulator")
+        overlay_os = apple_os in ("visionos", "watchos")
+        ios = apple_os == "ios" or overlay_os
+        mobile = ios or apple_os in ("tvos", "maccatalyst")
         linux = platform == "linux" or android
         big = cpu in BIG_ENDIAN
         metadata = dict(Target=target, PointerBits=bits, ByteOrder="big" if big else "little",
@@ -307,11 +346,17 @@ def build(args):
         props = dict(ImportDirectoryBuildProps=False, ImportDirectoryBuildTargets=False, NetCoreAppCurrent="net11.0",
                      TargetOS="windows" if windows else platform, TargetsWindows=windows, TargetsAndroid=android,
                      TargetsLinux=linux, TargetsOSX=osx, TargetsiOS=ios, TargetsiOSSimulator=platform == "iossimulator",
-                     TargetsUnix=not windows, FeatureMono=False, FeatureDynamicCodeCompiled=not ios,
+                     TargetsMacCatalyst=apple_os == "maccatalyst", TargetstvOS=apple_os == "tvos",
+                     TargetstvOSSimulator=platform == "tvossimulator",
+                     TargetsUnix=not windows, FeatureMono=False, FeatureDynamicCodeCompiled=not mobile,
                      Configuration="Release", Platform=cpu, TargetArchitecture=cpu, RuntimeFlavor="CoreCLR",
                      Is64Bit=bits == 64, IsBigEndian=big, LibrariesProjectRoot=str(libraries) + "/",
                      CoreClrProjectRoot=str(src / "src/coreclr") + "/", CoreLibSharedDir=str(core) + "/",
                      RuntimeBinDir=str(work) + "/", BaseIntermediateOutputPath=str(work / "obj") + "/")
+        # AArch64 instructions with ILP32 pointers. Do not select the LP64
+        # VM unwind context, 64-bit substitutions or 64-bit MethodTable layout.
+        if cpu == "arm64_32":
+            props["SupportsArmIntrinsics"] = True
         xml_names = ("Substitutions", "LinkAttributes")
         groups = ["Compile", "EmbeddedResource", "AdditionalFiles"] + ["ILLink" + key + "Xmls" for key in xml_names]
         msbuild(work, "plan.json", project, "-t:AddImplicitDefineConstants", "-getProperty:DefineConstants",
@@ -327,19 +372,20 @@ def build(args):
             inputs.append(project.parent / "src/ILLink/ILLink.Descriptors.Windows.xml")
         digest = inventory(src, inputs)
         defines = plan["Properties"]["DefineConstants"].split(";")
-        symbol = "TARGET_" + {"x64": "AMD64", "ppc64le": "POWERPC64"}.get(cpu, cpu.upper())
+        symbol = "TARGET_" + {"x64": "AMD64", "ppc64le": "POWERPC64",
+                              "armv7k": "ARM", "arm64_32": "ARM64"}.get(cpu, cpu.upper())
         expected = {"TARGET_WINDOWS"} if windows else {"TARGET_UNIX"}
         if linux:
             expected.add("TARGET_LINUX")
-        if osx or ios:
-            expected.update(("TARGET_APPLE", "TARGET_OSX" if osx else "TARGET_IOS"))
+        if osx or mobile:
+            expected.update(("TARGET_APPLE", "TARGET_IOS" if ios else "TARGET_" + apple_os.upper()))
         if android:
             expected.add("TARGET_ANDROID")
         expected.add(f"TARGET_{bits}BIT")
         if cpu in CORECLR_CPU:
             expected.add(symbol)
         require({s for s in defines if s.startswith("TARGET_")} == expected and ("BIGENDIAN" in defines) == big
-                and ("FEATURE_DYNAMIC_CODE_COMPILED" in defines) == (not ios)
+                and ("FEATURE_DYNAMIC_CODE_COMPILED" in defines) == (not mobile)
                 and "CORECLR" in defines and "MONO" not in defines, f"Unexpected platform definitions {defines}")
         sources = items["Compile"]
         exclusions = () if cpu in CORECLR_CPU else VM_EH
@@ -349,6 +395,9 @@ def build(args):
             for path in exclusions:
                 sources.remove(src / path)
         patch = overlay(src, sources, work, symbol, name, number) if needs_overlay(cpu) else None
+        if overlay_os:
+            defines[defines.index("TARGET_IOS")] = "TARGET_" + apple_os.upper()
+            apple_patch = apple_overlay(src, sources, work, apple_os)
         assembly, config = identity(work, metadata)
         resources = [strings, descriptor(msbuild, work, project, core, linker, windows, defines, roots)]
         for key in xml_names:
@@ -379,6 +428,8 @@ def build(args):
                       toolchainSha256=hashlib.sha256(lock_data).hexdigest(), delaySigned=True, excludedSources=exclusions,
                       excludedDescriptorRoots=roots, patchSha256=patch, rawSha256=sha(work / DLL),
                       sha256=sha(stage / DLL), auditSha256=sha(stage / "audit.json"))
+        if overlay_os:
+            record["applePatchSha256"] = apple_patch
         write_json(stage / "corelib.json", record)
         stage.rename(final)
         print(target, record["sha256"], flush=True)

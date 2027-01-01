@@ -101,10 +101,10 @@
     "linux-arm64": "7a05949033c6f1dc98b73e9fe2cd5c8cbf48d8d9b2f984d6f4bd0868142606b3",
     "linux-armv5": "43e54641b7ccd264bf67a04048e3c0f71fa0e1f58a6a7b5e524beea3637616d6",
     "linux-armv6": "763d35a99b6f82d9409ecc77a8788d04f3a7b3c5668fa44a0603be84300a1870",
-    "linux-bionic-x86": "22dbd75fb61da83564fa4bcdf87f978a5a3dcff37b0b394896395eafd6a230ff",
     "linux-bionic-arm": "ebf7f765182b1cbe7ff457d86072a87df83528d4f329d5b6508be3aff8740aa3",
     "linux-bionic-arm64": "82838d53d206266dfcf0d708bc69f0a56bcd23e04602435975282d085b881da7",
     "linux-bionic-x64": "e2d50370ff3c1c4b9f839d4ef0a9ca25f5a7ca2473b71c65e809be46353612f1",
+    "linux-bionic-x86": "22dbd75fb61da83564fa4bcdf87f978a5a3dcff37b0b394896395eafd6a230ff",
     "linux-loongarch32": "dfdf129493b8242e59dd03612d9a317272e2cad244b5fdf86d98eaf232a6069a",
     "linux-loongarch64": "0393910919a1d6654579866dc0c350b16621e56f13f385e13834e4596bc2103f",
     "linux-mips32": "723db76357da64fad32599c0bff3c26236eb88ba49d37d8affadaf59233a13c0",
@@ -139,9 +139,22 @@
     "linux-sparc64": "b48c473102aecc7efb7ea703728d77a0abf1144fb88457ba7c73336935e0d3b4",
     "linux-x64": "2e5433bfa80a3db4491a85c4dc41b2c65339ec67e7eb6975c7b8c080683e5764",
     "linux-x86": "d6e26dd94dbf9f8b2c22939a0973c0b80d6075ae5a2694b186dbf86cfd8b2c7a",
+    "maccatalyst-arm64": "b35f5867d151c7c816b3165a4ec119334ad740bc891fb4ff95459674ced7b443",
+    "maccatalyst-x64": "ca05873a5c23b9ad7deaf6dfe40306c3f565135c7a26ada8e60bbf422f12d53d",
     "osx-arm64": "eb11b8de74def762889490a0c6984348494366449b5589ac800f0a4e18355410",
     "osx-x64": "1b3fa7b3fbceaefc6123ae520c12c7559c6a8b523d0c90c10744bcd752d6f64b",
     "osx-x86": "0ab51aca9d372160c07ade225a88d8a578f8b101ce4479da4817d0c93e4a5de1",
+    "tvos-arm64": "a334c64e8b0cb0641273245d35e8534dd32248b08f66da30052df62d1dafcbbf",
+    "tvossimulator-arm64": "c58e77222f96cf1ce4193211bff818fe7ddac118f61893d7b78cfdbf8b5d5d72",
+    "tvossimulator-x64": "3328e12e9a53ece7cb006b133bd2fcd04cb8a65e90ab616477dafb80c940acb1",
+    "visionos-arm64": "8a75b09f0b88401154095d71e8598e615c084426d348c7fc6b8a068f9ade2f14",
+    "visionossimulator-arm64": "9bec81e457b20be383e60f83d16f307f0ced6318f2c9dee8ebf429b1a485a96d",
+    "watchos-arm64": "8c71803f6d1d8730964b1128a446593ac7067a5c46b018629d54d5ec3c52f166",
+    "watchos-arm64_32": "76a96bb74485f9458c3f0bd7842ee9153cb51ace9c4b780c8ef6638e4407867b",
+    "watchos-armv7k": "3bd590bc04d2b46526004404e83dbd34835814d64240b647a4d9522b0a91cc2e",
+    "watchossimulator-arm64": "c866da3cb257b1b8e577c707df07c49004ab9e2d401a703bfcb7ae3182a05bd6",
+    "watchossimulator-x64": "29072dc66c78bf18bcc23e820edfd58eceb7d8742f7f5194dd5898a33d2b3280",
+    "watchossimulator-x86": "278f2128de64196ea4155becfa45d02b7e25038e54d35983fd02fb1b3daebaf4",
     "win-arm": "aae9c8cc77eab38dc4de51eb2fd4927917fc53a7abd05d6c66c1c8350586aa82",
     "win-arm64": "c466b40d0fb096559db69412b3765a10ccb17b6f44614d39c933f83da9645c78",
     "win-x64": "a2c49b54b6f3d0e2fa924a45fb0541630f7c0320074d928d324a2b319ea4c03b",
@@ -172,9 +185,37 @@
       "sha256": "464edcb4f3a2ef0749057b0dd9b3d8b9f04acfc5e971522836748a8c183b3c59",
       "source": "nativeaot.linux-x64"
     },
+    "maccatalyst": {
+      "sha256": "cd6e8b8eea250e9ba6febe443eff227e8edb42e5608e69ac163269d668b60e24",
+      "source": "nativeaot.maccatalyst-arm64"
+    },
     "osx": {
       "sha256": "457061fae62449927a522654a2ce607e540e527acdb4fd6e2b89dc2b6d7fbb5f",
       "source": "nativeaot.osx-arm64"
+    },
+    "tvos": {
+      "sha256": "d59f18560f0e0fdefe57618c6d6b5ee91a09b27de10f38aade55475d01853557",
+      "source": "nativeaot.tvos-arm64"
+    },
+    "tvossimulator": {
+      "sha256": "331015a5f77f410beb2f14e40c8ddc8d68a41b16e14654412c8b53e60ff30bf8",
+      "source": "nativeaot.tvossimulator-arm64"
+    },
+    "visionos": {
+      "sha256": "5f3085436154e5f6dd2c524cd1d8a9a2c972cb1add1ad18f297de9ceea1bb85c",
+      "source": "nativeaot.ios-arm64"
+    },
+    "visionossimulator": {
+      "sha256": "351ab9cc397c6720411521d1589d6084fbd7bdd646198b11713f7d21900ab1c5",
+      "source": "nativeaot.iossimulator-arm64"
+    },
+    "watchos": {
+      "sha256": "5f3085436154e5f6dd2c524cd1d8a9a2c972cb1add1ad18f297de9ceea1bb85c",
+      "source": "nativeaot.ios-arm64"
+    },
+    "watchossimulator": {
+      "sha256": "351ab9cc397c6720411521d1589d6084fbd7bdd646198b11713f7d21900ab1c5",
+      "source": "nativeaot.iossimulator-arm64"
     },
     "win": {
       "sha256": "c5ace4ec629f4a6325dbe1ebb7e739c7b442dd2a117450aa29a1419af84e45de",
@@ -374,6 +415,26 @@
       },
       "sha512": "8uzOfy42SCJJ36mNqCKNV8gyaf7Pzi/IfnAmIKaYfTnpbsw/3i5j2XTX/xO28A57xkuKrd4L5iYnR0EALJ4tMg=="
     },
+    "maccatalyst-arm64": {
+      "coreLib": "0b43f7a9e353a12c7bb448fd8cd45867c5704971250df7cee04393ce038a2534",
+      "managed": "4fb1b517bbc7853fd8f4165842d282fc52789efc959f7f806d670ae67795f3c9",
+      "native": {},
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "kEJK8taLWOnktJmSNr9fCQtGqGR9vsgts4iWlKUIehzI8233NLZHWcrBTbkPcbjdr0tHoV2KD5+/vDksNgyQ0Q=="
+    },
+    "maccatalyst-x64": {
+      "coreLib": "5da312cdefb6dad1d8b39f83910b54aa9749a1938265c06b2d71e5534cf38bf7",
+      "managed": "1fd50a0f4324a70901d9cf0ce2e88330ff64e857959d8f01af951e30146da87e",
+      "native": {},
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "x1ivWuYGYxVrIu7noRJe5Wmodq9S6nadzBTdBiTP42sA2z5E6kxpNQdcC74/MAhcUgvaspqqJVatbWWvHN1k5A=="
+    },
     "nativeaot.android-arm": {
       "managed": "b4facf9eb8951b13f8dae0bb1c7235128395197dbde6ecef380aa2f2e645d870",
       "native": {
@@ -562,6 +623,36 @@
       },
       "sha512": "Z7Ed0aRuvTvRfwerSUwLsdIl94gUEOs2YnmYaU5KcpLJ3yXYfs4JBej2FgRNpDFGgg2IwyyEA5H7SYv6gKKAYw=="
     },
+    "nativeaot.maccatalyst-arm64": {
+      "managed": "3814136cd9fb3ff34930661d5493325b2118bc3dd00f6201d7aa0c5c0dfb2edc",
+      "native": {
+        "libSystem.Globalization.Native.a": "5dc628111022ed2de321d474d146220ef04fd2f0af3f4fe80c64e5e999fcb171",
+        "libSystem.Native.a": "6ae1e4e3f5ee54153eb9c849afd6faafcea8f165efed6f50db478dfaa4de1851",
+        "libSystem.Net.Security.Native.a": "5f5490169720c39b2468275225dd74318fa38a868b2d3fb220bbb50260ab7b6e",
+        "libSystem.Security.Cryptography.Native.Apple.a": "ae5ae4c7715c88caf9467958e66dc03eec1903dd30aff62fac641cf7206f7e87",
+        "libaotminipal.a": "aafde8c4238d7eb8770eb9504fbb000ed7bba0058b861d24b5223dbb8a1bf4c3"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "UKu6nedBOlRUKFE5R1h8G1RNwHOaYnMcJBgoM7KK4MHlpmP4UO/08ZiA013z/F2ndaFeTP7ndt0H2x0lxxhugA=="
+    },
+    "nativeaot.maccatalyst-x64": {
+      "managed": "b739f4112aa62bcd257f0728f3a1f742e87873ab26347e4dab9dcebe3b71b89d",
+      "native": {
+        "libSystem.Globalization.Native.a": "fd1d6e8480ba504ee01a78295d6fa409e8c48cbdf14b18a06edb98204db5f0c8",
+        "libSystem.Native.a": "93802f71d6e5defee0db7155626c12920cd6d8b68f5374161089bcc5d37ec8be",
+        "libSystem.Net.Security.Native.a": "f0ba37ad02ed6d0769eddadf7034d326ac887c8b32ffa84b039d9a54e520700f",
+        "libSystem.Security.Cryptography.Native.Apple.a": "5a318d83c5ed8a0267d06f6aae60674b9309c95cbef34f49c20e218ef69b58b9",
+        "libaotminipal.a": "62b18c0386f1b5a73c39611dabf56fe64294c7fa6202e3a4bf067d10f533f49f"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "rF+daaaefrzij+pSlV1ZNshzwWc7PcwuDY+hbirpIgxh3igeH+WwOrghKR/3AyUPnLBaUKxl3BxfRTql2XQyXQ=="
+    },
     "nativeaot.osx-arm64": {
       "managed": "7283c5a2182075d1208574dd3a12f110174dd0f69549479e9d2e177ae3b0ca59",
       "native": {
@@ -591,6 +682,48 @@
         "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
       },
       "sha512": "2Sdnxpjjjve6vOcRG0GTeazGJgVXLGLAwZ7ptSwuDH8wHRIh5Gyqx/RaSqKgLM6VmPDVcQWx+lsjd0dPjXqeFQ=="
+    },
+    "nativeaot.tvos-arm64": {
+      "managed": "92bd6606d7f0c654af2d5f16856bd4b7c18a31452dfb99dcd08a9047145ec757",
+      "native": {
+        "libSystem.Globalization.Native.a": "579d4fb66832b3bb2ab888c0abc7ccbc7c7444276ef2d56af0de145bfa2d0c09",
+        "libSystem.Native.a": "02b889059528816b2719049ac7bc5a00417090c77ab4707d738d8af8166883fc",
+        "libSystem.Security.Cryptography.Native.Apple.a": "37811682ef44ac0337d41502bd48b67bf5b16f8f3440ad1d70813802f932711c",
+        "libaotminipal.a": "5913ff3c55af65aa22f5a83f3db2e0fd15d1c835bb233ea5d3456c3cb4321d72"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "KcaV0Cke/ifkMMATHkUP+BbmhwOfS8NCZevlt/aiygzRPVKhcA3FZQ7+9xC4N758bzjttBvAtI+NAJzGn1nvAQ=="
+    },
+    "nativeaot.tvossimulator-arm64": {
+      "managed": "2859bbcd5621b00182214a24268386f7427ee754afad0ff87492d608d85f87ca",
+      "native": {
+        "libSystem.Globalization.Native.a": "a8df37fbbc8db08692b3c6b4be707d15bc067b2e138b82d19d363abd7d6ebfe1",
+        "libSystem.Native.a": "7b0f1ca664b32fe86ff985f3ca61e1212e54cbfcdef35921687d5c1d70c4ee5f",
+        "libSystem.Security.Cryptography.Native.Apple.a": "5671ae279a99663eba00dfa3394c8cf39ed3fa9d3beeebe1466338a70e030e88",
+        "libaotminipal.a": "71015ce21f81bfd509a94a89eacc00a6caf88d1690819665063fb88cfca92414"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "DY4TzqbC2FO8/xlQsMggUQjzuDWctGoeRSqQn6PHPxd0SnBYAlmELsnwdWneSnq0D1FiMIOImC4F+YyOPnk9ZA=="
+    },
+    "nativeaot.tvossimulator-x64": {
+      "managed": "a577bcd1f1949c90078b19930ed305c5c6c678c022c28d4d0230bedbd1032484",
+      "native": {
+        "libSystem.Globalization.Native.a": "c80a262a786e0a70a98f5a16449ce57eb45c7a6d0ce295b80e9958fa1e971b8d",
+        "libSystem.Native.a": "657dc75c60d6901cb604c583c248c5995784292a59206682c9624e4c7186c244",
+        "libSystem.Security.Cryptography.Native.Apple.a": "92ef6a5317980a2cb1787866d93b7ae7bf3f14b858e762d1f9aaa66e2d7f8848",
+        "libaotminipal.a": "0629ba8c9988bba8fa43a7b50f15dba33d54e57de1e08e8f33b98d86b0e1572c"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "dJbxpGP7WAK3MTdj2jCQOeluesL8xdexLH+KIuafqB7Yqrfmln0jdOawKc0Eel9nd+5RrphOh8y9XjLFOlF9sg=="
     },
     "nativeaot.win-arm64": {
       "managed": "6b436a37ff35cb0abd93f9d37515d4a3b21fa7b47a479d31d3f1f8e58a2ff995",
@@ -638,6 +771,36 @@
         "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
       },
       "sha512": "A64eoZrquFbzUXhZj6WmoCopECf2nvZAfZYUsLSzXsUQN3S1BkG5xNFlo5qOVDfevibtRJUXOIrDlI+X+yf6cg=="
+    },
+    "tvos-arm64": {
+      "coreLib": "1cae90c3f685493af4cbbb6c722a5ab8072432cb2b3d3e77b099f15fbc1683bc",
+      "managed": "9e7ebbec505d1044a6ed8d10d64771496bc044a792817039002e872c04627192",
+      "native": {},
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "BrIC3DklWm6V1H+sl8Z368pVov0JNNuPsoKGA4uTSxEYQDJgxZ3j4xW8lMMHoQTSKy1qovk0Qd5wZThz+iNqTw=="
+    },
+    "tvossimulator-arm64": {
+      "coreLib": "7269f0f283201a9be97afee7b7899a79c19f7271c653dc54d8c8e9b0d8da72ca",
+      "managed": "5b9c84c701b5bafefbb21839efa4716163b423320f78fdf7083cb43dbd574f13",
+      "native": {},
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "hbgN2aypo2gHUBBDxMf23Wx9OXS9HaAIR2ZA2nCdbLDbPD2PKrQlQLGh+dIE3Cel09YRH8btpcI5BKjKFWon7w=="
+    },
+    "tvossimulator-x64": {
+      "coreLib": "73236082123cb3a51c3883e6ee99a37a0f2dd6463e1676a95bbcdd3cccf055ee",
+      "managed": "a259ba00154fefc75fc8d8e0dcd550f9ec6ffffaab56a41157918d0c4c4d6b8d",
+      "native": {},
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "7eYcRa2a76f8ReaAcEXD2KlylXemoqLZRrCuTyqdsHmzBoET1ZGHskcvnEmnq6Y0Mo0VCrElGkjh1LhNehPzuQ=="
     },
     "win-arm64": {
       "coreLib": "d8eb42ca276c05bb7abba04a29be4fc5b1d6c4f1a7543d66fc9f50cfa129351c",
