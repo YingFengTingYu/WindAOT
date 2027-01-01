@@ -88,3 +88,36 @@ remain available, rather than pretending robust mutex support. No Linux glibc
 or musl implementation is changed. RuntimePlatform and BclAbi have both
 compiled, linked, and matched the frozen output twice on native x64 and on
 ARM64 QEMU Bionic userspace. The remaining regression probes are running.
+
+## Four Termux ABIs (expanded scope)
+
+The scope is now the four actual Termux software-package architectures (`arm`,
+`aarch64`, `i686`, `x86_64`), not only the two Microsoft NativeAOT release RIDs.
+The standalone AOSP embedded-linker host format remains x64/ARM64 only. The
+32-bit exports use the NDK/device Bionic loader `/system/bin/linker` and ARMv7
+softfp (NOT GNU/Linux hard-float). See
+https://github.com/termux/termux-packages/wiki/Building-packages and
+https://android.googlesource.com/platform/build/soong/+/refs/heads/main/android/arch.go.
+
+AOSP Android-14.0.0_r1 official runtime APEX device userspaces for `arm` and `x86`
+were fetched from the same pinned tag as the ARM64 control:
+- `com.android.runtime-arm.apex`, Git blob f13b130e26c62d07b300f14cd31c7052ec105dab, SHA-256 101689ef9ba686b997e322dd641f5beda6b864dfe3225f77e9a3e35289fd2793
+- `com.android.runtime-x86.apex`, Git blob 3ba82a99a1eccec0e3ceeac8fb8fdd26075b819c, SHA-256 a557ea2df50405d70a903dd1e9e53ac0c489f377534705ab95c68b7dcde8aed2
+
+Both ran the unchanged ARM64 control's C++11 source (NDK Clang 18
+`armv7a-linux-androideabi28` / `i686-linux-android28`, no Android framework,
+QEMU `-L`, actual guest libc and linker) twice with exit 0:
+`thread_exception=2 ptr=4 long=4 dlopen=42 kernel=Linux 6.18.64`.
+This is an independent 32-bit userspace control, not WindAOT application
+validation. 32-bit Linux Bionic CoreLibs and PAL/GC are under validation.
+
+## Actual 64-bit core and crypto execution
+
+`results/x64.json` and `results/arm64.json` record six unchanged managed probes
+per architecture; all **12/12** passed: RuntimePlatform, BclAbi, Portability,
+LinuxFileTime64, UnixLibrary, UnixCrypto. Both architectures exercised each
+probe twice and Portability with stop-the-world and incremental GC, with at
+least five collections. UnixCrypto tests SHA256 and RSA sign/verify using the
+portable backend; it does not prove SslStream. The x64 execution used the AOSP
+host embedded loader directly on the cloud Linux CPU; ARM64 used the official
+Bionic userspace under QEMU. SslStream is still being validated.
