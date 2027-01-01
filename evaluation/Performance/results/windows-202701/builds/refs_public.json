@@ -1,0 +1,56 @@
+{
+  "inputs": {
+    "WindPerf.dll": "a3d1a3cb57874e5570720b9ebf6c01aa38126a101eba664768186e3c7a6546bb"
+  },
+  "sdk": "11.0.101",
+  "samples": [
+    {
+      "round": 1,
+      "engine": "coreclr",
+      "seconds": 0.3565,
+      "output_bytes": 37376
+    },
+    {
+      "round": 1,
+      "engine": "native",
+      "seconds": 3.3496,
+      "output_bytes": 1044480
+    },
+    {
+      "round": 2,
+      "engine": "native",
+      "seconds": 3.2078,
+      "output_bytes": 1044480
+    },
+    {
+      "round": 2,
+      "engine": "coreclr",
+      "seconds": 0.3497,
+      "output_bytes": 37376
+    },
+    {
+      "round": 3,
+      "engine": "coreclr",
+      "seconds": 0.3254,
+      "output_bytes": 37376
+    },
+    {
+      "round": 3,
+      "engine": "native",
+      "seconds": 3.2649,
+      "output_bytes": 1044480
+    },
+    {
+      "round": 4,
+      "engine": "native",
+      "seconds": 3.2562,
+      "output_bytes": 1044480
+    },
+    {
+      "round": 4,
+      "engine": "coreclr",
+      "seconds": 0.333,
+      "output_bytes": 37376
+    }
+  ]
+}

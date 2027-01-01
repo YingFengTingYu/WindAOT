@@ -1,0 +1,167 @@
+{
+  "input": "a3d1a3cb57874e5570720b9ebf6c01aa38126a101eba664768186e3c7a6546bb",
+  "native": "58b076013aaa2b53bcc6e0338ec8adbb390b7b453545af7a1152a16f1be5e274",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 6,
+  "variants": {
+    "main": {
+      "sha256": "29aaef8dad2f1491e24025bda0ea84a0184cf131ecfa9a8ba23c3860cafe8506",
+      "tool": "0.3.0-preview.2+e1075bea4b6640269ab02bba02cd804e3cce2bb5",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "binarytrees": [
+      14985902,
+      29971804
+    ],
+    "matmult": [
+      -8076400404552663733,
+      -8076400404552663733
+    ],
+    "addarray": [
+      1,
+      6000
+    ],
+    "newarray": [
+      100000,
+      800000000
+    ],
+    "interface": [
+      384780,
+      1923900000
+    ],
+    "virtual": [
+      384780,
+      1923900000
+    ],
+    "delegate": [
+      100,
+      40000
+    ],
+    "isinst": [
+      1,
+      500
+    ],
+    "covariance": [
+      1,
+      300
+    ],
+    "monitor": [
+      1000,
+      6000000
+    ],
+    "interlocked": [
+      50005000,
+      288000012000000
+    ],
+    "append": [
+      275111,
+      220088800
+    ],
+    "indexof": [
+      -1000,
+      -6000000
+    ]
+  },
+  "work": {
+    "binarytrees": 2,
+    "matmult": 600,
+    "addarray": 6000,
+    "newarray": 8000,
+    "interface": 5000,
+    "virtual": 5000,
+    "delegate": 400,
+    "isinst": 500,
+    "covariance": 300,
+    "monitor": 6000,
+    "interlocked": 2400,
+    "append": 800,
+    "indexof": 6000
+  },
+  "median_ms": {
+    "binarytrees": {
+      "native": 170.62470000000002,
+      "coreclr": 129.73775,
+      "main": 272.8497
+    },
+    "matmult": {
+      "native": 139.8271,
+      "coreclr": 151.43635,
+      "main": 241.6581
+    },
+    "addarray": {
+      "native": 81.35475,
+      "coreclr": 92.49305,
+      "main": 138.21325000000002
+    },
+    "newarray": {
+      "native": 28.30805,
+      "coreclr": 28.41365,
+      "main": 185.29149999999998
+    },
+    "interface": {
+      "native": 43.7597,
+      "coreclr": 169.7433,
+      "main": 37.55200000000001
+    },
+    "virtual": {
+      "native": 43.5667,
+      "coreclr": 277.0277,
+      "main": 38.3991
+    },
+    "delegate": {
+      "native": 65.85895,
+      "coreclr": 82.5591,
+      "main": 84.55324999999999
+    },
+    "isinst": {
+      "native": 71.42055,
+      "coreclr": 24.0275,
+      "main": 167.14285
+    },
+    "covariance": {
+      "native": 147.80605,
+      "coreclr": 14.24655,
+      "main": 99.91525
+    },
+    "monitor": {
+      "native": 108.27545,
+      "coreclr": 118.07445,
+      "main": 106.6079
+    },
+    "interlocked": {
+      "native": 112.9294,
+      "coreclr": 113.5738,
+      "main": 183.99665
+    },
+    "append": {
+      "native": 53.99135,
+      "coreclr": 32.89235,
+      "main": 190.04585
+    },
+    "indexof": {
+      "native": 54.69840000000001,
+      "coreclr": 59.00195,
+      "main": 155.2739
+    }
+  }
+}

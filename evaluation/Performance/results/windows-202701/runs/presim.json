@@ -1,0 +1,60 @@
+{
+  "input": "e0cb26b273039123719fd6a1890724dc54fde5dc3cb6f581485bf51355685ce0",
+  "native": "4131ec2b8fbab97dff66e49390fb1654236b61450d8ad9d28b6f809f9f19a419",
+  "affinity": 8,
+  "incremental": 1,
+  "rounds": 6,
+  "variants": {
+    "main": {
+      "sha256": "21df4376c2dafb9188d3e0509d7a966e82abaf4b32d7f47693b210201aec93d0",
+      "tool": "0.3.0-preview.2+e1075bea4b6640269ab02bba02cd804e3cce2bb5",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "coreclr": true,
+  "references": {
+    "MoleWorld.Simulation.dll": "fa639713641fe61f66416bae56986b9b7c216340e14b8962587ec364032615d3"
+  },
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "fields": [
+      1,
+      100
+    ],
+    "quests": [
+      1,
+      100
+    ]
+  },
+  "work": {
+    "fields": 100,
+    "quests": 100
+  },
+  "median_ms": {
+    "fields": {
+      "native": 1034.4989,
+      "coreclr": 876.1949,
+      "main": 1037.2037
+    },
+    "quests": {
+      "native": 30.2472,
+      "coreclr": 34.2154,
+      "main": 42.68235
+    }
+  }
+}
