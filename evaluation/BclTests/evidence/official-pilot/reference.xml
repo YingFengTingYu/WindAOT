@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<assembly name="OfficialBclRunner.dll" environment="64-bit .NET .NET 11.0 [collection-per-class, non-parallel]" test-framework="xUnit.net 2.9.3.0" run-date="2027-01-01" run-time="05:13:30" total="5" passed="5" failed="0" skipped="0" time="0.476" errors="0">
+  <errors />
+  <collection total="1" passed="1" failed="0" skipped="0" name="Test collection for System.Collections.Tests.PriorityQueue_NonGeneric_Tests" time="0.113">
+    <test name="System.Collections.Tests.PriorityQueue_NonGeneric_Tests.PriorityQueue_DijkstraSmokeTest" type="System.Collections.Tests.PriorityQueue_NonGeneric_Tests" method="PriorityQueue_DijkstraSmokeTest" time="0.1127456000000000013727685655" result="Pass" />
+  </collection>
+  <collection total="4" passed="4" failed="0" skipped="0" name="Test collection for System.Collections.Generic.Tests.ReferenceEqualityComparerTests" time="0.036">
+    <test name="System.Collections.Generic.Tests.ReferenceEqualityComparerTests.Equals_UsesReferenceEquals" type="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" method="Equals_UsesReferenceEquals" time="0.0034239000000000001204536471" result="Pass" />
+    <test name="System.Collections.Generic.Tests.ReferenceEqualityComparerTests.TypeHasNoPublicCtors" type="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" method="TypeHasNoPublicCtors" time="0.0120617999999999992583044062" result="Pass" />
+    <test name="System.Collections.Generic.Tests.ReferenceEqualityComparerTests.InstanceProperty_ReturnsSingleton" type="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" method="InstanceProperty_ReturnsSingleton" time="0.0002307999999999999992967431" result="Pass" />
+    <test name="System.Collections.Generic.Tests.ReferenceEqualityComparerTests.GetHashCode_UsesRuntimeHelpers" type="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" method="GetHashCode_UsesRuntimeHelpers" time="0.0197860000000000015030199307" result="Pass" />
+  </collection>
+</assembly>

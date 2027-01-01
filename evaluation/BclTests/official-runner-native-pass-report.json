@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "baseline": "4c120e0fd90d7e953bce6f2d003df4b8b8920e6b",
+  "adapterCommit": "3cb05f5a6e531a809717eea620dd3e05ca9a621f",
+  "upstream_revision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "target": "linux-x64",
+  "runner": "unchanged upstream SingleFileTestRunner and test bodies; candidate xUnit v2 2.9.3 dependency set; generated retention descriptor",
+  "reference": {
+    "xml_present": true,
+    "cases": [
+      {
+        "name": "System.Collections.Tests.PriorityQueue_NonGeneric_Tests.PriorityQueue_DijkstraSmokeTest",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.Equals_UsesReferenceEquals",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.TypeHasNoPublicCtors",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.InstanceProperty_ReturnsSingleton",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.GetHashCode_UsesRuntimeHelpers",
+        "result": "Pass"
+      }
+    ],
+    "counts": {
+      "Pass": 5,
+      "Fail": 0,
+      "Skip": 0
+    },
+    "expected_facts": 5,
+    "missing": [],
+    "unexpected": [],
+    "errors": 0
+  },
+  "native": {
+    "xml_present": true,
+    "cases": [
+      {
+        "name": "System.Collections.Tests.PriorityQueue_NonGeneric_Tests.PriorityQueue_DijkstraSmokeTest",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.Equals_UsesReferenceEquals",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.TypeHasNoPublicCtors",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.InstanceProperty_ReturnsSingleton",
+        "result": "Pass"
+      },
+      {
+        "name": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.GetHashCode_UsesRuntimeHelpers",
+        "result": "Pass"
+      }
+    ],
+    "counts": {
+      "Pass": 5,
+      "Fail": 0,
+      "Skip": 0
+    },
+    "expected_facts": 5,
+    "missing": [],
+    "unexpected": [],
+    "errors": 0
+  },
+  "exactCaseResultMatch": true,
+  "stages": {
+    "export": 0,
+    "configure": 0,
+    "build": 0,
+    "nativeExit": 0
+  },
+  "testBodiesExecuted": 5,
+  "elfSha256": "f6d26825170e91bfcc977f217e24d57e055aab4fb3b364b500d1f352b262f0d0",
+  "inputAssemblySha256": "7033ad03b8babdd009f2e4c2b7b0dd5201b56078e95b63b32fef75a42d21f58a",
+  "testRetentionDescriptorSha256": "389be982fc9cc8ca8319317a18c17cc03efb5dc0739a0c08367b77e9427bc0e2",
+  "reachableMethods": 25819,
+  "generatedCppUnits": 46,
+  "unrecognizedReflectionSites": 227,
+  "coverage": "Five selected unmodified Facts; not a percentage or full library-suite claim."
+}

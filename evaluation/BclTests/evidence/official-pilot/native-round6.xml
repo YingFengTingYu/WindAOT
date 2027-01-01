@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<assembly name="OfficialBclRunner.dll" environment="64-bit .NET  [collection-per-class, non-parallel]" test-framework="xUnit.net 2.9.3.0" run-date="2027-01-01" run-time="06:24:56" total="5" passed="5" failed="0" skipped="0" time="0.003" errors="0">
+  <errors />
+  <collection total="1" passed="1" failed="0" skipped="0" name="Test collection for System.Collections.Tests.PriorityQueue_NonGeneric_Tests" time="0.000">
+    <test name="System.Collections.Tests.PriorityQueue_NonGeneric_Tests.PriorityQueue_DijkstraSmokeTest" type="System.Collections.Tests.PriorityQueue_NonGeneric_Tests" method="PriorityQueue_DijkstraSmokeTest" time="0.0001323999999999999927381006" result="Pass" />
+  </collection>
+  <collection total="4" passed="4" failed="0" skipped="0" name="Test collection for System.Collections.Generic.Tests.ReferenceEqualityComparerTests" time="0.000">
+    <test name="System.Collections.Generic.Tests.ReferenceEqualityComparerTests.Equals_UsesReferenceEquals" type="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" method="Equals_UsesReferenceEquals" time="0.0000146999999999999998641928" result="Pass" />
+    <test name="System.Collections.Generic.Tests.ReferenceEqualityComparerTests.TypeHasNoPublicCtors" type="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" method="TypeHasNoPublicCtors" time="0.0000086000000000000006696249" result="Pass" />
+    <test name="System.Collections.Generic.Tests.ReferenceEqualityComparerTests.InstanceProperty_ReturnsSingleton" type="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" method="InstanceProperty_ReturnsSingleton" time="0.0000023000000000000000017998" result="Pass" />
+    <test name="System.Collections.Generic.Tests.ReferenceEqualityComparerTests.GetHashCode_UsesRuntimeHelpers" type="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" method="GetHashCode_UsesRuntimeHelpers" time="0.0000223999999999999989863577" result="Pass" />
+  </collection>
+</assembly>

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<linker>
+  <assembly fullname="OfficialBclRunner">
+    <type fullname="System.Collections.Generic.Tests.ReferenceEqualityComparerTests" preserve="all" />
+    <type fullname="System.Collections.Tests.PriorityQueue_NonGeneric_Tests" preserve="all" />
+  </assembly>
+</linker>
