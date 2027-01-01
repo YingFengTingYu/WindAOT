@@ -10,11 +10,11 @@
 namespace
 {
 // XP CancelIo is scoped to the issuing thread, not the OVERLAPPED. Give
-// each pending CoreLib pipe accept its own issuer. It does no other I/O
+// each pending BCL pipe or socket accept its own issuer. It does no other I/O
 // and stays alive until the real IOCP callback retires the request.
 struct Accept
 {
-    HANDLE pipe;
+    HANDLE file;
     std::condition_variable changed;
     BOOL result = FALSE;
     DWORD error = 0;
@@ -24,10 +24,10 @@ struct Accept
 std::mutex gate;
 std::map<OVERLAPPED*, std::shared_ptr<Accept>> accepts;
 
-void issue(std::shared_ptr<Accept> job, OVERLAPPED* operation)
+void issue(std::shared_ptr<Accept> job, OVERLAPPED* operation, dn2cpp_xp::StartAccept start, void* parameters)
 {
     std::unique_lock<std::mutex> lock(gate);
-    job->result = ::ConnectNamedPipe(job->pipe, operation);
+    job->result = start(parameters);
     job->error = ::GetLastError();
     job->issued = true;
     job->changed.notify_all();
@@ -38,14 +38,14 @@ void issue(std::shared_ptr<Accept> job, OVERLAPPED* operation)
     }
     job->changed.wait(lock, [&] { return job->done || job->cancel; });
     if (job->done) return;
-    job->cancellation = ::CancelIo(job->pipe) ? ERROR_SUCCESS : ::GetLastError();
+    job->cancellation = ::CancelIo(job->file) ? ERROR_SUCCESS : ::GetLastError();
     job->attempted = true;
     job->changed.notify_all();
     job->changed.wait(lock, [&] { return job->done; });
 }
 }
 
-void dn2cpp_xp::complete_pipe(OVERLAPPED* operation)
+void dn2cpp_xp::complete_accept(OVERLAPPED* operation)
 {
     std::lock_guard<std::mutex> lock(gate);
     auto found = accepts.find(operation);
@@ -55,13 +55,13 @@ void dn2cpp_xp::complete_pipe(OVERLAPPED* operation)
     accepts.erase(found);
 }
 
-BOOL dn2cpp_xp::cancel_pipe(HANDLE file, OVERLAPPED* operation)
+BOOL dn2cpp_xp::cancel_accept(HANDLE file, OVERLAPPED* operation)
 {
     DWORD error = ERROR_CALL_NOT_IMPLEMENTED;
     {
         std::unique_lock<std::mutex> lock(gate);
         auto found = accepts.find(operation);
-        if (found != accepts.end() && found->second->pipe == file)
+        if (found != accepts.end() && found->second->file == file)
         {
             auto job = found->second;
             job->cancel = true;
@@ -75,23 +75,21 @@ BOOL dn2cpp_xp::cancel_pipe(HANDLE file, OVERLAPPED* operation)
     return error == ERROR_SUCCESS;
 }
 
-extern "C" int32_t WINAPI dn2cpp_win_ConnectNamedPipe(intptr_t file, void* overlapped)
+BOOL dn2cpp_xp::issue_accept(HANDLE file, OVERLAPPED* operation, StartAccept start, void* parameters)
 {
-    HANDLE pipe = reinterpret_cast<HANDLE>(file);
-    auto operation = static_cast<OVERLAPPED*>(overlapped);
-    static auto cancel = dn2cpp_xp::kernel<FARPROC>("CancelIoEx");
-    if (cancel || !operation) return ::ConnectNamedPipe(pipe, operation);
     BOOL result = FALSE;
     DWORD error = ERROR_NO_SYSTEM_RESOURCES;
     try
     {
         auto job = std::make_shared<Accept>();
-        job->pipe = pipe;
+        job->file = file;
         std::unique_lock<std::mutex> lock(gate);
         if (!accepts.emplace(operation, job).second) error = ERROR_INVALID_PARAMETER;
         else
         {
-            try { std::thread(issue, job, operation).detach(); }
+            // The caller retains parameters until start returns and the
+            // issuer publishes both the return value and last error.
+            try { std::thread(issue, job, operation, start, parameters).detach(); }
             catch (...) { accepts.erase(operation); throw; }
             job->changed.wait(lock, [&] { return job->issued; });
             result = job->result;
@@ -102,5 +100,18 @@ extern "C" int32_t WINAPI dn2cpp_win_ConnectNamedPipe(intptr_t file, void* overl
     catch (const std::system_error&) { error = ERROR_NO_SYSTEM_RESOURCES; }
     ::SetLastError(error);
     return result;
+}
+
+extern "C" int32_t WINAPI dn2cpp_win_ConnectNamedPipe(intptr_t file, void* overlapped)
+{
+    HANDLE pipe = reinterpret_cast<HANDLE>(file);
+    auto operation = static_cast<OVERLAPPED*>(overlapped);
+    static auto cancel = dn2cpp_xp::kernel<FARPROC>("CancelIoEx");
+    if (cancel || !operation) return ::ConnectNamedPipe(pipe, operation);
+    struct Args { HANDLE pipe; OVERLAPPED* operation; } args{pipe, operation};
+    return dn2cpp_xp::issue_accept(pipe, operation, [](void* arg) -> BOOL {
+        auto p = static_cast<Args*>(arg);
+        return ::ConnectNamedPipe(p->pipe, p->operation);
+    }, &args);
 }
 #endif

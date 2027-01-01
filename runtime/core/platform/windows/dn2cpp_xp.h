@@ -8,8 +8,10 @@
 
 namespace dn2cpp_xp
 {
-void complete_pipe(OVERLAPPED* operation);
-BOOL cancel_pipe(HANDLE file, OVERLAPPED* operation);
+using StartAccept = BOOL (*)(void*);
+BOOL issue_accept(HANDLE file, OVERLAPPED* operation, StartAccept start, void* parameters);
+void complete_accept(OVERLAPPED* operation);
+BOOL cancel_accept(HANDLE file, OVERLAPPED* operation);
 
 template<class T> inline T kernel(const char* name)
 {

@@ -22,6 +22,23 @@ internal sealed partial class CppEmitter
             pinv.EntryPoint == "AddMandatoryAce" && ret == "int32_t" &&
             ps is ["intptr_t", "int32_t", "int32_t", "int32_t", "intptr_t"])
             return "0x0600";
+        if (pinv.ModuleName.Equals("iphlpapi.dll", StringComparison.OrdinalIgnoreCase) &&
+            pinv.EntryPoint is "ConvertInterfaceNameToLuidW" or "ConvertInterfaceLuidToIndex" &&
+            ret == "uint32_t" && ps is ["void*", "void*"])
+            return "0x0600";
+        if (pinv.ModuleName.Equals("ws2_32.dll", StringComparison.OrdinalIgnoreCase))
+            return pinv.EntryPoint switch
+            {
+                "WSASocketW" when ret == "intptr_t" &&
+                    ps is ["int32_t", "int32_t", "int32_t", "intptr_t", "uint32_t" or "int32_t", "int32_t"] => "0x0602",
+                "WSAIoctl" when ret == "int32_t" && ps is
+                    ["intptr_t", "int32_t", "void*", "int32_t", "void*", "int32_t", "void*", "intptr_t", "intptr_t"] => "0x0600",
+                "GetAddrInfoExCancel" when ret == "int32_t" && ps is ["void*"] => "0x0602",
+                "FreeAddrInfoExW" when ret == "void" && ps is ["void*"] => "0x0600",
+                "GetAddrInfoExW" when ret == "int32_t" && ps is
+                    ["void*", "void*", "int32_t", "intptr_t", "void*", "void*", "intptr_t", "void*", "void*", "void*"] => "0x0602",
+                _ => null
+            };
         if (!pinv.ModuleName.Equals("kernel32.dll", StringComparison.OrdinalIgnoreCase)) return null;
         if (pinv.EntryPoint == "LoadLibraryExW" && ret == "intptr_t" &&
             ps is ["void*", "intptr_t", "int32_t"])
