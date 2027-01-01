@@ -1,0 +1,82 @@
+{
+  "case": "LinuxFileTime64",
+  "inputFiles": {
+    "LinuxFileTime64.deps.json": "567706ff9b03a33353ee309f776c71ca225e68928920bc011f72e3fe25b391a5",
+    "LinuxFileTime64.dll": "7e1b2097fcf64bf9cb8e7c9c2ff7bacf5ce081a03b8849d7dfd80242175e51a4",
+    "LinuxFileTime64.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+  },
+  "expected": "409a4928908f6e62eb941dc6e0fe3045f4df7e66907175789b30a999e637d21d",
+  "runtimePack": {
+    "rid": "linux-musl-arm64",
+    "version": "11.0.1-windaot.coreclr.linux-musl-arm64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "6199DCE6970964AE3BDC032C9781F803C5661A8258ACF024BE552516B78DD608",
+    "contract": "windaot-v1",
+    "managedSha256": "366a3a0fca6c9c851f255514cfa86b1c99d590d4d5695ea2500b63957bbe14ef",
+    "coreLibSha256": "7873C295C6EF0BA179D80AA9F41BE9BA5286FE6A1168A47CED3AA5ACB18FA947",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "39db53126d6303c0731a08d57556eb402701d892631aa1f9373adc864069cd9d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "b847924620a125925890818d4a753c222515cdd05633965c040d93278e732b57",
+      "libSystem.Native.a": "450355ce71b40c0a3d27bda58c1156e7a3070d2240943dd91ce795cb7cb49037",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "a97068750a43c810cbfb3957eee711fd9a8789b542ca414eb3f6dda5821914be"
+    }
+  },
+  "profile": {
+    "abi": "aapcs64",
+    "dataModel": "LP64",
+    "libc": "musl",
+    "architectureCode": 3,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-musl-arm64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "armv8-a",
+    "baseline": "musl",
+    "minOS": null,
+    "experimental": true
+  },
+  "elf": {
+    "bits": 64,
+    "byteOrder": "little",
+    "machine": 183,
+    "flags": 0,
+    "loader": "/lib/ld-musl-aarch64.so.1",
+    "needed": [
+      "libstdc++.so.6",
+      "libgcc_s.so.1",
+      "libc.so"
+    ],
+    "sha256": "58fd775e9488c92fcd14d589f119638de097cbb05e2c7eec6ce7ca1b634c2e90",
+    "bytes": 3358424,
+    "dependencyClosure": {
+      "libc.so": {
+        "path": "lib/libc.so",
+        "sha256": "db29b46778e72044fb569383ebea8250d2fc449825c5c2e50a0d013391fcca66",
+        "needed": []
+      },
+      "libgcc_s.so.1": {
+        "path": "lib/libgcc_s.so.1",
+        "sha256": "73644868cae9a89246ad26dc008e81ebe10394f3b1ccd15199a3011a073fe66d",
+        "needed": [
+          "libc.so"
+        ]
+      },
+      "libstdc++.so.6": {
+        "path": "usr/lib/libstdc++.so.6.0.30",
+        "sha256": "e1a947b7c3d7b22f8dae1da718eb2e15daf8da5058d28877fef801229f816135",
+        "needed": [
+          "libc.so",
+          "libgcc_s.so.1"
+        ]
+      }
+    }
+  },
+  "runs": 2
+}
