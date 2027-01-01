@@ -1,0 +1,25 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<assembly name="System.Diagnostics.Contracts.Tests.dll" environment="64-bit .NET  [collection-per-assembly, non-parallel]" test-framework="xUnit.net 2.9.3.0" run-date="2027-01-01" run-time="13:41:03" total="19" passed="19" failed="0" skipped="0" time="0.004" errors="0">
+  <errors />
+  <collection total="19" passed="19" failed="0" skipped="0" name="Test collection for System.Diagnostics.Contracts.Tests.dll" time="0.002">
+    <test name="System.Diagnostics.Contracts.Tests.AssertTests.AssertTrueDoesNotRaiseEvent" type="System.Diagnostics.Contracts.Tests.AssertTests" method="AssertTrueDoesNotRaiseEvent" time="0.0000069000000000000000053993" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.AssertTests.AssertFalseRaisesEvent" type="System.Diagnostics.Contracts.Tests.AssertTests" method="AssertFalseRaisesEvent" time="0.0000013999999999999999366474" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.AssertTests.AssertFalseThrows" type="System.Diagnostics.Contracts.Tests.AssertTests" method="AssertFalseThrows" time="0.0000013000000000000000470517" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.AssumeTests.AssertFalseThrows" type="System.Diagnostics.Contracts.Tests.AssumeTests" method="AssertFalseThrows" time="0.0000022000000000000001122041" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.AssumeTests.AssertTrueDoesNotRaiseEvent" type="System.Diagnostics.Contracts.Tests.AssumeTests" method="AssertTrueDoesNotRaiseEvent" time="0.0000017999999999999999185466" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.AssumeTests.AssertFalseRaisesEvent" type="System.Diagnostics.Contracts.Tests.AssumeTests" method="AssertFalseRaisesEvent" time="0.0000026999999999999999836990" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ExistsTests.ExceptionsPropagatedImmediately" type="System.Diagnostics.Contracts.Tests.ExistsTests" method="ExceptionsPropagatedImmediately" time="0.0003730000000000000134024736" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ExistsTests.ArgumentExceptions" type="System.Diagnostics.Contracts.Tests.ExistsTests" method="ArgumentExceptions" time="0.0009963000000000000935113098" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ExistsTests.AnyPassesPredicateReturnsTrueImmediately" type="System.Diagnostics.Contracts.Tests.ExistsTests" method="AnyPassesPredicateReturnsTrueImmediately" time="0.0000074000000000000003004107" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ExistsTests.EmptyInputReturnsFalse" type="System.Diagnostics.Contracts.Tests.ExistsTests" method="EmptyInputReturnsFalse" time="0.0000034999999999999999474975" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ExistsTests.AllFailPredicateReturnsFalse" type="System.Diagnostics.Contracts.Tests.ExistsTests" method="AllFailPredicateReturnsFalse" time="0.0000358000000000000028269054" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ForAllTests.AnyFailsPredicateReturnsFalseImmediately" type="System.Diagnostics.Contracts.Tests.ForAllTests" method="AnyFailsPredicateReturnsFalseImmediately" time="0.0000073000000000000004108150" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ForAllTests.ArgumentExceptions" type="System.Diagnostics.Contracts.Tests.ForAllTests" method="ArgumentExceptions" time="0.0001966000000000000082558960" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ForAllTests.EmptyInputReturnsTrue" type="System.Diagnostics.Contracts.Tests.ForAllTests" method="EmptyInputReturnsTrue" time="0.0000030999999999999999655983" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ForAllTests.ExceptionsPropagatedImmediately" type="System.Diagnostics.Contracts.Tests.ForAllTests" method="ExceptionsPropagatedImmediately" time="0.0000400000000000000032721222" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ForAllTests.AllPassPredicateReturnsTrue" type="System.Diagnostics.Contracts.Tests.ForAllTests" method="AllPassPredicateReturnsTrue" time="0.0000015000000000000000380013" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ValueTests.ResultReturnsDefault" type="System.Diagnostics.Contracts.Tests.ValueTests" method="ResultReturnsDefault" time="0.0000013000000000000000470517" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ValueTests.ValueAtReturnReturnsDefault" type="System.Diagnostics.Contracts.Tests.ValueTests" method="ValueAtReturnReturnsDefault" time="0.0000033000000000000001683061" result="Pass" />
+    <test name="System.Diagnostics.Contracts.Tests.ValueTests.OldValueReturnsDefault" type="System.Diagnostics.Contracts.Tests.ValueTests" method="OldValueReturnsDefault" time="0.0000011999999999999999456977" result="Pass" />
+  </collection>
+</assembly>

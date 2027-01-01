@@ -1,0 +1,201 @@
+{
+  "project": "src/libraries/System.Diagnostics.Contracts/tests/System.Diagnostics.Contracts.Tests.csproj",
+  "assembly": "System.Diagnostics.Contracts.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 9.1,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 15.84,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 1.28,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 81.7,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime": {
+      "exit": 0,
+      "elapsed": 2.86,
+      "log": "configure-shared-runtime.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 207.94,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.06,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "669240039e6d8bef570f029d8ecfc2e782527346dbd0146f7e2745a704aca8ea",
+  "input_path": "official-runtime/artifacts/bin/System.Diagnostics.Contracts.Tests/Release/net11.0/publish/System.Diagnostics.Contracts.Tests.dll",
+  "reference": {
+    "assembly": {
+      "name": "System.Diagnostics.Contracts.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-assembly, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "13:36:10",
+      "total": "19",
+      "passed": "19",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.574",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Diagnostics.Contracts.Tests.AssertTests.AssertTrueDoesNotRaiseEvent": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.AssertTests.AssertFalseRaisesEvent": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.AssertTests.AssertFalseThrows": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.AssumeTests.AssertFalseThrows": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.AssumeTests.AssertTrueDoesNotRaiseEvent": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.AssumeTests.AssertFalseRaisesEvent": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ExistsTests.ExceptionsPropagatedImmediately": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ExistsTests.ArgumentExceptions": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ExistsTests.AnyPassesPredicateReturnsTrueImmediately": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ExistsTests.EmptyInputReturnsFalse": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ExistsTests.AllFailPredicateReturnsFalse": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ForAllTests.AnyFailsPredicateReturnsFalseImmediately": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ForAllTests.ArgumentExceptions": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ForAllTests.EmptyInputReturnsTrue": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ForAllTests.ExceptionsPropagatedImmediately": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ForAllTests.AllPassPredicateReturnsTrue": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ValueTests.ResultReturnsDefault": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ValueTests.ValueAtReturnReturnsDefault": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ValueTests.OldValueReturnsDefault": {
+        "Pass": 1
+      }
+    }
+  },
+  "elf_sha256": "4b2802252edc8bf44a511b65479389062a10b885d643e8fe45f3aa797d6fea1a",
+  "native": {
+    "assembly": {
+      "name": "System.Diagnostics.Contracts.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-assembly, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "13:41:03",
+      "total": "19",
+      "passed": "19",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.004",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Diagnostics.Contracts.Tests.AssertTests.AssertTrueDoesNotRaiseEvent": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.AssertTests.AssertFalseRaisesEvent": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.AssertTests.AssertFalseThrows": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.AssumeTests.AssertFalseThrows": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.AssumeTests.AssertTrueDoesNotRaiseEvent": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.AssumeTests.AssertFalseRaisesEvent": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ExistsTests.ExceptionsPropagatedImmediately": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ExistsTests.ArgumentExceptions": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ExistsTests.AnyPassesPredicateReturnsTrueImmediately": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ExistsTests.EmptyInputReturnsFalse": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ExistsTests.AllFailPredicateReturnsFalse": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ForAllTests.AnyFailsPredicateReturnsFalseImmediately": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ForAllTests.ArgumentExceptions": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ForAllTests.EmptyInputReturnsTrue": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ForAllTests.ExceptionsPropagatedImmediately": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ForAllTests.AllPassPredicateReturnsTrue": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ValueTests.ResultReturnsDefault": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ValueTests.ValueAtReturnReturnsDefault": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Contracts.Tests.ValueTests.OldValueReturnsDefault": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
