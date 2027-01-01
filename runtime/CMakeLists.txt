@@ -2385,7 +2385,8 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
         if(WINDAOT_LOCKED_APPLE_PAL)
             # The runtime already publishes libobjc. CoreLib also imports
             # objc_msgSend directly, which would otherwise add a second -lobjc.
-            list(REMOVE_ITEM DN2CPP_PINVOKE_LIBS objc)
+            # Apple exports link matching --apple-native archives by path.
+            list(REMOVE_ITEM DN2CPP_PINVOKE_LIBS objc ${WINDAOT_APPLE_ARCHIVE_MODULES})
         endif()
         # WindowsApp.lib provides the device-family API contracts. Linking
         # extra desktop import libraries here would defeat its link checks.

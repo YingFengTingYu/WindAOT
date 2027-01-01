@@ -97,7 +97,7 @@ python3 -B "$check" --tool "$tool" --external "$watch" --rid watchossimulator-ar
 
 ## 原生库
 
-用 [AppleLibrary](Library/) 和 [C++ 客户端](NativeHost.cpp) 检查 `static`、`dylib`，包括替换依赖归档后重新打包、导出符号、直接链接以及 `dlopen`。运行客户端时还检查回调、并发 Join 以及原生线程重复进入托管代码后的线程静态状态。
+用 [AppleLibrary](Library/) 和 [C++ 客户端](NativeHost.cpp) 检查 `static`、`dylib`，包括替换依赖归档后重新打包、导出符号、直接链接以及 `dlopen`。测试让 `__Internal` 和具名的 `Platform!ApplePlatform` 同时使用同一份 `libPlatform.a`，检查静态客户端的响应文件没有多余的 `-lPlatform`。运行客户端时还检查回调、并发 Join 以及原生线程重复进入托管代码后的线程静态状态。
 
 ```sh
 lib=evaluation/Apple/check.py

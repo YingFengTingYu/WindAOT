@@ -297,7 +297,7 @@ class Slice:
             project = self.root / product
             run(self.tool, managed / (LIBRARY + ".dll"), "--platform", self.os, "--abi", self.options.rid,
                 "--min-os", self.minimum, "--jobs", JOBS, "--apple-output", product,
-                "--apple-native", native,
+                "--apple-native", native, "--direct-pinvoke", "Platform!ApplePlatform",
                 "--runtime-pack" if self.options.pack else "--external-runtime-pack", self.pack,
                 *(["--apple-sdk", self.options.sdk] if self.options.sdk else []),
                 "--xcode-project" if self.xcode else "-o", project)
@@ -306,6 +306,8 @@ class Slice:
                     "Wrong library slice")
             flags = [library, "@" + str(library.with_suffix(".rsp"))]
             if product == "static":
+                require("-lPlatform" not in library.with_suffix(".rsp").read_text().splitlines(),
+                        "Bundled archive leaked into the static client's link requirements")
                 # Only a dependent archive changed. The generated objects
                 # remain up to date, but the delivered .a must be repacked.
                 replacement = project / "apple/native" / native.name

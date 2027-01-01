@@ -215,6 +215,7 @@ dotnet msbuild evaluation/AppleSdk/Desk/Desk.csproj -t:WindAOT \
 ## 原生依赖、资源与签名
 
 - `--apple-framework CoreText` 链接系统 Framework。传名称即可。可重复使用 `--apple-native` 加入 C、C++、Objective-C、Objective-C++ 源码、头文件及静态库。使用不同的文件名。静态库的 Mach-O 成员须匹配 CPU、平台和部署版本。应用中的 `DllImport("__Internal")` 可直接调用这些符号。见[包含原生资源读取器的普通项目](../evaluation/Apple/Bundle/Bundle.csproj)。
+- 原程序集使用具名导入时，例如 `[DllImport("Platform")] static extern int ApplePlatform();`，传入 `--direct-pinvoke 'Platform!ApplePlatform' --apple-native /path/to/libPlatform.a`。链接器使用随工程导出的归档，静态产品还会将归档合并到交付库中，宿主无需再搜索 `-lPlatform`。选择器按元数据中的模块名、入口名精确匹配。仅传入原生源码时可用 `__Internal`。见[原生库探针](../evaluation/Apple/Library/Platform.cs)。
 - `--apple-plist` 接受 XML Info.plist。包名、可执行文件、平台、部署版本由导出目标决定。应用自定义键、隐私声明和嵌套字典保留。`--application-id` 可覆盖 bundle identifier。UIKit 控制台提供自己的场景声明。需要自己管理场景时，使用托管入口或平台项目。
 - `--content path/to/Assets` 保留最后一级目录名及内部路径。macOS 和 Mac Catalyst 应用使用 `Contents/Resources/Assets`，移动端使用 `Assets`，旧 WatchKit 宿主将资源放在扩展内。移动端顶层的 `Resources`、`Contents` 会改变系统对包结构的识别，`Frameworks` 和签名目录也有专用用途。可用 NSBundle 定位打包资源。许可证与资源一起分发。
 - 导出后可直接编辑 `apple/Info.plist` 中的应用字段，或增删、改名和替换 `runfiles/` 内的普通文件。下次构建会在签名前同步文件，只清理先前安装且本次已移除的资源。直接构建 Xcode 的 `program` scheme 也会更新包内的 `WindResources.sha256` 清单，供 Xcode 追踪签名依赖。请保留这个顶层文件名。修改项目中的资源编译设置或资产目录时需重新导出。
