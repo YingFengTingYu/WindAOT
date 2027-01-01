@@ -138,6 +138,27 @@ int32_t dn2cpp_search_values_contains_str(const Dn2CppString* value, const Dn2Cp
     return 0;
 }
 
+// Whole-string membership scans over Span<string>, not a substring scan over UTF-16.
+int32_t dn2cpp_search_values_index_of_any_str_members(Dn2CppString* const* span, int32_t n,
+                                                      const Dn2CppSearchValues* sv, int32_t except)
+{
+    if (sv == nullptr) dn2cpp_throw_null_reference();
+    const bool want = except == 0;
+    for (int32_t i = 0; i < n; ++i)
+        if ((dn2cpp_search_values_contains_str(span[i], sv) != 0) == want) return i;
+    return -1;
+}
+
+int32_t dn2cpp_search_values_last_index_of_any_str_members(Dn2CppString* const* span, int32_t n,
+                                                           const Dn2CppSearchValues* sv, int32_t except)
+{
+    if (sv == nullptr) dn2cpp_throw_null_reference();
+    const bool want = except == 0;
+    for (int32_t i = n; i > 0; --i)
+        if ((dn2cpp_search_values_contains_str(span[i - 1], sv) != 0) == want) return i - 1;
+    return -1;
+}
+
 // Check position zero even on a default span. An empty candidate matches
 // immediately, without forming a pointer from a null span reference.
 int32_t dn2cpp_search_values_index_of_any_str(const char16_t* span, int32_t n, const Dn2CppSearchValues* sv)

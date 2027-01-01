@@ -1106,9 +1106,9 @@ internal sealed partial class MethodCompiler
                     && Comp.GenericDefFullName(scanSpanCls) == "System.ReadOnlySpan":
             {
                 var scanElem = scanSpanCls.Context.TypeArgs is [{ } e1] ? e1 : null;
-                string scanSuffix = SearchValuesSuffix(scanElem)
+                string scanSuffix = scanElem?.IsString == true ? "str_members" : SearchValuesSuffix(scanElem)
                     ?? throw new NotSupportedException(
-                        $"SearchValues<{scanElem}>.{name}: only byte/char element types are supported");
+                        $"SearchValues<{scanElem}>.{name}: only byte/char/string element types are supported");
                 string scanSpan = SpanValue(Pop(), CppTypes.Of(sig.ParameterTypes[0]));
                 PushSearchValuesScan(name, scanSuffix, scanSpan, Cast(Pop(), "Dn2CppSearchValues*"));
                 return true;

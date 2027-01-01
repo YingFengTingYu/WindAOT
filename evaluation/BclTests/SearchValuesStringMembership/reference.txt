@@ -1,0 +1,14 @@
+ordinal:2:3:0:5:True:True
+ro:2:3:0:5:True:True
+ignorecase:2:4:0:5:True:True
+ro:2:4:0:5:True:True
+empty-span:-1:-1:-1:-1:False:False
+ro:-1:-1:-1:-1:False:False
+empty-set:-1:-1:0:5:False:True
+ro:-1:-1:0:5:False:True
+no-match:-1:-1:0:1:False:True
+ro:-1:-1:0:1:False:True
+all-match:0:1:-1:-1:True:False
+ro:0:1:-1:-1:True:False
+substring:1:-1
+null-set:values

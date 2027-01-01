@@ -798,7 +798,7 @@ internal sealed partial class MethodCompiler
     /// methods CoreLib calls directly, so both scan the same runtime set.</summary>
     private void PushSearchValuesScan(string name, string suffix, string span, string values)
     {
-        string ptrCt = suffix == "u8" ? "const uint8_t*" : "const uint16_t*";
+        string ptrCt = suffix == "str_members" ? "Dn2CppString* const*" : suffix == "u8" ? "const uint8_t*" : "const uint16_t*";
         bool last = name.StartsWith("Last", StringComparison.Ordinal);
         bool except = name.EndsWith("Except", StringComparison.Ordinal);
         bool contains = name.StartsWith("ContainsAny", StringComparison.Ordinal);

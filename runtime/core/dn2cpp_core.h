@@ -7784,6 +7784,8 @@ int32_t dn2cpp_search_values_contains_u16(uint16_t value, const Dn2CppSearchValu
 // string. IndexOfAny returns the leftmost substring match, or -1 when absent.
 Dn2CppSearchValues* dn2cpp_search_values_create_str(Dn2CppString** vals, int32_t n, int32_t ignoreCase, const Dn2CppTypeInfo* type);
 int32_t dn2cpp_search_values_contains_str(const Dn2CppString* value, const Dn2CppSearchValues* sv);
+int32_t dn2cpp_search_values_index_of_any_str_members(Dn2CppString* const* span, int32_t n, const Dn2CppSearchValues* sv, int32_t except);
+int32_t dn2cpp_search_values_last_index_of_any_str_members(Dn2CppString* const* span, int32_t n, const Dn2CppSearchValues* sv, int32_t except);
 int32_t dn2cpp_search_values_index_of_any_str(const char16_t* span, int32_t n, const Dn2CppSearchValues* sv);
 
 // String concatenation of boxed values — and the shared formatter behind

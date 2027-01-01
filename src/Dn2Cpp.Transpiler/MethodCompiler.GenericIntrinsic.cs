@@ -993,11 +993,18 @@ internal sealed partial class MethodCompiler
                 && svSig[1] is { Kind: TypeKind.Class, Class: { } svcls }
                 && Comp.GenericDefFullName(svcls) == "System.Buffers.SearchValues")
             {
-                string suffix = SearchValuesSuffix(methodArgs[0])
+                string suffix = methodArgs[0].IsString ? "str_members" : SearchValuesSuffix(methodArgs[0])
                     ?? throw new NotSupportedException(
-                        $"MemoryExtensions.{name}<{methodArgs[0]}>: SearchValues is modeled for byte/char elements only");
+                        $"MemoryExtensions.{name}<{methodArgs[0]}>: SearchValues is modeled for byte/char/string elements only");
                 string svp = Cast(Pop(), "Dn2CppSearchValues*");
                 string sp = SpanValue(Pop(), CppTypes.Of(svSig[0]));
+                if (suffix == "str_members")
+                {
+                    string set = NewTemp("Dn2CppSearchValues*");
+                    Emit($"{set} = {svp};");
+                    Emit($"if ({set} == nullptr) dn2cpp_throw_argument_null_param(\"values\");");
+                    svp = set;
+                }
                 PushSearchValuesScan(name, suffix, sp, svp);
                 return;
             }

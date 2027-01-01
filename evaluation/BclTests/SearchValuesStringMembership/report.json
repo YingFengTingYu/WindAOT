@@ -1,0 +1,12 @@
+{
+  "target": "linux-x64",
+  "reference_exit": 0,
+  "native_exit": 0,
+  "build_exit": 0,
+  "export_exit": 0,
+  "reference_sha256": "6f96e4c25f3c7f476cec5075a6e8a8c557693d1d0b8bd3ef536801ace3678670",
+  "native_sha256": "6f96e4c25f3c7f476cec5075a6e8a8c557693d1d0b8bd3ef536801ace3678670",
+  "exact_match": true,
+  "output_lines": 14,
+  "coverage": "whole string membership (Span/ReadOnlySpan, ordinal/ignorecase, empty/null, first/last/except/contains), substring distinction, null values parameter"
+}
