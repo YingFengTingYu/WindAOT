@@ -1615,6 +1615,8 @@ struct Dn2CppMethodInfo
     // Binding-only flags; the field's historic name refers to its constructor
     // use (VarArgs and final SZ-array ParamArray, including declaration-only rows).
     // A named method row can instead limit its visibility to typed lookup.
+    // High 16 bits: raw ECMA ParameterAttributes for Param sequence zero.
+    // All existing binding flags consume only the low bits.
     int32_t constructorBinding;
 };
 

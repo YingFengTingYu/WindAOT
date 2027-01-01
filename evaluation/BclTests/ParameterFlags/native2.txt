@@ -1,0 +1,9 @@
+plain:False:False:False:False:False:0
+both:True:False:False:False:False:1
+output:False:True:False:False:False:2
+input:True:False:False:False:False:1
+optional:False:False:False:False:True:16
+lcid:False:False:True:False:False:4
+retval:False:False:False:True:False:8
+return:False:False:False:True:False:8
+null-receiver

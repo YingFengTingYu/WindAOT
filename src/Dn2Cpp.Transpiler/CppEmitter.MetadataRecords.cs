@@ -72,7 +72,7 @@ internal sealed partial class CppEmitter
         string? genericDefinitionReturnKey, int gvmRootDepth, int gvmRootToken,
         string? returnPassType, string genericParameters, string? returnSignatureType,
         string? returnBindingPointeeType, string? returnReflectionSignature, string definitionSignature,
-        string? initializer, (string Expr, int Count) returnCustomAttrs, int constructorBinding)
+        string? initializer, (string Expr, int Count) returnCustomAttrs, int constructorBinding, int returnParameterAttributes)
     {
         var row = new MetadataValue[(int)MethodColumn.Count];
         row[(int)MethodColumn.Name] = MetadataValue.Text(name);
@@ -110,7 +110,10 @@ internal sealed partial class CppEmitter
         row[(int)MethodColumn.Initializer] = MetadataValue.Ref(initializer);
         row[(int)MethodColumn.ReturnCustomAttrs] = MetadataValue.Ref(returnCustomAttrs.Expr);
         row[(int)MethodColumn.ReturnCustomAttrCount] = MetadataValue.Signed(returnCustomAttrs.Count);
-        row[(int)MethodColumn.ConstructorBinding] = MetadataValue.Signed(constructorBinding);
+        // The low binding flags are independent of the high ECMA ushort
+        // Param sequence-zero word. Packing preserves the metadata row ABI.
+        row[(int)MethodColumn.ConstructorBinding] = MetadataValue.Signed(
+            constructorBinding | unchecked((int)((uint)returnParameterAttributes << 16)));
         return new MetadataRow(row);
     }
 

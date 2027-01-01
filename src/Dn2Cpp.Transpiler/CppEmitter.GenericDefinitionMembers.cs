@@ -184,12 +184,17 @@ internal sealed partial class CppEmitter
                 var methodAttributes = attributes && !limited ? _e.BuildAttrTable(_sb, symbol, owner.Module,
                     method.GetCustomAttributes(), _c.MethodAttributeRows) : (Expr: "nullptr", Count: 0);
                 (string Expr, int Count) returnAttributes = ("nullptr", 0);
-                if (attributes && !limited)
+                int returnParameterAttributes = 0;
+                if (!limited)
                     foreach (var parameterHandle in method.GetParameters())
                     {
                         var parameter = reader.GetParameter(parameterHandle);
                         if (parameter.SequenceNumber == 0)
-                            returnAttributes = _e.BuildAttrTable(_sb, symbol + "_return", owner.Module, parameter.GetCustomAttributes());
+                        {
+                            returnParameterAttributes = (int)parameter.Attributes;
+                            if (attributes)
+                                returnAttributes = _e.BuildAttrTable(_sb, symbol + "_return", owner.Module, parameter.GetCustomAttributes());
+                        }
                     }
                 var parameters = method.GetParameters().Where(p => reader.GetParameter(p).SequenceNumber > 0)
                     .ToDictionary(p => reader.GetParameter(p).SequenceNumber - 1);
@@ -238,6 +243,7 @@ internal sealed partial class CppEmitter
                     genericParameters: RenderFormalParameters(owner.Module, method.GetGenericParameters(), ConstraintRecipeUse.MethodParameter),
                     returnSignatureType: null, returnBindingPointeeType: null, returnReflectionSignature: null,
                     definitionSignature: definitionSignature, initializer: null, returnCustomAttrs: returnAttributes,
+                    returnParameterAttributes: returnParameterAttributes,
                     constructorBinding: ConstructorBindingFlags(name, signature.Header,
                         signature.ParameterTypes.Length != 0 && signature.ParameterTypes[signature.ParameterTypes.Length - 1].Kind == 6,
                         reader, parameters.GetValueOrDefault(signature.ParameterTypes.Length - 1))));

@@ -2721,14 +2721,15 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_paramref_custom_modifiers((Dn2CppParamRef*)({p.Expr}), {required})");
                 return true;
             }
-            // ParameterInfo.IsOut / HasDefaultValue: the raw ECMA
-            // ParameterAttributes word is on the row (Out = 0x2, HasDefault =
-            // 0x1000), so both answer exactly.
-            case ("System.Reflection.ParameterInfo", "get_IsOut"):
+            // These flags are independent bits on the actual parameter row,
+            // not deductions from the managed parameter's byref type.
+            case ("System.Reflection.ParameterInfo", "get_IsIn" or "get_IsOut" or "get_IsLcid" or "get_IsRetval")
+                when sig.ParameterTypes.Length == 0:
             {
                 var p = Pop();
+                int flag = name switch { "get_IsIn" => 1, "get_IsOut" => 2, "get_IsLcid" => 4, _ => 8 };
                 Push(StackKind.I4, "int32_t",
-                    $"((dn2cpp_paramref_attributes((Dn2CppParamRef*)({p.Expr})) & 0x2) != 0 ? 1 : 0)");
+                    $"((dn2cpp_paramref_attributes((Dn2CppParamRef*)({p.Expr})) & {flag}) != 0 ? 1 : 0)");
                 return true;
             }
             case ("System.Reflection.ParameterInfo", "get_HasDefaultValue"):

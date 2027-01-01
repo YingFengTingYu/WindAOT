@@ -4782,6 +4782,7 @@ internal sealed partial class CppEmitter
                 // rows too, unlike the attribute factories.
                 (string Expr, int Count) mca = ("nullptr", 0);
                 (string Expr, int Count) rca = ("nullptr", 0);
+                int returnParameterAttributes = 0;
                 var paramHandles = new Dictionary<int, ParameterHandle>();
                 bool limited = definitionOnly && _c.FiltersApplicationMembers(cls)
                     && !_c.KeepsSelectedMethod(m) && _c.HasLimitedMethodMetadata(m.Module, m.Handle);
@@ -4798,9 +4799,13 @@ internal sealed partial class CppEmitter
                         var par = rdr.GetParameter(pph);
                         if (par.SequenceNumber >= 1)
                             paramHandles[par.SequenceNumber - 1] = pph;
-                        else if (attrCls)
-                            rca = _e.BuildAttrTable(_sb, $"{tab}_{rows.Count}_return", m.Module,
-                                par.GetCustomAttributes());
+                        else
+                        {
+                            returnParameterAttributes = (int)par.Attributes;
+                            if (attrCls)
+                                rca = _e.BuildAttrTable(_sb, $"{tab}_{rows.Count}_return", m.Module,
+                                    par.GetCustomAttributes());
+                        }
                     }
                 }
                 catch (Exception e) when (!Compilation.IsMustEscape(e))
@@ -5103,6 +5108,7 @@ internal sealed partial class CppEmitter
                     returnReflectionSignature: _e.EmitReflectionSignature(_sb, m, -1),
                     definitionSignature: RenderMethodDefinitionSignature(m),
                     initializer: initializer, returnCustomAttrs: rca,
+                    returnParameterAttributes: returnParameterAttributes,
                     // Named lookup can reuse a delegate row. Put DN2CPP_MTHB_NAMED_TYPED_ONLY
                     // on the member itself, in the existing binding word, regardless of its table.
                     constructorBinding: _c.ListsNamedRuntimePrimitiveRow(m) ? 4 : ConstructorBindingFlags(m.Name, m.Signature.Header,

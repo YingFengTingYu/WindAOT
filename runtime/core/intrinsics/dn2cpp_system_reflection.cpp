@@ -5876,6 +5876,7 @@ Dn2CppObject* dn2cpp_methodref_return_parameter(Dn2CppMethodRef* m)
     auto* pi = static_cast<Dn2CppParamInfo*>(dn2cpp_alloc(sizeof(Dn2CppParamInfo)));
     *pi = Dn2CppParamInfo{};
     pi->paramType = row.returnType;
+    pi->ilAttrs = static_cast<int32_t>(static_cast<uint32_t>(row.constructorBinding) >> 16);
     pi->customAttrs = row.returnCustomAttrs;
     pi->customAttrCount = row.returnCustomAttrCount;
     pi->reflectionSignature = row.returnReflectionSignature;
