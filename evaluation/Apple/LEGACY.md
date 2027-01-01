@@ -113,6 +113,8 @@ build_pal --target osx-x86 --sdk 10.13 --sysroot "$mac13" --min-os 10.9 --out "$
 )
 ```
 
+其他命令行探针也能沿用上面的编译步骤。将项目名和输入 DLL 换成下表对应的项目，每次使用新的输出目录。直接导出 `GenericReflectionCalls.dll` 时，附加 `--rdxml evaluation/GenericReflectionCalls/rd.xml`。在客机的可写临时目录里分别设置 `DN2CPP_GC_INCREMENTAL=0` 和 `1` 启动各程序。要构建 x64 对照组，将包的目标改为 `osx-x64`，`check_legacy.py` 选择 `--target x86_64`，WindAOT 选择 `--target x64`。
+
 ### 单独检查 UIKit 入口
 
 如果只有 SDK 和编译器，可以单独检查两个 Objective-C 入口。下例对 ARMv6 生成目标文件，并检查 Mach-O 版本、CPU、入口和导入。该模式不需要 PAL，也不编译 C++ 运行时或链接应用。
@@ -144,7 +146,8 @@ python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
 | CPU 与最低系统 | 编译和归档 | 最终链接 | 实际执行 |
 | --- | --- | --- | --- |
 | ARMv6，iOS 4.2 | 123 个对象通过 | 未链接，SDK 没有对应的系统库，还需要兼容的原子操作实现 | 未运行 |
-| i386，macOS 10.9 | 124 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、两个 CLI 通过 | Mojave 10.14.6 模拟环境，两种 GC 均通过 |
+| i386，macOS 10.9 | 124 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、八个 CLI 通过 | Mojave 10.14.6 模拟环境，两种 GC 均通过 |
+| x64，macOS 10.9 | 136 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、三个 CLI 通过 | Mojave 10.14.6 模拟环境和 macOS 27.2 Rosetta，两种 GC 均通过 |
 | ARMv7，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
 | ARM64，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
 | ARM64，macOS 12.0 | 124 个对象通过 | 仅用导出的 `.a` 和 `.rsp` 链接通过 | macOS 27.2 上原生宿主，两种 GC 均通过 |
@@ -153,7 +156,7 @@ python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
 
 ### macOS i386 实跑
 
-在 Apple 芯片上通过社区项目 [Virtual Intel Mac 2.3.3](https://github.com/nfzerox/VirtualIntelMacOnAppleSilicon/releases/tag/2.3.3) 模拟 1 个 Intel CPU、4 GiB 内存。用 Apple 签名的安装包和该项目的安装器建立 macOS Mojave 10.14.6（18G103）测试机。关闭网络和共享目录，通过只读光盘传入产物。客机 `uname -mp` 返回 `x86_64 i386`，`file` 对以下四个程序均报告 `Mach-O executable i386`。
+在 Apple 芯片上通过社区项目 [Virtual Intel Mac 2.3.3](https://github.com/nfzerox/VirtualIntelMacOnAppleSilicon/releases/tag/2.3.3) 模拟 1 个 Intel CPU、4 GiB 内存。用 Apple 签名的安装包和该项目的安装器建立 macOS Mojave 10.14.6（18G103）测试机。关闭网络和共享目录，通过只读光盘传入产物。客机 `uname -mp` 返回 `x86_64 i386`。在客机中核对 SHA-256 和 `file` 的架构后，i386 共执行 19 次，x64 共执行 9 次，全部得到预期返回值。每种架构包含一次原生 C++ 对照。下表为 i386 的结果。
 
 | 程序 | 验证内容 | 结果 |
 | --- | --- | --- |
@@ -161,6 +164,14 @@ python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
 | [静态库宿主](NativeHost.cpp) | `--minimal`，打印 `PASS Apple native library` | 两种 GC 均返回 0 |
 | [BclAbi](../BclAbi/Program.cs) | `--minimal --with-io`，小端序，指针、C long 和 NFloat 均为 4 字节 | 两种 GC 均返回 0 |
 | [SharedThreadStatics](../SharedThreadStatics/Program.cs) | 同一外部包，检查泛型和线程局部数据 | 两种 GC 均返回 0 |
+| [RuntimePlatform](../RuntimePlatform/Program.cs) | 直接与反射读取进程、系统架构及指针宽度 | 两种 GC 均返回 0，进程 X86、系统 X64、RID `osx-x86` |
+| [GenericReflectionCalls](../GenericReflectionCalls/Program.cs) | 使用项目的运行时指令，七项泛型反射检查通过 | 两种 GC 均返回 100 |
+| [MappedFilePortable](../MappedFilePortable/Program.cs) | 映射视图可见性和写回 | 两种 GC 均返回 0 |
+| [AsyncFiles](../AsyncFiles/Program.cs) | 异步读写和文件清理 | 两种 GC 均返回 0 |
+| [ArrayGcChecks](../ArrayGcChecks/Program.cs) | 92 项检查，65,536 个链接、4,096 个已存引用 | 两种 GC 均返回 0 |
+| [TaskContracts](../TaskContracts/Program.cs) | 线程池、延续、取消、计时器和异步结果宽度 | 两种 GC 均返回 0 |
+
+x64 对照使用上表的前五个程序，原生宿主也使用 `--minimal --with-io`。相同的 x64 文件在客机和 [Rosetta](https://support.apple.com/zh-cn/102527) 下均返回 0。`RuntimePlatform` 都报告 X64 进程和 `osx-x64`，系统架构在客机中为 X64，在 Rosetta 下为 Arm64。
 
 这组结果仅覆盖该模拟环境。客机使用模拟器配套的启动和显示组件，Intel 硬件与原生系统的签名策略未验证。10.9 是 Mach-O 记录的部署下限。Apple 恢复服务未授权下载 Mavericks，因此 10.9 未实跑。
 
