@@ -1,0 +1,4 @@
+Running assembly:Microsoft.Extensions.FileSystemGlobbing.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=adb9793829ddae60
+Finished Microsoft.Extensions.FileSystemGlobbing.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=adb9793829ddae60
+
+Tests run: 430, Errors: 0, Failures: 0, Skipped: 0. Time: 0.6907626s
