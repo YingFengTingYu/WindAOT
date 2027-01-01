@@ -32,7 +32,7 @@ python3 evaluation/BclTests/pilot.py --source /path/to/runtime-source.tar.gz \
 
 With `--tool /path/to/windaot.dll --runtime-pack /path/to/locked-pack`, the pilot also exports the same assembly, uses Ninja/CMake to compile it for Linux x64, and runs its five cases individually. `--stage-only` enables reuse by other target-specific adapters. These five tests are a subset, not a claimed library coverage percentage.
 
-First verified reference result: five out of five CoreCLR (.NET 11.0.1) tests passed using the generated adapter; see `pilot-reference.json`. Native execution is pending at this checkpoint.
+First verified reference result: five out of five CoreCLR (.NET 11.0.1) tests passed using the generated adapter; see `pilot-reference.json`. Native execution is now recorded in the native direct-Fact result below.
 
 ## Upstream runner compatibility lane
 
@@ -76,3 +76,19 @@ equality semantics, reflection constructor visibility, runtime identity hash,
 and PriorityQueue Dijkstra/Remove behavior. This successful lane does not
 erase the separately recorded upstream-runner export blocker or imply any
 coverage beyond the five selected cases.
+
+## Legacy TypeInfo.BaseType regression
+
+The targeted reflection fix recognizes the legacy TypeInfo getter MemberRef
+as an alias of the existing System.Type getter. The fixture uses Mono.Cecil
+only to recreate and verify that legacy IL call, then runs identical IL on
+CoreCLR and WindAOT. The baseline fails at export on the precise getter;
+the fixed compiler generates and builds an ELF, and all eight cases pass
+with byte-identical output (class inheritance, object, interface, struct,
+enum, array, string). See `typeinfo-basetype-report.json` and
+`TypeInfoBaseType/check.py`.
+
+The unchanged upstream runner now progresses past BaseType but fails at
+export on a separate missing `TypeInfo.get_IsGenericType` mapping in
+`Xunit.Sdk.AsyncUtility.IsAsync`. No upstream-runner native cases have yet
+executed; the direct-Fact native 5/5 result remains separate.
