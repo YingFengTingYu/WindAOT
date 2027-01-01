@@ -7482,6 +7482,10 @@ internal sealed partial class Compilation
         _directPInvokes.Contains(pinv.ModuleName)
             || _directPInvokes.Contains(pinv.ModuleName + "!" + pinv.RawEntryPoint);
 
+    internal bool IsDesktopFrameworkImport(MethodInfo method, PInvokeInfo pinv) =>
+        TargetsWindows && WindowsAppModel == null && method.Module.IsTargetFramework
+        && !_directPInvokes.Contains("*") && !ExplicitDirectPInvoke(pinv);
+
     /// <summary>Normalize a <c>[DllImport]</c> module name to a <c>-l</c> library token,
     /// or null for an always-linked platform library that needs no flag. Strips a
     /// directory part, a shared-library extension (<c>.so[.N]</c> / <c>.dylib</c> /

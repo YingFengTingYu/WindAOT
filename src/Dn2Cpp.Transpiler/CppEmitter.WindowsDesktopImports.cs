@@ -1,0 +1,35 @@
+using ImportFlags = System.Reflection.MethodImportAttributes;
+
+namespace Dn2Cpp;
+
+internal sealed partial class CppEmitter
+{
+    // Only redirect recognized framework declarations. The ABI includes
+    // x86 stack cleanup as well as the result and all argument widths.
+    private static string? DesktopImportFloor(PInvokeInfo pinv, string ret, string[] ps)
+    {
+        if ((pinv.ImportAttributes & ImportFlags.CallingConventionMask) is not
+            (ImportFlags.CallingConventionWinApi or ImportFlags.CallingConventionStdCall))
+            return null;
+        if (pinv.ModuleName == "api-ms-win-core-synch-l1-2-0.dll")
+            return pinv.EntryPoint switch
+            {
+                "WaitOnAddress" when ret == "int32_t" && ps is ["void*", "void*", "intptr_t", "int32_t"] => "0x0602",
+                "WakeByAddressSingle" when ret == "void" && ps is ["void*"] => "0x0602",
+                _ => null
+            };
+        if (pinv.ModuleName != "kernel32.dll") return null;
+        bool vista = pinv.EntryPoint switch
+        {
+            "GetDynamicTimeZoneInformation" => ret == "uint32_t" && ps is ["void*"],
+            "CreateMutexExW" => ret == "intptr_t" && ps is ["intptr_t", "void*", "uint32_t", "uint32_t"],
+            "CreateSemaphoreExW" => ret == "intptr_t" &&
+                ps is ["intptr_t", "int32_t", "int32_t", "void*", "uint32_t", "uint32_t"],
+            "SetThreadpoolWait" => ret == "void" && ps is ["intptr_t", "intptr_t", "intptr_t"],
+            "WaitForThreadpoolWaitCallbacks" => ret == "void" && ps is ["intptr_t", "int32_t"],
+            "CloseThreadpoolWait" => ret == "void" && ps is ["intptr_t"],
+            _ => false
+        };
+        return vista ? "0x0600" : null;
+    }
+}

@@ -9634,6 +9634,17 @@ internal sealed partial class CppEmitter
             var pinv = m.PInvoke!;
             var (ret, ps) = pinv.NativeSignature(m.Signature);
             string alias = pinv.CppAlias(m.Signature);
+            if (_c.IsDesktopFrameworkImport(m, pinv) &&
+                DesktopImportFloor(pinv, ret, ps) is { } floor)
+            {
+                // The native project can select the baseline after export.
+                // Preserve the SDK import in higher-baseline builds.
+                var fallback = pinv with { EntryPoint = "dn2cpp_win_" + pinv.EntryPoint };
+                decls[alias] = $"#if defined(_WIN32_WINNT) && _WIN32_WINNT < {floor}\n"
+                    + EmitPInvokeDecl(fallback, alias, ret, ps) + "\n#else\n"
+                    + EmitPInvokeDecl(pinv, alias, ret, ps) + "\n#endif";
+                continue;
+            }
             if (_c.WindowsAppModel is { } model && m.Module.IsTargetFramework &&
                 WindowsFrameworkImport(model, pinv, ret, ps) is { } pal)
                 pinv = pinv with { EntryPoint = pal };

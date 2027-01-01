@@ -1,6 +1,27 @@
 #include "dn2cpp_windows_timezone.h"
 
-#include <windows.h>
+#include "dn2cpp_xp.h"
+#include <cstddef>
+
+#ifdef DN2CPP_WIN32_XP
+extern "C" DWORD WINAPI dn2cpp_win_GetDynamicTimeZoneInformation(void* output)
+{
+    using Query = DWORD (WINAPI*)(void*);
+    static auto query = dn2cpp_xp::kernel<Query>("GetDynamicTimeZoneInformation");
+    if (query) return query(output);
+    TIME_ZONE_INFORMATION rule{};
+    DWORD status = ::GetTimeZoneInformation(&rule);
+    if (status != TIME_ZONE_ID_INVALID)
+    {
+        // The legacy rule is the common prefix. XP supplies no dynamic
+        // registry key, so CoreLib can match the zone by its rule and name.
+        static_assert(offsetof(DYNAMIC_TIME_ZONE_INFORMATION, TimeZoneKeyName) == sizeof(rule), "zone layout");
+        ::ZeroMemory(output, sizeof(DYNAMIC_TIME_ZONE_INFORMATION));
+        ::CopyMemory(output, &rule, sizeof(rule));
+    }
+    return status;
+}
+#endif
 
 bool dn2cpp_windows_zone_rule(int year, Dn2CppWindowsZoneRule* out)
 {
