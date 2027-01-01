@@ -55,8 +55,6 @@ static inline int64_t dn2cpp_atomic_exchange_i8(int64_t* loc, int64_t value)
 static inline void* dn2cpp_atomic_exchange_ptr(void** loc, void* value)
 { return _InterlockedExchangePointer(loc, value); }
 
-static inline int32_t dn2cpp_atomic_add_i4(int32_t* loc, int32_t value) // returns the NEW value
-{ return _InterlockedExchangeAdd(reinterpret_cast<volatile long*>(loc), value) + value; }
 static inline int64_t dn2cpp_atomic_add_i8(int64_t* loc, int64_t value)
 {
     auto previous = InterlockedExchangeAdd64(reinterpret_cast<volatile __int64*>(loc), value);
@@ -109,7 +107,6 @@ static inline int32_t dn2cpp_atomic_exchange_i4(int32_t* loc, int32_t value) { r
 static inline int64_t dn2cpp_atomic_exchange_i8(int64_t* loc, int64_t value) { return __atomic_exchange_n(loc, value, __ATOMIC_SEQ_CST); }
 static inline void* dn2cpp_atomic_exchange_ptr(void** loc, void* value) { return __atomic_exchange_n(loc, value, __ATOMIC_SEQ_CST); }
 
-static inline int32_t dn2cpp_atomic_add_i4(int32_t* loc, int32_t value) { return __atomic_add_fetch(loc, value, __ATOMIC_SEQ_CST); }
 static inline int64_t dn2cpp_atomic_add_i8(int64_t* loc, int64_t value) { return __atomic_add_fetch(loc, value, __ATOMIC_SEQ_CST); }
 static inline int8_t dn2cpp_atomic_or_i1(int8_t* loc, int8_t value) { return __atomic_fetch_or(loc, value, __ATOMIC_SEQ_CST); }
 static inline int16_t dn2cpp_atomic_or_i2(int16_t* loc, int16_t value) { return __atomic_fetch_or(loc, value, __ATOMIC_SEQ_CST); }
@@ -258,11 +255,6 @@ int64_t dn2cpp_interlocked_read_i8(int64_t* loc)
 void dn2cpp_interlocked_membarrier_processwide()
 {
     dn2cpp_pal_membarrier_processwide();
-}
-
-int32_t dn2cpp_interlocked_add_i4(int32_t* loc, int32_t value)
-{
-    return dn2cpp_atomic_add_i4(loc, value); // returns the new value
 }
 
 int64_t dn2cpp_interlocked_add_i8(int64_t* loc, int64_t value)

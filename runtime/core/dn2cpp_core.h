@@ -6912,7 +6912,17 @@ float dn2cpp_interlocked_exchange_r4(float* loc, float value);
 double dn2cpp_interlocked_exchange_r8(double* loc, double value);
 int64_t dn2cpp_interlocked_read_i8(int64_t* loc);   // Interlocked.Read: seq_cst 64-bit load
 void dn2cpp_interlocked_membarrier_processwide();   // Interlocked.MemoryBarrierProcessWide
-int32_t dn2cpp_interlocked_add_i4(int32_t* loc, int32_t value);
+// Keep the full sequentially consistent operation visible at the call site.
+// Interlocked.Add returns the new value and wraps even in a checked context.
+DN2CPP_FORCE_INLINE int32_t dn2cpp_interlocked_add_i4(int32_t* loc, int32_t value)
+{
+#if defined(_MSC_VER) && !defined(__clang__)
+    long previous = _InterlockedExchangeAdd(reinterpret_cast<volatile long*>(loc), value);
+    return static_cast<int32_t>(static_cast<uint32_t>(previous) + static_cast<uint32_t>(value));
+#else
+    return __atomic_add_fetch(loc, value, __ATOMIC_SEQ_CST);
+#endif
+}
 int64_t dn2cpp_interlocked_add_i8(int64_t* loc, int64_t value);
 int8_t dn2cpp_interlocked_or_i1(int8_t* loc, int8_t value);      // fetch_or: returns original
 int16_t dn2cpp_interlocked_or_i2(int16_t* loc, int16_t value);
