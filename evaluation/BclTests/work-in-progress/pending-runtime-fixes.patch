@@ -1,0 +1,234 @@
+diff --git a/runtime/core/dn2cpp_core.h b/runtime/core/dn2cpp_core.h
+index 239fa4b..745b4a0 100644
+--- a/runtime/core/dn2cpp_core.h
++++ b/runtime/core/dn2cpp_core.h
+@@ -7528,6 +7528,8 @@ int32_t dn2cpp_semaphore_remove_async_waiter(Dn2CppObject* semaphore, Dn2CppTask
+     size_t previousOffset, size_t nextOffset);
+ Dn2CppObject* dn2cpp_event_new(int32_t initial, int32_t manualReset, const Dn2CppTypeInfo* ti);
+ void dn2cpp_event_init(Dn2CppObject* receiver, int32_t initial, int32_t manualReset);
++Dn2CppObject* dn2cpp_event_new_linux_named(int32_t initial, int32_t mode, Dn2CppString* name, uint8_t* createdNew);
++void dn2cpp_event_init_linux_named(Dn2CppObject* receiver, int32_t initial, int32_t mode, Dn2CppString* name, uint8_t* createdNew);
+ #if defined(__linux__) || defined(__APPLE__)
+ #define DN2CPP_UNIX_WAIT_HANDLES 1
+ // These callbacks enter the same CoreLib that allocated the Unix wait handle.
+@@ -7784,6 +7786,8 @@ int32_t dn2cpp_search_values_contains_u16(uint16_t value, const Dn2CppSearchValu
+ // string. IndexOfAny returns the leftmost substring match, or -1 when absent.
+ Dn2CppSearchValues* dn2cpp_search_values_create_str(Dn2CppString** vals, int32_t n, int32_t ignoreCase, const Dn2CppTypeInfo* type);
+ int32_t dn2cpp_search_values_contains_str(const Dn2CppString* value, const Dn2CppSearchValues* sv);
++int32_t dn2cpp_search_values_index_of_any_str_members(Dn2CppString* const* span, int32_t n, const Dn2CppSearchValues* sv, int32_t except);
++int32_t dn2cpp_search_values_last_index_of_any_str_members(Dn2CppString* const* span, int32_t n, const Dn2CppSearchValues* sv, int32_t except);
+ int32_t dn2cpp_search_values_index_of_any_str(const char16_t* span, int32_t n, const Dn2CppSearchValues* sv);
+ 
+ // String concatenation of boxed values — and the shared formatter behind
+diff --git a/runtime/core/dn2cpp_threading.cpp b/runtime/core/dn2cpp_threading.cpp
+index 6a7e20f..8d7831d 100644
+--- a/runtime/core/dn2cpp_threading.cpp
++++ b/runtime/core/dn2cpp_threading.cpp
+@@ -1677,6 +1677,29 @@ static bool dn2cpp_is_runtime_event(Dn2CppObject* waitHandle)
+         || waitHandle->type == &dn2cpp_autoresetevent_type;
+ }
+ 
++static void dn2cpp_event_validate_linux_named(int32_t mode, Dn2CppString* name)
++{
++    if (mode != 0 && mode != 1)
++        dn2cpp_throw_argument_param(DN2CPP_SR_INVALID_FLAG, "mode");
++    if (name != nullptr)
++        dn2cpp_throw_sr0(&dn2cpp_platform_not_supported_exception_type, "PlatformNotSupported_NamedSynchronizationPrimitives");
++}
++
++Dn2CppObject* dn2cpp_event_new_linux_named(int32_t initial, int32_t mode, Dn2CppString* name, uint8_t* createdNew)
++{
++    dn2cpp_event_validate_linux_named(mode, name);
++    auto* result = dn2cpp_event_new(initial, mode, &dn2cpp_event_type);
++    if (createdNew != nullptr) *createdNew = 1;
++    return result;
++}
++
++void dn2cpp_event_init_linux_named(Dn2CppObject* receiver, int32_t initial, int32_t mode, Dn2CppString* name, uint8_t* createdNew)
++{
++    dn2cpp_event_validate_linux_named(mode, name);
++    dn2cpp_event_init(receiver, initial, mode);
++    if (createdNew != nullptr) *createdNew = 1;
++}
++
+ void dn2cpp_event_init(Dn2CppObject* receiver, int32_t initial, int32_t manualReset)
+ {
+     if (receiver == nullptr)
+diff --git a/runtime/core/intrinsics/dn2cpp_search_values.cpp b/runtime/core/intrinsics/dn2cpp_search_values.cpp
+index 3aca5ee..be3fc8b 100644
+--- a/runtime/core/intrinsics/dn2cpp_search_values.cpp
++++ b/runtime/core/intrinsics/dn2cpp_search_values.cpp
+@@ -138,6 +138,27 @@ int32_t dn2cpp_search_values_contains_str(const Dn2CppString* value, const Dn2Cp
+     return 0;
+ }
+ 
++// Whole-string membership scans over Span<string>, not a substring scan over UTF-16.
++int32_t dn2cpp_search_values_index_of_any_str_members(Dn2CppString* const* span, int32_t n,
++                                                      const Dn2CppSearchValues* sv, int32_t except)
++{
++    if (sv == nullptr) dn2cpp_throw_null_reference();
++    const bool want = except == 0;
++    for (int32_t i = 0; i < n; ++i)
++        if ((dn2cpp_search_values_contains_str(span[i], sv) != 0) == want) return i;
++    return -1;
++}
++
++int32_t dn2cpp_search_values_last_index_of_any_str_members(Dn2CppString* const* span, int32_t n,
++                                                           const Dn2CppSearchValues* sv, int32_t except)
++{
++    if (sv == nullptr) dn2cpp_throw_null_reference();
++    const bool want = except == 0;
++    for (int32_t i = n; i > 0; --i)
++        if ((dn2cpp_search_values_contains_str(span[i - 1], sv) != 0) == want) return i - 1;
++    return -1;
++}
++
+ // Check position zero even on a default span. An empty candidate matches
+ // immediately, without forming a pointer from a null span reference.
+ int32_t dn2cpp_search_values_index_of_any_str(const char16_t* span, int32_t n, const Dn2CppSearchValues* sv)
+diff --git a/src/Dn2Cpp.Transpiler/BclMessages.cs b/src/Dn2Cpp.Transpiler/BclMessages.cs
+index 87df0ed..da3e623 100644
+--- a/src/Dn2Cpp.Transpiler/BclMessages.cs
++++ b/src/Dn2Cpp.Transpiler/BclMessages.cs
+@@ -266,6 +266,7 @@ internal static class BclMessages
+         "Argument_EmptyWaithandleArray",
+         "Arg_DuplicateWaitObjectException",
+         "PlatformNotSupported_NamedSyncObjectWaitAnyWaitAll",
++        "PlatformNotSupported_NamedSynchronizationPrimitives",
+         "NotSupported_MaxWaitHandles",
+         "NotSupported_MaxWaitHandles_STA",
+         "NotSupported_WaitAllSTAThread",
+diff --git a/src/Dn2Cpp.Transpiler/MethodCompiler.EmitIntrinsic.Math.cs b/src/Dn2Cpp.Transpiler/MethodCompiler.EmitIntrinsic.Math.cs
+index f8f8d93..2957fa1 100644
+--- a/src/Dn2Cpp.Transpiler/MethodCompiler.EmitIntrinsic.Math.cs
++++ b/src/Dn2Cpp.Transpiler/MethodCompiler.EmitIntrinsic.Math.cs
+@@ -798,7 +798,7 @@ internal sealed partial class MethodCompiler
+     /// methods CoreLib calls directly, so both scan the same runtime set.</summary>
+     private void PushSearchValuesScan(string name, string suffix, string span, string values)
+     {
+-        string ptrCt = suffix == "u8" ? "const uint8_t*" : "const uint16_t*";
++        string ptrCt = suffix == "str_members" ? "Dn2CppString* const*" : suffix == "u8" ? "const uint8_t*" : "const uint16_t*";
+         bool last = name.StartsWith("Last", StringComparison.Ordinal);
+         bool except = name.EndsWith("Except", StringComparison.Ordinal);
+         bool contains = name.StartsWith("ContainsAny", StringComparison.Ordinal);
+diff --git a/src/Dn2Cpp.Transpiler/MethodCompiler.EmitIntrinsic.Numbers.cs b/src/Dn2Cpp.Transpiler/MethodCompiler.EmitIntrinsic.Numbers.cs
+index 41b834d..5a0b768 100644
+--- a/src/Dn2Cpp.Transpiler/MethodCompiler.EmitIntrinsic.Numbers.cs
++++ b/src/Dn2Cpp.Transpiler/MethodCompiler.EmitIntrinsic.Numbers.cs
+@@ -1106,9 +1106,9 @@ internal sealed partial class MethodCompiler
+                     && Comp.GenericDefFullName(scanSpanCls) == "System.ReadOnlySpan":
+             {
+                 var scanElem = scanSpanCls.Context.TypeArgs is [{ } e1] ? e1 : null;
+-                string scanSuffix = SearchValuesSuffix(scanElem)
++                string scanSuffix = scanElem?.IsString == true ? "str_members" : SearchValuesSuffix(scanElem)
+                     ?? throw new NotSupportedException(
+-                        $"SearchValues<{scanElem}>.{name}: only byte/char element types are supported");
++                        $"SearchValues<{scanElem}>.{name}: only byte/char/string element types are supported");
+                 string scanSpan = SpanValue(Pop(), CppTypes.Of(sig.ParameterTypes[0]));
+                 PushSearchValuesScan(name, scanSuffix, scanSpan, Cast(Pop(), "Dn2CppSearchValues*"));
+                 return true;
+diff --git a/src/Dn2Cpp.Transpiler/MethodCompiler.EmitIntrinsic.Threading.cs b/src/Dn2Cpp.Transpiler/MethodCompiler.EmitIntrinsic.Threading.cs
+index 349a397..3dbd0d0 100644
+--- a/src/Dn2Cpp.Transpiler/MethodCompiler.EmitIntrinsic.Threading.cs
++++ b/src/Dn2Cpp.Transpiler/MethodCompiler.EmitIntrinsic.Threading.cs
+@@ -11,6 +11,51 @@ internal sealed partial class MethodCompiler
+         && sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }, { } mode]
+         && (mode.Class?.FullName ?? mode.ExternalName) == "System.Threading.EventResetMode";
+ 
++    private static bool IsLinuxNamedEventConstructor(MethodSignature<TypeDesc> sig)
++    {
++        var ps = sig.ParameterTypes;
++        if (!sig.Header.IsInstance || sig.GenericParameterCount != 0 || !sig.ReturnType.IsVoid
++            || ps.Length < 3 || ps.Length > 5
++            || ps[0].Primitive != PrimitiveTypeCode.Boolean
++            || (ps[1].Class?.FullName ?? ps[1].ExternalName) != "System.Threading.EventResetMode"
++            || ps[2].Primitive != PrimitiveTypeCode.String)
++            return false;
++        bool options = ps.Length >= 4 && (ps[3].Class?.FullName ?? ps[3].ExternalName) == "System.Threading.NamedWaitHandleOptions";
++        return ps.Length == 3 || (ps.Length == 4 && (options || ps[3].Kind == TypeKind.ByRef))
++            || (ps.Length == 5 && options && ps[4].Kind == TypeKind.ByRef);
++    }
++
++    // Linux CoreLib accepts a null name, rejects all non-null names, and sets
++    // createdNew only after successful allocation. The options struct is unused.
++    private bool TryEmitLinuxNamedEventConstructor(MethodSignature<TypeDesc> sig, bool newobj)
++    {
++        if (!Comp.TargetsLinux || !IsLinuxNamedEventConstructor(sig)) return false;
++        var ps = sig.ParameterTypes;
++        var args = new StackEntry[ps.Length];
++        for (int i = ps.Length - 1; i >= 0; --i) args[i] = Pop();
++        var receiver = newobj ? null : Pop();
++        string initial = NewTemp("int32_t"), mode = NewTemp("int32_t"), named = NewTemp("Dn2CppString*");
++        Emit($"{initial} = {args[0].Expr};");
++        Emit($"{mode} = {args[1].Expr};");
++        Emit($"{named} = {Cast(args[2], "Dn2CppString*")};");
++        string created = "nullptr";
++        for (int i = 3; i < ps.Length; ++i)
++        {
++            if (ps[i].Kind == TypeKind.ByRef)
++            {
++                created = NewTemp("uint8_t*");
++                Emit($"{created} = (uint8_t*)({args[i].Expr});");
++            }
++            else Emit($"(void)({args[i].Expr});");
++        }
++        _c.NoteIntrinsicInterfaces("System.Threading.WaitHandle");
++        if (newobj)
++            Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_event_new_linux_named({initial}, {mode}, {named}, {created})");
++        else
++            Emit($"dn2cpp_event_init_linux_named((Dn2CppObject*)({receiver!.Expr}), {initial}, {mode}, {named}, {created});");
++        return true;
++    }
++
+     private bool TryEmitThreadingIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
+     {
+         switch (declType, name)
+@@ -427,6 +472,8 @@ internal sealed partial class MethodCompiler
+                 Emit($"dn2cpp_thread_set_name({Cast(th, "Dn2CppThread*")}, {Cast(n, "Dn2CppString*")});");
+                 return true;
+             }
++            case ("System.Threading.EventWaitHandle", ".ctor") when Comp.TargetsLinux && IsLinuxNamedEventConstructor(sig):
++                return TryEmitLinuxNamedEventConstructor(sig, false);
+             case ("System.Threading.EventWaitHandle", ".ctor") when IsUnnamedEventConstructor(sig):
+             {
+                 var mode = Pop();
+diff --git a/src/Dn2Cpp.Transpiler/MethodCompiler.GenericIntrinsic.cs b/src/Dn2Cpp.Transpiler/MethodCompiler.GenericIntrinsic.cs
+index 8dafdc0..2cb2bee 100644
+--- a/src/Dn2Cpp.Transpiler/MethodCompiler.GenericIntrinsic.cs
++++ b/src/Dn2Cpp.Transpiler/MethodCompiler.GenericIntrinsic.cs
+@@ -993,11 +993,18 @@ internal sealed partial class MethodCompiler
+                 && svSig[1] is { Kind: TypeKind.Class, Class: { } svcls }
+                 && Comp.GenericDefFullName(svcls) == "System.Buffers.SearchValues")
+             {
+-                string suffix = SearchValuesSuffix(methodArgs[0])
++                string suffix = methodArgs[0].IsString ? "str_members" : SearchValuesSuffix(methodArgs[0])
+                     ?? throw new NotSupportedException(
+-                        $"MemoryExtensions.{name}<{methodArgs[0]}>: SearchValues is modeled for byte/char elements only");
++                        $"MemoryExtensions.{name}<{methodArgs[0]}>: SearchValues is modeled for byte/char/string elements only");
+                 string svp = Cast(Pop(), "Dn2CppSearchValues*");
+                 string sp = SpanValue(Pop(), CppTypes.Of(svSig[0]));
++                if (suffix == "str_members")
++                {
++                    string set = NewTemp("Dn2CppSearchValues*");
++                    Emit($"{set} = {svp};");
++                    Emit($"if ({set} == nullptr) dn2cpp_throw_argument_null_param(\"values\");");
++                    svp = set;
++                }
+                 PushSearchValuesScan(name, suffix, sp, svp);
+                 return;
+             }
+diff --git a/src/Dn2Cpp.Transpiler/MethodCompiler.Newobj.cs b/src/Dn2Cpp.Transpiler/MethodCompiler.Newobj.cs
+index 8ac6d99..bdfd751 100644
+--- a/src/Dn2Cpp.Transpiler/MethodCompiler.Newobj.cs
++++ b/src/Dn2Cpp.Transpiler/MethodCompiler.Newobj.cs
+@@ -1390,6 +1390,10 @@ internal sealed partial class MethodCompiler
+         // forms name a SYSTEM-WIDE event this runtime has no registry for; they are
+         // declined rather than popped, since answering with a process-local event would
+         // hand back something that looks like it worked and shares nothing.
++        if (NewobjTypeName(handle) == "System.Threading.EventWaitHandle"
++            && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition
++            && TryEmitLinuxNamedEventConstructor(DecodeCtorSignature(handle), true))
++            return;
+         if (NewobjTypeName(handle) == "System.Threading.EventWaitHandle"
+             && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition
+             && IsUnnamedEventConstructor(DecodeCtorSignature(handle)))

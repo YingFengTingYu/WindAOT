@@ -14,7 +14,9 @@ if len(sys.argv)>1:
  s=pathlib.Path(sys.argv[1]).read_text()
  missing=set(re.findall(r'Unable to find package ([\w.\-]+)\. No packages',s))
  missing.update(re.findall(r'depends on ([\w.\-]+) \(>=[^)]+\) but .*? was not found',s))
+ missing.update(re.findall(r'Unable to find package ([\w.\-]+) with version',s))
  deps={d for d in deps if d[0].lower() in {m.lower() for m in missing}}
+ deps.update((n,v) for n,v in re.findall(r'Unable to find package ([\w.\-]+) with version \(>= ([^)]+)\)',s))
  for p in packages.glob('*.nupkg'):
   try:
    with zipfile.ZipFile(p) as z:

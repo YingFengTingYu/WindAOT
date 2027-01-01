@@ -1,0 +1,10 @@
+three:True:False
+four-options:True:True
+four-out:True:True:False
+five:True:True:True
+nonempty:PlatformNotSupportedException:Operation is not supported on this platform.
+empty:PlatformNotSupportedException:Operation is not supported on this platform.
+options:PlatformNotSupportedException:Operation is not supported on this platform.
+out:PlatformNotSupportedException:Operation is not supported on this platform.
+five-named:PlatformNotSupportedException:Operation is not supported on this platform.
+invalid-mode-first:ArgumentException:mode
