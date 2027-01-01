@@ -1,0 +1,9 @@
+System.DayOfWeek[]|1|True|System.Array|System.DayOfWeek
+System.Int32|System.Int32
+True|2
+System.Nullable`1[[System.DayOfWeek, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]][]|1|True|System.Array|System.Nullable`1[[System.DayOfWeek, System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]
+System.Int32|System.Int32
+True|2
+System.DayOfWeek[,]|2|False|System.Array|System.DayOfWeek
+System.Int32|System.Int32
+True|4
