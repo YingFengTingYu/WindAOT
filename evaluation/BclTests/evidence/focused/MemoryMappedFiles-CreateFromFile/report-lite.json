@@ -1,0 +1,26 @@
+{
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "target": "linux-x64",
+  "subset": "9 unmodified official MemoryMappedFileTests_CreateFromFile Fact methods, invoked by an explicit adapter; not the full official assembly",
+  "reference_exit": 0,
+  "native_exit": 1,
+  "reference_pass": 9,
+  "native_pass": 7,
+  "native_fail": 2,
+  "native_staging": "Selected adapter/test DLLs and genuine xUnit/TestUtilities dependencies staged without unused RemoteExecutor/Azure/ClrMD diagnostic libraries. No test source/assertion changes.",
+  "staged_assemblies": {
+    "Focus.dll": "3843a7bea1e3436bfc73c1d2d64ef817e090565549c6cab2a8c58b391ceeea21",
+    "Microsoft.DotNet.XUnitExtensions.dll": "a9f9da14a341e41149590e4f51994bb424a69c8669f98277f0468295c7695a9e",
+    "StreamConformanceTests.dll": "da06b6e6937d4fe0310998864456566ce1220d445086bb68580fafe57968f8c4",
+    "System.IO.MemoryMappedFiles.Tests.dll": "8ff103a76f36bff186dbf818e0f7fd5317d5413bf522681be848d8a0008bae89",
+    "TestUtilities.dll": "03f9d7cf1b1c9cc0ee22ab4af9876c7259013f85e0c5659c7006ae9a71a1106d",
+    "xunit.abstractions.dll": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c",
+    "xunit.assert.dll": "b96b9214f6e1e24013848ce729153c0f0751d9673fdb22fbe1dab3516a0ce0f6",
+    "xunit.core.dll": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc",
+    "xunit.execution.dotnet.dll": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b"
+  },
+  "compiler": "compiler-waitall2",
+  "tested_patch_main": "b3164f162138ba934c7e756927b1988eb0e526a7",
+  "elf_sha256": "22aa911507c2fd3e1dc4bffa89252124497eebf55a12f5975554f5207a71e4cf",
+  "failure_diagnosis": "CreateFromFile path supports Open/OpenOrCreate but rejects CreateNew/Create before opening; original tests expect ArgumentException for empty new mapping with default capacity and IOException for an existing file under CreateNew."
+}

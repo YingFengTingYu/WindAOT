@@ -1,0 +1,13 @@
+PASS InvalidArguments_Path
+FAIL InvalidArguments_Mode Xunit.Sdk.ThrowsException Assert.Throws() Failure: Exception type was not an exact match
+Expected: typeof(System.ArgumentException)
+Actual:   typeof(System.NotSupportedException)
+PASS InvalidArguments_Mode_Truncate
+PASS InvalidArguments_Access
+PASS InvalidArguments_FileStream
+PASS InvalidArguments_SafeFileHandle
+PASS FileDoesNotExist_OpenFileMode
+FAIL FileAlreadyExists Xunit.Sdk.ThrowsException Assert.Throws() Failure: Exception type was not an exact match
+Expected: typeof(System.IO.IOException)
+Actual:   typeof(System.NotSupportedException)
+PASS FileSizeExpandsToCapacity

@@ -1,0 +1,7 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<assembly name="Microsoft.Win32.Primitives.Tests.dll" environment="64-bit .NET .NET 11.0 [collection-per-class, non-parallel]" test-framework="xUnit.net 2.9.3.0" run-date="2027-01-01" run-time="12:05:07" total="1" passed="1" failed="0" skipped="0" time="0.257" errors="0">
+  <errors />
+  <collection total="1" passed="1" failed="0" skipped="0" name="Test collection for System.ComponentModel.Tests.Win32ExceptionTestType" time="0.041">
+    <test name="System.ComponentModel.Tests.Win32ExceptionTestType.InstantiateException" type="System.ComponentModel.Tests.Win32ExceptionTestType" method="InstantiateException" time="0.0412018999999999996353139409" result="Pass" />
+  </collection>
+</assembly>
