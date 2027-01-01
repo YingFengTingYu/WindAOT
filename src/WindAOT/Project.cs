@@ -167,6 +167,6 @@ internal static class Project
             stream.WriteByte((byte)'\n');
         }
         files.Add(folder, "");
-        files.Write(folder, archive);
+        files.Write(folder, archive, options.Jobs);
     }
 }
