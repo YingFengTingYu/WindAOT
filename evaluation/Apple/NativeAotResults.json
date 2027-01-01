@@ -327,7 +327,8 @@
     },
     {
       "rid": "ios-arm64",
-      "compiler": "0.3.0-preview.2+7521918e8606b3d2a74b1547923e64eb72cfbc7f",
+      "compiler": "0.3.0-preview.2+a42dee035f01e217126a14be90a2199b17db70ad",
+      "compiler_assembly_sha256": "9ce5beaac84465262d1ecb4f3fb57ee5ec6251f4bcde5563f354b7217b6684a6",
       "processor_count": 2,
       "execution": "build-only",
       "minimum": "15.0",
@@ -349,7 +350,16 @@
         "Reflection/Reflection",
         "StackTraceMetadata/StackTraceMetadata",
         "UnitTests/UnitTests"
-      ]
+      ],
+      "image_sha256": {
+        "AttributeTrimming/AttributeTrimming": "f64cb43456db1cfe9400157486b72e0fe03d2205359cd6a93c3dde79541910e0",
+        "DynamicGenerics/DynamicGenerics": "a25d1645a925634e3f0590bed1131f05d43fd708ff6d48726d11d75b0abd0c45",
+        "Preinitialization/Preinitialization": "e4e4fa62a9d1bcfba48aa9290cd307be7796c50114a5bd1184c81fbca308f09a",
+        "Reflection/Reflection": "0c2a11413c99888a84e7e8c391681d7a1291f342717534388e5e5c94226bb79f",
+        "StackTraceMetadata/StackTraceMetadata": "3769389fa1b63328ba146c674a9bd2fb9f70bf8cddb48e299b5254dd595b1314",
+        "UnitTests/UnitTests": "169c876ea3f3fd6bb10869c77999a49ecea409b66b4e6bb4fc1685d092844fd9"
+      },
+      "manifest_sha256": "A389BACDD8795BE0A982F0413AE8177E16352E300306E48D743C24528A0DFAE1"
     },
     {
       "rid": "osx-arm64",

@@ -1,11 +1,14 @@
 # Called in the runtime directory, which owns the generated target and its
 # build phases. The same product is built by Ninja and by native Xcode schemes.
 function(_wind_apple_sources target)
-    if(CMAKE_GENERATOR STREQUAL "Xcode")
+    if(CMAKE_CXX_COMPILER_ID MATCHES "^(Apple)?Clang$")
         # IL branch targets and locals can outlive a folded control-flow
         # edge. Keep these diagnostics enabled for the runtime, SDK sources,
         # application native files and user-provided inline C++.
-        set(_unused -Wno-unused-label -Wno-unused-variable -Wno-unused-const-variable)
+        set(_unused -Wno-unused-label -Wno-unused-variable)
+        if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 8)
+            list(APPEND _unused -Wno-unused-const-variable)
+        endif()
         if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 14)
             list(APPEND _unused -Wno-unused-but-set-variable)
         endif()
