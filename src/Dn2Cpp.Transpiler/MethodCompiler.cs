@@ -105,7 +105,10 @@ internal sealed partial class MethodCompiler : IEvalStack
     // from dead code (every edge already went by — and, if no entry stack got
     // recorded, every one of them was statically elided). See step 5 in
     // Compile.
-    private readonly HashSet<int> _backwardBranchTargets = new();
+    // The pre-scan visits branches in IL order, so the last source at a
+    // target also bounds the region that can execute repeatedly.
+    private readonly Dictionary<int, int> _backwardBranchTargets = new();
+    private int _loopEnd = -1;
     private HashSet<int>? _tryEntriesWithExternalBranches;
     /// <summary>ldftn offsets whose result feeds a delegate <c>newobj</c>, mapped to
     /// the delegate class being constructed (null when its token would not resolve).
@@ -1153,7 +1156,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 if (!_unreachable)
                     BranchTo(insn.Offset, emitGoto: false);
                 bool hasEntry = _entryStacks.TryGetValue(insn.Offset, out var entry);
-                bool laterEdgeMayArrive = !hasEntry && _backwardBranchTargets.Contains(insn.Offset);
+                bool laterEdgeMayArrive = !hasEntry && _backwardBranchTargets.ContainsKey(insn.Offset);
                 // Leaving and reentering the native EH region on every backedge differs
                 // from the IL and can crash MSVC's optimizer on large loops. Keep the
                 // label outside only if a jump from outside must also reach this start.
@@ -1173,8 +1176,12 @@ internal sealed partial class MethodCompiler : IEvalStack
                     _async?.Tries.Add(new RuntimeAsyncTry(tryStart, tryEnd, openAt, _body.Length));
                 }
             if (labelInsideTry) _body.AppendLine($"IL_{insn.Offset:X4}:;");
-            if (_c.EmitCooperativeGcPolls && _backwardBranchTargets.Contains(insn.Offset))
-                _body.AppendLine("    dn2cpp_gc_poll();");
+            if (_backwardBranchTargets.TryGetValue(insn.Offset, out int lastBranch))
+            {
+                _loopEnd = Math.Max(_loopEnd, lastBranch);
+                if (_c.EmitCooperativeGcPolls)
+                    _body.AppendLine("    dn2cpp_gc_poll();");
+            }
 
             if (_unreachable)
                 continue;
@@ -1208,7 +1215,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             {
                 _guardIndex = index;
                 if (insn.OpCode is ILOpCode.Br or ILOpCode.Br_s && _stack.Count == 0
-                    && insn.Operand > insn.NextOffset && _backwardBranchTargets.Contains(insn.NextOffset))
+                    && insn.Operand > insn.NextOffset && _backwardBranchTargets.ContainsKey(insn.NextOffset))
                     (_guardPositions ??= new())[index] = _body.Length;
             }
             _resultCast = index + 1 < insns.Count && insns[index + 1].OpCode == ILOpCode.Castclass
@@ -2557,7 +2564,7 @@ internal sealed partial class MethodCompiler : IEvalStack
     private void NoteBranchSource(int target, Instruction branch)
     {
         if (target <= branch.Offset)
-            _backwardBranchTargets.Add(target);
+            _backwardBranchTargets[target] = branch.Offset;
         // A leave can be dispatched by endfinally, not the leave instruction itself.
         // For coincident starts, the jump must already be inside the innermost try.
         if (_tryOpensAt.TryGetValue(target, out var starts) &&
@@ -2967,7 +2974,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         _lastThisLoad = null;
         _entryStacks.TryGetValue(targetOffset, out var recorded);
         var canonical = new List<StackEntry>();
-        bool forwardOnly = !_backwardBranchTargets.Contains(targetOffset);
+        bool forwardOnly = !_backwardBranchTargets.ContainsKey(targetOffset);
         for (int i = 0; i < _stack.Count; i++)
         {
             var e = _stack[i];
@@ -4584,7 +4591,18 @@ internal sealed partial class MethodCompiler : IEvalStack
                 // int`/`o switch { int n => … }`.
                 string cppType = target.Kind != TypeKind.External && CppTypes.KindOf(target) == StackKind.Ref
                     ? CppTypes.Of(target) : "Dn2CppObject*";
-                Push(StackKind.Ref, cppType, $"({cppType}){TypeTest("isinst", target, Cast(obj, "Dn2CppObject*"), ti)}");
+                string receiver = Cast(obj, "Dn2CppObject*");
+                // A static interface/array test may see many objects of one
+                // type. A dynamic interface test can have side effects and a
+                // different result even on the same object. Never cache it.
+                bool cache = insn.Offset <= _loopEnd && ti.StartsWith("&ti_", StringComparison.Ordinal)
+                    && target is { Kind: TypeKind.SZArray } or { Kind: TypeKind.Class, Class.IsInterface: true }
+                    && _backend is ConsoleBackend { Hosted: false } && !_c.IsHotUpdate
+                    && _c.DynamicInterfaceHelpers is null && !SharedTrial && !_method.IsRuntimeAsync;
+                string test = cache
+                    ? $"{NewTemp("static Dn2CppIsInstSite")}.test<{ti}>({receiver})"
+                    : TypeTest("isinst", target, receiver, ti);
+                Push(StackKind.Ref, cppType, $"({cppType}){test}");
                 break;
             }
             case ILOpCode.Box:

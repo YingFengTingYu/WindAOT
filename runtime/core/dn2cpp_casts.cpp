@@ -1518,6 +1518,20 @@ Dn2CppObject* dn2cpp_isinst(Dn2CppObject* obj, const Dn2CppTypeInfo* ti)
     return dn2cpp_type_test(obj, ti, false);
 }
 
+Dn2CppObject* Dn2CppIsInstSite::remember(Dn2CppObject* obj, const Dn2CppTypeInfo* ti)
+{
+    auto* result = dn2cpp_isinst(obj, ti);
+    // A dynamic receiver can change its answer on every invocation. Verify
+    // this here even if the contract was discovered after emitting the site.
+    if (g_dynamic_contract == nullptr || (ti->flags & DN2CPP_TF_INTERFACE) == 0)
+    {
+        auto& slot = result != nullptr ? yes : no;
+        if (slot.load(std::memory_order_relaxed) == nullptr)
+            slot.store(obj->type, std::memory_order_relaxed);
+    }
+    return result;
+}
+
 Dn2CppObject* dn2cpp_castclass(Dn2CppObject* obj, const Dn2CppTypeInfo* ti)
 {
     return dn2cpp_type_test(obj, ti, true);

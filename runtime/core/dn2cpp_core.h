@@ -5872,6 +5872,28 @@ const Dn2CppTypeInfo* dn2cpp_dispatch_interface_of(const Dn2CppTypeInfo* t, cons
 [[noreturn]] void dn2cpp_itf_slot_missing_anon();
 [[noreturn]] void dn2cpp_itf_slot_missing_named(const char* slotDesc, const void* slotFn);
 Dn2CppObject* dn2cpp_isinst(Dn2CppObject* obj, const Dn2CppTypeInfo* ti);
+// Each IL site has one static target. Cache only immortal type identities,
+// never a managed object. Hits need no other data from the publishing thread.
+struct Dn2CppIsInstSite
+{
+    Dn2CppAtomicConstPtr<Dn2CppTypeInfo> yes{nullptr}, no{nullptr};
+
+    template<const Dn2CppTypeInfo* Target>
+    DN2CPP_FORCE_INLINE Dn2CppObject* test(Dn2CppObject* obj)
+    {
+        if (obj == nullptr)
+            return nullptr;
+        auto* source = obj->type;
+        auto* match = yes.load(std::memory_order_relaxed);
+        if (source != nullptr && source == match) return obj;
+        auto* miss = no.load(std::memory_order_relaxed);
+        if (source != nullptr && source == miss) return nullptr;
+        return match != nullptr && miss != nullptr
+            ? dn2cpp_isinst(obj, Target) : remember(obj, Target);
+    }
+private:
+    Dn2CppObject* remember(Dn2CppObject* obj, const Dn2CppTypeInfo* ti);
+};
 // The pure (source type-info, target type-info) decision behind dn2cpp_isinst,
 // cached per pair: base chain + interface rows, generic variance, and the array
 // arms (array-to-array element covariance, System.Array, the non-generic and
