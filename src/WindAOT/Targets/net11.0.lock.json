@@ -96,6 +96,10 @@
     "linux-arm64": "7a05949033c6f1dc98b73e9fe2cd5c8cbf48d8d9b2f984d6f4bd0868142606b3",
     "linux-armv5": "43e54641b7ccd264bf67a04048e3c0f71fa0e1f58a6a7b5e524beea3637616d6",
     "linux-armv6": "763d35a99b6f82d9409ecc77a8788d04f3a7b3c5668fa44a0603be84300a1870",
+    "linux-bionic-x86": "22dbd75fb61da83564fa4bcdf87f978a5a3dcff37b0b394896395eafd6a230ff",
+    "linux-bionic-arm": "ebf7f765182b1cbe7ff457d86072a87df83528d4f329d5b6508be3aff8740aa3",
+    "linux-bionic-arm64": "82838d53d206266dfcf0d708bc69f0a56bcd23e04602435975282d085b881da7",
+    "linux-bionic-x64": "e2d50370ff3c1c4b9f839d4ef0a9ca25f5a7ca2473b71c65e809be46353612f1",
     "linux-loongarch32": "dfdf129493b8242e59dd03612d9a317272e2cad244b5fdf86d98eaf232a6069a",
     "linux-loongarch64": "0393910919a1d6654579866dc0c350b16621e56f13f385e13834e4596bc2103f",
     "linux-mips32": "723db76357da64fad32599c0bff3c26236eb88ba49d37d8affadaf59233a13c0",
@@ -248,6 +252,30 @@
       },
       "sha512": "IzeXx3rq6VmBIJauijqm9JOBZax1qeBktBfRej/JNFRyvC6tcrjUQMDgZqrRmereQguIAmkBg3pGfuFkuuRyuA=="
     },
+    "linux-bionic-arm64": {
+      "coreLib": "5b733e8e7a7dca636d1ee8bc2cf2b3f8ec6dc253607e3a5da2708c9fb9c48ea7",
+      "managed": "6611a28c3c683323f1b014c508c0f854993de0428797aab0ee31bc9a1919456d",
+      "native": {
+        "libSystem.Security.Cryptography.Native.OpenSsl.so": "8b304907e934985de156ae848f70f8c4cfb78a18e8cfae207fab0ac70da7f419"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "H2rdQw0uwDqlMFap+8X5YAdX4r1+nZk2tstuRg2oeS4hkD0oMlaBMXy8FSzdRget4QCtX+L+C7uRldE8ywxN/g=="
+    },
+    "linux-bionic-x64": {
+      "coreLib": "b8f3bfdd5eb7bc9c8c78759215aaf175be432ed059336d2c084d4cc4378eb38b",
+      "managed": "3f83c6c89260f2f92632460dede6fa92e76affb61fccf81564386a329d8a9d15",
+      "native": {
+        "libSystem.Security.Cryptography.Native.OpenSsl.so": "eb1847fe15f2c36db217de810a85d029245aeeb39ba07e229e5af02fcf4fff3a"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "Dh31qELLsuxMxMHjpyifamfDnpZ9O2CwWbuOHyMnQzk3zSuXbcQiKtV0LpWqtrARq0JYo70w1wlpZi89VPi87w=="
+    },
     "linux-musl-arm": {
       "coreLib": "e59c8d43080ef6c77cd7fa86ae4d49d5be5acdbe3250a66bf026444458e3598e",
       "managed": "f51880ff3816db2d861746f7cbce462415ce0727d89f3d818632e6869a4873f2",
@@ -360,6 +388,32 @@
         "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
       },
       "sha512": "ATW6QTFyXZ3N4IIMmyxrLfVWK+ZQUwvlS5yHEuje8rLmgw5GuWlxJzovcmCI98Qjq09Fk9gCYnk4wH/gSlNT2A=="
+    },
+    "nativeaot.linux-bionic-arm64": {
+      "managed": "508fda52727f2280ba7f03430bc9f93070a7db43fc943a24b0f77f928c8cc964",
+      "native": {
+        "libSystem.Globalization.Native.a": "03dd3e6b8c59928f770abc7f5e99e21588ce2c891278c37c1827674a14db2786",
+        "libSystem.Native.a": "51a68c6826e263b7427f1566d06cf6904ba1137f5c715ed9aedbbc2792d3943b",
+        "libSystem.Security.Cryptography.Native.OpenSsl.a": "b5caa85341ee039d1268dafe7ff69edb385d0e580368fbd43dbf5fc36b7a4ba7"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "pxIsoSINU6/Iy8ejjFUj6glc22MLUZ0ttCJTm/BbGzmGgWgBj1NW2UrpRbngCX8oSUSj7X2brcXJoX2EMqV43Q=="
+    },
+    "nativeaot.linux-bionic-x64": {
+      "managed": "42d1be5f6c43409f4ae8455438b661afc25dd76a82883d2c142aa59f8bc65e52",
+      "native": {
+        "libSystem.Globalization.Native.a": "19d5463b19f0dc1217b53bbcdd9096b70b0155f02d1505d091cc010f07d8361c",
+        "libSystem.Native.a": "cf26e79b87dd8f57c64cd83f0b0b8d39a01eed6026f4375cac99310309753ed6",
+        "libSystem.Security.Cryptography.Native.OpenSsl.a": "898e7bd7ebe7823b2ca283e29f2187bfc8349e6a4d8f8fe9c61415ac51888986"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "wBsVozSwyXIKb6dzQ5u2A/GYTWujzQlvlmxlai5CjfreeQQ+GPYT+CpwFtQdN8LsHRhOpzj3g92GoMtFqIqIJQ=="
     },
     "nativeaot.linux-musl-arm": {
       "managed": "08f248f23c624490e0ae5dd5979012cf318dbd91572aca9593bc24fdea28fe7e",

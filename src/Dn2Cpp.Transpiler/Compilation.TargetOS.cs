@@ -13,7 +13,7 @@ internal sealed partial class Compilation
     internal string? RuntimeIdentifierPrefix => _targetOS switch
     {
         "windows" => "win-",
-        "linux" => _targetLibc == "musl" ? "linux-musl-" : "linux-",
+        "linux" => _targetLibc switch { "musl" => "linux-musl-", "bionic" => "linux-bionic-", _ => "linux-" },
         "android" => "android-",
         _ => null,
     };

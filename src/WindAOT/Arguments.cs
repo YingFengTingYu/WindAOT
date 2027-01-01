@@ -93,7 +93,7 @@ internal sealed class Arguments
                                          Experimental Linux targets include armv5, armv6, riscv32, riscv64, ppc32,
                                          mips32, mips32le, mips64, mips64le, s390x, loongarch32, loongarch64, sparc64 and sh4.
         --platform <windows|linux|android> Select the target OS. Default is the conversion host.
-        --linux-libc <glibc|musl>         Linux C ABI (glibc default; experimental musl).
+        --linux-libc <glibc|musl|bionic>  Linux C ABI (glibc default; experimental musl/Bionic).
         --custom-native-main <mode>       Windows x64 desktop host calls __managed__Main (executable or shared).
         --windows-library                 Windows x64 DLL with named UnmanagedCallersOnly exports and no Main.
         --windows-model <model>           desktop (default), uwp (uap), store, phone81 (WinRT), phone80 (native).

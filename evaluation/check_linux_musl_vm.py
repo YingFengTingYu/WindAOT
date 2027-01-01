@@ -2,8 +2,9 @@
 """Run already linked musl 32-bit probes under a real offline Linux guest.
 
 Use check_linux_musl.py --link-only to produce cases. Supply a checksum/signature
-verified Alpine rootfs (with matching musl libgcc/libstdc++), guest kernel, and
-QEMU system binary/data. Nothing is installed on the host; no NIC is attached.
+verified Alpine rootfs or minimal static-shell root (with matching musl
+libgcc/libstdc++), guest kernel, and QEMU system binary/data. Nothing is
+installed on the host; no NIC is attached.
 The guest captures the unchanged executable's status, stdout and stderr.
 """
 import argparse
@@ -128,6 +129,7 @@ def main():
     ap.add_argument("--qemu", type=Path, required=True)
     ap.add_argument("--qemu-data", type=Path, required=True)
     ap.add_argument("--bios", type=Path)
+    ap.add_argument("--x86-noapic", action="store_true", help="Use legacy interrupt routing if the emulated PC timer prevents kernel boot")
     ap.add_argument("--readelf", type=Path, required=True)
     ap.add_argument("--case-dir", type=Path, nargs="+", required=True)
     ap.add_argument("--stack-probe", type=Path)
@@ -135,22 +137,26 @@ def main():
     ap.add_argument("--repeat", type=int, default=2, choices=range(1, 9))
     ap.add_argument("--timeout", type=int, default=180)
     args = ap.parse_args()
+    require(not args.x86_noapic or args.target == "x86", "noapic is an x86 guest option")
     for key in ("sysroot", "kernel", "qemu", "qemu_data", "readelf", "bios", "stack_probe", "out"):
         value = getattr(args, key)
         if value is not None:
             setattr(args, key, value.resolve(strict=key != "out"))
     args.case_dir = [p.resolve(strict=True) for p in args.case_dir]
     require(len({p.name for p in args.case_dir}) == len(args.case_dir), "Duplicate case")
-    if args.target.startswith("mips32") or args.target in ("riscv32", "ppc32", "sh4"):
+    inventory_path = args.sysroot / "lib/apk/db/installed"
+    if (not inventory_path.is_file() or args.target.startswith("mips32")
+            or args.target in ("riscv32", "ppc32", "sh4")):
         # Minimal guest uses a verified static BusyBox strictly for
         # orchestration. Managed processes use only the verified target
         # musl loader/closure; no dynamic host shell libc is installed.
         shell = subprocess.check_output([args.readelf, "-W", "-l", "-d", args.sysroot / "bin/busybox"], text=True)
         require("Requesting program interpreter" not in shell and "(NEEDED)" not in shell,
                 "Minimal guest requires a static control shell")
-        require(not (args.sysroot / "lib/libc.so.6").exists(), "glibc in minimal target root")
+        require(not any((args.sysroot / directory / "libc.so.6").exists()
+                        for directory in ("lib", "usr/lib")), "glibc in minimal target root")
     else:
-        inventory = (args.sysroot / "lib/apk/db/installed").read_text()
+        inventory = inventory_path.read_text()
         require(not re.search(r"(?m)^P:(?:gcompat|libc6-compat)$", inventory), "glibc compatibility package installed")
     args.out.mkdir(parents=True, exist_ok=False)
     cases = []
@@ -195,7 +201,8 @@ def main():
         command += ["-M", "r2d", "-cpu", "sh7751r", "-serial", "stdio",
                     "-append", "console=ttySC1,115200 rdinit=/init panic=1 loglevel=4"]
     else:
-        command += ["-M", "pc", "-cpu", "max", "-vga", "none", "-append", "console=ttyS0 rdinit=/init panic=1 loglevel=4"]
+        command += ["-M", "pc", "-cpu", "max", "-vga", "none", "-append",
+                    "console=ttyS0 rdinit=/init panic=1 loglevel=4" + (" noapic" if args.x86_noapic else "")]
     if args.bios:
         command += ["-bios", args.bios]
     with (args.out / "serial.log").open("wb") as log:
@@ -247,7 +254,7 @@ def main():
         results.append(info)
         print(f"PASS {args.target} {case} in real guest kernel ({args.repeat} runs)", flush=True)
     report = {"target": args.target, "kernelSha256": digest(args.kernel), "initramfsSha256": digest(initrd),
-              "qemuSha256": digest(args.qemu), "results": results}
+              "qemuSha256": digest(args.qemu), "x86Noapic": args.x86_noapic, "results": results}
     (args.out / "results.json").write_text(json.dumps(report, indent=2) + "\n")
     initrd.unlink()  # deterministic/reproducible guest archive, evidence retained
 

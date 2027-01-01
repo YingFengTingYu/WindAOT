@@ -110,6 +110,8 @@ if(NOT _arch STREQUAL "auto")
             # musl intentionally provides no __MUSL__ macro. Exclude known
             # alternative ABIs here; CheckElf below checks the actual loader.
             set(_libc_probe "#include <features.h>\n#if defined(__GLIBC__) || defined(__BIONIC__) || defined(__UCLIBC__)\n#error Expected musl\n#endif\n")
+        elseif(_libc STREQUAL "bionic")
+            set(_libc_probe "#include <sys/cdefs.h>\n#if !defined(__BIONIC__) || defined(__ANDROID__)\n#error Expected Linux Bionic, not Android device mode\n#endif\n")
         else()
             set(_libc_probe "#include <features.h>\n#ifndef __GLIBC__\n#error Expected glibc\n#endif\n")
         endif()
@@ -123,7 +125,11 @@ if(NOT _arch STREQUAL "auto")
         # silently raise the baseline to VFPv4 or ARMv7VE.
         set(_match "defined(_WIN32) && defined(_MSC_VER) && !defined(_WIN64) && _M_ARM == 7 && _M_ARMT == 7 && _M_ARM_FP >= 30 && _M_ARM_FP < 40 && !defined(_M_ARM_ARMV7VE)")
     elseif(_arch STREQUAL "arm32" AND _platform STREQUAL "linux")
-        set(_match "defined(__arm__) && defined(__ARM_EABI__) && __ARM_ARCH >= 7 && defined(__ARM_PCS_VFP)")
+        if(_libc STREQUAL "bionic")
+            set(_match "defined(__arm__) && defined(__ARM_EABI__) && __ARM_ARCH >= 7 && defined(__ARM_FP) && !defined(__SOFTFP__) && !defined(__ARM_PCS_VFP)")
+        else()
+            set(_match "defined(__arm__) && defined(__ARM_EABI__) && __ARM_ARCH >= 7 && defined(__ARM_PCS_VFP)")
+        endif()
     elseif(_arch STREQUAL "armv5" AND _platform STREQUAL "linux")
         # The glibc ARMv5 target uses EABI5 soft-float, not the Android pack.
         set(_match "defined(__arm__) && defined(__ARM_EABI__) && (defined(__ARM_ARCH_5TE__) || defined(__ARM_ARCH_5TEJ__)) && defined(__SOFTFP__) && !defined(__ARM_PCS_VFP)")

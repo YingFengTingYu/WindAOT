@@ -507,7 +507,7 @@ int32_t SystemNative_ForkAndExecProcess(const char* path, char* const* arguments
     int error = dn2cpp_posix::pthread_sigmask(SIG_SETMASK, nullptr, &request.mask);
     if (error)
         return error_result(error);
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__BIONIC__)
     // Bionic has no pthread cancellation or cancellation state to suppress.
     int previous;
     error = ::pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &previous);
@@ -521,7 +521,7 @@ int32_t SystemNative_ForkAndExecProcess(const char* path, char* const* arguments
     }
     else
         *childPid = launch(request);
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__BIONIC__)
     error = errno;
     ::pthread_setcancelstate(previous, nullptr);
     errno = error;

@@ -2,7 +2,7 @@
   <!-- Add one unambiguous implementation directory to assembly lookup. Never
        pass targeting-pack reference assemblies or entire frameworks as roots. -->
   <Target Name="_WindAOTResolveFramework" Condition="'$(MSBuildRuntimeType)' == 'Core' and '$(TargetFramework)' == 'net11.0'
-          and '$(WindAOTRuntimePack)' == '' and '$(WindAOTExternalRuntimePack)' == '' and '$(WindAOTLinuxLibc)' != 'musl'
+          and '$(WindAOTRuntimePack)' == '' and '$(WindAOTExternalRuntimePack)' == '' and ('$(WindAOTLinuxLibc)' == '' or '$(WindAOTLinuxLibc)' == 'glibc')
           and '$(WindAOTAndroidProject)' == '' and ('$(WindAOTPlatform)' == ''
                or ('$(WindAOTPlatform)' == 'windows' and $([MSBuild]::IsOSPlatform('Windows')))
                or ('$(WindAOTPlatform)' == 'linux' and $([MSBuild]::IsOSPlatform('Linux'))))
@@ -58,8 +58,8 @@
          combinations, version ranges and pack compatibility. -->
     <Error Condition="'$(_WindAOTPlatform)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_WindAOTPlatform)', '\A(windows|linux|android)\z'))"
            Text="Set WindAOTPlatform to windows, linux or android." />
-    <Error Condition="'$(WindAOTLinuxLibc)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTLinuxLibc)', '\A(glibc|musl)\z'))"
-           Text="Set WindAOTLinuxLibc to glibc or musl." />
+    <Error Condition="'$(WindAOTLinuxLibc)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTLinuxLibc)', '\A(glibc|musl|bionic)\z'))"
+           Text="Set WindAOTLinuxLibc to glibc, musl or bionic." />
     <Error Condition="'$(WindAOTRuntimePack)' != '' and '$(WindAOTExternalRuntimePack)' != ''"
            Text="Choose either WindAOTRuntimePack or WindAOTExternalRuntimePack." />
     <Error Condition="'$(WindAOTCryptoBackend)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTCryptoBackend)', '\A(?i:auto|system|openssl|portable|mbedtls|disabled)\z'))"

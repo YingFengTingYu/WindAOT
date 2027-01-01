@@ -1,0 +1,8 @@
+run 1 exit=0
+linker: Warning: failed to find generated linker configuration from "/linkerconfig/ld.config.txt"
+WARNING: linker: Warning: failed to find generated linker configuration from "/linkerconfig/ld.config.txt"
+thread_exception=2 ptr=8 long=8 dlopen=42 kernel=Linux 6.18.64
+run 2 exit=0
+linker: Warning: failed to find generated linker configuration from "/linkerconfig/ld.config.txt"
+WARNING: linker: Warning: failed to find generated linker configuration from "/linkerconfig/ld.config.txt"
+thread_exception=2 ptr=8 long=8 dlopen=42 kernel=Linux 6.18.64
