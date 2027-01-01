@@ -187,10 +187,7 @@ internal sealed partial class CppEmitter
             var pool = output.BeginDataBlock();
             pool.AppendLine("#ifndef __EMSCRIPTEN__");
             pool.AppendLine("extern const char dn2cpp_stack_name_pool[] =");
-            for (int i = 0; i < extra.Roots.Count; i++)
-                pool.AppendLine("    \"" + CLiteral(extraNames[extra.Roots[i]])
-                    + (i + 1 < extra.Roots.Count ? "\\0" : "") + "\"");
-            pool.AppendLine(";");
+            EmitNamePool(pool, extraNames, extra.Roots, extra.Bytes);
             pool.AppendLine("#endif");
         }
 
