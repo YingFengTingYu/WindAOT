@@ -119,6 +119,13 @@ extern "C" int32_t WINAPI dn2cpp_win_CancelSynchronousIo(intptr_t thread)
     return cancel ? cancel(thread) : unavailable();
 }
 
+void dn2cpp_win_check_sync_pipe(intptr_t file)
+{
+    static auto cancel = dn2cpp_xp::kernel<FARPROC>("CancelSynchronousIo");
+    if (!cancel && ::GetFileType(reinterpret_cast<HANDLE>(file)) == FILE_TYPE_PIPE)
+        dn2cpp_throw_platform_not_supported("Cancelable synchronous pipe I/O requires Windows Vista or later. Use an overlapped pipe.");
+}
+
 extern "C" int32_t WINAPI dn2cpp_win_SetFileCompletionNotificationModes(intptr_t file, uint8_t flags)
 {
     using Set = BOOL (WINAPI*)(intptr_t, uint8_t);

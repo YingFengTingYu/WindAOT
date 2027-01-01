@@ -98,9 +98,20 @@ static class Program
         }
     }
 
-    static void Main()
+    static int Main()
     {
-        Run(false);
-        Run(true);
+        int unsupported = 0;
+        foreach (bool writing in new[] { false, true })
+        {
+            try { Run(writing); }
+            catch (PlatformNotSupportedException ex) when (!OperatingSystem.IsWindowsVersionAtLeast(6)
+                && ex.Message.Contains("synchronous pipe I/O", StringComparison.Ordinal))
+            {
+                Console.WriteLine($"{(writing ? "write" : "read")} unsupported: {ex.Message}");
+                ++unsupported;
+            }
+        }
+        if (unsupported == 1) throw new Exception("Inconsistent pipe cancellation support.");
+        return unsupported == 2 ? 77 : 0;
     }
 }

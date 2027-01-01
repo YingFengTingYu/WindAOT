@@ -2,6 +2,31 @@ using ImportFlags = System.Reflection.MethodImportAttributes;
 
 namespace Dn2Cpp;
 
+internal sealed partial class MethodCompiler
+{
+    // Only the synchronous branch enters AsyncOverSync. Its cancellation
+    // callback runs on a different worker and cannot interrupt a blocked
+    // pipe on XP. Check before queuing it, leaving disk and IOCP paths alone.
+    private void EmitDesktopSyncPipeGuard(MethodInfo callee)
+    {
+        if (callee.DeclaringClass.FullName != "System.Threading.AsyncOverSyncWithIoCancellation"
+            || _method.DeclaringClass.FullName != "System.IO.RandomAccess"
+            || _method.Name is not ("ReadAtOffsetAsync" or "WriteAtOffsetAsync")
+            || !_method.IsStatic || !_module.IsTargetFramework || _module.AssemblyName != "System.Private.CoreLib"
+            || _method.Signature.ParameterTypes is not
+                [{ Class: { FullName: "Microsoft.Win32.SafeHandles.SafeFileHandle" } file }, _, _,
+                 { Class.FullName: "System.Threading.CancellationToken" }, _])
+            return;
+        var handle = file.BaseClass?.BaseClass?.Fields.SingleOrDefault(f => !f.IsStatic && f.Name == "handle"
+            && f.Type.Primitive == System.Reflection.Metadata.PrimitiveTypeCode.IntPtr)
+            ?? throw new NotSupportedException("Expected the CoreLib SafeHandle.handle field.");
+        Emit("#if defined(_WIN32) && _WIN32_WINNT < 0x0600");
+        Emit("extern void dn2cpp_win_check_sync_pipe(intptr_t);");
+        Emit($"if (a3.source && !dn2cpp_cts_is_cancelled(a3.source)) dn2cpp_win_check_sync_pipe(a0->{handle.CppAccess});");
+        Emit("#endif");
+    }
+}
+
 internal sealed partial class CppEmitter
 {
     // CoreLib and System.Security.Cryptography share the same CNG hash

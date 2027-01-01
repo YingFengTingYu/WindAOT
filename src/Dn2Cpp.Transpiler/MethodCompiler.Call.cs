@@ -1752,6 +1752,8 @@ internal sealed partial class MethodCompiler
 
     private void EmitManagedCall(MethodInfo callee, bool isCallvirt)
     {
+        if (callee.Name == "InvokeAsync" && _c.TargetsWindows && _c.WindowsAppModel == null)
+            EmitDesktopSyncPipeGuard(callee);
         if (Compilation.IsDelegateMethodExtension(callee))
             _c.NoteDelegateMethodRead(_method, Top.StaticType, extension: true);
         if (CoreIntrinsics.IsVectorManagedCountCandidate(callee.DeclaringClass, callee.Name)
