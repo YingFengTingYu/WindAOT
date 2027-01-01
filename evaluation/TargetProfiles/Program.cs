@@ -110,8 +110,14 @@ foreach (string cpu in new[] { "x64", "arm64", "x86", "arm32", "riscv64", "s390x
     Require(p.RuntimeIdentifier == "linux-musl-" + (cpu == "arm32" ? "arm" : cpu));
     Require(p.Abi == (cpu == "ppc64" ? "ppc64-elfv2" : TargetProfile.Resolve("linux", cpu, null, null).Abi));
 }
+foreach (string cpu in new[] { "x64", "arm64" })
+{
+    var p = TargetProfile.Resolve("linux", cpu, null, null, linuxLibc: "bionic");
+    Require(p is { Experimental: true, Libc: "bionic", BaselineKind: "bionic", Platform: "linux", PointerBits: 64, CLongBits: 64 });
+    Require(p.RuntimeIdentifier == "linux-bionic-" + cpu);
+}
 foreach (var invalid in new[] { ("windows", "x64", (string?)null, "musl"), ("linux", "x64", "2.17", "musl"),
-                                ("linux", "x64", (string?)null, "bionic"), ("linux", "loongarch32", (string?)null, "musl") })
+                                ("linux", "x86", (string?)null, "bionic"), ("android", "x64", (string?)null, "bionic"), ("linux", "x64", "2.17", "bionic"), ("linux", "loongarch32", (string?)null, "musl") })
 {
     try { TargetProfile.Resolve(invalid.Item1, invalid.Item2, null, invalid.Item3, linuxLibc: invalid.Item4); }
     catch (ArgumentException) { continue; }

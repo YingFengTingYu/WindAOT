@@ -107,6 +107,7 @@ internal static class Project
         void Template(string name) => files.Add(Path.Combine(local, "templates", name), name);
         Template("Deployment.cmake");
         if (options.Profile.Libc == "musl") Template("LinuxMuslToolchain.cmake");
+        if (options.Profile.System == TargetSystem.Linux && options.Profile.Libc == "bionic") Template("LinuxBionicToolchain.cmake");
         if (options.LegacyAndroid) Template("AndroidLegacy.cmake");
         Template(options.Profile.System == Dn2Cpp.TargetSystem.Windows ? "CheckWindows.cmake" : "CheckElf.cmake");
         if (options.Activity != null)
@@ -126,6 +127,7 @@ internal static class Project
         string instructions = File.ReadAllText(Path.Combine(local, "templates", "BUILD.md"));
         string help = options.WindowsApp != null ? "windows-app" :
             options.Profile.Libc == "musl" ? "linux-musl" :
+            options.Profile.System == TargetSystem.Linux && options.Profile.Libc == "bionic" ? "linux-bionic" :
             options.AndroidLibrary == null ? options.Platform : "android-library";
         string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{help}.md"));
         instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal)

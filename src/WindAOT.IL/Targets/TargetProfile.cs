@@ -103,7 +103,7 @@ internal sealed class TargetProfile
     internal int AndroidApi { get; }
     internal bool UsesPrivateAndroidPack => System == TargetSystem.Android &&
         Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.RiscV64;
-    internal bool Experimental => Libc == "musl" || Windows is { Packaged: true } || UsesPrivateAndroidPack || (System == TargetSystem.Windows && Cpu == TargetCpu.Arm32) || Cpu is
+    internal bool Experimental => (System == TargetSystem.Linux && Libc != "glibc") || Windows is { Packaged: true } || UsesPrivateAndroidPack || (System == TargetSystem.Windows && Cpu == TargetCpu.Arm32) || Cpu is
         TargetCpu.Armv5 or TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
         or TargetCpu.Mips32le or TargetCpu.Mips64 or TargetCpu.Mips64le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64 or TargetCpu.Sh4 or TargetCpu.LoongArch32;
     internal string Platform => System switch
@@ -171,7 +171,7 @@ internal sealed class TargetProfile
     internal string RidOS => System == TargetSystem.Windows ? "win" : Platform;
     internal string RidArch => Cpu == TargetCpu.Arm32 ? "arm" : Architecture;
     // Linux process identifiers describe the target even when Microsoft ships no runtime pack.
-    internal string? RuntimeIdentifier => Cpu == TargetCpu.Auto || UsesPrivateAndroidPack ? null : RidOS + (Libc == "musl" ? "-musl-" : "-") + RidArch;
+    internal string? RuntimeIdentifier => Cpu == TargetCpu.Auto || UsesPrivateAndroidPack ? null : RidOS + (System == TargetSystem.Linux && Libc != "glibc" ? "-" + Libc + "-" : "-") + RidArch;
 
     // Experimental CoreLib builds have private identities outside the RID graph.
     internal string? ImplementationIdentifier => UsesPrivateAndroidPack ? "windaot-experimental-android-" + Abi : RuntimeIdentifier;
@@ -192,10 +192,12 @@ internal sealed class TargetProfile
     internal static TargetProfile Resolve(string platform, string? architecture, string? abi, string? minOS,
         string? windowsModel = null, string? windowsSdk = null, string? windowsToolset = null, string? windowsFamily = null, string? linuxLibc = null)
     {
-        if (linuxLibc != null && (platform != "linux" || linuxLibc is not ("glibc" or "musl")))
-            throw new ArgumentException("--linux-libc glibc or musl requires --platform linux.");
-        if (linuxLibc == "musl" && minOS != null)
-            throw new ArgumentException("--min-os sets a glibc symbol-version ceiling, not a musl version.");
+        if (linuxLibc != null && (platform != "linux" || linuxLibc is not ("glibc" or "musl" or "bionic")))
+            throw new ArgumentException("--linux-libc glibc, musl or bionic requires --platform linux.");
+        if (linuxLibc is "musl" or "bionic" && minOS != null)
+            throw new ArgumentException("--min-os sets a glibc symbol-version ceiling, not a non-glibc version.");
+        if (linuxLibc == "bionic" && architecture is not ("x64" or "arm64"))
+            throw new ArgumentException("Linux Bionic requires the explicit x64 or arm64 target.");
         if (linuxLibc == "musl" && architecture is not ("x64" or "arm64" or "x86" or "arm32" or "riscv64" or "s390x" or "ppc64le" or "ppc64" or "loongarch64" or "armv5" or "armv6" or "mips64" or "mips64le" or "mips32le" or "mips32" or "riscv32" or "ppc32" or "sh4"))
             throw new ArgumentException("The experimental musl targets are x64, arm64, x86, arm32, riscv64, s390x, ppc64le, ppc64, loongarch64, armv5, armv6, mips64, mips64le, mips32le, mips32, riscv32, ppc32 and sh4.");
         if (platform != "windows" && (windowsModel ?? windowsSdk ?? windowsToolset ?? windowsFamily) != null)

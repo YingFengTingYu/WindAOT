@@ -33,3 +33,33 @@ Linux execution.
 
 - AOSP host toolchain/source: https://android.googlesource.com/platform/build/soong/+/refs/heads/main/cc/binary.go
 - Microsoft NativeAOT Bionic: https://github.com/dotnet/runtime/blob/main/src/coreclr/nativeaot/docs/android-bionic.md
+
+## Standalone x64 host preflight
+
+The AOSP `prebuilts/runtime` Android 15 snapshot has a **LinuxBionic host**
+CRT with the actual loader embedded in its startup object, along with real
+Bionic libc/libm/libdl, not just link stubs. A pinned fetcher with individual
+SHA-256 checks is provided as `prepare_host_x64.py`. AOSP Android 14 and 15
+host snapshots both ran a simple C executable directly on this cloud Linux
+host; the Android 16/main host snapshot failed before main even for that C
+control. The Android 15 snapshot ran the C++11 thread/exception/ABI control
+(`2/8/8`) and a worker-thread `dlopen`/`dlsym`/`dlclose` control (`dlopen=42`)
+without an Android framework or Android mounts. The CMake toolchain built and
+ran the same thread probe using the host CRT and verified the embedded-linker
+ELF (no PT_INTERP). This is a genuine host-environment control, not yet a
+WindAOT runtime pass. `libc.so` is an actual runtime library in this fixture.
+
+Both portable CoreLibs have now been rebuilt from the locked Microsoft source,
+and the two-target pack (`2 targets`, `2 layers`, `193 files`) has been audited.
+See `corelib-x64.json` and `corelib-arm64.json` for the exact hashes.
+
+## ARM64 independent dynamic control
+
+The Android-14.0.0_r1 official runtime APEX (not an Android framework) contains
+an ARM64 Bionic libc and device dynamic linker. Running the NDK-compiled
+C++11 thread/exception/ABI/dlopen control via QEMU user mode on ordinary Linux
+passed twice, with `thread_exception=2 ptr=8 long=8 dlopen=42 kernel=Linux
+6.18.64`. This proves the selected Bionic userspace works under Linux without
+Android mounts; it does not prove the separate AOSP embedded host CRT format
+on ARM64. The static NDK ARM64 control still fails the TLS alignment check;
+no runtime source has been changed to hide that failure.

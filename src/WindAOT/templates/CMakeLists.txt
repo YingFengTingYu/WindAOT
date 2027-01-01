@@ -110,6 +110,8 @@ if(NOT _arch STREQUAL "auto")
             # musl intentionally provides no __MUSL__ macro. Exclude known
             # alternative ABIs here; CheckElf below checks the actual loader.
             set(_libc_probe "#include <features.h>\n#if defined(__GLIBC__) || defined(__BIONIC__) || defined(__UCLIBC__)\n#error Expected musl\n#endif\n")
+        elseif(_libc STREQUAL "bionic")
+            set(_libc_probe "#include <sys/cdefs.h>\n#if !defined(__BIONIC__) || defined(__ANDROID__)\n#error Expected Linux Bionic, not Android device mode\n#endif\n")
         else()
             set(_libc_probe "#include <features.h>\n#ifndef __GLIBC__\n#error Expected glibc\n#endif\n")
         endif()

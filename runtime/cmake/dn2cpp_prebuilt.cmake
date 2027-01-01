@@ -69,9 +69,9 @@ function(dn2cpp_prebuilt_key out)
         endif()
         string(APPEND k "${v}=${val}\n")
     endforeach()
-    # Preserve existing glibc cache keys; musl exports must never reuse them.
-    if(DN2CPP_LINUX_LIBC STREQUAL "musl")
-        string(APPEND k "DN2CPP_LINUX_LIBC=musl\n")
+    # Preserve existing glibc cache keys; non-glibc exports must never reuse them.
+    if(DN2CPP_LINUX_LIBC MATCHES "^(musl|bionic)$")
+        string(APPEND k "DN2CPP_LINUX_LIBC=${DN2CPP_LINUX_LIBC}\n")
     endif()
     if(EMSCRIPTEN)
         # The archive also exports the SIMD flags inherited by generated game code.
@@ -147,11 +147,11 @@ function(dn2cpp_runtime_abi target)
     _dn2cpp_runtime_targets(abi)
     get_target_property(imported ${target} IMPORTED)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC)
-        # CPU/layout metadata alone cannot distinguish glibc and musl.
+        # CPU/layout metadata alone cannot distinguish Linux C libraries.
         # Older explicit exports were supported only on glibc.
         if(imported)
             get_property(_libc TARGET ${target} PROPERTY DN2CPP_RUNTIME_LIBC)
-            if((NOT _libc AND DN2CPP_LINUX_LIBC STREQUAL "musl") OR
+            if((NOT _libc AND DN2CPP_LINUX_LIBC MATCHES "^(musl|bionic)$") OR
                (_libc AND NOT _libc STREQUAL DN2CPP_LINUX_LIBC))
                 message(FATAL_ERROR "Imported runtime libc '${_libc}' does not match ${DN2CPP_LINUX_LIBC}.")
             endif()
