@@ -1,0 +1,27 @@
+{
+  "project": "src/libraries/Microsoft.Extensions.Configuration/tests/FunctionalTests/Microsoft.Extensions.Configuration.Functional.Tests.csproj",
+  "assembly": "Microsoft.Extensions.Configuration.Functional.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "compiler": "compiler-proxy",
+  "tested_patch_main": "b191100a6c73d3163b7943ecff086c8b725c5c09",
+  "reference": {
+    "Pass": 32,
+    "Skip": 1
+  },
+  "native": {
+    "Pass": 32,
+    "Skip": 1
+  },
+  "reference_exit": 0,
+  "native_exit": 0,
+  "input_sha256": "58025b40ab97c5f4f39913c7f0b555a78806bfe674ea64dee4e1dda975cecf68",
+  "hashes": {
+    "reference.xml": "66cce7e1ae7b383b22f87aeb0e68db795b353b3a089f033ba1c73bbaee70c335",
+    "native-flags.xml": "21a2f8725493033cdfecc42f907f0b8243e6a3127ba75f13c69c6ffc1d09971a",
+    "build-flags/bin/Microsoft.Extensions.Configuration.Functional.Tests": "1009232c0a5e273ec7dca49d2e9c261139ffb4464e5e73bf4fb0a0f9a06f05b8"
+  },
+  "method_multiplicity_status_match": true,
+  "state": "native_match"
+}
