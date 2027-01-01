@@ -1,5 +1,6 @@
 #include "dn2cpp_core.h"
 #include "dn2cpp_desktop_library.h"
+#include "dn2cpp_xp.h"
 
 #if !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0602
 namespace
@@ -17,9 +18,7 @@ extern "C" void* dn2cpp_win_require_bcrypt(const char* name)
     if (!entry) dn2cpp_throw_platform_not_supported("The requested CNG operation is unavailable on this Windows version");
     return reinterpret_cast<void*>(entry);
 }
-#endif
 
-#if !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0601
 #include "../../intrinsics/dn2cpp_hash_cores.h"
 #include <new>
 #include <wincrypt.h>
@@ -30,12 +29,12 @@ constexpr uint32_t invalid = 0xc000000d, unsupported = 0xc00000bb, failure = 0xc
 constexpr uint32_t noMemory = 0xc0000017, tooSmall = 0xc0000023;
 constexpr int hmacFlag = 8, reusableFlag = 0x20;
 
-// Windows 7 added provider-allocated hash storage. The BCL passes a null
-// object buffer. On XP and Vista use the same digest cores as the other
-// portable PALs and keep these private handles out of application imports.
+// CoreLib expects provider-allocated storage (Windows 7) and reusable
+// hashes (Windows 8). Keep one consistent handle family through reset,
+// duplication and destruction. BCryptKeyDerivation arrived in Windows 8.
 bool portable_hashes()
 {
-    static bool legacy = !::GetProcAddress(::GetModuleHandleW(L"kernel32.dll"), "K32EnumProcesses");
+    static bool legacy = !bcrypt_entry("BCryptKeyDerivation");
     return legacy;
 }
 
@@ -69,6 +68,10 @@ struct Hash
     bool keyed, reusable, finished;
 };
 }
+
+#ifdef DN2CPP_WIN32_XP
+#include "dn2cpp_xp_cipher.h"
+#endif
 
 extern "C" uint32_t WINAPI dn2cpp_win_BCryptGenRandom(intptr_t algorithm, void* data, int32_t size, int32_t flags)
 {
@@ -104,6 +107,10 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptOpenAlgorithmProvider(void* out, voi
     }
     static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptOpenAlgorithmProvider)>(
         bcrypt_entry("BCryptOpenAlgorithmProvider"));
+#ifdef DN2CPP_WIN32_XP
+    if (!call && !implementation && !flags && !_wcsicmp(static_cast<LPCWSTR>(name), L"AES"))
+        return open_aes(out);
+#endif
     return call ? call(out, name, implementation, flags) : unsupported;
 }
 
@@ -116,8 +123,11 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptCloseAlgorithmProvider(intptr_t hand
         return 0;
     }
     static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptCloseAlgorithmProvider)>(
-        dn2cpp_win_require_bcrypt("BCryptCloseAlgorithmProvider"));
-    return call(handle, flags);
+        bcrypt_entry("BCryptCloseAlgorithmProvider"));
+#ifdef DN2CPP_WIN32_XP
+    if (!call) return close_aes(handle, flags);
+#endif
+    return call ? call(handle, flags) : unsupported;
 }
 
 extern "C" uint32_t WINAPI dn2cpp_win_BCryptGetProperty(intptr_t handle, void* key, void* data, int32_t size,
@@ -135,8 +145,8 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptGetProperty(intptr_t handle, void* k
         return 0;
     }
     static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptGetProperty)>(
-        dn2cpp_win_require_bcrypt("BCryptGetProperty"));
-    return call(handle, key, data, size, written, flags);
+        bcrypt_entry("BCryptGetProperty"));
+    return call ? call(handle, key, data, size, written, flags) : unsupported;
 }
 
 extern "C" uint32_t WINAPI dn2cpp_win_BCryptCreateHash(intptr_t handle, void* out, intptr_t object,

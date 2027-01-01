@@ -19,11 +19,22 @@ internal sealed partial class CppEmitter
         _ => false
     };
 
+    private static bool DesktopCipherImport(string name, string[] ps) => name switch
+    {
+        "BCryptSetProperty" => ps is ["intptr_t", "void*", "void*", "int32_t", "int32_t"],
+        "BCryptImportKey" => ps is
+            ["intptr_t", "intptr_t", "void*", "void*", "intptr_t", "int32_t", "void*", "int32_t", "int32_t"],
+        "BCryptEncrypt" or "BCryptDecrypt" => ps is
+            ["intptr_t", "void*", "int32_t", "intptr_t", "void*", "int32_t", "void*", "int32_t", "void*", "int32_t"],
+        "BCryptDestroyKey" => ps is ["intptr_t"],
+        _ => false
+    };
+
     private static string DesktopImport(PInvokeInfo pinv, string alias, string ret, string[] ps, string floor)
     {
         string downlevel;
         if (pinv.ModuleName.Equals("bcrypt.dll", StringComparison.OrdinalIgnoreCase) &&
-            !DesktopDigestImport(pinv.EntryPoint, ps))
+            !DesktopDigestImport(pinv.EntryPoint, ps) && !DesktopCipherImport(pinv.EntryPoint, ps))
         {
             // The framework also retains CNG key operations on paths that
             // never use them (for example plain HTTP). Resolve on first use.
@@ -53,13 +64,14 @@ internal sealed partial class CppEmitter
             return null;
         if (pinv.ModuleName.Equals("bcrypt.dll", StringComparison.OrdinalIgnoreCase) && ret == "uint32_t")
         {
-            if (DesktopDigestImport(pinv.EntryPoint, ps)) return "0x0601";
+            if (DesktopDigestImport(pinv.EntryPoint, ps)) return "0x0602";
+            if (DesktopCipherImport(pinv.EntryPoint, ps)) return "0x0600";
             return pinv.EntryPoint switch
             {
                 "BCryptKeyDerivation" => "0x0602",
-                "BCryptDecrypt" or "BCryptEncrypt" or "BCryptDestroyKey" or "BCryptExportKey" or
+                "BCryptExportKey" or
                 "BCryptFinalizeKeyPair" or "BCryptGenerateKeyPair" or "BCryptGenerateSymmetricKey" or
-                "BCryptImportKey" or "BCryptImportKeyPair" or "BCryptSetProperty" or "BCryptSignHash" or
+                "BCryptImportKeyPair" or "BCryptSignHash" or
                 "BCryptVerifySignature" => "0x0600",
                 _ => null
             };
