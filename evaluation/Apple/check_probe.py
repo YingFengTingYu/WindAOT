@@ -105,13 +105,20 @@ def inspect_product(project, build, rid, name, root=None):
                 "Missing or incompatible WatchKit shell")
         app /= f"PlugIns/{name}.appex"
         extension = plistlib.loads((app / "Info.plist").read_bytes())
+        if version(minimum) < (6, 0, 0):
+            require(manifest["CFBundleIdentifier"].startswith(manifest["WKCompanionAppBundleIdentifier"] + ".")
+                    and "WKWatchOnly" not in extension, "Missing early WatchKit companion identity")
+        else:
+            require(extension.get("WKWatchOnly") and "WKCompanionAppBundleIdentifier" not in manifest,
+                    "Missing watch-only extension settings")
         point = extension["NSExtension"]
         require(extension["CFBundlePackageType"] == "XPC!" and
                 point["NSExtensionPointIdentifier"] == "com.apple.watchkit" and
                 point["NSExtensionAttributes"]["WKAppBundleIdentifier"] == manifest["CFBundleIdentifier"] and
                 "_NSExtensionMain" in run("xcrun", "nm", "-u", app / name).stdout, "Wrong WatchKit extension")
     elif platform in (4, 9):
-        require(manifest.get("WKApplication"), "Missing single-target watch app")
+        require(manifest.get("WKApplication") and manifest.get("WKWatchOnly")
+                and "WKCompanionAppBundleIdentifier" not in manifest, "Missing single-target watch-only app")
     image = app / ("MacOS" if mac else "") / name
     inspect_image(image, cpu, platform, minimum, sdk_version)
     require(not any(bundle.rglob("*.dll")), "Managed assembly in native bundle")

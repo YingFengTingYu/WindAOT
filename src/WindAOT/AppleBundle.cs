@@ -122,6 +122,13 @@ internal sealed partial class AppleExport
         if (Identifier == null && values.TryGetValue("CFBundleIdentifier", out var id) &&
             id.Value is not ("$(PRODUCT_BUNDLE_IDENTIFIER)" or "${PRODUCT_BUNDLE_IDENTIFIER}"))
             Identifier = id.Value;
+        if (profile.System == TargetSystem.WatchOS && values.TryGetValue("WKCompanionAppBundleIdentifier", out var companion))
+        {
+            if (companion.Name != "string")
+                throw new InvalidDataException("WKCompanionAppBundleIdentifier must be a string.");
+            ValidateIdentifier(companion.Value);
+            Identifier ??= companion.Value + ".watchkitapp";
+        }
         Identifier ??= "org.windaot." + app.Replace('_', '-').Replace('.', '-') + (WatchKit ? ".watchkitapp" : "");
         ValidateIdentifier(Identifier);
 
@@ -169,11 +176,17 @@ internal sealed partial class AppleExport
             // generators apply the same selection to the built bundle.
             values.Remove("UIDeviceFamily");
             int? sdkMajor = profile.Apple!.SdkVersion is { } sdk ? AppleTarget.VersionNumber(sdk, "--apple-sdk").Major : null;
+            if (profile.System == TargetSystem.WatchOS)
+                ConfigureWatchIdentity(values, Identifier, profile.MinOS!);
             if (WatchKit)
             {
                 var extension = new Dictionary<string, XElement>(values, StringComparer.Ordinal);
                 foreach (string key in values.Keys.Where(k => k.StartsWith("WK", StringComparison.Ordinal)))
                     extension.Remove(key);
+                // The two-target model puts the companion ID in the shell
+                // and the independent execution settings in the extension.
+                foreach (string key in new[] { "WKWatchOnly", "WKRunsIndependentlyOfCompanionApp" })
+                    if (values.Remove(key, out var setting)) extension[key] = setting;
                 extension["CFBundlePackageType"] = Text("XPC!");
                 string extensionId = Identifier + ".watchkitextension";
                 ValidateIdentifier(extensionId);
@@ -186,26 +199,11 @@ internal sealed partial class AppleExport
                 values.Remove("WKApplication");
                 Set("WKWatchKitApp", new XElement("true"));
                 Set("UIDeviceFamily", new XElement("array", new XElement("integer", 4)));
-                if (AppleTarget.VersionNumber(profile.MinOS!, "--min-os").Major >= 6 &&
-                    !values.ContainsKey("WKCompanionAppBundleIdentifier"))
-                    Set("WKWatchOnly", new XElement("true"));
-                else
-                {
-                    values.Remove("WKWatchOnly");
-                    int split = Identifier.LastIndexOf('.');
-                    if (split <= 0)
-                        throw new InvalidDataException("The WatchKit app needs a bundle identifier prefixed by its companion app ID.");
-                    values.TryAdd("WKCompanionAppBundleIdentifier", Text(Identifier[..split]));
-                    string companion = values["WKCompanionAppBundleIdentifier"].Value;
-                    ValidateIdentifier(companion);
-                    if (!Identifier.StartsWith(companion + ".", StringComparison.Ordinal))
-                        throw new InvalidDataException("The WatchKit app ID must start with WKCompanionAppBundleIdentifier followed by a dot.");
-                }
             }
             else if (profile.System == TargetSystem.WatchOS)
             {
+                values.Remove("WKWatchKitApp");
                 Set("WKApplication", new XElement("true"));
-                values.TryAdd("WKWatchOnly", new XElement("true"));
             }
             if (profile.System == TargetSystem.IOS && sdkMajor is not < 14 && !values.ContainsKey("UILaunchStoryboardName"))
                 values.TryAdd("UILaunchScreen", new XElement("dict"));
@@ -226,6 +224,33 @@ internal sealed partial class AppleExport
             }
         }
         Save(output, values, profile.System == TargetSystem.MacCatalyst);
+    }
+
+    private static void ConfigureWatchIdentity(Dictionary<string, XElement> values, string identifier, string minimum)
+    {
+        bool? watchOnly = values.GetValueOrDefault("WKWatchOnly")?.Name.LocalName switch
+        {
+            "true" => true, "false" => false, null => null,
+            _ => throw new InvalidDataException("WKWatchOnly must be a boolean.")
+        };
+        if (!values.TryGetValue("WKCompanionAppBundleIdentifier", out var companion))
+        {
+            if (AppleTarget.VersionNumber(minimum, "--min-os").Major >= 6 && watchOnly != false)
+            {
+                values["WKWatchOnly"] = new XElement("true");
+                return;
+            }
+            int split = identifier.LastIndexOf('.');
+            if (split <= 0)
+                throw new InvalidDataException("The watch app needs a bundle identifier prefixed by its companion app ID.");
+            companion = new XElement("string", identifier[..split]);
+            values.Add("WKCompanionAppBundleIdentifier", companion);
+        }
+        if (watchOnly == true)
+            throw new InvalidDataException("WKWatchOnly requires watchOS 6 or later and no companion iOS application.");
+        if (!identifier.StartsWith(companion.Value + ".", StringComparison.Ordinal))
+            throw new InvalidDataException("The watch app ID must start with WKCompanionAppBundleIdentifier followed by a dot.");
+        values.Remove("WKWatchOnly");
     }
 
     private static void Save(string output, Dictionary<string, XElement> values, bool catalyst)

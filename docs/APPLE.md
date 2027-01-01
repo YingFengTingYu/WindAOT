@@ -114,6 +114,8 @@ iOS、tvOS、visionOS 和 watchOS 的设备应用生成 `ipa` 目标。脚本在
 
 Mac Catalyst、tvOS 和 visionOS 与 iOS 共用 UIKit 控制台入口。watchOS 9 起由 SwiftUI 启动专用线程执行 `Main`，早期部署版本使用 WatchKit 的应用壳和独立扩展。`--apple-entry managed` 供需要自行启动原生事件循环的程序使用。已有原生应用可直接链接 `--apple-output static` 的结果。
 
+watchOS 6 起默认导出[仅在手表上提供的应用](https://developer.apple.com/documentation/bundleresources/information-property-list/wkwatchonly)。如有配套 iOS 应用，用 `--apple-plist` 传入它的 [WKCompanionAppBundleIdentifier](https://developer.apple.com/documentation/bundleresources/information-property-list/wkcompanionappbundleidentifier)。手表应用的标识符须以该值加点开头，未指定时自动追加 `.watchkitapp`。配套模式不能同时设置 `WKWatchOnly=true`。双目标工程在应用壳中保存配套标识符，在扩展中保存独立运行设置。watchOS 2 至 5 需要配套 iOS 应用，导出手表工程不会同时生成该 iOS 项目。
+
 下面的[探针](../evaluation/Apple/Probe/)只构建一次普通 DLL。请先用[自建 CoreLib](../tools/Bcl/CoreLib/README.md)生成包含所需 RID 的 portable BCL，再按[Apple PAL 配方](../tools/Bcl/Apple/README.md)为 visionOS 和 watchOS 生成独立外部包。`vision` 和 `watch` 各指向已封装的根目录。使用同一份程序集导出设备、模拟器和 Mac 应用。
 
 ```sh

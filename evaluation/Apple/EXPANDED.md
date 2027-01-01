@@ -61,6 +61,8 @@ python3 -B "$check" --tool "$tool" --external "$watch" --rid watchos-arm64_32 \
   --msbuild --report artifacts/proof/watch-ilp32.json
 python3 -B "$check" --tool "$tool" --external "$watch64" --rid watchos-arm64 \
   --report artifacts/proof/watch-lp64.json
+# watch 包同时包含 watchos-armv7k 和 watchos-arm64_32 时，额外验证两种宿主的 plist
+python3 -B evaluation/Apple/check_inputs.py --tool "$tool" --pack "$pack" --watch-pack "$watch"
 dotnet run --project evaluation/TargetProfiles -c Release
 dotnet run --project evaluation/RuntimePacks -c Release -- --apple-objects
 dotnet run --project evaluation/RuntimePacks -c Release -- --apple "$pack"
