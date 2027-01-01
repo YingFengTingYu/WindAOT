@@ -1,0 +1,201 @@
+{
+  "project": "src/libraries/System.Console/tests/ManualTests/System.Console.Manual.Tests.csproj",
+  "assembly": "System.Console.Manual.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 5.77,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 19.36,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 1.13,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 142.0,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime": {
+      "exit": 0,
+      "elapsed": 1.64,
+      "log": "configure-shared-runtime.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 199.5,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.07,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "97268bb7e8b7e7b78a83e5e7005c0593e97a4a82d13ff87160607c96400545bb",
+  "input_path": "official-runtime/artifacts/bin/System.Console.Manual.Tests/Release/net11.0/publish/System.Console.Manual.Tests.dll",
+  "reference": {
+    "assembly": {
+      "name": "System.Console.Manual.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "12:50:13",
+      "total": "19",
+      "passed": "0",
+      "failed": "0",
+      "skipped": "19",
+      "time": "0.060",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.ConsoleManualTests.EncodingTest": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadLineFromOpenStandardInput": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.InPeek": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.Clear": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadKey": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ConsoleOutWriteLine": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadKeyNoIntercept": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.Beep": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadLine": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ConsoleReadSupportsBackspace": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadLine_BackSpaceCanMoveAcrossWrappedLines": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.CursorPositionAndArrowKeys": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.EchoWorksDuringAndAfterProcessThatUsesTerminal": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.CursorLeftFromLastColumn": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.Colors": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.EnterKeyIsEnterAfterKeyAvailableCheck": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.KeyAvailable": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadFromOpenStandardInput": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadKey_KeyChords": {
+        "Skip": 1
+      }
+    }
+  },
+  "elf_sha256": "23a169f8ccc83eebdd6adf8ea64ac1bfac86b461cf66a0c0f6fa237bfae0f5a5",
+  "native": {
+    "assembly": {
+      "name": "System.Console.Manual.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "12:55:57",
+      "total": "19",
+      "passed": "0",
+      "failed": "0",
+      "skipped": "19",
+      "time": "0.001",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.ConsoleManualTests.EncodingTest": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadLineFromOpenStandardInput": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.InPeek": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.Clear": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadKey": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ConsoleOutWriteLine": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadKeyNoIntercept": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.Beep": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadLine": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ConsoleReadSupportsBackspace": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadLine_BackSpaceCanMoveAcrossWrappedLines": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.CursorPositionAndArrowKeys": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.EchoWorksDuringAndAfterProcessThatUsesTerminal": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.CursorLeftFromLastColumn": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.Colors": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.EnterKeyIsEnterAfterKeyAvailableCheck": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.KeyAvailable": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadFromOpenStandardInput": {
+        "Skip": 1
+      },
+      "System.ConsoleManualTests.ReadKey_KeyChords": {
+        "Skip": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
