@@ -1,0 +1,13 @@
+{
+  "target": "linux-x64",
+  "checks": [
+    "distinct assembly/type identity",
+    "init-only setter"
+  ],
+  "reference_exit": 0,
+  "native_exit": 0,
+  "identical": true,
+  "reference_sha256": "9b893fb0766f181055515aab551df6f94ea6f3e2a0828b372e5f9ef0a97c2e04",
+  "native_sha256": "9b893fb0766f181055515aab551df6f94ea6f3e2a0828b372e5f9ef0a97c2e04",
+  "elf_sha256": "4d02aff60418113596891a7e1d7a685f6a50fe172a90588a6d8f35fe325d9701"
+}

@@ -2500,6 +2500,19 @@ internal sealed partial class Compilation
         return compilerGenerated && embedded;
     }
 
+    // Older multi-target libraries can embed the empty init-only modifier marker,
+    // including the official Configuration.Binder tests. It is not a replacement
+    // for any runtime-owned implementation, and its assembly identity stays distinct.
+    private static bool IsEmbeddedExternalInit(MetadataReader reader, TypeDefinition td)
+        => reader.StringComparer.Equals(td.Namespace, "System.Runtime.CompilerServices")
+            && reader.StringComparer.Equals(td.Name, "IsExternalInit")
+            && (td.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NotPublic
+            && (td.Attributes & (TypeAttributes.Abstract | TypeAttributes.Sealed)) == (TypeAttributes.Abstract | TypeAttributes.Sealed)
+            && td.BaseType.Kind == HandleKind.TypeReference
+            && TypeRefFullName(reader, (TypeReferenceHandle)td.BaseType) == "System.Object"
+            && td.GetFields().Count == 0 && td.GetMethods().Count == 0
+            && td.GetGenericParameters().Count == 0 && td.GetInterfaceImplementations().Count == 0;
+
     private void ValidatePrimaryCoreLibNames()
     {
         var input = Modules[0];
@@ -2537,7 +2550,8 @@ internal sealed partial class Compilation
                     || CoreIntrinsics.RuntimeOwnsTypeInfo(intrinsicName) && CoreIntrinsicTypeMaps.RuntimeImplementationCppType(intrinsicName) is null
                     || IntrinsicDefinitionCppType(intrinsicName) is not null);
             if (runtimeIdentity || (publicCoreLibNames.Contains(fullName)
-                    && !IsEmbeddedMetadataAttribute(input.Reader, td)))
+                    && !IsEmbeddedMetadataAttribute(input.Reader, td)
+                    && !IsEmbeddedExternalInit(input.Reader, td)))
                 throw new NotSupportedException(
                     $"input type '{fullName}' in assembly '{input.AssemblyName}' conflicts with a CoreLib/runtime type identity");
         }
