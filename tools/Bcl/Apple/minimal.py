@@ -4,7 +4,7 @@ import subprocess
 from pack import require
 
 
-def build(source, work, root, target, minimum, have_buf):
+def build(source, work, root, target, minimum, have_buf, tools, sdk_version):
     platform, arch, _ = target
     system = "macos" if platform == "macosx" else "ios"
     triple = f"{arch}-apple-{system}{minimum}" + ("-simulator" if platform == "iphonesimulator" else "")
@@ -15,9 +15,15 @@ def build(source, work, root, target, minimum, have_buf):
     # Configure only the files below. Darwin supplies XSI strerror_r,
     # posix_memalign and malloc_size. Keep minipal/time.h out of <time.h>.
     includes = [work, native, native / "inc", native / "libs/Common", api]
-    command = ["xcrun", "--sdk", platform, "clang", "-target", triple, "-isysroot", root, "-Os",
+    command = [*tools, "clang", "-target", triple, "-isysroot", root, "-Os",
                "-std=c11", "-DNDEBUG", "-Werror=unguarded-availability", "-fno-objc-arc",
                "-fvisibility=hidden", "-iquote", mini, *["-I" + str(p) for p in includes]]
+    if not (root / "SDKSettings.json").exists():
+        # Modern Clang cannot infer the SDK version from a plist-only
+        # sysroot. Use the value checked by sdk_info, never the host SDK.
+        help_text = subprocess.check_output([*tools, "clang", "-cc1", "--help"], text=True)
+        if "-target-sdk-version" in help_text:
+            command += ["-Xclang", "-target-sdk-version=" + sdk_version]
     (work / "pal_config.h").write_text("#define HAVE_POSIX_MEMALIGN 1\n#define HAVE_MALLOC_SIZE 1\n")
     (work / "minipalconfig.h").write_text(f"#define HAVE_ARC4RANDOM_BUF {int(have_buf)}\n")
 

@@ -33,6 +33,7 @@ HISTORICAL = {
     "ios-arm": ("iphoneos", "armv7", "3.0"),
     "osx-x86": ("macosx", "i386", "10.7"),
 }
+ALL_TARGETS = {**TARGETS, **HISTORICAL}
 LIBS = tuple(name[3:-2] for name in APPLE if name != "libaotminipal.a")
 
 
@@ -41,12 +42,18 @@ def version(text):
     return (tuple(map(int, text.split("."))) + (0,))[:3]
 
 
+def xcrun_args(sdk):
+    # Standalone SDKs supply their own headers and metadata. Only ask the
+    # active toolchain for its tools, without resolving a registered SDK.
+    return ["xcrun", "--sdk", sdk] if sdk else ["xcrun"]
+
+
 def xcrun(sdk, *command):
-    return subprocess.check_output(["xcrun", "--sdk", sdk, *command], text=True).strip()
+    return subprocess.check_output([*xcrun_args(sdk), *command], text=True).strip()
 
 
 def sdk_info(rid, options):
-    name, arch, floor = (TARGETS | HISTORICAL)[rid]
+    name, arch, floor = ALL_TARGETS[rid]
     sdk = name + options.sdk
     minimum = options.min_os
     root = (options.sysroot.resolve(strict=True) if options.sysroot else Path(xcrun(sdk, "--show-sdk-path")))
@@ -139,13 +146,14 @@ def build_full(rid, options, source, work, root):
 
 
 def build(rid, options, source, target, root, actual):
-    platform_info = (TARGETS | HISTORICAL)[rid]
-    sdk, arch, _ = platform_info
+    platform_info = ALL_TARGETS[rid]
+    name, arch, _ = platform_info
+    sdk = None if options.sysroot else name + options.sdk
     work = source.parent / rid
     native = target / "native"
     if options.minimal:
-        have_buf = sdk == "macosx" or version(options.min_os) >= version("4.3")
-        archives = minimal.build(source, work, root, platform_info, options.min_os, have_buf)
+        have_buf = name == "macosx" or version(options.min_os) >= version("4.3")
+        archives = minimal.build(source, work, root, platform_info, options.min_os, have_buf, xcrun_args(sdk), actual)
         # Only the temporary External stage may be changed. Do not leave
         # stock libraries built for a higher deployment in the new pack.
         native.mkdir(exist_ok=True)
@@ -173,7 +181,7 @@ def main():
     parser.add_argument("--archive", required=True, type=Path, help="Pinned dotnet/runtime .tar.gz")
     parser.add_argument("--bundle", required=True, type=Path, help="Locked WindAOT BCL")
     parser.add_argument("--producer", required=True, type=Path, help="tools/Bcl/External External.dll")
-    parser.add_argument("--target", action="append", choices=TARGETS | HISTORICAL, required=True)
+    parser.add_argument("--target", action="append", choices=ALL_TARGETS, required=True)
     parser.add_argument("--min-os", required=True, help="Deployment target such as 12.0")
     parser.add_argument("--sdk", default="", help="Installed SDK version, defaults to Xcode's current SDK")
     parser.add_argument("--minimal", action="store_true",

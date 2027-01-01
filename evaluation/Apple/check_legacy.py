@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Inspect Apple host objects, an unlinked native library or an unsigned IPA."""
+"""Inspect Apple host objects, static libraries, linked macOS hosts or unsigned IPAs."""
 import argparse
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -61,11 +62,24 @@ def check_archive(opt, build, rid, sdk_version):
     require(any(version(v) == minimum and re.fullmatch(r"[\d.]+", sdk) and version(sdk) == version(sdk_version)
                 for v, sdk in records), "No object from the selected SDK and deployment")
     state = "unlinked archive only"
-    if opt.run_host:
+    if opt.run_host or opt.link_host:
         host = build / "native-host"
-        run("xcrun", "clang++", "-std=c++11", "-arch", opt.target,
-            "-isysroot", opt.sysroot.resolve(), f"-mmacosx-version-min={opt.min_os}",
+        includes = ["-nostdinc++", "-isystem", opt.libcxx.resolve()] if opt.libcxx else []
+        # Keep the host and CMake's compiler checks on the same toolchain.
+        # Newer Apple linkers can no longer produce an i386 executable.
+        run("xcrun", "clang++", *shlex.split(os.environ.get("CXXFLAGS", "")),
+            "-std=c++11", "-arch", opt.target, "-isysroot", opt.sysroot.absolute(),
+            f"-mmacosx-version-min={opt.min_os}", *includes, *shlex.split(os.environ.get("LDFLAGS", "")),
             HERE / "NativeHost.cpp", library, "@" + str(library.with_suffix(".rsp")), "-o", host)
+        run("cmake", f"-Dimage={host}", f"-Darch={opt.target}", "-Dplatform=1",
+            f"-Dminimum={opt.min_os}", f"-Dsdk={sdk_version}",
+            "-P", HERE.parents[1] / "src/WindAOT/templates/apple/CheckMachO.cmake")
+        if opt.link_host:
+            with opt.link_host.open("xb") as f:
+                f.write(host.read_bytes())
+            opt.link_host.chmod(0o755)
+            state = "linked, saved for execution on another Mac"
+    if opt.run_host:
         for gc in ("0", "1"):
             result = run("env", "DN2CPP_GC_INCREMENTAL=" + gc, host, timeout=60)
             require("PASS Apple native library" in result.stdout, "Native host failed")
@@ -74,7 +88,8 @@ def check_archive(opt, build, rid, sdk_version):
 
 
 def check(opt, root):
-    sdk = opt.sysroot.resolve(strict=True)
+    # Some older linkers infer the SDK version from the versioned symlink.
+    sdk = opt.sysroot.absolute()
     settings = sdk / "SDKSettings.json"
     metadata = (json.loads(settings.read_text()) if settings.is_file()
                 else plistlib.loads((sdk / "SDKSettings.plist").read_bytes()))
@@ -84,9 +99,9 @@ def check(opt, root):
     targets = MAC if mac else IOS
     require(metadata["CanonicalName"] == name + sdk_version and opt.target in targets,
             f"Unsupported SDK or architecture: {metadata['CanonicalName']} / {opt.target}")
-    library = opt.archive_only or opt.run_host
-    require(not mac or library, "macOS requires --archive-only or --run-host")
-    require(mac or not opt.run_host, "--run-host requires a macOS SDK")
+    library = opt.archive_only or opt.run_host or opt.link_host is not None
+    require(not mac or library, "macOS requires --archive-only, --link-host or --run-host")
+    require(mac or not (opt.run_host or opt.link_host), "A native host requires a macOS SDK")
     if opt.hosts_only:
         return hosts(opt, root, sdk, sdk_version)
     managed, src, build = root / "managed", root / "project", root / "build"
@@ -111,7 +126,7 @@ def check(opt, root):
         headers = opt.libcxx.resolve(strict=True)
         require((headers / "thread").is_file(), "Expected the libc++ include directory")
         cpp = "-nostdinc++ -isystem " + shlex.quote(str(headers))
-        flags = [f"-DCMAKE_{lang}_FLAGS={cpp}" for lang in ("CXX", "OBJCXX")]
+        flags = [f"-DCMAKE_{lang}_FLAGS={os.environ.get(lang + 'FLAGS', '')} {cpp}" for lang in ("CXX", "OBJCXX")]
     if opt.archive_only:
         flags.append("-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY")
     run("cmake", "-S", src, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
@@ -161,6 +176,7 @@ if __name__ == "__main__":
     kind = parser.add_mutually_exclusive_group()
     kind.add_argument("--hosts-only", action="store_true", help="Compile the two Objective-C entries without linking.")
     kind.add_argument("--archive-only", action="store_true", help="Build a static library without a final link.")
+    kind.add_argument("--link-host", type=Path, metavar="NEW_FILE", help="Link and save a macOS host without running it.")
     kind.add_argument("--run-host", action="store_true", help="Link and run the static library on this Mac.")
     parser.add_argument("--tool", type=Path)
     parser.add_argument("--external", type=Path)

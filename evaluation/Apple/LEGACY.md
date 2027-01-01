@@ -84,6 +84,23 @@ check_legacy --run-host --external "$work/mac" --sysroot "$macsdk" \
   --target arm64 --min-os 12.0
 ```
 
+### 在新 Mac 上交叉链接 i386
+
+`--link-host` 把已链接并检查过的 C++ 宿主保存到一个新文件，便于在另一台 Mac 或兼容的模拟环境中运行。本次使用 Apple 的 macOS 10.13 SDK、配套的 libc++ 头文件和 ld64-305。新 Xcode 的 `ld` 虽然列出了 i386，但实际链接拒绝该架构。旧版链接器是 x86_64 程序，在 Apple 芯片上通过 Rosetta 执行。
+
+下面的 `tc` 指向独立的 CommandLineTools 目录，保留原始的 `usr/bin`、`usr/lib`、`usr/include` 和 `SDKs` 结构。使用与实际链接器版本匹配的 `-mlinker-version` 让 Clang 生成旧版 ld64 支持的选项。
+
+```sh
+mac13="$tc/SDKs/MacOSX10.13.sdk"
+build_pal --target osx-x86 --sdk 10.13 --sysroot "$mac13" --min-os 10.9 --out "$work/mac13"
+(
+  export LDFLAGS="-fuse-ld=\"$tc/usr/bin/ld\" -mlinker-version=305"
+  check_legacy --external "$work/mac13" --sysroot "$mac13" \
+    --libcxx "$tc/usr/include/c++/v1" --target i386 --min-os 10.9 \
+    --link-host "$work/native-host-i386"
+)
+```
+
 如果只有 SDK 和编译器，可以单独检查两个 Objective-C 入口。下例对 ARMv6 生成目标文件，并检查 Mach-O 版本、CPU、入口和导入。该模式不需要 PAL，也不编译 C++ 运行时或链接应用。
 
 ```sh
@@ -108,12 +125,12 @@ python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
 
 ## 本轮记录
 
-首先使用固定的 .NET 11.0.1 源码、各目标自建的 portable CoreLib 和 `--minimal` 生成外部包。iOS 测试使用 iPhoneOS 9.3 SDK，C++11 头文件来自较新的 iPhoneOS SDK。macOS 测试使用 SDK 27.3。编译器为 Apple Clang 21。
+首先使用固定的 .NET 11.0.1 源码、各目标自建的 portable CoreLib 和 `--minimal` 生成外部包。iOS 测试使用 iPhoneOS 9.3 SDK，C++11 头文件来自较新的 iPhoneOS SDK。macOS 使用 SDK 27.3，另外使用 SDK 10.13 交叉链接 i386。编译器为 Apple Clang 21。
 
 | CPU 与最低系统 | 编译和归档 | 最终链接 | 实际执行 |
 | --- | --- | --- | --- |
 | ARMv6，iOS 4.2 | 123 个对象通过 | 未链接，SDK 没有对应的系统库，还需要兼容的原子操作实现 | 未运行 |
-| i386，macOS 10.9 | 124 个对象通过 | 未链接，当前 SDK 缺少该架构的库 | 未运行 |
+| i386，macOS 10.9 | 124 个对象通过 | SDK 10.13 和 ld64-305 链接宿主通过 | 待验证 |
 | ARMv7，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
 | ARM64，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
 | ARM64，macOS 12.0 | 124 个对象通过 | 仅用导出的 `.a` 和 `.rsp` 链接通过 | macOS 27.2 上原生宿主，两种 GC 均通过 |

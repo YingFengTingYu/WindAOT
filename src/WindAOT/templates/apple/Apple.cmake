@@ -158,4 +158,14 @@ macro(wind_apple_validate)
     if(NOT _wind_apple_abi)
         message(FATAL_ERROR "Compiler target does not match ${_wind_sdk} and ${_wind_nativeArchitecture}.")
     endif()
+    if(NOT EXISTS "${_wind_sdk_path}/SDKSettings.json" AND CMAKE_C_COMPILER_ID MATCHES "Clang$")
+        # Clang no longer reads SDKSettings.plist. Without the checked
+        # version it may emit "sdk n/a" even for a versioned SDK symlink.
+        execute_process(COMMAND "${CMAKE_C_COMPILER}" -cc1 --help
+            OUTPUT_VARIABLE _wind_frontend_options ERROR_QUIET)
+        if(_wind_frontend_options MATCHES "-target-sdk-version=")
+            add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:SHELL:-Xclang -target-sdk-version=${_wind_sdk_version}>")
+        endif()
+        unset(_wind_frontend_options)
+    endif()
 endmacro()
