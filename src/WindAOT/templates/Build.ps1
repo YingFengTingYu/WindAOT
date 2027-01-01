@@ -12,7 +12,8 @@ param(
     [string] $CxxCompiler,
     [string] $Linker,
     [ValidateSet('MT','MD')][string] $RuntimeLibrary,
-    [string] $UcrtLibraryDirectory
+    [string] $UcrtLibraryDirectory,
+    [string[]] $UnoptimizedSource
 )
 $ErrorActionPreference = 'Stop'
 $requestedSdk = $requestedTools = $null
@@ -175,6 +176,9 @@ foreach ($tool in $requiredTools) {
     if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Missing $tool in the developer shell." }
 }
 $extra = @()
+if ($PSBoundParameters.ContainsKey('UnoptimizedSource')) {
+    $extra += "-DWINDAOT_MSVC_UNOPTIMIZED_SOURCES:STRING=$($UnoptimizedSource -join ';')"
+}
 foreach ($item in @(
     @{ Key = 'CMAKE_C_COMPILER'; Value = $CCompiler },
     @{ Key = 'CMAKE_CXX_COMPILER'; Value = $CxxCompiler },

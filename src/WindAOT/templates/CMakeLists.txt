@@ -298,6 +298,24 @@ if(_platform STREQUAL "windows" AND NOT WIND_WINDOWS_MODEL AND NOT WINDOWS_STORE
     endif()
 endif()
 add_subdirectory(@RUNTIME_ROOT@/runtime native/runtime)
+# An older MSVC optimizer may fail on a single large generated method.
+# Keep the workaround local to the explicitly selected application TUs.
+if(WINDAOT_MSVC_UNOPTIMIZED_SOURCES)
+    if(NOT _platform STREQUAL "windows" OR WIND_WINDOWS_MODEL OR WINDOWS_STORE
+       OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+        message(FATAL_ERROR "WINDAOT_MSVC_UNOPTIMIZED_SOURCES requires desktop MSVC.")
+    endif()
+    get_target_property(_program_sources program SOURCES)
+    foreach(_file IN LISTS WINDAOT_MSVC_UNOPTIMIZED_SOURCES)
+        set(_source "${CMAKE_CURRENT_SOURCE_DIR}/generated/${_file}")
+        if(NOT _file MATCHES "^generated[_a-zA-Z0-9]*[.]cpp$" OR NOT _source IN_LIST _program_sources)
+            message(FATAL_ERROR "Unknown generated application source: ${_file}")
+        endif()
+        message(STATUS "Disabling MSVC optimization for ${_file}")
+        set_source_files_properties("${_source}" TARGET_DIRECTORY program PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+        set_property(SOURCE "${_source}" TARGET_DIRECTORY program APPEND PROPERTY COMPILE_OPTIONS /Od)
+    endforeach()
+endif()
 if(_custom_main STREQUAL "executable")
     target_link_libraries(program PRIVATE "${WINDAOT_NATIVE_MAIN_LIBRARY}")
     # wmain lives in a static library, so the CRT cannot infer the wide entry point.

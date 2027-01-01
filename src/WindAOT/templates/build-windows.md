@@ -25,6 +25,14 @@ $env:WINDAOT_LEGACY_UCRT_ROOT = 'C:\Program Files (x86)\Windows Kits\10\Lib\10.0
 
 XP 上使用默认桌面 HTTP 传输。内置 libcurl 需要 Vista 及以上版本。构建后请检查 PE 报告的直接导入、延迟导入和未确认项，并在目标系统上连同原生依赖一起验证。PE 版本号不包含 SP 级别。
 
+MSVC 19.16 在优化个别大型方法时可能长时间停留在同一源文件，或报告内部错误 C1001。定位出问题的生成文件后，可以只对该文件关闭优化。以下示例中的文件名需要按当前导出结果替换。
+
+```powershell
+.\Build.ps1 -UnoptimizedSource generated_b25.cpp -Jobs 1
+```
+
+此选项只接受当前桌面应用参与编译的生成文件名。它对选中的文件使用 `/Od` 并停用预编译头，其他源文件和运行时保留原编译选项。CMake 对应变量为 `WINDAOT_MSVC_UNOPTIMIZED_SOURCES`，多个文件用分号分隔。重新导出后文件编号可能变化，请重新核对。传入 `-UnoptimizedSource @()` 可清空同一构建目录中的设置。
+
 Windows 7 的 x86 和 x64 工程未指定工具集时，如果当前环境为 v145，脚本优先选用已安装的 v143。v145 的静态标准库可能直接导入 Windows 8 才提供的 `GetSystemTimePreciseAsFileTime`。可将 `WINDAOT_V143_ROOT` 指向独立安装的版本目录（包含 `bin`、`include`、`lib`，如 `VC\Tools\MSVC\14.44.35207`）。切换工具集时请使用新的构建目录。显式指定的 `--windows-toolset` 优先。
 
 默认使用 Release。显式传入 `-Configuration Debug` 可调试原生代码。
