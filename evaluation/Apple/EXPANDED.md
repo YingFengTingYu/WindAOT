@@ -23,7 +23,7 @@
 | `watchossimulator-arm64` | arm64 LP64 | 9 | 27.3 | 9.0 | 9.0 | .app 通过 | watchOS 27.3 |
 
 - Mac Catalyst 从 macOS SDK 选 `iosmac` 变体。该 SDK 将 13.1、14.0、17.0 分别映射为 macOS 10.15、11.0、14.0。13.1 和 14.0 的测试使用自建 PAL，直接托管入口和默认 UIKit 宿主都在这台 Mac 上通过两种 GC。17.0 另测了官方 TFM。低部署目标的链接成功不能证明老系统提供程序所需的每一个符号。
-- SDK 27.3 的 `SupportedTargets` 规定 tvOS 最低 15.0、visionOS 最低 1.0、watchOS 最低 9.0。较早 ABI 可以配合其他 Xcode、SDK 和 PAL。tvOS arm64 模拟器在目标配置中从 14.0 起允许，watchOS arm64_32 从 5.0 起允许，watchOS arm64 模拟器从 7.0 起允许。这些早期组合未做链接验证。当前工具链将 watchOS 设备 arm64 的最低版本提升至 26.0，导出前据此拒绝更低的值。
+- SDK 27.3 的 `SupportedTargets` 规定 tvOS 最低 15.0、visionOS 最低 1.0、watchOS 最低 9.0。较早 ABI 可以配合其他 Xcode、SDK 和 PAL。另用 Clang 单独编译最小 C 目标文件，tvOS arm64 模拟器可写入 14.0，watchOS arm64_32 可写入 5.0，watchOS arm64 模拟器可写入 7.0。这三组只验证了目标文件，未验证低版本应用链接。当前工具链将 watchOS 设备 arm64 的最低版本提升至 26.0，导出前据此拒绝更低的值。
 - Apple Watch 的 `arm64_32` 进程报告 `Architecture.Arm64`，CoreLib 同时设置 `TARGET_ARM64` 和 `TARGET_32BIT`。应用是 32 位 Mach-O，CPU 类型 `0x0200000c`、子型 1，指针、`nint`、`CLong` 和 `NFloat` 均占 4 字节。LP64 arm64 的类型为 `0x0100000c`。armv7k 的类型为 12、子型 12。真机与模拟器按平台号区分，老格式 `LC_VERSION_MIN_*` 另按 CPU 区分 Intel 模拟器。归档的每个成员均参与检查。
 - [早期 SDK 测试](LEGACY.md#tvos-9-和-watchos-2)使用 Xcode 7.3.1 的 SDK、精简 PAL 和固定区域性。armv7k 的默认值适用于支持该 CPU 的早期工具链。实际测试将其覆盖为 2.0。历史链接不代表现代 Xcode 仍能安装这些应用。watchOS 早期宿主需要配套项目及分别签名的 WatchKit App 和扩展。对照 [Apple 的单目标迁移说明](https://developer.apple.com/documentation/watchos-apps/migrating-to-a-single-target-watchos-app)及 [64 位架构要求](https://developer.apple.com/news/?id=zt8rydnt)。
 
@@ -142,11 +142,12 @@ macOS、Mac Catalyst、iOS 模拟器、tvOS 模拟器和 watchOS 模拟器的 ar
 ## 兼容性检查
 
 - macOS arm64、Rosetta x64、iOS 27.2 arm64 和 iOS 26.5 x64 模拟器通过两种 GC。iOS x64 由 MSBuild 导出，在通用模拟器的 iPhone 17 Pro 机型上运行。iOS arm64 设备应用通过 Xcode 链接和 IPA 检查。AppKit、iOS UIKit、Catalyst UIKit 和 tvOS UIKit 的原生回调与资源读取通过，tvOS 设备项目另做了 IPA 检查。
-- 多目标 [AppleUI](../AppleSdk/AppleUI/) 项目另通过 `dotnet msbuild -t:WindAOT` 分别指定官方平台 TFM、RID 和所选 SDK 版本。Mac Catalyst 与 tvOS 模拟器取得 `Palette selected Tide` 回调，tvOS 真机项目完成 Xcode 导出和 IPA 校验。
+- 多目标 [AppleUI](../AppleSdk/AppleUI/) 项目在 arm64 上使用 `dotnet msbuild -t:WindAOT`，在 x64 上使用 `--apple-sdk-project`。Mac Catalyst 与 tvOS 模拟器的四个进程都从 `AppContext` 读取原项目写入的官方 TFM 和 RID，核对实际进程 RID，并取得 `Palette selected Tide` 回调。tvOS 真机项目完成 Xcode 导出和 IPA 校验。
 - 重新编译 75 份 CoreLib，再单独重建 21 个 Apple 目标。原始 IL、链接后 DLL 和审计摘要均可复现。48 个依赖包重新审计后，候选版本锁与仓库文件逐字节一致。10 个 Apple 官方对照全部匹配。全矩阵官方声明匹配 22/24，两项 Linux Bionic 差异与[既有记录](../../tools/Bcl/CoreLib/README.md#evidence-and-controls)一致，对应 Linux 对照均匹配。
 - 同一份 `BclAbi.dll` 的静态转换中，64 个源码目标和全部 24 个官方目标通过。其余 11 个源码目标在缺少原生 PAL 时按预期拒绝。visionOS 和 watchOS 补齐外部 PAL 后的 8 个目标全部通过。另以 20 组真实 Mach-O 对象做反向检查，覆盖相同 CPU 的不同平台及同一平台的不同 ABI。
 - 对照起始提交 `d4f66e38`，重建的 62 份原有 CoreLib 的 SHA-256、原有依赖清单和 IL 层均未改变。跟进 `main` 至 `effe6490` 的过程中，在 Catalyst arm64 上运行了 [MemoryMappedFileModes](../BclTests/MemoryMappedFileModes/)、[CultureIetfTag](../BclTests/CultureIetfTag/)、[WaitAllEnumerable](../BclTests/WaitAllEnumerable/)、[FrameworkTypeAttributes](../BclTests/FrameworkTypeAttributes/)、[TypeSerializable](../BclTests/TypeSerializable/) 和 [TypeGenericVirtual](../BclTests/TypeGenericVirtual/)。六项输出都与 .NET 宿主和仓库基准逐字节相同。
 - 合入 `531fcc28` 后，[AppContextActivitySwitch](../AppContextActivitySwitch/) 和 [AppContextRuntimeProperties](../AppContextRuntimeProperties/) 均用普通 `net11.0` 程序集和 `--apple-entry managed` 验证。Catalyst arm64 直接执行包内程序，tvOS 27.2 arm64 模拟器通过 `simctl spawn` 运行原生进程。开关覆盖、Activity 默认格式、模块初始化器读取中文键值、数组、嵌套对象和空值的输出均与 .NET 宿主逐字节相同。
+- 合入 `a05a7052` 后，[TaskWaitAllArray](../TaskWaitAllArray/) 使用同一份普通程序集在 Catalyst arm64 和 tvOS 27.2 arm64 模拟器运行。超时、取消、异常聚合、空数组及任务完成结果共 18 行，均与 .NET 宿主逐字节相同。
 - [既有 Apple 低版本路径](LEGACY.md)另测了 macOS 12.0 arm64 静态库和原生宿主，实际运行两种 GC。macOS 10.9 i386 用 SDK 10.13 完成链接，iOS 7.0 armv7 和 arm64 用 SDK 9.3 完成应用及 IPA 检查。这三组没有执行。
 
 ### 非 Apple 回归
