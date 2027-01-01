@@ -16,7 +16,8 @@ EVAL = HERE.parent
 SYSTEMS = {"xp": "5.1.2600 sp=3 arch=0", "win7": "6.1.7601 sp=1 arch=9", "win8": "6.2.9200 sp=0 arch=9"}
 NUMERIC = ("FloatBoundaries", "FloatingFormats", "FloatingSpanFormats")
 REFLECTION = ("TypeSerializable", "TypeGenericVirtual")
-COMPARE = (*NUMERIC, *REFLECTION)
+APP_CONTEXT = ("AppContextActivitySwitch", "AppContextRuntimeProperties")
+COMPARE = (*NUMERIC, *REFLECTION, *APP_CONTEXT)
 SMOKE = dict((p.split("/")[-1], p) for p in (
     "FrameworkStrings/Baseline", "Exceptions/Exceptions", "UnitTests/UnitTests",
     "Reflection/Reflection", "DynamicGenerics/DynamicGenerics",
@@ -36,7 +37,7 @@ BCL = (
     *NUMERIC)
 EXTRA = ("ManagedWaits", "ThreadLocalValues", "SharedThreadStatics", "CancellationEvents",
          "CancellationDisposeAsync", "UserInterfaceCulture", "CultureFlow", "WindowsStringOwnership",
-         "ArchiveFiles", *REFLECTION)
+         "ArchiveFiles", *APP_CONTEXT, *REFLECTION)
 
 
 def sha(path):

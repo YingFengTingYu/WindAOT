@@ -25,7 +25,9 @@ Omit `--min-os` to check the 6.1 default. Repeat `--case` to limit the cases.
 The full selection includes the NativeAOT smoke projects, managed waits,
 thread-local storage, independent cancellation on the same pipe handle,
 HTTP callbacks, UI culture, archive operations and the `TypeSerializable`
-and `TypeGenericVirtual` reflection probes. `LegacyImports` checks that
+and `TypeGenericVirtual` reflection probes. The AppContext projects compare
+switches and module-initializer output, including non-ASCII keys and values,
+against the .NET 11 control. `LegacyImports` checks that
 application P/Invokes with the same entry point as a framework import
 remain bound to the requested module, even when XP lacks that entry point.
 Each run uses a fresh runtime per globalization setting, shared only within
