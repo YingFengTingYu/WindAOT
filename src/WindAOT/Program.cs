@@ -125,9 +125,10 @@ internal static class Program
                 TargetLibc = options.Profile.Libc,
                 TargetFrameworkPaths = framework.Assemblies,
                 VerifiedFramework = framework.Selection(options.Profile, options.Crypto, options.TlsProvider),
-                DirectPInvokes = options.Apple != null ? options.AppleSdk?.DirectPInvokes ?? ["__Internal"] :
+                DirectPInvokes = (options.Apple != null ? options.AppleSdk?.DirectPInvokes ?? ["__Internal"] :
                     options.Sdk != null ? AndroidSdkInput.DirectPInvokes :
-                    options.AndroidWindow ? AndroidWindowHost.DirectPInvokes : options.WindowsApp?.Bindings.DirectPInvokes,
+                    options.AndroidWindow ? AndroidWindowHost.DirectPInvokes : options.WindowsApp?.Bindings.DirectPInvokes ?? [])
+                    .Concat(options.DirectPInvokes).Distinct(StringComparer.Ordinal).ToArray(),
                 TypeMapEntryAssembly = options.Sdk?.TypeMapEntry,
                 UnmanagedEntryPointAssemblies = options.Sdk is { } sourceSdk
                     ? sourceSdk.Exports : options.AppleSdk != null

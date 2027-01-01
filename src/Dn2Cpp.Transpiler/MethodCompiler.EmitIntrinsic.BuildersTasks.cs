@@ -1027,9 +1027,10 @@ internal sealed partial class MethodCompiler
                 return true;
             // Keep CoreLib's TimeSpan conversion, range checks and validation order.
             // The private join uses the runtime's task layout and scheduler.
-            case ("System.Threading.Tasks.Task", "WaitAll") when CoreIntrinsics.IsTimedWaitAll(sig):
+            case ("System.Threading.Tasks.Task", "WaitAll") when CoreIntrinsics.ArrayWaitAllKind(sig) != 0:
                 EmitManagedCall(Comp.ReachIntrinsicStaticMethod("System.Threading.Tasks.Task", "WaitAll",
-                    CoreIntrinsics.IsTimedWaitAllBody), false);
+                    m => CoreIntrinsics.IsArrayWaitAllBody(m) &&
+                        CoreIntrinsics.ArrayWaitAllKind(m.Signature) == CoreIntrinsics.ArrayWaitAllKind(sig)), false);
                 return true;
             case ("System.Threading.Tasks.Task", "WaitAll") when CoreIntrinsics.IsEnumerableWaitAll(sig):
                 EmitManagedCall(Comp.ReachIntrinsicStaticMethod("System.Threading.Tasks.Task", "WaitAll",
