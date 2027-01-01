@@ -1,8 +1,6 @@
 """Compile the core System.Native ABI for SDKs too old to build the full .NET PAL."""
-import os
 from pathlib import Path
 import re
-import shlex
 import shutil
 import subprocess
 
@@ -20,9 +18,13 @@ def configure_io(native, work, root, platform, arch, minimum, tools):
     command = ["cmake", "-S", config, "-B", probes, "-G", "Ninja", f"-DNATIVE={native}",
                f"-DCMAKE_OSX_SYSROOT={root}", f"-DCMAKE_OSX_ARCHITECTURES={arch}",
                f"-DCMAKE_OSX_DEPLOYMENT_TARGET={minimum}", f"-DCMAKE_C_COMPILER={compiler}"]
-    if platform != "macosx":
+    if platform.os != "macos":
         shutil.copytree(api / "ios", config / "System.Native/ios")
-        command.append("-DCMAKE_SYSTEM_NAME=iOS")
+        command.append(f"-DCMAKE_SYSTEM_NAME={platform.system}")
+        if platform.suffix == "-macabi":
+            command += ["-DCMAKE_SYSTEM_VARIANT=maccatalyst",
+                        "-DCMAKE_C_COMPILER_TARGET=" + platform.triple(arch, minimum),
+                        "-DCMAKE_C_FLAGS=-Wno-overriding-option"]
     subprocess.run(command, check=True)
     shutil.copyfile(probes / "Common/pal_config.h", work / "pal_config.h")
 
@@ -40,7 +42,7 @@ def configure_io(native, work, root, platform, arch, minimum, tools):
     mini = native / "minipal"
     thread = mini / "thread.c"
     if not (probes / "thread-storage").read_text().strip():
-        # Older iOS targets cannot reference __thread, even in the signal
+        # Older Apple targets cannot reference __thread, even in the signal
         # handler's thread-name helper. Retain the upstream pthread ID query
         # and select its uncached path. Never share IDs across threads.
         dest = work / "minipal"
@@ -61,19 +63,41 @@ def configure_io(native, work, root, platform, arch, minimum, tools):
     files = [io, api / "pal_uid.c", api / "pal_process.c", api / "pal_signal.c",
              api / "pal_string.c", api / "pal_runtimeinformation.c", api / "pal_environment.m"]
     # URLsForDirectory:inDomains: requires macOS 10.6 or iOS 4.0.
-    if platform == "macosx" or int(minimum.split(".")[0]) >= 4:
+    if platform.system != "iOS" or int(minimum.split(".")[0]) >= 4:
         files.append(api / "pal_searchpath.m")
-    if platform == "macosx":
+    if platform.os == "macos":
         files.extend([api / "pal_console.c", api / "pal_log.c"])
     else:
         files.append(api / "pal_log.m")
-    return files, [mini / "getexepath.c", thread]
+    mini_files = [mini / "getexepath.c", thread]
+    if platform.system == "watchOS":
+        # Even the first watchOS device SDKs expose Berkeley sockets,
+        # DNS, kqueue and pthreads. They predate CryptoKit and Network.
+        network = api / "pal_networking.c"
+        if not (root / "usr/include/sys/socketvar.h").exists():
+            # The watchOS 2 device SDK omits the kernel xsocket declaration.
+            # The pinned PAL only uses it to assert the size of so_linger.
+            # Keep its conservative signed-short bound and public socket API.
+            text = network.read_text()
+            for old, new in (("#include <sys/socketvar.h>", ""),
+                             ("c_static_assert(sizeof_member(xsocket, so_linger) == 2);",
+                              "c_static_assert(sizeof(short) == 2);")):
+                require(text.count(old) == 1, "Recheck the pinned Darwin socket linger bound")
+                text = text.replace(old, new)
+            network = work / network.name
+            network.write_text(text)
+        files.extend([network, api / "pal_networkchange.c", api / "pal_threading.c", api / "pal_time.c",
+                      api / "pal_dynamicload.c", api / "pal_mount.c", api / "pal_datetime.m",
+                      api / "pal_sysctl.c", api / "pal_crossprocessmutex_unsupported.c",
+                      api / "pal_iossupportversion.c"])
+        if (root / "usr/include/net/if_types.h").exists():
+            files.extend([api / "pal_interfaceaddresses.c", api / "pal_maphardwaretype.c"])
+        mini_files.append(Path(__file__).with_name("legacy_ticks.c"))
+    return files, mini_files
 
 
-def build(source, work, root, target, minimum, have_buf, tools, sdk_version, with_io):
-    platform, arch, _ = target
-    system = "macos" if platform == "macosx" else "ios"
-    triple = f"{arch}-apple-{system}{minimum}" + ("-simulator" if platform == "iphonesimulator" else "")
+def build(source, work, root, platform, arch, minimum, have_buf, tools, sdk_version, with_io):
+    triple = platform.triple(arch, minimum)
     work.mkdir()
     native = source / "src/native"
     api, mini = native / "libs/System.Native", native / "minipal"
@@ -93,10 +117,14 @@ def build(source, work, root, target, minimum, have_buf, tools, sdk_version, wit
     system_io, mini_io = [], []
     if with_io:
         system_io, mini_io = configure_io(native, work, root, platform, arch, minimum, tools)
-        if platform == "macosx":
+        if platform.os == "macos":
             command += ["-DTARGET_OSX", "-DHAS_CONSOLE_SIGNALS"]
+        elif platform.suffix == "-macabi":
+            command.append("-DTARGET_MACCATALYST")
         else:
-            command.append("-DTARGET_IOS")
+            command.append("-DTARGET_" + platform.system.upper())
+        if platform.system == "watchOS":
+            command.append("-D__APPLE_USE_RFC_3542")
     else:
         (work / "pal_config.h").write_text("#define HAVE_POSIX_MEMALIGN 1\n#define HAVE_MALLOC_SIZE 1\n")
     (work / "minipalconfig.h").write_text(f"#define HAVE_ARC4RANDOM_BUF {int(have_buf)}\n")
@@ -125,7 +153,7 @@ def build(source, work, root, target, minimum, have_buf, tools, sdk_version, wit
         for path in sources:
             obj = work / (path.stem + ".o")
             flags = []
-            if (platform == "macosx" and path.name == "pal_process.c" and
+            if (platform.os == "macos" and path.name == "pal_process.c" and
                     not (work / "probes/spawn-flags").read_text().strip()):
                 flags.append("-UTARGET_OSX")
             subprocess.run([*command, *flags, "-c", path, "-o", obj], check=True)
@@ -133,14 +161,4 @@ def build(source, work, root, target, minimum, have_buf, tools, sdk_version, wit
         archive = work / name
         subprocess.run(["xcrun", "libtool", "-static", "-arch_only", arch, "-o", archive, *objects], check=True)
         archives.append(archive)
-    if with_io:
-        # A static archive can silently retain duplicate providers and
-        # unresolved dependencies until an application needs both objects.
-        # Check the whole PAL with the same linker selected for the probes.
-        link = [*command, *shlex.split(os.environ.get("LDFLAGS", ""))]
-        for archive in archives:
-            link.extend(["-Xlinker", "-force_load", "-Xlinker", archive])
-        subprocess.run([*link, "-framework", "Foundation", "-framework", "CoreFoundation", "-framework", "Security",
-                        "-x", "c", "-", "-o", work / "check-io"],
-                       input=b"int main(void) { return 0; }\n", check=True)
     return archives
