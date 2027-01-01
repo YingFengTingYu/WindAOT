@@ -667,6 +667,15 @@ internal sealed partial class MethodCompiler
                 PushAttributeArray($"dn2cpp_assembly_get_exported_types({AssemblyNameOf(a)})", sig.ReturnType);
                 return true;
             }
+            // DefinedTypes yields retained definitions, including internal ones,
+            // as an IEnumerable<TypeInfo>, not instantiated generic/array shapes.
+            case ("System.Reflection.Assembly", "get_DefinedTypes")
+                when sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+            {
+                var a = Pop();
+                PushAttributeArray($"dn2cpp_assembly_get_defined_types({AssemblyNameOf(a)})", sig.ReturnType);
+                return true;
+            }
             case ("System.Reflection.Assembly", "GetTypes" or "GetExportedTypes") when sig.ParameterTypes.Length == 0:
             {
                 var a = Pop();
