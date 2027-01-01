@@ -245,7 +245,7 @@ if(ANDROID)
 endif()
 option(DN2CPP_PACK_RELOCS "Pack the final ELF binary's dynamic relocations"         ${_dn2cpp_pack_relocs_default})
 option(DN2CPP_HIDDEN_VISIBILITY "Compile the runtime and generated code with hidden symbol visibility" ON)
-option(DN2CPP_PCH         "Precompile generated.h for the app target"               ON)
+option(DN2CPP_PCH         "Precompile generated.h and the desktop MSVC runtime header" ON)
 # The two managed-fault guards the emitted body carries: a null receiver raises
 # NullReferenceException instead of faulting, and an integer division by zero
 # raises DivideByZeroException instead of doing whatever the hardware does. Both
@@ -1377,6 +1377,26 @@ else()
     if(WIN32)
         # Expose rand_s before the first CRT include, including in precompiled headers.
         target_compile_definitions(dn2cpp_runtime PRIVATE _CRT_RAND_S)
+        if(DN2CPP_PCH AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC"
+                AND NOT WINDOWS_STORE AND NOT WIND_WINDOWS_MODEL)
+            # Most runtime translation units start with dn2cpp_core.h
+            # (also the first include of dn2cpp_metadata_native.h). Their
+            # definitions differ from the application's, so use a private PCH.
+            target_precompile_headers(dn2cpp_runtime PRIVATE
+                "$<$<COMPILE_LANGUAGE:CXX>:${DN2CPP_ROOT}/runtime/core/dn2cpp_core.h>")
+            # Platform and external library units have their own first
+            # includes, feature macros or intentionally empty implementations.
+            set_source_files_properties(
+                ${DN2CPP_PLATFORM_SRCS} ${DN2CPP_CA_BUNDLE_SRC} ${DN2CPP_PORTABLE_CRYPTO_SRCS}
+                "${DN2CPP_ROOT}/runtime/core/dn2cpp_interp.cpp"
+                "${DN2CPP_ROOT}/runtime/core/dn2cpp_java_marshal.cpp"
+                "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_icu_locale.cpp"
+                "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_apple_crypto_digest.cpp"
+                "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp"
+                "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_http2_stream.cpp"
+                "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_zlib_native.cpp"
+                PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+        endif()
         # Windows-MSVC can supply only kernel32 and user32 on ARM32. The
         # apartment, STA wait and marshaling helpers call ole32 directly.
         # System.Net.NameResolution also requires ws2_32 for gethostname.
