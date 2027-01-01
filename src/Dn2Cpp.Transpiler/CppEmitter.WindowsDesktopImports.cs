@@ -19,6 +19,10 @@ internal sealed partial class CppEmitter
                 _ => null
             };
         if (pinv.ModuleName != "kernel32.dll") return null;
+        if (pinv.EntryPoint == "SetThreadErrorMode" && ret == "int32_t" && ps is ["uint32_t", "void*"] ||
+            pinv.EntryPoint == "FindFirstFileExW" && ret == "intptr_t" &&
+            ps is ["void*", "uint32_t", "void*", "uint32_t", "intptr_t", "int32_t"])
+            return "0x0601";
         bool vista = pinv.EntryPoint switch
         {
             "GetDynamicTimeZoneInformation" => ret == "uint32_t" && ps is ["void*"],
@@ -28,6 +32,14 @@ internal sealed partial class CppEmitter
             "SetThreadpoolWait" => ret == "void" && ps is ["intptr_t", "intptr_t", "intptr_t"],
             "WaitForThreadpoolWaitCallbacks" => ret == "void" && ps is ["intptr_t", "int32_t"],
             "CloseThreadpoolWait" => ret == "void" && ps is ["intptr_t"],
+            "GetFileInformationByHandleEx" or "SetFileInformationByHandle" =>
+                ret == "int32_t" && ps is ["intptr_t", "int32_t", "void*", "uint32_t"],
+            "CancelIoEx" => ret == "int32_t" && ps is ["intptr_t", "void*"],
+            "CancelSynchronousIo" => ret == "int32_t" && ps is ["intptr_t"],
+            "SetFileCompletionNotificationModes" => ret == "int32_t" && ps is ["intptr_t", "uint8_t"],
+            "CreateThreadpoolIo" => ret == "intptr_t" && ps is ["intptr_t", "void*", "intptr_t", "intptr_t"],
+            "CancelThreadpoolIo" or "CloseThreadpoolIo" or "StartThreadpoolIo" =>
+                ret == "void" && ps is ["intptr_t"],
             _ => false
         };
         return vista ? "0x0600" : null;
