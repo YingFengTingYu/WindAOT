@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="WindAOT.Test.True" Value="true" />
+    <RuntimeHostConfigurationOption Include="WindAOT.Test.False" Value="false" />
+    <RuntimeHostConfigurationOption Include="WindAOT.Test.Number" Value="47" />
+    <RuntimeHostConfigurationOption Include="WindAOT.Test.String" Value="wind test" />
+    <RuntimeHostConfigurationOption Include="System.Diagnostics.DefaultActivityIdFormatIsHierarchial" Value="true" />
+  </ItemGroup>
+</Project>
