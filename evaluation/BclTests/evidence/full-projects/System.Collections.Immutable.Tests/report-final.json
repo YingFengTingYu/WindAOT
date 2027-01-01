@@ -1,0 +1,321 @@
+{
+  "project": "src/libraries/System.Collections.Immutable/tests/System.Collections.Immutable.Tests.csproj",
+  "assembly": "System.Collections.Immutable.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "compiler": "compiler-proxy",
+  "tested_patch_main": "b191100a6c73d3163b7943ecff086c8b725c5c09",
+  "reference": {
+    "Pass": 22686
+  },
+  "native": {
+    "Pass": 22553,
+    "Skip": 24
+  },
+  "native_exit": 0,
+  "reference_exit": 0,
+  "reference_rows_not_executed": 133,
+  "official_skip_rows": 24,
+  "row_collapse": 109,
+  "condition_explanation": "The official IsDebuggerTypeProxyAttributeSupported condition excludes debugger-attribute cases on NativeAOT; Reflection.Emit collectible assemblies is also unsupported. ConditionalTheory groups appear as one skip instead of their individual reference rows. The prior nine unconditional failures are now all passed; no remaining failure. Original assertions unchanged.",
+  "missing_reference_rows": [
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayBuilderTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayBuilderTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayTest",
+      "method": "DebuggerAttributesValid_AdditionalCases",
+      "result": "Pass",
+      "count": 5
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableHashSetBuilderTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableHashSetTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableHashSetTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListBuilderTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListBuilderTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "method": "UsableWithCollectibleAssemblies",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableQueueTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableQueueTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetBuilderTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetBuilderTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableStackTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableStackTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Pass",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_Dictionary",
+      "result": "Pass",
+      "count": 25
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_List",
+      "result": "Pass",
+      "count": 29
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Pass",
+      "count": 54
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_OrderedDictionary",
+      "result": "Pass",
+      "count": 1
+    }
+  ],
+  "extra_native_rows": [
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayBuilderTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayBuilderTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayTest",
+      "method": "DebuggerAttributesValid_AdditionalCases",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableHashSetBuilderTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableHashSetTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableHashSetTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListBuilderTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListBuilderTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableListTest",
+      "method": "UsableWithCollectibleAssemblies",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableQueueTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableQueueTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetBuilderTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetBuilderTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableSortedSetTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableStackTest",
+      "method": "DebuggerAttributesValid",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableStackTest",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_Dictionary",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_List",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_Null",
+      "result": "Skip",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_OrderedDictionary",
+      "result": "Skip",
+      "count": 1
+    }
+  ],
+  "input_sha256": "53f5f075bffb0142f7e8b87e19703826e71e76e76748afa482f95a466a97ae3b",
+  "hashes": {
+    "reference.xml": "5ac72213758d0b335b1c445a999400913332efb8dffa9d2d8ba0996c5fb36aa2",
+    "native-final.xml": "a7d91275a41ec3f070588aa33046613c342d83d7aeacfcd5e9225b0cf04bdd90",
+    "build-final/bin/System.Collections.Immutable.Tests": "9277dd08e9a9120dd654e95ab731c8f79c53f7e712a8a9f32023c125d7f7730d"
+  },
+  "state": "native_applicable_match"
+}
