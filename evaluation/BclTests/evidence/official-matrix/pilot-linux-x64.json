@@ -1,0 +1,60 @@
+{
+  "target": "linux-x64",
+  "compiler_commit": "e9f2b199ba482bf20e2baef336dcf4fea7a4093c",
+  "native_execution": true,
+  "hashes": [
+    "54df3448ceb6c373cda06337504f7ae120db644a004e6b1dd4918674f26450c8  /workspace/scratch/b2aa4140656f/bcl-matrix/managed-pilot/managed/OfficialBclRunner.dll",
+    "f6d26825170e91bfcc977f217e24d57e055aab4fb3b364b500d1f352b262f0d0  /workspace/scratch/b2aa4140656f/bcl-matrix/results/managed-pilot/x64/build/bin/OfficialBclRunner"
+  ],
+  "elf_header": "ELF Header:\n  Magic:   7f 45 4c 46 02 01 01 03 00 00 00 00 00 00 00 00 \n  Class:                             ELF64\n  Data:                              2's complement, little endian\n  Version:                           1 (current)\n  OS/ABI:                            UNIX - GNU\n  ABI Version:                       0\n  Type:                              DYN (Position-Independent Executable file)\n  Machine:                           Advanced Micro Devices X86-64\n  Version:                           0x1\n  Entry point address:               0x625420\n  Start of program headers:          64 (bytes into file)\n  Start of section headers:          18028472 (bytes into file)\n  Flags:                             0x0\n  Size of this header:               64 (bytes)\n  Size of program headers:           56 (bytes)\n  Number of program headers:         15\n  Size of section headers:           64 (bytes)\n  Number of section headers:         32\n  Section header string table index: 31\n",
+  "reference": {
+    "name": "OfficialBclRunner.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "07:09:39",
+    "total": "5",
+    "passed": "5",
+    "failed": "0",
+    "skipped": "0",
+    "time": "0.415",
+    "errors": "0"
+  },
+  "native": {
+    "name": "OfficialBclRunner.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "07:26:36",
+    "total": "5",
+    "passed": "5",
+    "failed": "0",
+    "skipped": "0",
+    "time": "0.001",
+    "errors": "0"
+  },
+  "cases": [
+    [
+      "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.Equals_UsesReferenceEquals",
+      "Pass"
+    ],
+    [
+      "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.GetHashCode_UsesRuntimeHelpers",
+      "Pass"
+    ],
+    [
+      "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.InstanceProperty_ReturnsSingleton",
+      "Pass"
+    ],
+    [
+      "System.Collections.Generic.Tests.ReferenceEqualityComparerTests.TypeHasNoPublicCtors",
+      "Pass"
+    ],
+    [
+      "System.Collections.Tests.PriorityQueue_NonGeneric_Tests.PriorityQueue_DijkstraSmokeTest",
+      "Pass"
+    ]
+  ],
+  "exit_code": 0,
+  "native_output": "Running assembly:OfficialBclRunner, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null\nFinished OfficialBclRunner, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null\n\nTests run: 5, Errors: 0, Failures: 0, Skipped: 0. Time: 0.0011979s\n"
+}
