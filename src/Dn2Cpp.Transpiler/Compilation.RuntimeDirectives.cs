@@ -125,6 +125,24 @@ internal sealed partial class Compilation
                         throw Error($"open type '{MethodCompiler.OpenDefBacktickName(module, handle)}' needs a constraint-compatible explicit instantiation");
                     type = TypeDesc.MakeClass(instance);
                 }
+                // NativeAOT RootingHelpers.RootType roots a non-definition
+                // array's reflection identity and recursively roots its base type.
+                // An array has no metadata TypeDef; its synthetic identity is
+                // registered separately from the inherited System.Array members.
+                if (type.Kind is TypeKind.SZArray or TypeKind.MDArray)
+                {
+                    NoteTypeIdentityClosure(type);
+                    var arrayBase = FindClassByFullName("System.Array")
+                        ?? throw Error("System.Array is not loaded");
+                    RootAll(TypeDesc.MakeClass(arrayBase));
+                    // The System.Array intrinsic reflection surface keeps
+                    // named property and method rows separately from bodies.
+                    ArrayPropertyRows(null, ReflectionApis.Everything | ReflectionApis.FlattenHierarchy);
+                    NoteListedRows(SelectMembers(arrayBase, LookupMemberKind.Method, null,
+                        ReflectionApis.Everything | ReflectionApis.FlattenHierarchy, null, -1,
+                        inheritedOwner: true));
+                    return;
+                }
                 if (OwnerClass(type) is not { } cls)
                     throw Error($"unsupported dynamic type '{type.Kind}'");
                 foreach (var level in BaseChain(cls))
