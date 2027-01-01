@@ -1,0 +1,11 @@
+array:ok
+list:ok
+iterator:ok
+empty:ok
+null:ArgumentNullException/tasks
+null-element:ArgumentException/tasks
+fault:AggregateException/2
+canceled:OperationCanceledException/True
+canceled-empty:OperationCanceledException/True
+pending:True/True
+settled:42

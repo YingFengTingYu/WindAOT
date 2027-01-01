@@ -21,7 +21,8 @@ internal sealed partial class Compilation
     internal bool KeepsTypeAttributeMetadata(ClassInfo cls) => KeepsTypeAttributeMetadata(cls.Module, cls.Handle);
 
     internal bool KeepsTypeAttributeMetadata(Module module, TypeDefinitionHandle handle) => IsUserModule(module)
-        || _mediumAttributeDefinitions.Contains((module.Index, handle));
+        || _mediumAttributeDefinitions.Contains((module.Index, handle))
+        || _selectedTypeAttributes.ContainsKey((module.Index, handle));
 
     // Attribute blobs may serialize a scalar under a loaded forwarding facade.
     // Reuse the TypeRef resolver so retention and attribute emission share its identity.
