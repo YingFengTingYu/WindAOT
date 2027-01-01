@@ -4,7 +4,7 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，目�
 本版本从 [上游提交 564fa476](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d) 开始移植。
 转换工具在进程内调用 ILDiet。原生编译阶段使用 CMake、C/C++ 编译器与链接器。应用本身不需要安装 .NET。
 
-在 Mac 上构建 macOS 或 iOS 程序时，请参阅 [Apple 构建指南](APPLE.md)。其中包括普通 `net11.0` DLL、`net11.0-ios` 和 `net11.0-macos` 工作负载工程、MSBuild、签名以及最低部署版本的选择。
+在 Mac 上使用 [Apple 构建指南](APPLE.md)选择 SDK、架构、最低系统版本和签名设置。六个平台都接受普通 `net11.0` DLL。macOS、iOS、Mac Catalyst 和 tvOS 也可通过原项目的 .NET 11 平台工作负载接入 MSBuild。visionOS 和 watchOS 使用原生宿主。
 
 ## Windows x64 快速试用
 
@@ -373,6 +373,10 @@ $check = @{ Tool = 'artifacts/tool/windaot.dll'; Cases = $cases; Jobs = 2 }
 | Linux 实验目标 | Linux 或 WSL | `armv5`、`armv6`、`ppc32`、`mips32`、`mips32le`、`mips64`、`mips64le`、`riscv32`、`riscv64`、`s390x`、`loongarch64`、`sparc64`，见[测试矩阵](LINUX-ARCHITECTURE-MATRIX.md) |
 | macOS ARM64、x64 | Mac 可直接生成 Xcode 工程 | `--platform macos --target arm64` 或 `x64`，用 macOS SDK 和 Apple Clang 构建 |
 | iOS ARM64、模拟器 ARM64 和 x64 | Mac 可直接生成 Xcode 工程 | `--platform ios --abi device` 或 `--abi simulator`，分别使用 iPhoneOS 和 iPhoneSimulator SDK |
+| Mac Catalyst ARM64、x64 | Mac 可直接生成 Xcode 工程 | `--platform maccatalyst --target arm64` 或 `x64`，使用 macOS SDK 的 `iosmac` 变体 |
+| tvOS ARM64、模拟器 ARM64 和 x64 | Mac 可直接生成 Xcode 工程 | `--platform tvos --abi device` 或 `--abi simulator`，分别使用 AppleTVOS 和 AppleTVSimulator SDK |
+| visionOS ARM64、模拟器 ARM64 | Mac 可直接生成 Xcode 工程 | `--platform visionos --abi device` 或 `--abi simulator`，使用 XROS 或 XRSimulator SDK 与对应 PAL |
+| watchOS armv7k、arm64_32、arm64 及模拟器 | Mac 上使用匹配的 Apple 工具链 | `--platform watchos --abi watchos-arm64_32` 选择 AArch64 ILP32，其他组合见[各架构验证表](../evaluation/Apple/EXPANDED.md#原生探针矩阵) |
 | Android armeabi-v7a、arm64-v8a、x86、x86_64 | Windows 或 Linux | [使用目标实现包导出 Gradle 工程](ANDROID.md)，由 NDK 分 ABI 构建 |
 | Android 历史 ABI 实验 | Windows 或 Linux | r16b 可另选 `armeabi`、`mips`、`mips64`，需要私有实现包，见 [APK 验收范围](../evaluation/AndroidHistorical/Gradle/APK.md) |
 

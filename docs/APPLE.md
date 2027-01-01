@@ -4,7 +4,7 @@ macOS、iOS、Mac Catalyst、tvOS、visionOS 和 watchOS 共用 Apple 后端。�
 
 | 输入 | 适用情形 | 构建时需要 |
 | --- | --- | --- |
-| 普通 `net11.0` DLL | 命令行、跨平台代码、自定义原生宿主、旧系统、原生库 | .NET 11 SDK 编译 IL，WindAOT 按目标选 BCL，无需安装 iOS 或 macOS 工作负载 |
+| 普通 `net11.0` DLL | 命令行、跨平台代码、自定义原生宿主、旧系统、原生库 | .NET 11 SDK 编译 IL，WindAOT 按目标选 BCL，无需安装 .NET 的 Apple 平台工作负载 |
 | `net11.0-ios`、`net11.0-macos`、`net11.0-maccatalyst` 或 `net11.0-tvos` 可执行项目 | AppKit、UIKit、Foundation、原生注册器和 SDK 资源 | Mac、Xcode、匹配的 .NET 11 工作负载和原始项目 |
 
 visionOS 和 watchOS 接受普通 `net11.0`，使用原生宿主。两者都无需额外的托管平台绑定、平台 TFM 或 NuGet 包。
@@ -251,6 +251,26 @@ artifacts/native-host
 
 Mac Catalyst 的锁定 PAL 最低 17.0。重建 PAL 可分别链接 x64 13.1 和 ARM64 14.0。tvOS 的锁定 PAL 要求设备与 x64 模拟器最低 13.0，ARM64 模拟器最低 14.0。SDK 27.3 声明的 tvOS 下限为 15.0，visionOS 为 1.0，watchOS 为 9.0。watchOS 设备 arm64 的 ABI 从 26.0 起使用。历史 SDK 及裁减后的 PAL 可将 tvOS 和 watchOS 的部分架构部署目标分别降到 9.0 和 2.0，详见[旧 SDK 配方及限制](../evaluation/Apple/LEGACY.md#tvos-9-和-watchos-2)。
 
+watchOS 的 SDK 下限还需要结合具体 ABI 检查。在 Xcode 27.3 上，给设备 arm64 指定 9.0，Clang 的预处理宏仍显示 9.0，但目标文件和可执行文件的 `LC_BUILD_VERSION` 均写入 26.0。对照组的设备 arm64_32 和模拟器 arm64 才能保留 9.0。可在所选 Xcode 上独立复查这三个目标。
+
+```sh
+work=$(mktemp -d)
+printf 'int main(void) { return 0; }\n' > "$work/min.c"
+for triple in arm64-apple-watchos9.0 arm64_32-apple-watchos9.0 arm64-apple-watchos9.0-simulator
+do
+  sdk=watchos
+  if [ "$triple" = arm64-apple-watchos9.0-simulator ]; then sdk=watchsimulator; fi
+  xcrun --sdk "$sdk" clang -target "$triple" -dM -E "$work/min.c" | grep WATCH_OS_VERSION_MIN_REQUIRED
+  xcrun --sdk "$sdk" clang -target "$triple" -c "$work/min.c" -o "$work/$triple.o"
+  xcrun --sdk "$sdk" clang -target "$triple" "$work/$triple.o" -o "$work/$triple"
+  xcrun vtool -show-build "$work/$triple.o"
+  xcrun vtool -show-build "$work/$triple"
+  rm -f "$work/$triple.o" "$work/$triple"
+done
+rm -f "$work/min.c"
+rmdir "$work"
+```
+
 一个外部包可以包含部署下限不同的原生库。所有归档均校验文件摘要、CPU 和平台。部署版本需满足 `libSystem.Native.a`、单独提供的 `libaotminipal.a` 以及应用实际链接的其他 PAL。用 `--check` 可在编译前检查当前应用的需求，导出后的 `generated/apple-pal-imports.txt` 中有详细的导入列表。
 
 历史目标用于移植实验。macOS `--target x86` 对应 `osx-x86` 和 i386，iOS 设备 `--target armv7` 或 `arm32` 对应 `ios-arm`，`--target armv6` 对应 `ios-armv6`。这些 RID 的源码包提供 32 位 CoreLib IL。可以从同一份 .NET 源码构建[基础 PAL](../evaluation/Apple/LEGACY.md#从固定源码构建基础-pal)，默认包含内存、errno、随机数和自动释放池接口。用 `--minimal --with-io` 可增加文件和控制台等接口。更大的应用仍需与其导入匹配的外部 PAL。使用独立 SDK 时，在导出时显式选择 `--apple-sdk` 版本，在 CMake 配置时指定 `-DCMAKE_OSX_SYSROOT` 绝对路径。CMake 按 SDK 自身的元数据校验平台和版本。
@@ -261,6 +281,6 @@ Mac Catalyst 的锁定 PAL 最低 17.0。重建 PAL 可分别链接 x64 13.1 和
 
 ## 代码与验证入口
 
-[目标配置](../src/WindAOT.IL/Targets/TargetProfile.cs) 处理 CPU、RID、SDK 和 Mach-O 平台。[应用模型](../src/WindAOT/AppleExport.cs) 决定可执行形式、入口、控制台和 IPA 能力。[Apple CMake](../src/WindAOT/templates/apple/Apple.cmake) 在启用编译器之前确定 SDK，复用公共 C++11 构建和运行时。[原生 PAL 导入](../runtime/cmake/dn2cpp_apple_pal.cmake) 依据实际调用选择静态库和系统依赖。tvOS、visionOS、watchOS 未启用，接入时需要分别声明 ABI、应用模型、包依赖与验证范围。
+[目标配置](../src/WindAOT.IL/Targets/TargetProfile.cs) 处理 CPU、RID、SDK 和 Mach-O 平台。[应用模型](../src/WindAOT/AppleExport.cs) 决定可执行形式、入口、控制台和 IPA 能力。[Apple CMake](../src/WindAOT/templates/apple/Apple.cmake) 在启用编译器之前确定 SDK，复用公共 C++11 构建和运行时。[原生 PAL 导入](../runtime/cmake/dn2cpp_apple_pal.cmake) 依据实际调用选择静态库和系统依赖。[扩展验证](../evaluation/Apple/EXPANDED.md)列出 Mac Catalyst、tvOS、visionOS 和 watchOS 的部署范围与实跑证据。
 
 [构建与运行矩阵](../evaluation/Apple/README.md) 分列原生编译、链接、运行和限制。另见 [PAL 与 TLS](../evaluation/ApplePal/README.md)、[AppKit、UIKit 和官方样例](../evaluation/AppleSdk/README.md)。
