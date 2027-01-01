@@ -71,16 +71,27 @@ Dn2CppMappedFile* dn2cpp_mmap_create_from_file(Dn2CppString* path, Dn2CppString*
     // File.OpenHandle runs before the platform's named-map refusal.
     if (access != 0 && access != 1)
         dn2cpp_throw_of(&dn2cpp_not_supported_exception_type);
-    if (fileMode != 3 && fileMode != 4) // Open=3, OpenOrCreate=4
-        dn2cpp_throw_of(&dn2cpp_not_supported_exception_type);
+    // File.OpenHandle requires write access for the two creation modes.
+    if (access == 1 && (fileMode == 1 || fileMode == 2))
+    {
+        Dn2CppString* args[] = {
+            fileMode == 1 ? dn2cpp_string_from_utf8("CreateNew", 9) : dn2cpp_string_from_utf8("Create", 6),
+            dn2cpp_string_from_utf8("Read", 4)
+        };
+        dn2cpp_throw_argument_message(dn2cpp_sr_message("Argument_InvalidFileModeAndAccessCombo", args, 2), "access");
+    }
 
     path = dn2cpp_path_get_full_path(path);
     std::string p = dn2cpp_mmap_path_utf8(path);
     auto* f = dn2cpp_mmap_file_new();
     int oflag = (access == 1) ? O_RDONLY : O_RDWR;
-    if (fileMode == 4) oflag |= O_CREAT; // OpenOrCreate
+    // CreateNew is atomic; Create truncates an existing file, OpenOrCreate
+    // retains its contents. The public validation above rejects Append/Truncate.
+    if (fileMode == 1) oflag |= O_CREAT | O_EXCL;
+    else if (fileMode == 2) oflag |= O_CREAT | O_TRUNC;
+    else if (fileMode == 4) oflag |= O_CREAT;
     struct stat st;
-    bool existed = dn2cpp_posix::stat(p.c_str(), &st) == 0;
+    bool existed = fileMode == 3 || (fileMode != 1 && dn2cpp_posix::stat(p.c_str(), &st) == 0);
     int fd = ::open(p.c_str(), oflag, 0666);
     if (fd < 0)
     {
