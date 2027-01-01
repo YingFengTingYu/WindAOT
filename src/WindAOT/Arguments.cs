@@ -97,17 +97,19 @@ internal sealed class Arguments
 
         -r, --reference <file|directory>   Add a managed assembly or search directory.
         --target <architecture>           x64 (Windows/Linux default), x86, arm64, arm32. Linux also accepts ppc64, ppc64le.
-                                          Apple defaults to arm64, or x64 for a Mac or simulator on Intel macOS.
+                                          Apple defaults to arm64, or x64 for supported Macs and simulators on Intel.
+                                          watchOS devices also accept armv7k and arm64_32 (AArch64 ILP32).
                                           Legacy macOS x86 and iOS armv7/armv6 need matching external PAL archives.
                                           Windows arm32 is experimental (win-arm, MSVC v143).
                                          Experimental Linux targets include armv5, armv6, riscv32, riscv64, ppc32,
                                          mips32, mips32le, mips64, mips64le, s390x, loongarch32, loongarch64, sparc64 and sh4.
-        --platform <os>                   windows, linux, android, macos (osx), ios or iossimulator. Defaults to host.
+        --platform <os>                   windows, linux, android, macos (osx), maccatalyst, ios, tvos, visionos or watchos.
+                                          Append simulator for simulator targets. Defaults to host.
         --linux-libc <glibc|musl|bionic>  Linux C ABI (glibc default; experimental musl/Bionic).
         --xcode-project <new directory>   Export CMake and configure an immediately usable .xcodeproj on macOS.
         --apple-sdk <version>             Select an installed Apple SDK version. Otherwise use the selected Xcode default.
-        --apple-output <product>          executable (macOS default), app (iOS default), dylib or static.
-        --apple-entry <mode>              managed Main owns lifecycle, or console (UIKit host, portable iOS default).
+        --apple-output <product>          executable (macOS default), app (other Apple platforms), dylib or static.
+        --apple-entry <mode>              managed Main owns lifecycle, or console (native Apple host).
         --apple-sdk-project <csproj>      Build a trusted .NET 11 Apple SDK app and import its native bindings.
         --apple-configuration <name>      Apple SDK project build configuration (default Release).
         --apple-tfm <framework>           Apple SDK project TFM for a multi-target project.
@@ -135,7 +137,7 @@ internal sealed class Arguments
         --uwp-manifest <file|@property>  Custom UWP manifest, or an evaluated MSBuild property containing its path.
         --uwp-assets <dir|@property>     Additional package Assets directory for a custom UWP build.
         --uwp-resources <path|@property> Custom .resw directory or list of relative .resw files for MakePRI.
-        --abi <Apple ABI>                 iOS device or simulator, or a complete Apple RID such as iossimulator-x64.
+        --abi <Apple ABI>                 device or simulator, or a complete Apple RID such as iossimulator-x64.
         --abi <Android ABI>               armeabi-v7a, arm64-v8a, x86 or x86_64. Android Studio defaults to all four.
                                          Experimental riscv64 needs a matching pack, invariant mode and API 35+.
         --min-os <version>                Apple deployment target (macOS 14.0, iOS 15.0), Windows version,
@@ -492,6 +494,8 @@ internal sealed class Arguments
             if (result.Input.Length != 0 || AppleTarget.SystemFor(platform) == null
                 || !Path.GetExtension(appleProject).Equals(".csproj", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("--apple-sdk-project requires a trusted .csproj and an explicit Apple platform, without another input.");
+            if (AppleTarget.SystemFor(platform) is TargetSystem.VisionOS or TargetSystem.WatchOS)
+                throw new ArgumentException("visionOS and watchOS use a portable net11.0 assembly and native host, without --apple-sdk-project.");
             result.Input = appleProject;
             result.AppleProject = new AppleSdkProject(appleProject, appleConfiguration ?? "Release", appleTfm, invariant, predefined, id);
             result.ExplicitMinimum = minimum != null;
@@ -513,7 +517,7 @@ internal sealed class Arguments
             : OperatingSystem.IsMacOS() ? "macos" : throw new PlatformNotSupportedException("Use a Windows, Linux or macOS .NET 11 host.");
         bool isApple = !android && AppleTarget.SystemFor(platform ?? host) != null;
         if (!isApple && (apple.Specified || result.AppleProject != null))
-            throw new ArgumentException("Apple options require --platform macos or ios.");
+            throw new ArgumentException("Apple options require an Apple --platform.");
         result.LegacyAndroid = ndk == AndroidProject.LegacyRevision;
         if (result.LegacyAndroid && (result.Sdk != null || result.Activity != null || result.AndroidWindow))
             throw new NotSupportedException("Android NDK r16b currently supports the console and external library hosts.");
@@ -539,7 +543,8 @@ internal sealed class Arguments
             if (!isApple && os != "android" && architecture is null or "auto") architecture = "x64";
             if (isApple && architecture is null or "auto" && OperatingSystem.IsMacOS() &&
                 System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.X64 &&
-                (os is "macos" or "osx" or "iossimulator" || abi == "simulator") && abi?.Contains('-') != true)
+                AppleTarget.SystemFor(os) != TargetSystem.VisionOS &&
+                (os is "macos" or "osx" or "maccatalyst" || os.EndsWith("simulator", StringComparison.Ordinal) || abi == "simulator") && abi?.Contains('-') != true)
                 architecture = "x64";
             if (windowsSdk == null && model?.ToLowerInvariant() is "uwp" or "uap")
                 windowsSdk = WindowsPackage.InstalledSdk(architecture!);
@@ -721,11 +726,11 @@ internal sealed class Arguments
             if (!InvariantGlobalization)
                 throw new NotSupportedException("Packaged Windows applications currently require --invariant-globalization true.");
         }
-        if (Profile.System == TargetSystem.IOS && !InvariantGlobalization)
+        if (Profile.IsApple && Profile.System != TargetSystem.MacOS && !InvariantGlobalization)
         {
             const string hybrid = "System.Globalization.Hybrid";
             if (FeatureSwitches.TryGetValue(hybrid, out bool enabled) && !enabled)
-                throw new ArgumentException("iOS requires hybrid globalization or --invariant-globalization true.");
+                throw new ArgumentException($"{Profile.Platform} requires hybrid globalization or --invariant-globalization true.");
             FeatureSwitches[hybrid] = true;
         }
         _ = StackTraceSupport;

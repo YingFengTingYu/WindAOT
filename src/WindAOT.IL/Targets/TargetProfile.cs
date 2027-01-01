@@ -2,11 +2,11 @@ using System.Globalization;
 
 namespace Dn2Cpp;
 
-internal enum TargetSystem { Windows, Linux, Android, MacOS, IOS }
+internal enum TargetSystem { Windows, Linux, Android, MacOS, IOS, MacCatalyst, TvOS, VisionOS, WatchOS }
 internal enum TargetCpu
 {
     Auto, X86, X64, Arm32, Arm64, Ppc64, Ppc64le, Armv5, Mips, Mips64,
-    Armv6, RiscV32, RiscV64, Ppc32, Mips32, Mips32le, Mips64le, S390x, LoongArch64, Sparc64, Sh4, LoongArch32
+    Armv6, RiscV32, RiscV64, Ppc32, Mips32, Mips32le, Mips64le, S390x, LoongArch64, Sparc64, Sh4, LoongArch32, Armv7k, Arm64_32
 }
 internal enum ByteOrder { Toolchain, Little, Big }
 
@@ -103,11 +103,17 @@ internal sealed record AppleTarget(string SdkName, string? SdkVersion, string Na
     string RidOS, string CMakeSystem, int MachPlatform, bool Simulator)
 {
     internal string Sdk => SdkName + SdkVersion;
+    internal bool MacBundle => MachPlatform is 1 or 6;
+    internal bool HasWorkload => MachPlatform is 1 or 2 or 3 or 6 or 7 or 8;
 
     internal static TargetSystem? SystemFor(string? platform) => platform switch
     {
         "osx" or "macos" => TargetSystem.MacOS,
         "ios" or "iossimulator" => TargetSystem.IOS,
+        "maccatalyst" => TargetSystem.MacCatalyst,
+        "tvos" or "tvossimulator" => TargetSystem.TvOS,
+        "visionos" or "visionossimulator" => TargetSystem.VisionOS,
+        "watchos" or "watchossimulator" => TargetSystem.WatchOS,
         _ => null
     };
 
@@ -148,6 +154,10 @@ internal sealed class TargetProfile
         TargetSystem.Android => "android",
         TargetSystem.MacOS => "macos",
         TargetSystem.IOS => "ios",
+        TargetSystem.MacCatalyst => "maccatalyst",
+        TargetSystem.TvOS => "tvos",
+        TargetSystem.VisionOS => "visionos",
+        TargetSystem.WatchOS => "watchos",
         _ => throw new InvalidOperationException()
     };
     internal string Architecture => Cpu switch
@@ -155,6 +165,7 @@ internal sealed class TargetProfile
         TargetCpu.Auto => "auto",
         TargetCpu.X86 => "x86", TargetCpu.X64 => "x64",
         TargetCpu.Arm32 => "arm32", TargetCpu.Arm64 => "arm64",
+        TargetCpu.Armv7k => "armv7k", TargetCpu.Arm64_32 => "arm64_32",
         TargetCpu.Ppc64 => "ppc64", TargetCpu.Ppc64le => "ppc64le", TargetCpu.Ppc32 => "ppc32",
         TargetCpu.Armv6 => "armv6", TargetCpu.RiscV32 => "riscv32", TargetCpu.RiscV64 => "riscv64",
         TargetCpu.Mips32 => "mips32", TargetCpu.Mips32le => "mips32le", TargetCpu.S390x => "s390x",
@@ -165,7 +176,7 @@ internal sealed class TargetProfile
     internal int? PointerBits => Cpu switch
     {
         TargetCpu.Auto => null,
-        TargetCpu.X86 or TargetCpu.Arm32 or TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Armv6
+        TargetCpu.X86 or TargetCpu.Arm32 or TargetCpu.Armv7k or TargetCpu.Arm64_32 or TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Armv6
             or TargetCpu.RiscV32 or TargetCpu.Ppc32 or TargetCpu.Mips32 or TargetCpu.Mips32le or TargetCpu.Sh4 or TargetCpu.LoongArch32 => 32,
         _ => 64
     };
@@ -189,7 +200,7 @@ internal sealed class TargetProfile
     // Linux ports have a process RID but no .NET 11 Architecture enum value.
     internal int ArchitectureCode => Cpu switch
     {
-        TargetCpu.X86 => 0, TargetCpu.X64 => 1, TargetCpu.Arm32 => 2, TargetCpu.Arm64 => 3,
+        TargetCpu.X86 => 0, TargetCpu.X64 => 1, TargetCpu.Arm32 or TargetCpu.Armv7k => 2, TargetCpu.Arm64 or TargetCpu.Arm64_32 => 3,
         TargetCpu.S390x => 5, TargetCpu.LoongArch64 => 6, TargetCpu.Armv6 => 7,
         TargetCpu.Ppc64le => 8, TargetCpu.RiscV64 => 9,
         TargetCpu.Armv5 when System == TargetSystem.Linux => 2,
@@ -203,7 +214,7 @@ internal sealed class TargetProfile
         TargetSystem.Windows => "windows",
         TargetSystem.Linux => Libc,
         TargetSystem.Android => "android-api",
-        TargetSystem.MacOS or TargetSystem.IOS => "apple-deployment-target",
+        _ when IsApple => "apple-deployment-target",
         _ => throw new InvalidOperationException()
     };
     internal string RidOS => System == TargetSystem.Windows ? "win" : Apple?.RidOS ?? Platform;
@@ -227,7 +238,7 @@ internal sealed class TargetProfile
         Libc = system switch
         {
             TargetSystem.Windows => "windows-crt", TargetSystem.Android => "bionic",
-            TargetSystem.MacOS or TargetSystem.IOS => "libSystem", _ => linuxLibc ?? "glibc"
+            _ when apple != null => "libSystem", _ => linuxLibc ?? "glibc"
         };
         Windows = windows;
         Apple = apple;
@@ -312,73 +323,100 @@ internal sealed class TargetProfile
         string? minimum, string? sdk)
     {
         bool mac = system == TargetSystem.MacOS;
-        bool simulator = platform == "iossimulator";
+        bool catalyst = system == TargetSystem.MacCatalyst;
+        bool simulator = platform.EndsWith("simulator", StringComparison.Ordinal);
+        string family = simulator ? platform[..^"simulator".Length] : platform;
         static string? CpuName(string? name) => name switch
         {
             "x86_64" => "x64", "i386" => "x86", "arm" or "armv7" => "arm32", _ => name
         };
         architecture = CpuName(architecture);
-        // Accept standard .NET RIDs as well as the exported ABI in --abi.
+        // Accept complete RIDs and round-trip the native ABI in windaot.json.
+        // Never infer the platform from the CPU in an explicitly selected RID.
         if (abi != null && abi.Contains('-'))
         {
             string[] parts = abi.Split('-', 2);
-            abi = parts[0] switch
-            {
-                "osx" or "macos" when mac => "macos",
-                "ios" when !mac => "device",
-                "iossimulator" when !mac => "simulator",
-                _ => throw new ArgumentException($"Invalid ABI '{abi}' for {platform}.")
-            };
+            if (AppleTarget.SystemFor(parts[0]) != system)
+                throw new ArgumentException($"Invalid ABI '{abi}' for {platform}.");
+            abi = mac || catalyst ? parts[0] :
+                parts[0].EndsWith("simulator", StringComparison.Ordinal) ? "simulator" : "device";
             string cpuName = CpuName(parts[1])!;
             if (cpuName is "" or "auto" || (architecture is not (null or "auto") && architecture != cpuName))
                 throw new ArgumentException("The Apple ABI and --target must select the same CPU.");
             architecture = cpuName;
         }
         if (architecture is null or "auto") architecture = "arm64";
-        if (mac)
+        if (mac || catalyst)
         {
-            if (abi is not (null or "macos" or "osx"))
-                throw new ArgumentException("macOS has no device/simulator ABI. Use --target x64 or arm64.");
+            if (abi != null && AppleTarget.SystemFor(abi) != system)
+                throw new ArgumentException($"{platform} has no device/simulator ABI. Use --target x64 or arm64.");
         }
         else
         {
             if (abi is not (null or "device" or "simulator") || simulator && abi == "device")
-                throw new ArgumentException("Use --platform ios with --abi device or simulator.");
+                throw new ArgumentException($"Use --platform {family} with --abi device or simulator.");
             simulator |= abi == "simulator" || abi == null && architecture == "x64";
         }
 
-        (TargetCpu cpu, string native, string isa, string defaultMinimum, string earliest) =
-            (mac, simulator, architecture) switch
-            {
-                (true, _, "x64") => (TargetCpu.X64, "x86_64", "x86-64", "14.0", "10.5"),
-                (true, _, "arm64") => (TargetCpu.Arm64, "arm64", "armv8-a", "14.0", "11.0"),
-                (false, true, "x64") => (TargetCpu.X64, "x86_64", "x86-64", "15.0", "7.0"),
-                (false, true, "arm64") => (TargetCpu.Arm64, "arm64", "armv8-a", "15.0", "14.0"),
-                (false, false, "arm64") => (TargetCpu.Arm64, "arm64", "armv8-a", "15.0", "7.0"),
-                // These historical profiles require an ILP32 BCL, matching
-                // external PAL archives and an SDK still targeting this CPU.
-                (true, _, "x86") => (TargetCpu.X86, "i386", "i386", "10.9", "10.4"),
-                (false, false, "arm32") => (TargetCpu.Arm32, "armv7", "armv7-a", "8.0", "3.0"),
-                (false, false, "armv6") => (TargetCpu.Armv6, "armv6", "armv6", "4.2", "1.0"),
-                _ => throw new ArgumentException($"Unsupported {platform} {(simulator ? "simulator " : "")}target '{architecture}'.")
-            };
+        // Defaults match the normal pack/toolchain. Earlier deployments are
+        // allowed with a compatible SDK, PAL and application host.
+        (string defaultMinimum, string earliest) = (system, simulator, architecture) switch
+        {
+            (TargetSystem.MacOS, _, "x64") => ("14.0", "10.5"),
+            (TargetSystem.MacOS, _, "arm64") => ("14.0", "11.0"),
+            (TargetSystem.IOS, true, "x64") => ("15.0", "7.0"),
+            (TargetSystem.IOS, true, "arm64") => ("15.0", "14.0"),
+            (TargetSystem.IOS, false, "arm64") => ("15.0", "7.0"),
+            (TargetSystem.MacCatalyst, _, "x64") => ("17.0", "13.1"),
+            (TargetSystem.MacCatalyst, _, "arm64") => ("17.0", "14.0"),
+            (TargetSystem.TvOS, true, "arm64") => ("15.0", "14.0"),
+            (TargetSystem.TvOS, true, "x64") or (TargetSystem.TvOS, false, "arm64") => ("15.0", "9.0"),
+            (TargetSystem.VisionOS, _, "arm64") => ("1.0", "1.0"),
+            (TargetSystem.WatchOS, true, "x86") => ("2.0", "2.0"),
+            (TargetSystem.WatchOS, true, "arm64") => ("9.0", "7.0"),
+            (TargetSystem.WatchOS, true, "x64") => ("9.0", "2.0"),
+            (TargetSystem.WatchOS, false, "arm64") => ("26.0", "26.0"),
+            (TargetSystem.WatchOS, false, "arm64_32") => ("9.0", "5.0"),
+            (TargetSystem.WatchOS, false, "armv7k") => ("8.0", "2.0"),
+            (TargetSystem.MacOS, _, "x86") => ("10.9", "10.4"),
+            (TargetSystem.IOS, false, "arm32") => ("8.0", "3.0"),
+            (TargetSystem.IOS, false, "armv6") => ("4.2", "1.0"),
+            _ => throw new ArgumentException($"Unsupported {family} {(simulator ? "simulator " : "")}target '{architecture}'.")
+        };
+        (TargetCpu cpu, string native, string isa) = architecture switch
+        {
+            "x64" => (TargetCpu.X64, "x86_64", "x86-64"),
+            "arm64" => (TargetCpu.Arm64, "arm64", "armv8-a"),
+            "arm64_32" => (TargetCpu.Arm64_32, "arm64_32", "armv8-a"),
+            "armv7k" => (TargetCpu.Armv7k, "armv7k", "armv7k"),
+            "arm32" => (TargetCpu.Arm32, "armv7", "armv7-a"),
+            "armv6" => (TargetCpu.Armv6, "armv6", "armv6"),
+            "x86" => (TargetCpu.X86, "i386", "i386"),
+            _ => throw new InvalidOperationException()
+        };
         minimum ??= defaultMinimum;
         var version = AppleTarget.VersionNumber(minimum, "--min-os");
-        if (version < Version.Parse(earliest) || cpu == TargetCpu.X86 && version >= new Version(10, 15)
-            || cpu == TargetCpu.Arm32 && version.Major >= 11 || cpu == TargetCpu.Armv6 && version.Major >= 5)
+        if (version < Version.Parse(earliest) || mac && cpu == TargetCpu.X86 && version >= new Version(10, 15)
+            || cpu == TargetCpu.Arm32 && version.Major >= 11 || cpu == TargetCpu.Armv6 && version.Major >= 5
+            || cpu == TargetCpu.Armv7k && version.Major >= 9)
             throw new ArgumentException($"Unsupported --min-os {minimum} for {platform} {native}.");
         if (sdk != null && version > AppleTarget.VersionNumber(sdk, "--apple-sdk"))
             throw new ArgumentException($"The Apple SDK {sdk} is older than the deployment target {minimum}.");
 
-        AppleTarget apple = (system, simulator) switch
+        (string sdkName, string cmake, int mach) = system switch
         {
-            (TargetSystem.MacOS, false) => new("macosx", sdk, native, "osx", "Darwin", 1, false),
-            (TargetSystem.IOS, false) => new("iphoneos", sdk, native, "ios", "iOS", 2, false),
-            (TargetSystem.IOS, true) => new("iphonesimulator", sdk, native, "iossimulator", "iOS", 7, true),
-            _ => throw new ArgumentException($"Unsupported Apple SDK for {platform}.")
+            TargetSystem.MacOS => ("macosx", "Darwin", 1),
+            TargetSystem.MacCatalyst => ("macosx", "Darwin", 6),
+            TargetSystem.IOS => simulator ? ("iphonesimulator", "iOS", 7) : ("iphoneos", "iOS", 2),
+            TargetSystem.TvOS => simulator ? ("appletvsimulator", "tvOS", 8) : ("appletvos", "tvOS", 3),
+            TargetSystem.VisionOS => simulator ? ("xrsimulator", "visionOS", 12) : ("xros", "visionOS", 11),
+            TargetSystem.WatchOS => simulator ? ("watchsimulator", "watchOS", 9) : ("watchos", "watchOS", 4),
+            _ => throw new InvalidOperationException()
         };
+        string ridOS = mac ? "osx" : simulator ? family + "simulator" : family;
+        var apple = new AppleTarget(sdkName, sdk, native, ridOS, cmake, mach, simulator);
         return new TargetProfile(system, cpu,
-            (mac ? "macos" : apple.RidOS) + "-" + native, isa, minimum, apple: apple);
+            (mac ? "macos" : ridOS) + "-" + native, isa, minimum, apple: apple);
     }
 
     private static TargetProfile Android(string? architecture, string? abi, string? minOS)

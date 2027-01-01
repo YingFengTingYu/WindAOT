@@ -69,7 +69,7 @@ public static class TranspileDriver
     /// initialize on the first unmanaged entry and have no application lifecycle.</summary>
     public static int RunAppleHost(TranspileOptions options, bool library, out string? runtimePackVersion)
     {
-        if (options.TargetOS is not ("macos" or "ios") || options.TargetFrameworkPaths == null)
+        if (AppleTarget.SystemFor(options.TargetOS) == null || options.TargetFrameworkPaths == null)
             throw new ArgumentException("An Apple host requires a target Apple framework.");
         var backend = new ConsoleBackend { CustomNativeMain = !library, NativeLibrary = library };
         return Run(options with { Backend = backend }, out runtimePackVersion);

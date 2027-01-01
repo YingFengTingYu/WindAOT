@@ -52,7 +52,7 @@ internal sealed partial class Compilation
         // the C++ runtime. CoreLib's managed P/Invoke list cannot see them.
         if (!InvariantGlobalization)
         {
-            string[] localeImports = _targetOS == "ios"
+            string[] localeImports = _targetOS != "osx"
                 ? ["IsPredefinedLocaleNative", "GetLocaleInfoStringNative", "ChangeCaseInvariantNative",
                    "CompareStringNative", "GetSortKeyNative"]
                 : ["LoadICU", "GetLocaleName", "IsPredefinedLocale", "GetLocaleInfoString", "ChangeCaseInvariant",
