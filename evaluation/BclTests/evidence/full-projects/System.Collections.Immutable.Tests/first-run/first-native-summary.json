@@ -1,0 +1,353 @@
+{
+  "reference": {
+    "counts": {
+      "name": "System.Collections.Immutable.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "08:30:16",
+      "total": "22686",
+      "passed": "22686",
+      "failed": "0",
+      "skipped": "0",
+      "time": "268.673",
+      "errors": "0"
+    },
+    "sha256": "5ac72213758d0b335b1c445a999400913332efb8dffa9d2d8ba0996c5fb36aa2"
+  },
+  "native": {
+    "counts": {
+      "name": "System.Collections.Immutable.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "09:00:04",
+      "total": "22484",
+      "passed": "22364",
+      "failed": "120",
+      "skipped": "0",
+      "time": "123.861",
+      "errors": "0"
+    },
+    "sha256": "27841631c3a5ab37e5e22f9938af197a41fdab6fbd4eca092541a0c15e0b323c"
+  },
+  "missing_method_cases": [
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_HttpStatusCode_byte",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_HttpStatusCode_byte",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_nint_nint",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_nint_nint",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenSet_Generic_Tests_int",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenSet_Generic_Tests_SimpleNonComparableStruct",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_string_string_Default",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_string_string_Default",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_SimpleStruct_int",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_SimpleStruct_int",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_short_short",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_short_short",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_ulong_ulong",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_ulong_ulong",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArray_Generic_Int_Tests",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_ValueTupleSimpleNonComparableStruct_int",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_ValueTupleSimpleNonComparableStruct_int",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_SimpleClass_SimpleClass",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_SimpleClass_SimpleClass",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_string_string_OrdinalIgnoreCase",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_string_string_OrdinalIgnoreCase",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_sbyte_sbyte",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_sbyte_sbyte",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_string_string_NonDefault",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_string_string_NonDefault",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_nuint_nuint",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_nuint_nuint",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_NonGeneric_Tests",
+      "method": "ICollection_NonGeneric_CopyTo_NonZeroLowerBound",
+      "count": 2
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenSet_Generic_Tests_string_OrdinalIgnoreCase",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_string_string_Ordinal",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_string_string_Ordinal",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenSet_Generic_Tests_SimpleClass",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_Null",
+      "count": 53
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_Dictionary",
+      "count": 24
+    },
+    {
+      "type": "System.Collections.Tests.DebugView_Tests",
+      "method": "TestDebuggerAttributes_List",
+      "count": 28
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenSet_Generic_Tests_string_Ordinal",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenSet_Generic_Tests_ValueTupleSimpleNonComparableStruct",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenSet_NonGeneric_Tests",
+      "method": "ICollection_NonGeneric_CopyTo_NonZeroLowerBound",
+      "count": 2
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenSet_Generic_Tests_string_Default",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenSet_Generic_Tests_string_NonDefault",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_uint_uint",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_uint_uint",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_int_int",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_int_int",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenSet_Generic_Tests_ulong",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenSet_Generic_Tests_SimpleStruct",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArray_NonGeneric_Tests",
+      "method": "ICollection_NonGeneric_CopyTo_NonZeroLowerBound",
+      "count": 2
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_NonContiguousFromZeroEnum_byte",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_NonContiguousFromZeroEnum_byte",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_SimpleNonComparableStruct_int",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_SimpleNonComparableStruct_int",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_ContiguousFromZeroEnum_byte",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_ContiguousFromZeroEnum_byte",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_byte_byte",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_byte_byte",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_ushort_ushort",
+      "method": "ICollection_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Frozen.Tests.FrozenDictionary_Generic_Tests_ushort_ushort",
+      "method": "IDictionary_Generic_Remove_ReferenceRemovedFromCollection",
+      "count": 1
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayTest",
+      "method": "EnumeratorTraversalNull",
+      "count": 3
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayTest",
+      "method": "ContainsNull",
+      "count": 2
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayTest",
+      "method": "Sort",
+      "count": 31
+    },
+    {
+      "type": "System.Collections.Immutable.Tests.ImmutableArrayTest",
+      "method": "DebuggerAttributesValid_AdditionalCases",
+      "count": 4
+    }
+  ],
+  "failure_classification": {
+    "test_platform_detection_metadata": 91,
+    "library_private_reflection_metadata": 26,
+    "generic_instantiation": 2,
+    "null_reference": 1
+  },
+  "input_sha256": "53f5f075bffb0142f7e8b87e19703826e71e76e76748afa482f95a466a97ae3b",
+  "native_elf_sha256": "d446c0cd088f67340b52cd00794a0b5801e125f32b6ffa0bb071180ac29d8085",
+  "native_passes": 22364,
+  "native_failed": 120,
+  "missing_cases": 202,
+  "note": "First run: not a complete match. Difference sources include test metadata, private reflection, closed generic instantiation; follow-up required."
+}
