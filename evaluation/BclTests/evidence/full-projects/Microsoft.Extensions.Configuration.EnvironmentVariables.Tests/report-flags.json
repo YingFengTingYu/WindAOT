@@ -1,0 +1,37 @@
+{
+  "project": "src/libraries/Microsoft.Extensions.Configuration.EnvironmentVariables/tests/Microsoft.Extensions.Configuration.EnvironmentVariables.Tests.csproj",
+  "reference": {
+    "name": "Microsoft.Extensions.Configuration.EnvironmentVariables.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "09:00:58",
+    "total": "56",
+    "passed": "56",
+    "failed": "0",
+    "skipped": "0",
+    "time": "1.043",
+    "errors": "0"
+  },
+  "native": {
+    "name": "Microsoft.Extensions.Configuration.EnvironmentVariables.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "10:02:02",
+    "total": "56",
+    "passed": "56",
+    "failed": "0",
+    "skipped": "0",
+    "time": "0.380",
+    "errors": "0"
+  },
+  "method_multiplicity_status_match": true,
+  "state": "native_match",
+  "compiler": "compiler-parameterflags2",
+  "tested_patch_main": "d4f66e38ca27dfea75895db9b6d66bdca90bc7be",
+  "input_sha256": "f2a6bdc753099c28373d6c6674f4ef584277b3f0440295a137e6f24efaef95d5",
+  "elf_sha256": "3ffc43e6ded7053efa666872dc7a31b3ad75170daa1a8a12dbd9b247656de2f8",
+  "reference_xml_sha256": "61b7f16f24405359cb7d1c828182b76d2bbfb67a3b3505b53595b3cba57ff95a",
+  "native_xml_sha256": "64fe98d75f23f5c5846725dbe909bfeb29f8a8a3caa8410ac49eda9f3022cfb7"
+}
