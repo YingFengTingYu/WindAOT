@@ -419,6 +419,24 @@ internal sealed partial class MethodCompiler
         _callIsVirtual = isCallvirt;
         if (_unsupportedAlignedEdges is not null && TryEmitUnsupportedAlignedEdge(insn)) return;
         var handle = SRME.EntityHandle(insn.Token);
+        // The locked BCL uses this probe to select CNG pseudo handles.
+        // Store 8.x uses the WinRT provider, even on newer hosts. Neither
+        // pseudo handles nor AnalyticsInfo are available in the 8.x SDK.
+        if (_c.WindowsAppModel == "store" && !isCallvirt && _method.Name == ".cctor"
+            && _module.IsTargetFramework && _module.AssemblyName == "System.Security.Cryptography"
+            && handle.Kind == HandleKind.MemberReference
+            && _reader.GetMemberReference((MemberReferenceHandle)handle) is var probe
+            && _reader.StringComparer.Equals(probe.Name, "IsWindowsVersionAtLeast")
+            && _c.MemberRefParentTypeName(_module, (MemberReferenceHandle)handle) == "System.OperatingSystem"
+            && RawSignatureProvider.TypeDefinitionName(_reader,
+                _reader.GetMethodDefinition(_method.Handle).GetDeclaringType()) == "Interop+BCrypt"
+            && _reader.GetBlobBytes(probe.Signature).AsSpan().SequenceEqual(
+                new byte[] { 0, 4, 2, 8, 8, 8, 8 })) // static bool(int, int, int, int)
+        {
+            for (int i = 0; i < 4; ++i) Pop();
+            Push(StackKind.I4, "int32_t", "0");
+            return;
+        }
         TaintCanonicalVectorOperation(handle, includeFixed: true);
         if (_constrained?.Class is { } vectorReceiver) TaintCanonicalVectorOwner(vectorReceiver);
         PrepareCallOwner(handle);

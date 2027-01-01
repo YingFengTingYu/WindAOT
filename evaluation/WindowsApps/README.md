@@ -142,6 +142,8 @@ Direct3D 构建使用目标 SDK 的 `fxc.exe` 预编译着色器。用上面的 
 
 UWP 的 HTTP 和 HTTPS 使用 Windows 原生传输。构建 SDK 和最低系统都达到 10.0.20348.0 时选用 WinHTTP，其他 UWP 目标使用 Windows.Web.Http。[本机回环测试](Http/check.py) 分别验证两种传输的流式读写、中止、重定向、策略和不受信任的证书。用 Store CRT 对同一对象做链接检查，实际请求由桌面进程执行。测试没有添加回环豁免，也没有验证 AppContainer 内的网络能力。
 
+Windows Store 8.0 和 8.1 使用 [StreamSocket 后端](../../src/WindAOT/templates/windows/StoreHttp.cpp)。在 Windows x64 主机运行 `py -3 -B evaluation/WindowsApps/Http/store.py` 可测试本地 HTTP/1.0 和 HTTP/1.1、请求和响应分块、上传流量控制、尾标、取消和不受信任的 TLS 证书。测试使用桌面进程和本地临时服务器。要验证应用本身能否联网，请另用 [托管 HttpClient 探针](Http/Managed/README.md) 构建并运行声明了 `internetClient` 能力的 AppX。目标设备上的网络策略及操作系统 TLS 支持仍会影响结果。
+
 [WindAOT.Windows](../../src/WindAOT.Windows) 提供 HSTRING 和接口所有权操作。[探针](Managed/Program.cs) 演示 WinRTMethod、Cdecl 原始导入、HRESULT 和尾置返回指针。指定 `--winmd` 后，转换器读取原始接口、IID、重载名和槽位，校验静态导入并生成 QueryInterface 和调用代码。构建会核对 SDK 元数据哈希。项目记录保留在 `windaot.json`，工具链和 PE 导入核查记录在 `toolchain.json` 与 `package.json`。
 
 [数组探针](Arrays/Program.cs) 使用未投影的 [WinMD 方法签名](https://learn.microsoft.com/en-us/uwp/winrt-cref/winmd-files) 和 [WinRT 类型系统](https://learn.microsoft.com/en-us/uwp/winrt-cref/winrt-type-system)。支持标量、32 位枚举、HSTRING、非泛型接口、对象句柄和这些元素的一维数组。签名还原省略的数组长度，独立判断显式 out 参数和方法返回值。

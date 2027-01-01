@@ -278,8 +278,20 @@ extern "C" uint32_t WINAPI windaot_GetLongPathNameW(void* input, void* buffer, u
     catch (...) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return 0; }
 }
 
-// CoreLib uses fixed LocalAlloc / LocalFree pairs and a LocalFree-owned
-// FormatMessage result. Use one allocator for all three operations. Never
+// Store 8.x has no process environment to expand. Unresolved %NAME% tokens
+// remain literal. Both the required and written counts include the NUL.
+extern "C" uint32_t WINAPI windaot_ExpandEnvironmentStringsW(void* input, void* output, uint32_t capacity)
+{
+    if (!input || (!output && capacity)) { SetLastError(ERROR_INVALID_PARAMETER); return 0; }
+    size_t length = wcslen(static_cast<const wchar_t*>(input));
+    if (length >= MAXDWORD) { SetLastError(ERROR_ARITHMETIC_OVERFLOW); return 0; }
+    uint32_t required = static_cast<uint32_t>(length) + 1;
+    if (capacity >= required) memmove(output, input, required * sizeof(wchar_t));
+    return required;
+}
+
+// CoreLib uses fixed LocalAlloc blocks and a LocalFree-owned FormatMessage
+// result. Use the same heap for allocation, resizing and release. Never
 // ask FormatMessageW to allocate a buffer in the Store API partition.
 extern "C" intptr_t WINAPI windaot_LocalAlloc(uint32_t flags, uintptr_t size)
 {
@@ -287,6 +299,20 @@ extern "C" intptr_t WINAPI windaot_LocalAlloc(uint32_t flags, uintptr_t size)
     void* memory = HeapAlloc(GetProcessHeap(), flags ? HEAP_ZERO_MEMORY : 0, size);
     if (!memory) SetLastError(ERROR_NOT_ENOUGH_MEMORY);
     return reinterpret_cast<intptr_t>(memory);
+}
+
+extern "C" intptr_t WINAPI windaot_LocalReAlloc(intptr_t memory, uintptr_t size, uint32_t flags)
+{
+    // Marshal.ReAllocHGlobal passes LMEM_MOVEABLE to allow relocation of
+    // its fixed block. It still receives a pointer, never a movable handle.
+    constexpr uint32_t moveable = 2, zeroInit = 0x40;
+    if (flags & ~(moveable | zeroInit)) return unsupported();
+    if (!memory) { SetLastError(ERROR_INVALID_HANDLE); return 0; }
+    DWORD options = (flags & moveable) ? 0 : HEAP_REALLOC_IN_PLACE_ONLY;
+    if (flags & zeroInit) options |= HEAP_ZERO_MEMORY;
+    void* block = HeapReAlloc(GetProcessHeap(), options, reinterpret_cast<void*>(memory), size);
+    if (!block) SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+    return reinterpret_cast<intptr_t>(block);
 }
 
 extern "C" intptr_t WINAPI windaot_LocalFree(intptr_t memory)
@@ -327,9 +353,28 @@ extern "C" int32_t WINAPI windaot_FormatMessageW(int32_t flags, intptr_t source,
     }
 }
 
-// No thread error mode, device controls or desktop overlapped I/O on
+// The registry APIs return their error directly. Do not open a desktop
+// registry handle or expose a successful empty query in an AppContainer.
+extern "C" int32_t WINAPI windaot_RegCloseKey(intptr_t) { return ERROR_ACCESS_DENIED; }
+extern "C" int32_t WINAPI windaot_RegOpenKeyExW(intptr_t, void*, int32_t, int32_t, void* result)
+{
+    if (result) *static_cast<intptr_t*>(result) = 0;
+    return ERROR_ACCESS_DENIED;
+}
+extern "C" int32_t WINAPI windaot_RegEnumKeyExW(intptr_t, int32_t, void*, void*, void*, void*, void*, void*)
+{
+    return ERROR_ACCESS_DENIED;
+}
+extern "C" int32_t WINAPI windaot_RegQueryValueExW(intptr_t, void*, void*, void*, void*, void*)
+{
+    return ERROR_ACCESS_DENIED;
+}
+
+// No mount points, thread handles, device controls or desktop overlapped I/O on
 // this partition. Report the API's failure result instead of importing
 // forbidden desktop symbols. No threadpool I/O handle can be created.
+extern "C" int32_t WINAPI windaot_DeleteVolumeMountPointW(void*) { return unsupported(); }
+extern "C" intptr_t WINAPI windaot_OpenThread(int32_t, int32_t, int32_t) { return unsupported(); }
 extern "C" int32_t WINAPI windaot_SetThreadErrorMode(uint32_t, void*) { return unsupported(); }
 extern "C" int32_t WINAPI windaot_CancelIoEx(intptr_t, void*) { return unsupported(); }
 extern "C" int32_t WINAPI windaot_GetOverlappedResult(intptr_t, void*, void*, int32_t) { return unsupported(); }
@@ -338,6 +383,10 @@ extern "C" int32_t WINAPI windaot_DeviceIoControl(intptr_t, uint32_t, void*, uin
     return unsupported();
 }
 extern "C" intptr_t WINAPI windaot_CreateThreadpoolIo(intptr_t, void*, intptr_t, intptr_t) { return unsupported(); }
+extern "C" void WINAPI windaot_StartThreadpoolIo(intptr_t)
+{
+    dn2cpp_throw_platform_not_supported("Thread-pool I/O is unavailable to 8.x apps.");
+}
 extern "C" void WINAPI windaot_CancelThreadpoolIo(intptr_t)
 {
     dn2cpp_throw_platform_not_supported("Thread-pool I/O is unavailable to 8.x apps.");

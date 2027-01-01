@@ -5904,6 +5904,37 @@ struct Dn2CppThreadSync
     std::mutex m;
     Dn2CppWaitCondition cv;
     bool done;
+#if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
+    // The Store CRT backs timed condition waits with WinRT timers. Cancelling
+    // a timer during notify_all can call back into the blocked CoreWindow STA.
+    // Use an OS condition for timed joins only. Untimed joins still participate
+    // in entry-thread parking and scheduler wakeups through cv.
+    SRWLOCK timedLock = SRWLOCK_INIT;
+    CONDITION_VARIABLE timedDone = CONDITION_VARIABLE_INIT;
+
+    bool wait_done_until(std::unique_lock<std::mutex>& lock,
+                         std::chrono::steady_clock::time_point deadline)
+    {
+        using namespace std::chrono;
+        while (!done)
+        {
+            auto now = steady_clock::now();
+            if (now >= deadline) return false;
+            auto timeout = duration_cast<milliseconds>(deadline - now).count();
+            DWORD delay = timeout < 1 ? 1 : timeout >= INFINITE ? INFINITE - 1 : static_cast<DWORD>(timeout);
+            dn2cpp_gc_wait([&] {
+                // Hold timedLock across releasing the predicate lock and
+                // entering the wait so completion cannot miss the waiter.
+                AcquireSRWLockExclusive(&timedLock);
+                lock.unlock();
+                SleepConditionVariableSRW(&timedDone, &timedLock, delay, 0);
+                ReleaseSRWLockExclusive(&timedLock);
+            });
+            lock.lock();
+        }
+        return true;
+    }
+#endif
     std::thread* handle = nullptr;
 #if defined(__APPLE__)
     pthread_t attached = nullptr; // borrowed until the native thread exits
@@ -6059,6 +6090,11 @@ static void dn2cpp_thread_signal_done(Dn2CppThread* t, bool abortPending = false
         std::lock_guard<std::mutex> lk(s->m);
         s->done = true;
     }
+#if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
+    AcquireSRWLockExclusive(&s->timedLock);
+    WakeAllConditionVariable(&s->timedDone);
+    ReleaseSRWLockExclusive(&s->timedLock);
+#endif
     s->cv.notify_all();
     // An attachment has no std::thread to reap. Its initial reference belongs
     // to the exiting thread, whereas a dedicated pool waiter's belongs to the list.
@@ -6575,7 +6611,11 @@ int32_t dn2cpp_pool_waiters_quiesce(std::chrono::steady_clock::time_point deadli
         std::unique_lock<std::mutex> lock(s->m);
         if (infinite)
             s->cv.wait(lock, [s] { return s->done; });
+#if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
+        else if (!s->wait_done_until(lock, deadline))
+#else
         else if (!s->cv.wait_until(lock, deadline, [s] { return s->done; }))
+#endif
         {
             lock.unlock();
             list.lock();
@@ -6626,7 +6666,11 @@ int32_t dn2cpp_thread_join_timeout(Dn2CppThread* t, int32_t ms)
     bool done;
     {
         std::unique_lock<std::mutex> lk(s->m);
+#if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
+        done = s->wait_done_until(lk, std::chrono::steady_clock::now() + std::chrono::milliseconds(ms));
+#else
         done = s->cv.wait_for(lk, std::chrono::milliseconds(ms), [s] { return s->done; });
+#endif
     }
     if (!done)
         return 0; // timeout — leave the thread running, do not join

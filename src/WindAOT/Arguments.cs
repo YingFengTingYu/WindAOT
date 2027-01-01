@@ -128,6 +128,7 @@ internal sealed class Arguments
         --windows-publisher <subject>     Package publisher, e.g. "CN=Example".
         --windows-version <version>       Four-part package version (default 1.0.0.0).
         --windows-product-id <guid>       Stable phone product identifier.
+        --windows-internet-client         Declare internetClient in a Windows Store 8.x AppX manifest.
         --winmd <Windows.winmd>           SDK metadata for raw WinRT interface bindings.
         --uwp-configuration <name>       Build a modern .NET UWP project with MSBuild (default Release).
         --uwp-msbuild <path|dotnet>      MSBuild.exe for UWP/XAML (default) or dotnet for a custom CoreWindow project.
@@ -205,6 +206,7 @@ internal sealed class Arguments
         string? platform = null, architecture = null, abi = null, minimum = null, linuxLibc = null;
         string? model = null, windowsSdk = null, toolset = null, family = null;
         string? package = null, publisher = null, version = null, productId = null, winmd = null;
+        bool internetClient = false;
         string? configuration = null, msbuild = null, manifest = null, assets = null, resources = null;
         var directivePaths = new List<string>();
         string? compile = null, target = null, id = null, ndk = null, activity = null, sdkPath = null;
@@ -326,6 +328,7 @@ internal sealed class Arguments
                 case "--windows-publisher" when publisher == null: publisher = Next(); break;
                 case "--windows-version" when version == null: version = Next(); break;
                 case "--windows-product-id" when productId == null: productId = Next(); break;
+                case "--windows-internet-client" when !internetClient: internetClient = true; break;
                 case "--uwp-configuration" when configuration == null: configuration = Next(); break;
                 case "--uwp-msbuild" when msbuild == null: msbuild = Next(); break;
                 case "--uwp-manifest" when manifest == null: manifest = Next(); break;
@@ -550,10 +553,13 @@ internal sealed class Arguments
             }
             AndroidProject.ValidateToolchain(result.Profile, result.LegacyAndroid);
         }
+        if (internetClient && result.Profile.Windows?.Model != "store")
+            throw new ArgumentException("--windows-internet-client requires --windows-model store.");
         if (result.Profile.Windows is { Packaged: true } deployment)
         {
             if (result.Uwp == null)
-                result.WindowsApp = new WindowsPackage(deployment, result.Input, package, publisher, version, productId, winmd);
+                result.WindowsApp = new WindowsPackage(deployment, result.Input, package, publisher, version, productId,
+                    winmd, internetClient: internetClient);
             // Desktop ConsolePal probes GetStdHandle, which is not supplied by
             // packaged activation. Use the UTF-8 PAL and the host-owned streams.
             result.CompactConsole = true;

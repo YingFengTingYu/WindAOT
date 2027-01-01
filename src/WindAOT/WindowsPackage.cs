@@ -12,6 +12,7 @@ namespace WindAOT;
 internal sealed class WindowsPackage
 {
     private readonly WindowsTarget target;
+    private readonly bool internetClient;
     private readonly string name, publisher, version;
     private readonly Guid? product;
     internal WindowsBindings Bindings { get; }
@@ -48,9 +49,10 @@ internal sealed class WindowsPackage
     }
 
     internal WindowsPackage(WindowsTarget deployment, string input, string? identity, string? subject,
-        string? packageVersion, string? productId, string? winmd, UwpInput? source = null)
+        string? packageVersion, string? productId, string? winmd, UwpInput? source = null, bool internetClient = false)
     {
         target = deployment;
+        this.internetClient = internetClient;
         Source = source;
         Bindings = new WindowsBindings(winmd);
         name = identity ?? ("WindAOT." + Project.ApplicationName(input).Replace('_', '-'));
@@ -85,6 +87,7 @@ internal sealed class WindowsPackage
         json.WriteString("publisher", publisher);
         json.WriteString("version", version);
         json.WriteString("minimum", ManifestMinimum);
+        if (internetClient) json.WriteBoolean("internetClient", true);
         if (product.HasValue) json.WriteString("productId", product.Value);
         if (target.Package == "appx")
         {
@@ -144,7 +147,9 @@ internal sealed class WindowsPackage
             dependencies,
             new XElement(m + "Resources", new XElement(m + "Resource", new XAttribute("Language", "en-US"))),
             new XElement(m + "Applications", new XElement(m + "Application", new XAttribute("Id", "App"),
-                new XAttribute("Executable", app + ".exe"), new XAttribute("EntryPoint", Entry), elements)));
+                new XAttribute("Executable", app + ".exe"), new XAttribute("EntryPoint", Entry), elements)),
+            internetClient ? new XElement(m + "Capabilities",
+                new XElement(m + "Capability", new XAttribute("Name", "internetClient"))) : null);
     }
 
     private XElement ProjectManifest(UwpInput source, string app, string arch)

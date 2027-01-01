@@ -25,6 +25,22 @@
 #define __BMI__ 1
 #endif
 #include <immintrin.h>
+#if defined(_M_X64) && defined(__clang__)
+// In MS compatibility mode immintrin.h filters out intrinsics that are
+// only enabled by a function target attribute in the generated ISA helpers.
+#include <pmmintrin.h>
+#include <tmmintrin.h>
+#include <smmintrin.h>
+#include <avxintrin.h>
+#include <avx2intrin.h>
+#include <avx512fintrin.h>
+#include <avx512vlintrin.h>
+#include <avx512bwintrin.h>
+#include <avx512dqintrin.h>
+#include <avx512vlbwintrin.h>
+#include <avx512vldqintrin.h>
+#include <bmi2intrin.h>
+#endif
 #include <bmiintrin.h>
 #include <lzcntintrin.h>
 #include <popcntintrin.h>
@@ -151,6 +167,21 @@ inline double fma(double a, double b, double c)
 }
 inline float fma(float a, float b, float c) { return float(double(a) * b + c); }
 inline double trunc(double x) { return x < 0 ? ceil(x) : floor(x); }
+// VC11 lacks C99 remainder. Reduce by twice the divisor to retain
+// quotient parity, including exact half-way cases and subnormal divisors.
+inline double remainder(double x, double y)
+{
+    if (!isfinite(x) || !isfinite(y) || y == 0) return fmod(x, y);
+    const double d = fabs(y);
+    double r = d <= DBL_MAX / 2 ? fmod(fabs(x), 2 * d) : fabs(x);
+    if (r == 0 || r == d) return copysign(0.0, x);
+    if (r > d - r) {
+        r -= d;
+        if (r >= d - r) r -= d;
+    }
+    return x < 0 ? -r : r;
+}
+inline float remainder(float x, float y) { return float(remainder(double(x), double(y))); }
 inline double round(double x)
 {
     double n = trunc(x);

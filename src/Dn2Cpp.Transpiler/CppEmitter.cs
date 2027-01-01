@@ -9743,6 +9743,38 @@ internal sealed partial class CppEmitter
         if ((pinv.ImportAttributes & ImportFlags.CallingConventionMask) is not
             (ImportFlags.CallingConventionWinApi or ImportFlags.CallingConventionStdCall))
             return null;
+        // Only admit the exact framework signatures. In particular these
+        // handles must never be mixed with arbitrary native CNG handles.
+        if (model == "store" && pinv.ModuleName.Equals("BCrypt.dll", StringComparison.OrdinalIgnoreCase)
+            && ret == "uint32_t")
+        {
+            bool known = pinv.EntryPoint switch
+            {
+                "BCryptOpenAlgorithmProvider" => ps is ["void*", "void*", "void*", "int32_t"],
+                "BCryptCloseAlgorithmProvider" => ps is ["intptr_t", "int32_t"],
+                "BCryptGetProperty" => ps is ["intptr_t", "void*", "void*", "int32_t", "void*", "int32_t"],
+                "BCryptCreateHash" => ps is ["intptr_t", "void*", "intptr_t", "int32_t", "void*", "int32_t", "int32_t"],
+                "BCryptHashData" or "BCryptFinishHash" or "BCryptGenRandom" =>
+                    ps is ["intptr_t", "void*", "int32_t", "int32_t"],
+                "BCryptDestroyHash" => ps is ["intptr_t"],
+                "BCryptHash" => ps is ["uintptr_t", "void*", "int32_t", "void*", "int32_t", "void*", "int32_t"],
+                _ => false
+            };
+            return known ? "windaot_" + pinv.EntryPoint : null;
+        }
+        if (model == "store" && pinv.ModuleName.Equals("advapi32.dll", StringComparison.OrdinalIgnoreCase)
+            && ret == "int32_t")
+        {
+            bool known = pinv.EntryPoint switch
+            {
+                "RegOpenKeyExW" => ps is ["intptr_t", "void*", "int32_t", "int32_t", "void*"],
+                "RegQueryValueExW" => ps is ["intptr_t", "void*", "void*", "void*", "void*", "void*"],
+                "RegEnumKeyExW" => ps is ["intptr_t", "int32_t", "void*", "void*", "void*", "void*", "void*", "void*"],
+                "RegCloseKey" => ps is ["intptr_t"],
+                _ => false
+            };
+            return known ? "windaot_" + pinv.EntryPoint : null;
+        }
         if (pinv.ModuleName.Equals("kernel32.dll", StringComparison.OrdinalIgnoreCase))
         {
             if (pinv.EntryPoint == "CancelSynchronousIo" && ret == "int32_t" && ps is ["intptr_t"])
@@ -9760,6 +9792,11 @@ internal sealed partial class CppEmitter
                 "FormatMessageW" => ret == "int32_t" && ps is ["int32_t", "intptr_t", "uint32_t", "int32_t", "void*", "int32_t", "intptr_t"],
                 "LocalAlloc" => ret == "intptr_t" && ps is ["uint32_t", "uintptr_t"],
                 "LocalFree" => ret == "intptr_t" && ps is ["intptr_t"],
+                "LocalReAlloc" when model == "store" => ret == "intptr_t" && ps is ["intptr_t", "uintptr_t", "uint32_t"],
+                "OpenThread" when model == "store" => ret == "intptr_t" && ps is ["int32_t", "int32_t", "int32_t"],
+                "StartThreadpoolIo" when model == "store" => ret == "void" && ps is ["intptr_t"],
+                "DeleteVolumeMountPointW" when model == "store" => ret == "int32_t" && ps is ["void*"],
+                "ExpandEnvironmentStringsW" when model == "store" => ret == "uint32_t" && ps is ["void*", "void*", "uint32_t"],
                 "CreateThreadpoolIo" => ret == "intptr_t" && ps is ["intptr_t", "void*", "intptr_t", "intptr_t"],
                 "CancelThreadpoolIo" or "CloseThreadpoolIo" => ret == "void" && ps is ["intptr_t"],
                 "CancelIoEx" => ret == "int32_t" && ps is ["intptr_t", "void*"],
