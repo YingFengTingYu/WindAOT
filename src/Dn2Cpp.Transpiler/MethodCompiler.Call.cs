@@ -1752,6 +1752,14 @@ internal sealed partial class MethodCompiler
 
     private void EmitManagedCall(MethodInfo callee, bool isCallvirt)
     {
+        // Native RuntimeType uses the intrinsic arm, while custom Type
+        // instances dispatch through ordinary managed overrides/base bodies.
+        if (isCallvirt && CoreIntrinsics.IsTypeGenericProperty(callee))
+        {
+            if (!TryEmitReflectionIntrinsic("System.Type", callee.Name, callee.Signature))
+                throw new InvalidOperationException("Type generic virtual query lowering is unavailable");
+            return;
+        }
         if (Compilation.IsDelegateMethodExtension(callee))
             _c.NoteDelegateMethodRead(_method, Top.StaticType, extension: true);
         if (CoreIntrinsics.IsVectorManagedCountCandidate(callee.DeclaringClass, callee.Name)
