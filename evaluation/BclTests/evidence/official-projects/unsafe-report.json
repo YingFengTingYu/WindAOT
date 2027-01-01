@@ -1,0 +1,39 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "project": "src/libraries/System.Runtime.CompilerServices.Unsafe/tests/System.Runtime.CompilerServices.Unsafe.Tests.csproj",
+  "target": "linux-x64",
+  "input_sha256": "b9502a6453c3ccabc48cf32b77f95f2808c506eaa60611aaa990156c959934a5",
+  "elf_sha256": "ce15e54795bd26d7d8f4fd1e461f0e0bf6c55f03f11cfcf13ef550ff06b0c393",
+  "reference": {
+    "name": "System.Runtime.CompilerServices.Unsafe.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "07:42:50",
+    "total": "128",
+    "passed": "128",
+    "failed": "0",
+    "skipped": "0",
+    "time": "0.579",
+    "errors": "0"
+  },
+  "native": {
+    "name": "System.Runtime.CompilerServices.Unsafe.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "07:53:10",
+    "total": "128",
+    "passed": "128",
+    "failed": "0",
+    "skipped": "0",
+    "time": "2.844",
+    "errors": "0"
+  },
+  "test_name_and_result_match": true,
+  "native_exit": 0,
+  "export_exit": 0,
+  "build_exit": 0,
+  "original_upstream_project": true,
+  "filter": "-notrait category=failing -parallel none"
+}
