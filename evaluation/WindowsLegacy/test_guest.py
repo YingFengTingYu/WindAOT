@@ -76,6 +76,26 @@ class GuestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "distinct"):
             run.guest(args)
 
+    def test_old_receipts_and_unverified_copies_never_republish_a_job(self):
+        args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None)
+        (self.root / "images").mkdir()
+        image = self.root / "images" / "Probe.exe"
+        image.write_bytes(b"fixture")
+        (image.parent / "Native.dll").write_bytes(b"different companion")
+        valid = {"image": image.name, "sha256": run.sha(image)}
+        run.save(self.root / "results.json", {"cases": {
+            "Probe": valid, "Second": {**valid, "companion": {"Native.dll": {"sha256": "old"}}}}})
+        old = self.base.with_suffix(".result")
+        old.write_bytes(b"prior run")
+        with self.assertRaisesRegex(ValueError, "fresh label"):
+            run.guest(args)
+        self.assertEqual(old.read_bytes(), b"prior run")
+        self.assertFalse(self.base.exists())
+        args.label = "retry"
+        with self.assertRaisesRegex(ValueError, "Hash mismatch"):
+            run.guest(args)
+        self.assertFalse(list(self.root.glob("*.ready")))
+
     def test_receipt_must_match_os_modes_image_and_hash(self):
         args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None, system="win8")
         (self.root / "images").mkdir()

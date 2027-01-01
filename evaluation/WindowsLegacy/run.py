@@ -301,6 +301,7 @@ def classify(case, system, codes, expected, base):
 def guest(args):
     result = load(args.out / "results.json")
     observed = {}
+    staged = []
     selected = result.get("selected", result["cases"])
     if args.case and not set(args.case).issubset(selected):
         raise ValueError("Requested cases outside of the build selection")
@@ -327,6 +328,11 @@ def guest(args):
             if any(Path(file).name != file for file in images):
                 raise ValueError(f"Invalid image name for {name}")
             if args.action == "stage":
+                # The launcher skips jobs with an existing .result. Never
+                # attach an old receipt to a newly staged executable after
+                # the previous image directory has been cleaned.
+                if base.exists() or any(base.parent.glob(base.name + ".*")):
+                    raise ValueError(f"Existing guest job {base.name}, use a fresh label")
                 base.mkdir()
                 for file, digest in images.items():
                     target = base / file
@@ -335,7 +341,7 @@ def guest(args):
                         raise ValueError(f"Hash mismatch for {target}")
                 if single:
                     base.with_suffix(".single").touch()
-                marker.write_text(row["image"] + " " + row["sha256"], encoding="ascii")
+                staged.append((marker, row["image"] + " " + row["sha256"]))
                 continue
             report = base.with_suffix(".result")
             if not report.is_file():
@@ -373,6 +379,10 @@ def guest(args):
     if args.action == "collect":
         save(args.out / ("guest-" + args.label + ".json"), observed)
         return int(not observed or any(r["status"] != "pass" for r in observed.values()))
+    # Publish only after all executable and companion hashes match.
+    for marker, identity in staged:
+        with marker.open("x", encoding="ascii") as f:
+            f.write(identity)
     return 0
 
 
