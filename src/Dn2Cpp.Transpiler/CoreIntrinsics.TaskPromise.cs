@@ -240,15 +240,30 @@ internal static partial class CoreIntrinsics
     internal static bool IsTaskAddException(MethodInfo method) =>
         method.Name == "AddException" && ClassifyTaskLifecycle(method).IsAddException;
 
-    internal static bool IsTimedWaitAll(MethodSignature<TypeDesc> sig) =>
-        sig.Header.RawValue == 0 && sig.ReturnType.Primitive == PrimitiveTypeCode.Boolean && sig.ParameterTypes is
-            [{ Kind: TypeKind.SZArray, Element.Class.FullName: "System.Threading.Tasks.Task" }, { Class.FullName: "System.TimeSpan" }];
+    // Distinguish each public array overload so the managed validation and
+    // default-token forwarder are retained without selecting the wrong body.
+    internal static int ArrayWaitAllKind(MethodSignature<TypeDesc> sig)
+    {
+        if (sig.Header.RawValue != 0 ||
+            sig.ParameterTypes is not [{ Kind: TypeKind.SZArray, Element.Class.FullName: "System.Threading.Tasks.Task" }, ..])
+            return 0;
+        if (sig.ReturnType.Primitive == PrimitiveTypeCode.Boolean)
+        {
+            if (sig.ParameterTypes is [_, { Class.FullName: "System.TimeSpan" }]) return 1;
+            if (sig.ParameterTypes is [_, { Primitive: PrimitiveTypeCode.Int32 }]) return 2;
+            if (sig.ParameterTypes is [_, { Primitive: PrimitiveTypeCode.Int32 }, var token]
+                && MethodCompiler.IsCancellationTokenValue(token)) return 3;
+        }
+        if (sig.ReturnType.IsVoid && sig.ParameterTypes is [_, var ct]
+            && MethodCompiler.IsCancellationTokenValue(ct)) return 4;
+        return 0;
+    }
 
-    internal static bool IsTimedWaitAllBody(MethodInfo method) =>
+    internal static bool IsArrayWaitAllBody(MethodInfo method) =>
         method.Name == "WaitAll" && method.DeclaringClass.FullName == "System.Threading.Tasks.Task"
         && method.Module.AssemblyName == "System.Private.CoreLib" && method.IsStatic && method.Rva != 0
         && !method.Handle.IsNil && (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.IL
-        && IsTimedWaitAll(method.Signature);
+        && ArrayWaitAllKind(method.Signature) != 0;
 
     internal static bool IsEnumerableWaitAll(MethodSignature<TypeDesc> sig) =>
         sig.Header.RawValue == 0 && sig.ReturnType.IsVoid && sig.ParameterTypes is
@@ -264,7 +279,7 @@ internal static partial class CoreIntrinsics
         && IsEnumerableWaitAll(method.Signature);
 
     internal static bool IsTaskManagedForwarder(MethodInfo method) =>
-        IsTimedWaitAllBody(method) || IsEnumerableWaitAllBody(method) || IsTaskFactoryManagedBody(method) || IsManagedTaskEvent(method) || IsTaskSchedulerId(method)
+        IsArrayWaitAllBody(method) || IsEnumerableWaitAllBody(method) || IsTaskFactoryManagedBody(method) || IsManagedTaskEvent(method) || IsTaskSchedulerId(method)
         || IsTaskSchedulerPoolSlot(method) || IsTaskSchedulerExecute(method) || IsTaskSchedulerContextFactory(method)
         || ClassifyTaskLifecycle(method).IsManagedForwarder;
 
