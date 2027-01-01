@@ -1,0 +1,54 @@
+{
+  "baseline": "0e432ae5f266d5847d085ac7f2179be8745fed53",
+  "fix": "e009bf70d0175d4876c80b074986f34d3e028986",
+  "target": "linux-x64",
+  "fixture": "TypeInfoBaseType",
+  "legacyMemberRef": "Verified legacy MemberRef: System.Type System.Reflection.TypeInfo::get_BaseType()",
+  "baselineStages": {
+    "build-Probe": 0,
+    "build-Rewrite": 0,
+    "rewrite": 0,
+    "reference": 0,
+    "export": 2
+  },
+  "baselineError": "error: Program.Legacy: call to System.Reflection.TypeInfo::get_BaseType() has no intrinsic mapping yet [chain: Program.Legacy <- Program.Main]",
+  "fixedStages": {
+    "build-Probe": 0,
+    "build-Rewrite": 0,
+    "rewrite": 0,
+    "reference": 0,
+    "export": 0,
+    "configure": 0,
+    "build": 0,
+    "native": 0
+  },
+  "referenceOutput": [
+    "PASS Program+Child",
+    "PASS Program+Parent",
+    "PASS System.Object",
+    "PASS Program+IContract",
+    "PASS Program+Value",
+    "PASS Program+Choice",
+    "PASS System.Int32[]",
+    "PASS System.String"
+  ],
+  "nativeOutput": [
+    "PASS Program+Child",
+    "PASS Program+Parent",
+    "PASS System.Object",
+    "PASS Program+IContract",
+    "PASS Program+Value",
+    "PASS Program+Choice",
+    "PASS System.Int32[]",
+    "PASS System.String"
+  ],
+  "byteIdentical": true,
+  "passed": 8,
+  "elfSha256": "d82e4691958d9de45f0bfbcde5ad60a5a08ff9ab26130d3e400d95d9a53cc37e",
+  "upstreamRunnerRetry": {
+    "exportExit": 2,
+    "nextError": "Xunit.Sdk.AsyncUtility.IsAsync: call to System.Reflection.TypeInfo::get_IsGenericType() has no intrinsic mapping yet",
+    "baseTypeBlockerResolved": true,
+    "nativeExecuted": 0
+  }
+}

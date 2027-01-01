@@ -1,0 +1,41 @@
+{
+  "revision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "library": "System.Collections",
+  "sources": [
+    {
+      "path": "src/libraries/System.Collections/tests/Generic/Comparers/ReferenceEqualityComparer.Tests.cs",
+      "sha256": "23ae5df28f851d045a8006496a279612203f6ad6dbb69311d7aff9e9a731ed1e"
+    },
+    {
+      "path": "src/libraries/System.Collections/tests/Generic/PriorityQueue/PriorityQueue.Tests.Dijkstra.cs",
+      "sha256": "53811847a99bac7c6990d0703b9a0a0adde0149bad4b23cd460c6ab752329ec3"
+    }
+  ],
+  "packages": [
+    {
+      "name": "microsoft.dotnet.xunitassert.3.2.2-beta.26257.113.nupkg",
+      "sha256": "ed5e94b5fd726cf3a737e393ce46453cf479003ad46b13fecc4c4c19a892b699",
+      "entry": "lib/net10.0/xunit.assert.dll",
+      "url": "https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-eng/nuget/v3/flat2/microsoft.dotnet.xunitassert/3.2.2-beta.26257.113/microsoft.dotnet.xunitassert.3.2.2-beta.26257.113.nupkg"
+    },
+    {
+      "name": "xunit.v3.common.3.2.2.nupkg",
+      "sha256": "90e5960fde1a502083a333be75bf05cb0de11b03471435c31ac48ad3bc5f1290",
+      "entry": "lib/netstandard2.0/xunit.v3.common.dll",
+      "url": "https://api.nuget.org/v3-flatcontainer/xunit.v3.common/3.2.2/xunit.v3.common.3.2.2.nupkg"
+    },
+    {
+      "name": "xunit.v3.extensibility.core.3.2.2.nupkg",
+      "sha256": "2285bf7868701c97e2e0a0fdf89f97761a1d49ce3ac33d1ce8bfe86ae54eeb51",
+      "entry": "lib/netstandard2.0/xunit.v3.core.dll",
+      "url": "https://api.nuget.org/v3-flatcontainer/xunit.v3.extensibility.core/3.2.2/xunit.v3.extensibility.core.3.2.2.nupkg"
+    }
+  ],
+  "cases": [
+    {"id": "TypeHasNoPublicCtors", "type": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests", "static": false},
+    {"id": "InstanceProperty_ReturnsSingleton", "type": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests", "static": false},
+    {"id": "Equals_UsesReferenceEquals", "type": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests", "static": false},
+    {"id": "GetHashCode_UsesRuntimeHelpers", "type": "System.Collections.Generic.Tests.ReferenceEqualityComparerTests", "static": false},
+    {"id": "PriorityQueue_DijkstraSmokeTest", "type": "System.Collections.Tests.PriorityQueue_NonGeneric_Tests", "static": true}
+  ]
+}

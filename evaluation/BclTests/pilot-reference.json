@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "revision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "library": "System.Collections",
+  "adapter": "explicit-direct-facts",
+  "discovered_selected": 5,
+  "invariant": true,
+  "references": [
+    {
+      "path": "src/libraries/System.Collections/tests/Generic/Comparers/ReferenceEqualityComparer.Tests.cs",
+      "sha256": "23ae5df28f851d045a8006496a279612203f6ad6dbb69311d7aff9e9a731ed1e"
+    },
+    {
+      "path": "src/libraries/System.Collections/tests/Generic/PriorityQueue/PriorityQueue.Tests.Dijkstra.cs",
+      "sha256": "53811847a99bac7c6990d0703b9a0a0adde0149bad4b23cd460c6ab752329ec3"
+    }
+  ],
+  "managed_build_exit_code": 0,
+  "reference": {
+    "TypeHasNoPublicCtors": {
+      "pass": true,
+      "exit_code": 0,
+      "stdout": "PASS TypeHasNoPublicCtors"
+    },
+    "InstanceProperty_ReturnsSingleton": {
+      "pass": true,
+      "exit_code": 0,
+      "stdout": "PASS InstanceProperty_ReturnsSingleton"
+    },
+    "Equals_UsesReferenceEquals": {
+      "pass": true,
+      "exit_code": 0,
+      "stdout": "PASS Equals_UsesReferenceEquals"
+    },
+    "GetHashCode_UsesRuntimeHelpers": {
+      "pass": true,
+      "exit_code": 0,
+      "stdout": "PASS GetHashCode_UsesRuntimeHelpers"
+    },
+    "PriorityQueue_DijkstraSmokeTest": {
+      "pass": true,
+      "exit_code": 0,
+      "stdout": "PASS PriorityQueue_DijkstraSmokeTest"
+    }
+  },
+  "native_status": "not-yet-executed"
+}
