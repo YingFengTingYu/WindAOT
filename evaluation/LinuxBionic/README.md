@@ -1,6 +1,7 @@
-# Linux Bionic (work in progress)
+# Linux Bionic (experimental four-ABI backend)
 
-Scope: `linux-bionic-x64` and `linux-bionic-arm64`, portable WindAOT BCL,
+Scope: `linux-bionic-x64`, `linux-bionic-arm64`, `linux-bionic-x86` and
+`linux-bionic-arm` (ARMv7 softfp), portable WindAOT BCL,
 Linux process semantics without Android Java/Activity hosting. Do not confuse
 Microsoft's NDK/Android command-line RID with a standalone AOSP host sysroot.
 The latter uses an embedded dynamic linker and requires different CRT/linking.
@@ -27,7 +28,7 @@ WindAOT application support. The ordinary NDK dynamic ELF names
 `/system/bin/linker64` and links libc.so, libm.so, libdl.so.
 
 AOSP's separate `linux_bionic` host format uses an embedded loader instead of
-PT_INTERP. Standalone execution, native PAL and GC compatibility remain to be
+PT_INTERP. At this initial preflight standalone execution, native PAL and GC compatibility remained to be
 verified; do not treat NDK stubs or an Android emulator as evidence of standalone
 Linux execution.
 
@@ -46,8 +47,8 @@ control. The Android 15 snapshot ran the C++11 thread/exception/ABI control
 (`2/8/8`) and a worker-thread `dlopen`/`dlsym`/`dlclose` control (`dlopen=42`)
 without an Android framework or Android mounts. The CMake toolchain built and
 ran the same thread probe using the host CRT and verified the embedded-linker
-ELF (no PT_INTERP). This is a genuine host-environment control, not yet a
-WindAOT runtime pass. `libc.so` is an actual runtime library in this fixture.
+ELF (no PT_INTERP). This initial control is separate from the later
+actual WindAOT runtime pass. `libc.so` is an actual runtime library in this fixture.
 
 Both portable CoreLibs have now been rebuilt from the locked Microsoft source,
 and the two-target pack (`2 targets`, `2 layers`, `193 files`) has been audited.
@@ -74,8 +75,7 @@ non-Android configuration assumes pthread cancellation APIs that do not exist
 in Bionic. The Bionic Linux build now selects the collector's existing
 Bionic ABI path (`HOST_ANDROID=1` on the GC target only). Both x64/ARM64 GC
 objects compiled after that change. The application remains Linux (no JNI or
-Android host); glibc and musl compiler definitions are unchanged. Full native
-libraries and end-to-end application tests are still in progress.
+Android host); glibc and musl compiler definitions are unchanged. Full native libraries and end-to-end results were recorded in later sections.
 
 The first complete runtime archive builds on both targets also exposed the
 Bionic lack of `pthread_setcancelstate` and robust process-shared pthread
@@ -87,7 +87,7 @@ The two locked Microsoft Bionic `libSystem.Native.a` archives each supply the
 remain available, rather than pretending robust mutex support. No Linux glibc
 or musl implementation is changed. RuntimePlatform and BclAbi have both
 compiled, linked, and matched the frozen output twice on native x64 and on
-ARM64 QEMU Bionic userspace. The remaining regression probes are running.
+ARM64 QEMU Bionic userspace. The remaining regression probes were completed in the sections below.
 
 ## Four Termux ABIs (expanded scope)
 
@@ -109,7 +109,7 @@ Both ran the unchanged ARM64 control's C++11 source (NDK Clang 18
 QEMU `-L`, actual guest libc and linker) twice with exit 0:
 `thread_exception=2 ptr=4 long=4 dlopen=42 kernel=Linux 6.18.64`.
 This is an independent 32-bit userspace control, not WindAOT application
-validation. 32-bit Linux Bionic CoreLibs and PAL/GC are under validation.
+validation. 32-bit Linux Bionic CoreLib and PAL/GC validation followed.
 
 ## Actual 64-bit core and crypto execution
 
@@ -120,7 +120,7 @@ probe twice and Portability with stop-the-world and incremental GC, with at
 least five collections. UnixCrypto tests SHA256 and RSA sign/verify using the
 portable backend; it does not prove SslStream. The x64 execution used the AOSP
 host embedded loader directly on the cloud Linux CPU; ARM64 used the official
-Bionic userspace under QEMU. SslStream is still being validated.
+Bionic userspace under QEMU. SslStream was tested separately below.
 
 ## TLS positive interoperability (64-bit)
 
@@ -152,8 +152,7 @@ file offsets. The independent `time64-preflight.c` control demonstrated
 4,294,967,314-byte sparse file, timestamp 2,272,233,845, `sizeof(time_t)=4`.
 The Linux/Bionic-only PAL now selects those kernel interfaces where available,
 with checked Bionic time32 fallbacks on older kernels. Android app behavior,
-glibc, musl and 64-bit Bionic PAL paths are unchanged. Actual 32-bit WindAOT
-application regression is pending.
+glibc, musl and 64-bit Bionic PAL paths are unchanged. Actual 32-bit WindAOT regression is recorded below.
 
 The built-in 32-bit Bionic PAL also implements the explicit unsupported named
 cross-process mutex ABI from upstream `pal_crossprocessmutex_unsupported.c`
@@ -177,7 +176,27 @@ verified the exact year-2042 UTC timestamp on both architectures using
 statx/time64 kernel interfaces. Old kernels lacking these syscalls still use
 the checked time32 fallback; this test does not certify time64 on old kernels.
 UnixCrypto tested RSA sign/verify and SHA256. Total core/crypto result for
-all four ABIs is now **24/24**, separate from positive TLS tests. The 32-bit
-TLS programs are still being built. The initial ARM32 preflight rejection of
+all four ABIs is now **24/24**, separate from positive TLS tests. The 32-bit TLS programs were tested separately below. The initial ARM32 preflight rejection of
 GNU/Linux hard-float versus Bionic softfp was fixed and retried without
 weakening the CPU/ABI verification.
+
+## 32-bit TLS, fresh non-Bionic controls and final archive check
+
+Both x86 and ARM32 Bionic device userspaces under QEMU passed the same 24
+positive public SslStream TLS 1.2/1.3 cases each (logs in `tls/`). Across all
+four tested ABI environments: **24/24 core/crypto and 96/96 positive TLS**.
+The checked x64 Bionic runtime uses the embedded AOSP host CRT; ARM64 and both
+32-bit userspaces use the actual Android Bionic device loader under QEMU on
+Linux. These are not claims of testing four physical devices or all POSIX APIs.
+Both final 32-bit runtime archives were rebuilt and all nine unsupported
+mutex exports inspected; the independent ABI probe linked against each final
+archive, ran, and returned the exact upstream EINVAL contract. Fresh x64
+Linux glibc and Alpine 3.21.3 musl RuntimePlatform programs were generated
+from the updated compiler and linked with rebuilt runtime sources; each
+matched the original output in two runs. Their results are recorded in
+`regressions/`. The musl toolchain is the previously pinned Bootlin GCC 12.3
+stable-2024.02-1 (`f54778c2e50c4aa990c4b74545bb7018dec12324b89f981430f5411fd27db` archive).
+These two control runs are not an exhaustive regression of all Linux architectures.
+
+For the x64 AOSP host environment the required Android 15 tzdata is SHA-256
+`a33d69cf09ab16ae8ad6e1262f14d15548bd7b5399cd10a27ad8dd919b6e764c`.
