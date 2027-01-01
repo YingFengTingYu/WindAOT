@@ -1302,6 +1302,26 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_task_block_wait((Dn2CppTask*)({t.Expr}));");
                 return true;
             }
+            case ("System.Threading.Tasks.Task", "Wait") when sig.ParameterTypes is [{ } waitToken]
+                && IsCancellationTokenValue(waitToken):
+            {
+                EmitCanceledExcRegistration();
+                string cancel = $"((Dn2CppCancelToken)({Pop().Expr})).source";
+                var t = Pop();
+                Emit($"dn2cpp_task_wait_cancel((Dn2CppTask*)({t.Expr}), -1, {cancel});");
+                return true;
+            }
+            case ("System.Threading.Tasks.Task", "Wait") when sig.ParameterTypes is
+                [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }, { } timedToken]
+                && IsCancellationTokenValue(timedToken):
+            {
+                EmitCanceledExcRegistration();
+                string cancel = $"((Dn2CppCancelToken)({Pop().Expr})).source";
+                var timeout = Pop();
+                var t = Pop();
+                Push(StackKind.I4, "int32_t", $"dn2cpp_task_wait_cancel((Dn2CppTask*)({t.Expr}), (int32_t)({timeout.Expr}), {cancel})");
+                return true;
+            }
             case ("System.Threading.Tasks.Task", "Wait") when sig.ParameterTypes is
                 [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]:
             {

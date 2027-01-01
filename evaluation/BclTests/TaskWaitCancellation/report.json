@@ -1,0 +1,10 @@
+{
+  "target": "linux-x64",
+  "checks": 13,
+  "reference_exit": 0,
+  "native_exit": 0,
+  "identical": true,
+  "reference_sha256": "523a32f2991d0f9887671ec0e5ccf6b3925ee8a59e066be001972c283ac95f54",
+  "native_sha256": "523a32f2991d0f9887671ec0e5ccf6b3925ee8a59e066be001972c283ac95f54",
+  "elf_sha256": "893b9d123f0233a44b6d14bc342126f47ada12e35f83fd395fc803adc456a970"
+}

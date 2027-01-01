@@ -10008,6 +10008,7 @@ int32_t dn2cpp_vtask_status(Dn2CppTask* t);
 // the deadlock InvalidOperationException is dn2cpp's own diagnosis, never wrapped.
 Dn2CppTask* dn2cpp_task_block_wait(Dn2CppTask* t);
 int32_t dn2cpp_task_wait_timeout(Dn2CppTask* t, int64_t ticks);
+int32_t dn2cpp_task_wait_cancel(Dn2CppTask* t, int32_t millisecondsTimeout, Dn2CppCancelSource* source);
 // Task.WaitAll(Task[]): block until every input settles, then throw one
 // AggregateException carrying every failure (a single fault is still wrapped, like
 // real .NET's WaitAllCore) — so it does NOT re-raise as it goes.

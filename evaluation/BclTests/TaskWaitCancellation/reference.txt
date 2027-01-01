@@ -1,0 +1,13 @@
+invalid:ArgumentOutOfRangeException:millisecondsTimeout
+complete:True
+pending-zero:False
+pending-cancel:OperationCanceledException:True
+fault:AggregateException:InvalidOperationException
+taskcancel:OperationCanceledException:True
+taskcancel-other:AggregateException:TaskCanceledException
+pending-timeout:False
+wait-void-cancel:OperationCanceledException:True
+wait-void-success:completed
+cancel-inflight:OperationCanceledException:True
+not-canceled-task:False
+settled:True

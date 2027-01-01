@@ -5682,6 +5682,37 @@ static Dn2CppObject* dn2cpp_task_wait_group(Dn2CppArrayRef* tasks, int32_t ms, D
     return winner;
 }
 
+// Cancellation abandons this wait, not the underlying Task. A completed
+// successful task wins over a canceled wait token; an already faulted task
+// still reports its AggregateException. A zero timeout does not register.
+int32_t dn2cpp_task_wait_cancel(Dn2CppTask* t, int32_t millisecondsTimeout, Dn2CppCancelSource* source)
+{
+    dn2cpp_null_check(t);
+    if (millisecondsTimeout < -1)
+        dn2cpp_throw_argument_out_of_range_param(DN2CPP_SR_ARGUMENT_OUT_OF_RANGE, "millisecondsTimeout");
+    if (source == nullptr)
+        return dn2cpp_task_wait_timeout(t, static_cast<int64_t>(millisecondsTimeout) * 10000LL);
+    if (t->status == DN2CPP_TASK_PENDING)
+    {
+        dn2cpp_task_observe_timers(t, Dn2CppTaskClock::now());
+        if (t->status == DN2CPP_TASK_PENDING)
+        {
+            if (millisecondsTimeout == 0)
+                return 0;
+            if (dn2cpp_cts_is_cancelled(source))
+                dn2cpp_throw_canceled(source);
+            auto* tasks = dn2cpp_newarr_ref(1);
+            dn2cpp_gc_store_ref(&tasks->data[0], reinterpret_cast<Dn2CppObject*>(t));
+            if (dn2cpp_task_wait_group(tasks, millisecondsTimeout, source, false) == nullptr)
+                return 0;
+        }
+    }
+    if (t->status == DN2CPP_TASK_CANCELED && dn2cpp_cts_is_cancelled(source))
+        dn2cpp_throw_canceled(source);
+    dn2cpp_task_block_wait(t);
+    return 1;
+}
+
 void dn2cpp_task_wait_all(Dn2CppArrayRef* tasks)
 {
     dn2cpp_task_wait_all_core(tasks, -1, nullptr);
