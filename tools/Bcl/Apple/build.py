@@ -311,7 +311,7 @@ def main():
     parser.add_argument("--minimal", action="store_true",
                         help="Only build the System.Native memory, errno, random and autorelease pool APIs")
     parser.add_argument("--with-io", action="store_true",
-                        help="Include I/O, process and user APIs, plus networking and time on watchOS")
+                        help="Include I/O, process and user APIs, plus networking and time on watchOS and tvOS")
     parser.add_argument("--sysroot", type=Path, help="Standalone Apple SDK root")
     parser.add_argument("--icu-include", type=Path, action="append", help="macOS ICU header root, repeatable")
     parser.add_argument("--out", required=True, type=Path, help="New archive or external pack directory")

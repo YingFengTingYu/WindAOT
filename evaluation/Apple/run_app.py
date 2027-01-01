@@ -19,6 +19,9 @@ RUNTIMES = {7: "iOS", 8: "tvOS", 9: "watchOS", 12: "xrOS"}
 PROBE = ("PASS ABI and P/Invoke", "PASS exceptions, generics and reflection",
          "PASS threads, thread statics and GC", "PASS bundle resource and file I/O",
          "PASS TCP loopback", "PASS WindAOT Apple probe")
+PAL = ("PASS Unicode normalization", "PASS priority processors=", "PASS threads GC reflection exceptions",
+       "PASS files timestamps", "PASS German Swedish Chinese Japanese dates collation timezone",
+       "PASS DNS RSA X509 trust SslStream HttpClient Tls12", "PASS Apple PAL")
 REPLAY = ("[REPLAY] driver=MetalGraphicsDriver", "[REPLAY] draw=title", "[REPLAY] draw=double",
           "[REPLAY] tick=2500", "[REPLAY] finish=2660 winner=0 score=1331 checksum=239D3D68",
           "[REPLAY] PASS returned to title")
@@ -82,7 +85,7 @@ def simulator(platform, arch, runtime_id, device_type):
         print("Shut down and removed temporary simulator.", flush=True)
 
 
-def run(bundle, platform, rid, mode, work, game, udid):
+def run(bundle, platform, rid, mode, work, test, udid):
     contents = bundle if udid else bundle / "Contents"
     info = plistlib.loads((contents / "Info.plist").read_bytes())
     identifier = info["CFBundleIdentifier"]
@@ -92,8 +95,9 @@ def run(bundle, platform, rid, mode, work, game, udid):
     env[prefix + "DN2CPP_GC_STATS"] = "1"
     env[prefix + "DN2CPP_GC_INCREMENTAL"] = str(mode)
     env[prefix + "NSUnbufferedIO"] = "YES"
-    markers = REPLAY if game else PROBE
-    label = f"{rid}-{'flipside' if game else 'probe'}-gc{mode}"
+    game = test == "flipside"
+    markers = {"flipside": REPLAY, "pal": PAL, "probe": PROBE}[test]
+    label = f"{rid}-{test}-gc{mode}"
     log = work / (label + ".log")
     command = [*SIM, "launch", "--console-pty", udid, identifier] if udid else [image]
     deadline = time.monotonic() + (300 if game else 50)
@@ -112,7 +116,7 @@ def run(bundle, platform, rid, mode, work, game, udid):
                 returned = (not udid and status == 0) or "[WindAOT] Main returned 0" in trace
                 if markers[-1] in trace and (game or returned):
                     break
-                if status is not None or time.monotonic() > deadline or "FAIL " in trace:
+                if status is not None or time.monotonic() > deadline or "FAIL " in trace or re.search(r"Main returned -?[1-9]", trace):
                     raise RuntimeError(f"Launch failed or timed out, see {log}\n{trace[-1700:]}")
                 if game and udid and not shot and "[REPLAY] tick=750 " in trace:
                     sim("io", udid, "screenshot", str(work / (label + ".png")))
@@ -134,6 +138,10 @@ def run(bundle, platform, rid, mode, work, game, udid):
     if game:
         if not re.search(r"\[REPLAY\] effects gpu=True panes=[1-9]\d* glow=[1-9]\d* lighten=[1-9]\d* fallback=0\b", trace):
             raise RuntimeError(f"Missing GPU effects or unexpected software fallback in {log}")
+    elif test == "pal":
+        collector = "incremental" if mode else "stop-the-world"
+        if f"PASS {rid} " not in trace or f"GC mode: {collector}" not in trace:
+            raise RuntimeError(f"Unexpected process target or collector in {log}")
     else:
         width = 4 if rid.endswith("-x86") else 8
         if not re.search(rf"Apple probe {re.escape(rid)} platform={platform} ptr={width} arch=\w+ gc={mode}", trace):
@@ -146,7 +154,10 @@ def main():
     parser.add_argument("rid")
     parser.add_argument("bundle", type=Path)
     parser.add_argument("--work", required=True, type=Path)
-    parser.add_argument("--flipside", action="store_true")
+    test = parser.add_mutually_exclusive_group()
+    test.add_argument("--flipside", dest="test", action="store_const", const="flipside")
+    test.add_argument("--pal", dest="test", action="store_const", const="pal")
+    parser.set_defaults(test="probe")
     parser.add_argument("--runtime", help="Optional simctl runtime identifier")
     parser.add_argument("--device-type", help="Optional simctl device type identifier")
     args = parser.parse_args()
@@ -160,8 +171,8 @@ def main():
     with context as udid:
         if udid:
             sim("install", udid, bundle)
-        for mode in ([1] if args.flipside else [0, 1]):
-            run(bundle, platform, args.rid, mode, args.work, args.flipside, udid)
+        for mode in ([1] if args.test == "flipside" else [0, 1]):
+            run(bundle, platform, args.rid, mode, args.work, args.test, udid)
 
 
 if __name__ == "__main__":

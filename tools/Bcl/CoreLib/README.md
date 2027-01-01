@@ -16,13 +16,16 @@ $out = "artifacts/bcl-corelib/results"
 python -B tools/Bcl/CoreLib/build.py --runtime-source $archive --dotnet-root $dotnet --illink-dir $linker --out $out --targets android-arm64 android-x86 linux-s390x win-x64
 ```
 
-Use a new output directory for each build. Replace `--targets ...` with `--all` for the 62-target matrix. Targets run sequentially. Use a local filesystem for best performance. An interrupted run preserves every target already audited.
+Use a new output directory for each build. Replace `--targets ...` with `--all` for the 75-target matrix. Targets run sequentially. Use a local filesystem for best performance. An interrupted run preserves every target already audited.
 
 On an ARM64 Mac with the SDK installed at `/usr/local/share/dotnet`, use the following commands to build and verify just the Apple CoreLibs. The managed build itself does not require an Apple SDK.
 
 ```sh
 archive=artifacts/runtime-ee358105ac01d75539f3b08a5afd8230664af4ff.tar.gz
-targets=(osx-arm64 osx-x64 ios-arm64 iossimulator-arm64 iossimulator-x64 osx-x86 ios-arm ios-armv6)
+targets=(osx-arm64 osx-x64 ios-arm64 iossimulator-arm64 iossimulator-x64 osx-x86 ios-arm ios-armv6
+         maccatalyst-arm64 maccatalyst-x64 tvos-arm64 tvossimulator-arm64 tvossimulator-x64
+         visionos-arm64 visionossimulator-arm64 watchos-armv7k watchos-arm64_32 watchos-arm64
+         watchossimulator-x86 watchossimulator-x64 watchossimulator-arm64)
 for folder in apple-a apple-b; do
   python3 -B tools/Bcl/CoreLib/build.py --runtime-source "$archive" \
     --dotnet-root /usr/local/share/dotnet \
@@ -33,7 +36,9 @@ python3 -B tools/Bcl/CoreLib/verify.py --out artifacts/apple-a --repeat artifact
   --targets "${targets[@]}" --official artifacts/bcl/official --dotnet-root /usr/local/share/dotnet
 ```
 
-The `--official` argument above uses a bundle assembled with [pack.py](../README.md). The five 64-bit Apple targets have official controls. Each uses its own CoreLib and its own native archives. macOS enables `TargetsOSX`. iOS enables `TargetsiOS` and disables `FeatureDynamicCodeCompiled`, matching the platform's CoreCLR trimming and cached interface dispatch. Simulator builds additionally set `TargetsiOSSimulator`. All Apple targets enable Unix and Apple conditions, and their audit checks the resulting OS predicates.
+The `--official` argument above uses a bundle assembled with [pack.py](../README.md). Ten Apple targets have official controls for macOS, iOS, Mac Catalyst and tvOS. Each uses its own CoreLib and its own native archives. macOS enables `TargetsOSX`. iOS enables `TargetsiOS` and disables `FeatureDynamicCodeCompiled`, matching the platform's CoreCLR trimming and cached interface dispatch. Simulator builds additionally set `TargetsiOSSimulator`. Mac Catalyst sets `TargetsMacCatalyst`. tvOS sets `TargetstvOS` and selects `TargetstvOSSimulator` on the simulator. All Apple targets enable Unix and Apple conditions. The audit checks the resulting OS predicates.
+
+For visionOS and watchOS, the upstream mobile project selects Apple sources. The build substitutes a distinct target define and records the source overlay in `apple.patch` and its digest in the receipt. This keeps the shared Foundation and ICU paths and enables the correct OS guards. The [IL layer selection](../pack.py) follows system API availability. watchOS shares tvOS's managed implementation without GSS.framework. Each platform still needs its own [native PAL](../Apple/README.md) and per-RID CoreLib.
 
 The experimental `osx-x86`, `ios-arm` (Armv7) and `ios-armv6` targets provide IL only. They require a matching external PAL, historical SDK and native toolchain for executable output. The control and simulator archives cannot stand in for these missing 32-bit assets.
 
@@ -46,6 +51,7 @@ The upstream VM headers produce linker roots through `CreateRuntimeRootILLinkDes
 | CPU family | Selection and exceptions |
 | --- | --- |
 | x86, x64, Armv7, Arm64, LoongArch64, RISC-V64 | The upstream CoreCLR project selects the CPU. The experimental Android RISC-V64 identifier still selects upstream `Architecture.RiscV64` (9). |
+| Apple Watch armv7k and arm64_32 | armv7k uses 32-bit ARM. arm64_32 reports `Architecture.Arm64` with `TARGET_32BIT` and 4-byte native integers, C longs and native floats. Its CoreLib digest and Mach-O CPU are distinct from arm64. |
 | s390x, ppc64le, armv6 | Explicit `TARGET_S390X`, `TARGET_POWERPC64` or `TARGET_ARMV6` enables an existing shared-source branch. |
 | Android armeabi, mips, mips64 | Each target adds only its own historical enum member (100, 101 or 102) and `ProcessArchitecture` branch. |
 | Linux armv5 | The soft-float ARMv5TE port reports `Architecture.Arm` (2). It has its own target metadata and does not select the upstream ARMv7 VM context. |
@@ -69,15 +75,15 @@ $reference = "$HOME/.nuget/packages/microsoft.netcore.app.runtime.$rid/11.0.1/ru
 & "$dotnet/dotnet.exe" exec --fx-version 11.0.1 "$out/tools/CoreLibTools.dll" compare "$out/$rid/System.Private.CoreLib.dll" $reference
 ```
 
-Use [verify.py](verify.py) on trusted local build directories. It checks all 62 receipts by default. Use `--targets` to restrict verification to a subset. The optional `--repeat` compares build receipts including both DLL digests and all audit data. The optional `--official` runs the generated comparison helper against matching targets in a verified official pack produced by [pack.py](../pack.py). Review the reported control count.
+Use [verify.py](verify.py) on trusted local build directories. It checks all 75 receipts by default. Use `--targets` to restrict verification to a subset. The optional `--repeat` compares build receipts including both DLL digests and all audit data. The optional `--official` runs the generated comparison helper against matching targets in a verified official pack produced by [pack.py](../pack.py). Review the reported control count.
 
 ```powershell
 python -B tools/Bcl/CoreLib/verify.py --out $out --repeat artifacts/bcl-corelib/repeat --targets android-arm64
 python -B tools/Bcl/CoreLib/verify.py --out $out
-python -B tools/Bcl/CoreLib/verify.py --out $out --dotnet-root $dotnet --official artifacts/bcl/official --targets osx-arm64 osx-x64 ios-arm64 iossimulator-arm64 iossimulator-x64
+python -B tools/Bcl/CoreLib/verify.py --out $out --dotnet-root $dotnet --official artifacts/bcl/official --targets osx-arm64 osx-x64 ios-arm64 iossimulator-arm64 iossimulator-x64 maccatalyst-arm64 maccatalyst-x64 tvos-arm64 tvossimulator-arm64 tvossimulator-x64
 ```
 
-With the 11.0.1 lock, all 62 receipts and all five Apple declaration comparisons pass. Omitting `--targets` in the last command compares all 19 same-RID controls. The check reports all failures and exits with an error for `linux-bionic-arm64` and `linux-bionic-x64`. The [Linux Bionic source profiles](../../../evaluation/LinuxBionic/README.md#bcl-input-audit) use Linux project conditions. Microsoft's Bionic CoreLib includes Android time-zone and special-folder declarations. A separate comparison with the corresponding Linux CoreLib matches all 56,911 ARM64 and 57,081 x64 declarations. This comparison does not establish Bionic PAL or ABI compatibility.
+With the 11.0.1 lock, all 75 receipts and all ten Apple declaration comparisons pass. Omitting `--targets` in the last command compares all 24 same-RID controls. The check reports all failures and exits with an error for `linux-bionic-arm64` and `linux-bionic-x64`. The [Linux Bionic source profiles](../../../evaluation/LinuxBionic/README.md#bcl-input-audit) use Linux project conditions. Microsoft's Bionic CoreLib includes Android time-zone and special-folder declarations. A separate comparison with the corresponding Linux CoreLib matches all 56,911 ARM64 and 57,081 x64 declarations. This comparison does not establish Bionic PAL or ABI compatibility.
 
 When adding a CPU, update `TARGETS`, `ARCH`, byte order and the compiler's target profile together. Check the MSBuild file list and every new symbol against upstream. Only add a CPU to `CORECLR_CPU` after verifying the VM offset tables. An SDK or runtime upgrade also requires reviewing the archive and binaries, product revision, pinned resources, feature switches, descriptors and public identity.
 

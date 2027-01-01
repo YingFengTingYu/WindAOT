@@ -29,10 +29,11 @@ APPLE_TARGETS = ("osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64", "ios
 SOURCES = {"win": "win-x64", "linux": "linux-x64", "android": "android-arm64",
            "osx": "osx-arm64", "ios": "ios-arm64", "iossimulator": "iossimulator-arm64",
            "maccatalyst": "maccatalyst-arm64", "tvos": "tvos-arm64", "tvossimulator": "tvossimulator-arm64"}
-# Only audited pure IL is shared on iOS-like targets without workload packs.
-# CoreLib and Mach-O archives always come from the exact target RID.
+# Only audited pure IL is shared on Apple platforms without workload packs.
+# watchOS and tvOS lack GSS.framework. Their System.Net.Security IL must
+# not import GSS for SslStream. Always build CoreLib and PAL for the exact RID.
 MOBILE_IL = {"visionos": "ios", "visionossimulator": "iossimulator",
-             "watchos": "ios", "watchossimulator": "iossimulator"}
+             "watchos": "tvos", "watchossimulator": "tvossimulator"}
 CONTROLS = ("win-x64", "win-x86", "win-arm64", "linux-x64", "linux-arm", "linux-arm64",
             "android-arm", "android-arm64", "android-x64", *APPLE_TARGETS,
             "linux-musl-x64", "linux-musl-arm64", "linux-musl-arm", "linux-bionic-x64", "linux-bionic-arm64")

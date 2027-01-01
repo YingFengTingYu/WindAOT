@@ -296,6 +296,16 @@ foreach (string root in args.Select(Path.GetFullPath))
         Require(pack.Assemblies.Count == 181 && pack.NativeNotices().All(File.Exists), rid);
         Require(pack.NativeLibraries.Count == (!RuntimeBaseline.HasOfficial(rid) || p.System == TargetSystem.Windows
             ? 0 : p.System == TargetSystem.TvOS ? 4 : p.IsApple ? 5 : p.System == TargetSystem.Linux ? 3 : 4), "Wrong PAL " + rid);
+        if (p.System is TargetSystem.WatchOS or TargetSystem.VisionOS)
+        {
+            // Only the audited IL layer can be reused. watchOS needs the
+            // tvOS System.Net.Security build without GSS.framework imports.
+            string donor = (p.System == TargetSystem.WatchOS ? "tvos" : "ios")
+                + (p.Apple!.Simulator ? "simulator-arm64" : "-arm64");
+            Require(JsonNode.DeepEquals(targets[rid]!["layers"], targets[donor]!["layers"]) &&
+                    !JsonNode.DeepEquals(targets[rid]!["coreLib"], targets[donor]!["coreLib"]),
+                "Wrong Apple IL layer or reused CoreLib " + rid);
+        }
         Require(pack.Assemblies.ContainsKey("System.Runtime.Numerics"), "Missing numerics " + rid);
         foreach (string path in pack.Assemblies.Values)
             if (path != pack.CoreLibPath) layerPaths.Add(Path.GetDirectoryName(path)!);

@@ -210,12 +210,12 @@
       "source": "nativeaot.iossimulator-arm64"
     },
     "watchos": {
-      "sha256": "5f3085436154e5f6dd2c524cd1d8a9a2c972cb1add1ad18f297de9ceea1bb85c",
-      "source": "nativeaot.ios-arm64"
+      "sha256": "d59f18560f0e0fdefe57618c6d6b5ee91a09b27de10f38aade55475d01853557",
+      "source": "nativeaot.tvos-arm64"
     },
     "watchossimulator": {
-      "sha256": "351ab9cc397c6720411521d1589d6084fbd7bdd646198b11713f7d21900ab1c5",
-      "source": "nativeaot.iossimulator-arm64"
+      "sha256": "331015a5f77f410beb2f14e40c8ddc8d68a41b16e14654412c8b53e60ff30bf8",
+      "source": "nativeaot.tvossimulator-arm64"
     },
     "win": {
       "sha256": "c5ace4ec629f4a6325dbe1ebb7e739c7b442dd2a117450aa29a1419af84e45de",

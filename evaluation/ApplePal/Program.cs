@@ -38,11 +38,14 @@ internal static partial class Program
     private static void Platform()
     {
         string rid = RuntimeInformation.RuntimeIdentifier;
-        bool mac = OperatingSystem.IsMacOS();
-        bool ios = OperatingSystem.IsIOS();
-        Check(mac != ios && (mac ? rid.StartsWith("osx-", StringComparison.Ordinal) :
-            rid.StartsWith("ios-", StringComparison.Ordinal) ||
-            rid.StartsWith("iossimulator-", StringComparison.Ordinal)), "Apple OS / RID");
+        string family = rid.Split('-')[0].Replace("simulator", "");
+        Check(family is "osx" or "ios" or "maccatalyst" or "tvos" or "watchos" or "visionos" &&
+            OperatingSystem.IsMacOS() == (family == "osx") &&
+            OperatingSystem.IsMacCatalyst() == (family == "maccatalyst") &&
+            OperatingSystem.IsIOS() == (family is "ios" or "maccatalyst") &&
+            OperatingSystem.IsTvOS() == (family == "tvos") &&
+            OperatingSystem.IsWatchOS() == (family == "watchos") &&
+            OperatingSystem.IsOSPlatform("visionos") == (family == "visionos"), "Apple OS / RID");
         Check(GetPid() == Environment.ProcessId, "libc getpid");
         nint libc = NativeLibrary.Load("libc");
         try
@@ -183,7 +186,7 @@ internal static partial class Program
         Check(german.Equals("ä", "a\u0308") &&
             german.GetHashCode("ä") == german.GetHashCode("a\u0308"), "canonical equivalence");
         Check(de.CompareInfo.Compare("A-B", "AB", CompareOptions.IgnoreSymbols) == 0, "ignore symbols");
-        if (OperatingSystem.IsIOS())
+        if (!OperatingSystem.IsMacOS())
         {
             try
             {
