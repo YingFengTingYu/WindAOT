@@ -93,7 +93,7 @@ if (args is ["--apple", var appleRoot])
 
 if (args is ["--apple-objects"])
 {
-    // Exercise legacy LC_VERSION_MIN_* records with actual compiler output.
+    // Exercise LC_BUILD_VERSION and legacy LC_VERSION_MIN_* records with actual compiler output.
     // These freestanding objects need no headers, SDK or runtime library.
     var tmp = Directory.CreateTempSubdirectory("WindAOT-MachO-");
     try
@@ -114,7 +114,23 @@ if (args is ["--apple-objects"])
             ("osx-x86", "i386-apple-macos10.9", "10.9.0"),
             ("ios-armv6", "armv6-apple-ios4.2", "4.2.0"),
             ("ios-arm", "armv7-apple-ios8.0", "8.0.0"),
-            ("iossimulator-x64", "x86_64-apple-ios8.0-simulator", "8.0.0")
+            ("iossimulator-x64", "x86_64-apple-ios8.0-simulator", "8.0.0"),
+            ("osx-arm64", "arm64-apple-macos14.0", "14.0.0"),
+            ("ios-arm64", "arm64-apple-ios15.0", "15.0.0"),
+            ("iossimulator-arm64", "arm64-apple-ios15.0-simulator", "15.0.0"),
+            ("maccatalyst-arm64", "arm64-apple-ios17.0-macabi", "17.0.0"),
+            ("maccatalyst-x64", "x86_64-apple-ios13.1-macabi", "13.1.0"),
+            ("tvos-arm64", "arm64-apple-tvos9.0", "9.0.0"),
+            ("tvossimulator-x64", "x86_64-apple-tvos9.0-simulator", "9.0.0"),
+            ("tvossimulator-arm64", "arm64-apple-tvos15.0-simulator", "15.0.0"),
+            ("visionos-arm64", "arm64-apple-xros1.0", "1.0.0"),
+            ("visionossimulator-arm64", "arm64-apple-xros1.0-simulator", "1.0.0"),
+            ("watchos-armv7k", "armv7k-apple-watchos2.0", "2.0.0"),
+            ("watchos-arm64_32", "arm64_32-apple-watchos9.0", "9.0.0"),
+            ("watchos-arm64", "arm64-apple-watchos26.0", "26.0.0"),
+            ("watchossimulator-x86", "i386-apple-watchos2.0-simulator", "2.0.0"),
+            ("watchossimulator-x64", "x86_64-apple-watchos9.0-simulator", "9.0.0"),
+            ("watchossimulator-arm64", "arm64-apple-watchos9.0-simulator", "9.0.0")
         };
         foreach (var (rid, triple, floor) in fixtures)
         {
@@ -170,7 +186,10 @@ foreach (string cpu in new[] { "x86", "x64", "arm32", "arm64", "armv6", "ppc64le
 foreach (string abi in new[] { "arm64-v8a", "armeabi-v7a", "x86", "x86_64", "armeabi", "mips", "mips64", "riscv64" })
     profiles.Add(Android(abi));
 foreach (string rid in new[] { "osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64", "iossimulator-x64",
-    "osx-x86", "ios-arm", "ios-armv6" })
+    "osx-x86", "ios-arm", "ios-armv6", "maccatalyst-arm64", "maccatalyst-x64",
+    "tvos-arm64", "tvossimulator-arm64", "tvossimulator-x64", "visionos-arm64", "visionossimulator-arm64",
+    "watchos-arm64", "watchos-arm64_32", "watchos-armv7k", "watchossimulator-x86", "watchossimulator-x64",
+    "watchossimulator-arm64" })
     profiles.Add(RuntimePack.ExternalProfile(rid));
 
 const string Manifest = "windaot-runtime.json";
@@ -255,7 +274,7 @@ foreach (string root in args.Select(Path.GetFullPath))
         Require(pack.Rid == rid && pack.Flavor == "CoreCLR" && pack.SourceBuilt == source && pack.Bundled, rid);
         Require(pack.Assemblies.Count == 181 && pack.NativeNotices().All(File.Exists), rid);
         Require(pack.NativeLibraries.Count == (!RuntimeBaseline.HasOfficial(rid) || p.System == TargetSystem.Windows
-            ? 0 : p.IsApple ? 5 : p.System == TargetSystem.Linux ? 3 : 4), "Wrong PAL " + rid);
+            ? 0 : p.System == TargetSystem.TvOS ? 4 : p.IsApple ? 5 : p.System == TargetSystem.Linux ? 3 : 4), "Wrong PAL " + rid);
         Require(pack.Assemblies.ContainsKey("System.Runtime.Numerics"), "Missing numerics " + rid);
         foreach (string path in pack.Assemblies.Values)
             if (path != pack.CoreLibPath) layerPaths.Add(Path.GetDirectoryName(path)!);
@@ -264,7 +283,7 @@ foreach (string root in args.Select(Path.GetFullPath))
         Require(TargetFrameworkAssets.RuntimePackVersion(reader) == pack.Version, "Wrong CoreLib version " + rid);
         var selection = pack.Selection(p)!;
         Require(selection.Cpu == p.Cpu && selection.PointerBits == p.PointerBits, "CPU selection " + rid);
-        Require(selection.AppleSimulator == rid.StartsWith("iossimulator-", StringComparison.Ordinal), "Simulator ABI " + rid);
+        Require(selection.AppleSimulator == (p.Apple?.Simulator == true), "Simulator ABI " + rid);
         Require(identities.Add(selection.Identity), "Shared target identity " + rid);
         var inputs = new[] { typeof(Program).Assembly.Location, pack.CoreLibPath, pack.Assemblies["System.Console"] };
         Require(selection.Classify(inputs, p.Platform).SetEquals([1, 2]), "Membership " + rid);
@@ -289,7 +308,10 @@ foreach (string root in args.Select(Path.GetFullPath))
         }
         pack.Verify();
     }
-    int expectedLayers = source ? 1 + profiles.Select(p => p.RidOS).Distinct().Count() : expected;
+    // visionOS and watchOS share audited IL (never CoreLib or PAL) with the matching iOS family.
+    int expectedLayers = source
+        ? 1 + profiles.Select(p => RuntimeBaseline.Layer(p.RidOS).GetProperty("source").GetString()).Distinct().Count()
+        : expected;
     Require(identities.Count == targets.Count && layerPaths.Count == expectedLayers, "Layer or RID coverage");
     Reject(() => RuntimePack.ResolveTarget(arm, root, sdkVersion: "11.0.999"), "SDK");
     var sdk = RuntimePack.ResolveTarget(arm, root, sdkVersion: RuntimeBaseline.Version);

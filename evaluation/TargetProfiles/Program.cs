@@ -244,8 +244,49 @@ Reject("macos", "x64", "device", null);
 Reject("macos", "x64", null, "12.01");
 Reject("ios", "arm64", null, "16");
 Reject("ios", "arm64", null, "15.1.2.3");
-foreach (string platform in new[] { "tvos", "watchos", "visionos" })
-    Reject(platform, "arm64", null, null);
+foreach (var (rid, sdk, mach, bits, min) in new[]
+{
+    ("maccatalyst-arm64", "macosx", 6, 64, "14.0"),
+    ("maccatalyst-x64", "macosx", 6, 64, "13.1"),
+    ("tvos-arm64", "appletvos", 3, 64, "9.0"),
+    ("tvossimulator-arm64", "appletvsimulator", 8, 64, "14.0"),
+    ("tvossimulator-x64", "appletvsimulator", 8, 64, "9.0"),
+    ("visionos-arm64", "xros", 11, 64, "1.0"),
+    ("visionossimulator-arm64", "xrsimulator", 12, 64, "1.0"),
+    ("watchos-armv7k", "watchos", 4, 32, "2.0"),
+    ("watchos-arm64_32", "watchos", 4, 32, "5.0"),
+    ("watchos-arm64", "watchos", 4, 64, "26.0"),
+    ("watchossimulator-arm64", "watchsimulator", 9, 64, "7.0"),
+    ("watchossimulator-x64", "watchsimulator", 9, 64, "2.0"),
+    ("watchossimulator-x86", "watchsimulator", 9, 32, "2.0")
+})
+{
+    string platform = rid.Split('-')[0];
+    string family = platform.Replace("simulator", "");
+    var p = TargetProfile.Resolve(family, null, rid, min);
+    Require(p.IsApple && p.RuntimeIdentifier == rid && p.ImplementationIdentifier == rid && p.MinOS == min);
+    Require(p.Apple!.MachPlatform == mach && p.Apple.SdkName == sdk && p.Apple.Simulator == (family != platform));
+    Require(p.Apple.HasWorkload == (mach is 3 or 6 or 8) && p.Apple.MacBundle == (mach == 6));
+    Require(p.PointerBits == bits && p.NFloatBits == bits && p.CLongBits == bits &&
+        p.DataModel == (bits == 32 ? "ILP32" : "LP64") && p.Endian == ByteOrder.Little);
+    Require(TargetProfile.Resolve(platform, null, p.Abi, null).RuntimeIdentifier == rid);
+    Reject(family, "arm64", "ios-arm64", null);
+}
+Require(TargetProfile.Resolve("watchos", "arm64_32", "device", null) is
+    { ArchitectureCode: 3, InstructionSet: "armv8-a", PointerBits: 32, Apple.NativeArchitecture: "arm64_32" });
+Require(TargetProfile.Resolve("maccatalyst", "arm64", null, "17.0", appleSdk: "14.0").MinOS == "17.0");
+Reject("maccatalyst", "arm64", "simulator", null);
+Reject("maccatalyst", "arm64", null, "13.1");
+Reject("tvos", "arm64", "tvossimulator-x64", null);
+Reject("tvossimulator", "arm64", "tvos-arm64", null);
+Reject("tvos", "x64", "device", null);
+Reject("visionos", "x64", "simulator", null);
+Reject("visionos", "arm64", "watchos-arm64", null);
+Reject("watchos", "arm64_32", "simulator", null);
+Reject("watchos", "arm64_32", "device", "4.0");
+Reject("watchos", "arm64", "watchos-arm64_32", null);
+Reject("watchos", "arm64", "device", "10.0");
+Reject("watchos", "armv7k", "device", "9.0");
 foreach (string sdk in new[] { "15.0", "16.00", "macosx", "16.0.1.1" })
 {
     try { TargetProfile.Resolve("ios", "arm64", "device", "16.0", appleSdk: sdk); }
