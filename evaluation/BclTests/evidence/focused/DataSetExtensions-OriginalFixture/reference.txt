@@ -1,0 +1,7 @@
+PASS MonoTests.System.Data.DataTableExtensionsTest.AsEnumerable
+PASS MonoTests.System.Data.EnumerableRowCollectionTest.ThenBy
+PASS MonoTests.System.Data.EnumerableRowCollectionTest.QueryWhere
+PASS MonoTests.System.Data.EnumerableRowCollectionTest.QueryWhereSelectOrderBy
+PASS MonoTests.System.Data.EnumerableRowCollectionTest.QueryWhereSelect
+PASS MonoTests.System.Data.EnumerableRowCollectionTest.QueryWhereSelectOrderByDescending
+PASS MonoTests.System.Data.EnumerableRowCollectionTest.ThenByDescending

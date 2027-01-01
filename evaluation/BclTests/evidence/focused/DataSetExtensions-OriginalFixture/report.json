@@ -1,0 +1,24 @@
+{
+  "project": "System.Data.DataSetExtensions.Tests",
+  "target": "linux-x64",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "official_dll_sha256": "eaaae7761fadb5e06712dfedf8ac17b5c060f3d8aa7f464598bb120cb9ac3c48",
+  "same_input_as_full_runner": true,
+  "fixture": {
+    "relative_path": "Mono/testdataset1.xml",
+    "sha256": "5145ddbd246c8b3d0ce95b821940b1056e6fe0d22452361aa44822da2dc04563",
+    "cwd": "dataset-focused"
+  },
+  "native_elf_sha256": "837aa3b670871d2fce649272454086011fc4545a2bf7e5f81f4aa2a3e902a28d",
+  "initial_full_run": {
+    "pass": 97,
+    "fixture_missing": 7
+  },
+  "focused_original_unchanged_rows": {
+    "reference_pass": 7,
+    "native_pass": 7,
+    "native_exit": 0
+  },
+  "coverage_across_runs": 104,
+  "single_full_run_complete": false
+}
