@@ -17,7 +17,8 @@ SYSTEMS = {"xp": "5.1.2600 sp=3 arch=0", "win7": "6.1.7601 sp=1 arch=9", "win8":
 NUMERIC = ("FloatBoundaries", "FloatingFormats", "FloatingSpanFormats")
 REFLECTION = ("TypeSerializable", "TypeGenericVirtual")
 APP_CONTEXT = ("AppContextActivitySwitch", "AppContextRuntimeProperties")
-COMPARE = (*NUMERIC, *REFLECTION, *APP_CONTEXT)
+RUNTIME_CONTRACTS = ("TaskWaitAllArray", "UnmanagedCallbackReachability")
+COMPARE = (*NUMERIC, *REFLECTION, *APP_CONTEXT, *RUNTIME_CONTRACTS)
 SMOKE = dict((p.split("/")[-1], p) for p in (
     "FrameworkStrings/Baseline", "Exceptions/Exceptions", "UnitTests/UnitTests",
     "Reflection/Reflection", "DynamicGenerics/DynamicGenerics",
@@ -37,7 +38,7 @@ BCL = (
     *NUMERIC)
 EXTRA = ("ManagedWaits", "ThreadLocalValues", "SharedThreadStatics", "CancellationEvents",
          "CancellationDisposeAsync", "UserInterfaceCulture", "CultureFlow", "WindowsStringOwnership",
-         "ArchiveFiles", *APP_CONTEXT, *REFLECTION)
+         "ArchiveFiles", *APP_CONTEXT, *REFLECTION, *RUNTIME_CONTRACTS)
 
 
 def sha(path):
@@ -56,6 +57,14 @@ def load(path):
 def same_text(control, output):
     return (control.read_bytes().splitlines() == output.read_bytes().splitlines()
             and control.stat().st_size != 0)
+
+
+def check_callback_export(exe, log):
+    if run(log, ["dumpbin", "/nologo", "/exports", exe]):
+        raise ValueError("Cannot inspect the unmanaged callback exports")
+    if not re.search(rb"(?m)^[ \t]*\d+[ \t]+[0-9A-Fa-f]+[ \t]+[0-9A-Fa-f]+[ \t]+"
+                     rb"wind_test_named_export[ \t]*\r?$", log.read_bytes()):
+        raise ValueError("Missing unmangled wind_test_named_export")
 
 
 def same_guest_text(case, control, output, code_page):
@@ -177,6 +186,8 @@ def build_case(args, case, path, row, runtimes):
     stamp = build / "CMakeFiles/windaot-program-Release.verified"
     if row["build"] or row["dumpbin"] or row["pe"] or not stamp.is_file():
         return
+    if case == "UnmanagedCallbackReachability":
+        check_callback_export(exe, path / "named-exports.txt")
     for name, digest in companions.items():
         if Path(name).name != name or not name.lower().endswith(".dll"):
             raise ValueError("Invalid native companion name")

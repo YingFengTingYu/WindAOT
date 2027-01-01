@@ -27,7 +27,12 @@ thread-local storage, independent cancellation on the same pipe handle,
 HTTP callbacks, UI culture, archive operations and the `TypeSerializable`
 and `TypeGenericVirtual` reflection probes. The AppContext projects compare
 switches and module-initializer output, including non-ASCII keys and values,
-against the .NET 11 control. `LegacyImports` checks that
+against the .NET 11 control. `TaskWaitAllArray` checks timeouts, faults,
+cancellation and invalid arguments. `UnmanagedCallbackReachability` calls
+an unmanaged function pointer in the presence of an unused callback and
+a named export. The driver also checks the exact export name in the
+linked executable. Both probes require the full .NET 11 transcript.
+`LegacyImports` checks that
 application P/Invokes with the same entry point as a framework import
 remain bound to the requested module, even when XP lacks that entry point.
 Each run uses a fresh runtime per globalization setting, shared only within
