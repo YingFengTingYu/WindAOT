@@ -574,6 +574,10 @@ internal sealed partial class AssemblyDiet
             || IsCopiedUICultureBody(method, owner)
             || IsCopiedCultureIdentityBody(method, owner)
             || IsCopiedConvertDispatchBody(method, owner)
+            || (method.Module.Assembly?.Name.Name == "System.Private.CoreLib"
+                && method.DeclaringType.FullName == "System.Collections.Generic.EqualityComparer`1"
+                && method.Name == "Create" && method.IsStatic && method.HasBody
+                && method.Parameters.Count == 2 && method.GenericParameters.Count is 0 or 1)
             || IsCopiedDateTimeManagedBody(method, owner)
             || IsCopiedDateTimeFormatInfoManagedBody(method, owner)
             || IsCopiedNumberFormatInfoBody(method, owner)

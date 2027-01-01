@@ -4527,10 +4527,13 @@ internal sealed partial class Compilation
         return ReachIntrinsicMethod(owner, name, matches, virtualDispatch);
     }
 
-    private MethodInfo ReachIntrinsicMethod(ClassInfo owner, string name,
+    internal MethodInfo ReachIntrinsicMethod(ClassInfo owner, string name,
         Func<MethodInfo, bool> matches, bool virtualDispatch)
     {
-        var method = owner.EnsureMembers().Methods.FirstOrDefault(m => m.Rva != 0
+        owner.EnsureMembers();
+        if (name == "Create" && GenericDefFullName(owner) == "System.Collections.Generic.EqualityComparer")
+            MaterializeShellMethods(owner, name);
+        var method = owner.Methods.FirstOrDefault(m => m.Rva != 0
             && m.Name == name && matches(m))
             ?? throw new NotSupportedException($"{owner.Module.AssemblyName}: {owner.FullName}.{name} has no matching managed body");
         ReachIntrinsicTypeMethod(method);

@@ -530,6 +530,17 @@ internal sealed partial class MethodCompiler
                 Pop(); // the receiver — the base ctor stores nothing
                 return true;
 
+            case ("System.Collections.Generic.EqualityComparer", "Create")
+                when !sig.Header.IsInstance && sig.ParameterTypes.Length == 2
+                    && sig.ReturnType is { Kind: TypeKind.Class, Class: { } createdComparer }:
+            {
+                var body = Comp.ReachIntrinsicMethod(createdComparer, name,
+                    m => m.IsStatic && m.Signature.GenericParameterCount == 0
+                        && Compilation.SameParameterTypes(m.Signature, sig), false);
+                EmitManagedCall(body, isCallvirt: false);
+                return true;
+            }
+
             // EqualityComparer<T> is intrinsic. The JIT devirtualizes
             // Default.Equals/GetHashCode to type-specialized ops; do the same, without the
             // object where nothing else reads it (TryKeepDefaultComparer). For string,

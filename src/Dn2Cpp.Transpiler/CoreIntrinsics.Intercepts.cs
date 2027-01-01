@@ -1189,6 +1189,17 @@ internal static partial class CoreIntrinsics
     internal static bool IsMemberMetadataDefinitionBase(MethodInfo method) =>
         method.DeclaringClass.FullName == "System.Reflection.MemberInfo" && IsMemberMetadataDefinition(method);
 
+    // The CoreLib factory builds a real delegate-backed comparer. Keep its
+    // managed body (including null checks, fallback hash delegate and key-selector
+    // closures), while Default retains its existing specialized lowering.
+    internal static bool IsEqualityComparerFactory(MethodInfo method) =>
+        method.Name == "Create" && method.IsStatic && method.Rva != 0
+        && IsCoreLibCollectionOfOne(method.DeclaringClass, "EqualityComparer`1")
+        && method.Signature.ParameterTypes.Length == 2
+        && method.Signature.GenericParameterCount is 0 or 1
+        && method.Signature.ReturnType.Class is { } cls
+        && IsCoreLibCollectionOfOne(cls, "EqualityComparer`1");
+
     // The IEqualityComparer<T> members a callvirt lowers through the comparer dispatch.
     internal static bool IsGenericEqualityComparerMember(MethodInfo method) =>
         !method.IsStatic && method.Name is ("Equals" or "GetHashCode") && method.DeclaringClass.IsInterface
@@ -4019,6 +4030,7 @@ internal static partial class CoreIntrinsics
             opaque: OpaqueRow.Listed, extra: IsPlainArrayFactory),
         new(CallableBody.Ordinary, CallableBinding.ArrayEnumerator, typeGate: "System.Array",
             nameGate: "GetEnumerator", extra: static m => m.Signature.ParameterTypes.Length == 0),
+        new(CallableBody.RealBody, nameGate: "Create", extra: IsEqualityComparerFactory),
         new(CallableBody.Ordinary, CallableBinding.DefaultEqualityComparer,
             extra: IsGenericEqualityComparerMember),
         new(CallableBody.Ordinary, CallableBinding.TaskSchedulerPoolSlot,

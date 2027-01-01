@@ -795,6 +795,7 @@ internal static class CoreIntrinsicTypeMaps
         "System.Delegate" => name == "EnumerateInvocationList",
         "System.Threading.Tasks.Parallel" => name == "ForEachAsync",
         "System.Text.StringBuilder" => name is "AppendFormat" or "AppendJoin" or "AppendJoinCore",
+        "System.Collections.Generic.EqualityComparer" or "System.Collections.Generic.EqualityComparer`1" => name == "Create",
         _ => false,
     };
 

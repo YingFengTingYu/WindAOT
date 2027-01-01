@@ -1,0 +1,7 @@
+delegate:True:False:2:True:7
+span:True:False
+false:False:False
+missing-hash:not-supported
+null-equals:equals
+key:True:False:2
+key-ignorecase:True:False:True

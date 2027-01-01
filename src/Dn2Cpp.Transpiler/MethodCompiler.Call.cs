@@ -831,6 +831,19 @@ internal sealed partial class MethodCompiler
                     TranslateGenericIntrinsic("System.Threading.Tasks.Task", "ContinueWith", (MethodSpecificationHandle)handle);
                     return;
                 }
+                // EqualityComparer<T>.Create<TKey> has a closed TypeSpec parent,
+                // like the builder methods, but is an ordinary managed factory.
+                if (_c.MethodSpecMethodName(_module, ms) == "Create"
+                    && _c.TaskFamilyMethodSpecParent(_module, ms, _method.Context) is { } eqParent
+                    && _c.GenericDefFullName(eqParent) == "System.Collections.Generic.EqualityComparer"
+                    && eqParent.Module.AssemblyName == "System.Private.CoreLib")
+                {
+                    var body = _c.ReachIntrinsicTypeMethodSpec(_module, (MethodSpecificationHandle)handle, _method.Context);
+                    if (!CoreIntrinsics.IsEqualityComparerFactory(body))
+                        throw new NotSupportedException("EqualityComparer.Create requires the exact CoreLib managed factory.");
+                    EmitManagedCall(body, isCallvirt);
+                    return;
+                }
                 if (_c.IsAsyncBuilderSpec(_module, ms, _method.Context))
                 {
                     TranslateAsyncGenericIntrinsic(_c.MethodSpecMethodName(_module, ms), (MethodSpecificationHandle)handle);
