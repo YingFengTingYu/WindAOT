@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <string>
 #include <thread>
+#include <utility>
 
 using namespace Microsoft::WRL;
 using namespace Microsoft::WRL::Wrappers;
@@ -144,6 +145,10 @@ class View final : public RuntimeClass<RuntimeClassFlags<WinRt>, IFrameworkView>
     EventRegistrationToken activated_;
     bool started_ = false;
     bool closed_ = false;
+#ifdef WIND_STORE_VIEW
+    bool pendingMain_ = false;
+    std::wstring activation_;
+#endif
 
     HRESULT activate(ICoreApplicationView*, IActivatedEventArgs* args)
     {
@@ -158,7 +163,16 @@ class View final : public RuntimeClass<RuntimeClassFlags<WinRt>, IFrameworkView>
         const wchar_t* value = text.GetRawBuffer(&length);
         try {
             started_ = true;
-            if (windaot_windows_sta()) run_main(std::wstring(value, length));
+            if (windaot_windows_sta()) {
+#ifdef WIND_STORE_VIEW
+                // Windows waits for Activated to return before dismissing the
+                // splash screen. A game loop must run outside this callback.
+                activation_.assign(value, length);
+                pendingMain_ = true;
+#else
+                run_main(std::wstring(value, length));
+#endif
+            }
             else std::thread(run_main, std::wstring(value, length)).detach();
         } catch (...) { return E_FAIL; }
         return S_OK;
@@ -197,8 +211,18 @@ public:
         // A dispatch iteration may return while the worker is still in
         // Main (including a blocking Present). Wait for an explicit end.
         HRESULT status = S_OK;
-        while (SUCCEEDED(status) && !closed_ && !mainReturned.load(std::memory_order_acquire))
+        while (SUCCEEDED(status) && !closed_ && !mainReturned.load(std::memory_order_acquire)) {
+#ifdef WIND_STORE_VIEW
+            // Activation can arrive before Run or inside ProcessEvents. Keep
+            // the entry point on the CoreWindow STA in both cases.
+            if (pendingMain_) {
+                pendingMain_ = false;
+                run_main(std::move(activation_));
+                break;
+            }
+#endif
             status = dispatcher->ProcessEvents(CoreProcessEventsOption_ProcessOneAndAllPending);
+        }
         window_->remove_Closed(token);
         return status;
     }
@@ -239,8 +263,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     auto source = Make<Source>();
     if (!source) return E_OUTOFMEMORY;
     HRESULT hr = app->Run(source.Get());
+    const int result = FAILED(hr) ? static_cast<int>(hr) : exitCode.load(std::memory_order_acquire);
+#ifdef WIND_STORE_VIEW
+    // VC11/12 app CRTs do not implement _exit as a normal process exit.
+    // VC12 explicitly fast-fails there. Let the app CRT finish wWinMain.
+    return result;
+#else
     // Runtime workers live for the process lifetime. Avoid static teardown
     // racing them, just as on the desktop console path.
-    std::_Exit(FAILED(hr) ? static_cast<int>(hr) : exitCode.load(std::memory_order_acquire));
+    std::_Exit(result);
+#endif
 #endif
 }

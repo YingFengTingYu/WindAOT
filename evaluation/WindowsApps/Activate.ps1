@@ -220,6 +220,11 @@ try {
         if (!(Test-Path -LiteralPath $result)) { throw 'Missing native host result.' }
         $run.mainResult = [IO.File]::ReadAllText($result).Trim()
         if ($run.mainResult -ne '0') { throw "Main failed with result $($run.mainResult)." }
+        # The shell can finish a successful CoreApplication with 1. A crash
+        # after Main wrote its result (e.g. VC12 _exit) must still fail.
+        if ($run.exitCode -notin 0,1) {
+            throw ('Unexpected process exit after Main returned 0 (0x{0:X8}).' -f $run.exitCode)
+        }
         if ($Probe) {
             $log = [IO.File]::ReadAllLines((Join-Path $Out 'windaot-stdout.txt'))
             $width = if ($arch -eq 'x86') { '32-bit' } else { '64-bit' }

@@ -174,6 +174,7 @@ def summarize(folders, exports, activations):
                     run['aliveAfterMs'] = event['aliveAfterMs']
                 else:
                     require(event['mainResult'] == '0', 'Managed entry failed')
+                    require(event.get('exitCode') in (0, 1), 'Missing or unexpected process exit after Main')
                     run.update(mainResult=0, stdout=event.get('stdout', []))
                     if not run['stdout'] and (directory / 'windaot-stdout.txt').exists():
                         run['stdout'] = (directory / 'windaot-stdout.txt').read_text(encoding='utf8').splitlines()

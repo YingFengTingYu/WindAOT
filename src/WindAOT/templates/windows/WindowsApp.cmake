@@ -70,6 +70,10 @@ function(wind_windows_host target)
     if(NOT WIND_WINDOWS_MODEL STREQUAL "uwp")
         list(APPEND host "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyCrt.cpp")
         target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyFiles.cpp")
+        if(WIND_WINDOWS_MODEL STREQUAL "store")
+            set_property(SOURCE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsHost.cpp" TARGET_DIRECTORY ${target}
+                         APPEND PROPERTY COMPILE_DEFINITIONS WIND_STORE_VIEW)
+        endif()
     else()
         # The app partition only acquired the full WinHTTP import surface
         # in SDK 20348. A newer build SDK cannot raise the minimum OS.

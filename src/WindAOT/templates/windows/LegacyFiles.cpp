@@ -187,6 +187,13 @@ extern "C" intptr_t WINAPI windaot_CreateFileW(void* name, int32_t access, int32
     args.dwFileAttributes = flags & 0xffff;
     args.dwFileFlags = flags & 0xffe00000u;
     args.dwSecurityQosFlags = flags & 0x001f0000u;
+#if WINAPI_FAMILY == WINAPI_FAMILY_APP && !defined(WIND_PHONE80)
+    // CoreLib sets the CreateFileW presence bit even for SECURITY_ANONYMOUS.
+    // Store CreateFile2 has a separate QoS field and rejects that bit on
+    // Windows 10 ARM (4252). Preserve all other requests and the file ACL.
+    if (args.dwSecurityQosFlags == SECURITY_SQOS_PRESENT)
+        args.dwSecurityQosFlags = SECURITY_ANONYMOUS;
+#endif
     args.lpSecurityAttributes = static_cast<SECURITY_ATTRIBUTES*>(security);
     args.hTemplateFile = reinterpret_cast<HANDLE>(original);
     const wchar_t* path = static_cast<const wchar_t*>(name);
