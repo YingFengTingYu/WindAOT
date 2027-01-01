@@ -1,0 +1,308 @@
+"""Build desktop PE probes in a VS developer shell. Guest runs are separate."""
+import argparse
+import ctypes
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+EVAL = HERE.parent
+SYSTEMS = {"xp": "5.1.2600 sp=3 arch=0", "win7": "6.1.7601 sp=1 arch=9", "win8": "6.2.9200 sp=0 arch=9"}
+NUMERIC = ("FloatBoundaries", "FloatingFormats", "FloatingSpanFormats")
+SMOKE = dict((p.split("/")[-1], p) for p in (
+    "FrameworkStrings/Baseline", "Exceptions/Exceptions", "UnitTests/UnitTests",
+    "Reflection/Reflection", "DynamicGenerics/DynamicGenerics",
+    "AttributeTrimming/AttributeTrimming", "Preinitialization/Preinitialization",
+    "StackTraceMetadata/StackTraceMetadata", "Win32Resources/Win32Resources"))
+BCL = (
+    "LegacyStorage", "LegacyCrypto", "LegacyCipher", "GenericDispatch", "GenericReflectionCalls",
+    "ExceptionEvents", "AtomicCounters", "AsyncWaits", "RegisteredWaits", "BlockingPool",
+    "TaskContracts", "NamedMutexHandles", "WindowsPipes", "MappedFiles", "MappedFilePortable",
+    "WindowsOverlappedFiles", "WindowsFilePaths", "AsyncFiles", "ProcessTimes",
+    "SocketEvents", "HttpLoopback", "WindowsDateData", "WindowsCalendars", "WindowsInterop",
+    "WindowsMarshalling", "WindowsHResults", "WindowsApartments", "ProcessEnvironment",
+    "ProcessExitEvents", "ThreadIds", "FileWatch", "SyncFileCancellation",
+    *NUMERIC)
+
+
+def sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def save(path, value):
+    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def same_text(control, output):
+    return (control.read_bytes().splitlines() == output.read_bytes().splitlines()
+            and control.stat().st_size != 0)
+
+
+def run(log, command, env=None, timeout=3600):
+    with log.open("wb") as f:
+        try:
+            return subprocess.run(command, shell=False, stdin=subprocess.DEVNULL, stdout=f,
+                                  stderr=subprocess.STDOUT, env=env, timeout=timeout).returncode
+        except subprocess.TimeoutExpired:
+            f.write(b"\nTIMEOUT\n")
+            return "timeout"
+
+
+@contextmanager
+def single_cpu():
+    # The unmodified Exceptions project requires Server GC on multiple CPUs.
+    # Keep this supplemental run separate from the ordinary result.
+    win = ctypes.windll.kernel32
+    process = ctypes.c_void_p(-1)
+    mask, system = ctypes.c_size_t(), ctypes.c_size_t()
+    if not win.GetProcessAffinityMask(process, ctypes.byref(mask), ctypes.byref(system)):
+        raise ctypes.WinError()
+    if not win.SetProcessAffinityMask(process, ctypes.c_size_t(mask.value & -mask.value)):
+        raise ctypes.WinError()
+    try:
+        yield
+    finally:
+        if not win.SetProcessAffinityMask(process, mask):
+            raise ctypes.WinError()
+
+
+def export_bcl(args, case, path, row):
+    project = (HERE if case.startswith("Legacy") else EVAL) / case
+    il = path / "managed"
+    row["managed"] = run(path / "managed.log", [
+        "dotnet", "build", project, "-c", "Release", "-o", il,
+        "--artifacts-path", path / "il", "-m:1", "-p:NuGetAudit=false"])
+    if row["managed"]:
+        return
+    cmd = [args.tool, il / (case + ".dll"), "--platform", "windows", "--target", args.arch,
+           "--runtime-pack", args.runtime_pack, "--jobs", args.jobs, "-o", path / "generated"]
+    if args.min_os:
+        cmd += ["--min-os", args.min_os]
+    if case == "GenericReflectionCalls":
+        cmd += ["--rdxml", project / "rd.xml"]
+    row["export"] = run(path / "export.log", cmd)
+
+
+def build_case(args, case, path, row, runtimes):
+    if case in SMOKE:
+        report = load(path / "report.json")
+        row["managed"] = report["steps"].get("build", {}).get("exit")
+        row["export"] = report["classification"]
+        if row["export"] != "export-only" or not report["original_sources_unchanged"]:
+            return
+    else:
+        path.mkdir()
+        export_bcl(args, case, path, row)
+        if row.get("export") != 0:
+            return
+    gen, build = path / "generated", path / "native"
+    manifest = load(gen / "windaot.json")
+    if (manifest["targetProfile"]["minOS"] != (args.min_os or "6.1") or
+            manifest["target"] != args.arch or manifest["app"] != case):
+        raise ValueError(f"Unexpected export profile for {case}")
+    shutil.copyfile(gen / "windaot.json", path / "export.json")
+    key = manifest["invariantGlobalization"]
+    cmd = ["cmake", "-S", gen, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+           "-DWINDAOT_BUILD_ARCH=" + args.arch, "-DDN2CPP_USE_CURL=OFF"]
+    if key in runtimes:
+        cmd += ["-DDN2CPP_RUNTIME_EXPORT=" + str(runtimes[key])]
+    else:
+        # A runtime shared by other probes must include their compression backends.
+        cmd += ["-DDN2CPP_USE_" + lib + "=ON" for lib in ("ZLIB", "BROTLI", "ZSTD")]
+    row["configure"] = run(path / "configure.log", cmd)
+    if row["configure"]:
+        return
+    log = path / "compile.log"
+    row["build"] = run(log, ["cmake", "--build", build, "--parallel", args.jobs, "--target", "app"])
+    exe = build / "bin" / (case + ".exe")
+    # A failed post-link check can leave the linked file behind. Record it,
+    # but never stage that file or count it as passing PE inspection.
+    row["compile"] = "pass" if b"Linking CXX executable" in log.read_bytes() else "incomplete"
+    if row["compile"] != "pass":
+        return
+    row["link"] = "pass" if exe.is_file() else "failed"
+    if not exe.is_file():
+        return
+    row["sha256"] = sha(exe)
+    row["dumpbin"] = run(path / "imports.txt", ["dumpbin", "/headers", "/imports", exe])
+    row["pe"] = run(path / "pe.log", [
+        "cmake", "-DWINDAOT_IMAGE=" + str(exe), "-DWINDAOT_CPU=" + args.arch,
+        "-DWINDAOT_MIN_OS=" + (args.min_os or "6.1"),
+        "-DWINDAOT_DUMPBIN=" + shutil.which("dumpbin"), "-P", gen / "CheckWindows.cmake"])
+    summary = re.search(r"WindAOT PE .*", (path / "pe.log").read_text(errors="replace"))
+    if summary:
+        row["pe_summary"] = summary.group()
+    stamp = build / "CMakeFiles/windaot-program-Release.verified"
+    if row["build"] or row["dumpbin"] or row["pe"] or not stamp.is_file():
+        return
+    shutil.copyfile(stamp, path / stamp.name)
+    image = args.out / "images" / exe.name
+    shutil.copyfile(exe, image)
+    row["image"] = image.name
+
+    def execute(prefix):
+        return [run(path / f"{prefix}{gc}.log", [image], {**os.environ, "DN2CPP_GC_INCREMENTAL": gc},
+                    timeout=300) for gc in ("0", "1")]
+    row["host"] = execute("host")
+    if case in NUMERIC:
+        control = path / "control.log"
+        row["control"] = run(control, ["dotnet", path / "managed" / (case + ".dll")], timeout=300)
+        row["matches_control"] = [same_text(control, path / f"host{gc}.log") for gc in (0, 1)]
+    if case == "Exceptions":
+        with single_cpu():
+            row["host_single"] = execute("host-single")
+    if key not in runtimes:
+        runtimes[key] = build / "dn2cpp-targets.cmake"
+
+
+def build_all(args):
+    cases = args.case or [*SMOKE, *BCL]
+    arch = os.environ.get("VSCMD_ARG_TGT_ARCH")
+    if os.name != "nt" or arch != args.arch and not (arch == "amd64" and args.arch == "x64"):
+        raise ValueError("Select a developer shell matching --arch")
+    if not 1 <= int(args.jobs) <= 64 or len(set(cases)) != len(cases):
+        raise ValueError("Use unique cases and 1..64 jobs")
+    ctypes.windll.kernel32.SetErrorMode(3)
+    smoke = [case for case in cases if case in SMOKE]
+    if smoke and not args.archive:
+        raise ValueError("--archive is required for NativeAOT SmokeTests")
+    args.out.mkdir(parents=True)
+    (args.out / "images").mkdir()
+    result = {"arch": args.arch, "minimum": args.min_os or "6.1", "host": sys.getwindowsversion()[:3],
+              "selected": cases,
+              "tool_sha256": sha(args.tool), "msvc": os.getenv("VCToolsVersion"),
+              "sdk": os.getenv("WindowsSDKVersion"), "cases": {}}
+    if smoke:
+        cmd = [sys.executable, "-B", EVAL / "NativeAotSmokeTests/windows.py", "--export-only",
+               "--tool", args.tool, "--runtime-pack", args.runtime_pack, "--archive", args.archive,
+               "--arch", args.arch, "--jobs", args.jobs, "--out", args.out / "smoke"]
+        if args.min_os:
+            cmd += ["--min-os", args.min_os]
+        for case in smoke:
+            cmd += ["--project", SMOKE[case]]
+        result["smoke_driver"] = run(args.out / "smoke.log", cmd, timeout=14400)
+    runtimes = {}
+    for case in cases:
+        path = (args.out / "smoke" if case in SMOKE else args.out) / case
+        row = result["cases"][case] = {"expected": 100 if case in SMOKE else 0}
+        try:
+            build_case(args, case, path, row, runtimes)
+        except (OSError, ValueError, KeyError) as e:
+            row["error"] = str(e)
+        save(args.out / "results.json", result)
+        print(case, row, flush=True)
+    return int(any(row.get("host") != [row["expected"]] * 2 or
+                   row.get("control", 0) or not all(row.get("matches_control", [])) or
+                   row.get("host_single", [100, 100]) != [100, 100] for row in result["cases"].values()))
+
+
+def classify(case, system, codes, expected, base):
+    if case == "Exceptions" and codes == [42, 42]:
+        return "server-gc-prerequisite"
+    if case == "SyncFileCancellation" and system.startswith("version=5.1.") and codes == [77, 77]:
+        for mode in (0, 1):
+            log = base.with_suffix(f".{mode}.log").read_bytes()
+            if not all(word in log for word in (b"read unsupported:", b"write unsupported:")):
+                return "failed"
+        return "unsupported"
+    if codes != [expected, expected]:
+        return "failed"
+    if case == "WindowsDateData":
+        # Date text varies by OS. Assert actual localized month/day data
+        # instead of comparing XP's date patterns with a modern host.
+        for mode in (0, 1):
+            rows = [line.split(b"|") for line in base.with_suffix(f".{mode}.log").read_bytes().splitlines()]
+            named = [row for row in rows if len(row) >= 11 and row[0]]
+            if not named or any(not row[5] for row in named) or len({r[2] for r in named}) < 2:
+                return "failed"
+    return "pass"
+
+
+def guest(args):
+    result = load(args.out / "results.json")
+    observed = {}
+    selected = result.get("selected", result["cases"])
+    if args.case and not set(args.case).issubset(selected):
+        raise ValueError("Requested cases outside of the build selection")
+    for case in args.case or selected:
+        row = result["cases"].get(case, {})
+        if "image" not in row:
+            observed[case] = {"status": "no-verified-image"}
+            continue
+        for single in ([False, True] if case == "Exceptions" else [False]):
+            name = case + ("-single" if single else "")
+            base = args.share / (args.label + "-" + name)
+            marker = base.with_suffix(".ready")
+            if args.action == "stage":
+                base.mkdir()
+                target = base / row["image"]
+                shutil.copyfile(args.out / "images" / target.name, target)
+                if sha(target) != row["sha256"]:
+                    raise ValueError(f"Hash mismatch for {target}")
+                if single:
+                    base.with_suffix(".single").touch()
+                marker.write_text(target.name + " " + row["sha256"], encoding="ascii")
+                continue
+            report = base.with_suffix(".result")
+            if not report.is_file():
+                observed[name] = {"status": "unrun-or-pending"}
+                continue
+            text = report.read_text(encoding="ascii")
+            if (sha(base / row["image"]) != row["sha256"] or
+                    marker.read_text(encoding="ascii").strip() != row["image"] + " " + row["sha256"] or
+                    "image=" + row["image"] + "\n" not in text or
+                    single != ("affinity=one" in text)):
+                raise ValueError(f"Image or affinity mismatch for {name}")
+            system = text.splitlines()[0]
+            if not system.startswith("version=") or args.system and system != "version=" + SYSTEMS[args.system]:
+                raise ValueError(f"Unexpected guest for {name}: {system}")
+            runs = re.findall(r"gc=(\d) exit=(\d+) ms=(\d+)", text)
+            codes = [int(code) for mode, code, ms in runs]
+            status = "failed"
+            if ("error=" not in text and [mode for mode, code, ms in runs] == ["0", "1"] and
+                    all(base.with_suffix(f".{gc}.log").is_file() for gc in (0, 1))):
+                status = classify(name, system, codes, row["expected"], base)
+                if case in NUMERIC and (row.get("control") != 0 or not all(
+                        same_text(args.out / case / "control.log", base.with_suffix(f".{gc}.log"))
+                        for gc in (0, 1))):
+                    status = "numeric-control-failed"
+            observed[name] = {"status": status, "exit": codes, "ms": [int(r[2]) for r in runs],
+                              "system": system, "sha256": row["sha256"]}
+    if args.action == "collect":
+        save(args.out / ("guest-" + args.label + ".json"), observed)
+        return int(not observed or any(r["status"] != "pass" for r in observed.values()))
+    return 0
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["build", "stage", "collect"])
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--arch", choices=("x86", "x64"))
+    parser.add_argument("--min-os", choices=("5.1", "5.2", "6.0", "6.1", "6.2", "6.3", "10.0"))
+    parser.add_argument("--case", choices=[*SMOKE, *BCL], action="append")
+    parser.add_argument("--jobs", default="2")
+    for key in ("archive", "tool", "runtime-pack", "share"):
+        parser.add_argument("--" + key, type=Path)
+    parser.add_argument("--label")
+    parser.add_argument("--system", choices=SYSTEMS, help="Require the expected OS, service pack and CPU on collect")
+    options = parser.parse_args()
+    options.out = options.out.resolve()
+    if options.action == "build":
+        if not (options.arch and options.tool and options.runtime_pack):
+            parser.error("build requires --arch, --tool (windaot.exe), --runtime-pack")
+        raise SystemExit(build_all(options))
+    if not (options.share and re.fullmatch("[a-zA-Z0-9_-]+", options.label or "")):
+        parser.error("stage and collect require --share and --label (letters, digits, _ or -)")
+    raise SystemExit(guest(options))
