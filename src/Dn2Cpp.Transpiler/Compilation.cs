@@ -7395,6 +7395,33 @@ internal sealed partial class Compilation
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
 
+    // The normal link manifest intentionally omits runtime-provided libraries.
+    // Inspect the actual lowered imports before that filtering. An unknown
+    // compression export keeps all three providers. Inline C++, external
+    // imports and native hosts never opt into this analysis.
+    internal string UnusedNativeLibraries()
+    {
+        bool curl = false, zlib = false, brotli = false, zstd = false;
+        foreach (var method in PInvokeCalls)
+        {
+            var import = method.PInvoke!;
+            string module = CanonicalNativeImplModule(import.ModuleName);
+            if (module == "dn2cpp_http")
+                curl = true;
+            else if (module == "system.io.compression.native")
+            {
+                string name = import.RawEntryPoint;
+                if (name.StartsWith("CompressionNative_", StringComparison.Ordinal)) zlib = true;
+                else if (name.StartsWith("Brotli", StringComparison.Ordinal)) brotli = true;
+                else if (name.StartsWith("ZSTD_", StringComparison.Ordinal)
+                    || name.StartsWith("ZDICT_", StringComparison.Ordinal)) zstd = true;
+                else zlib = brotli = zstd = true;
+            }
+        }
+        return (curl ? "" : "CURL\n") + (zlib ? "" : "ZLIB\n")
+            + (brotli ? "" : "BROTLI\n") + (zstd ? "" : "ZSTD\n");
+    }
+
     // Keep direct calls separate from lazy imports and [NativeImplementation]
     // replacements. The three interface functions occupy pal_interfaceaddresses
     // in System.Native, which defines no entry points in our own POSIX PAL.

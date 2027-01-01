@@ -1464,12 +1464,12 @@ internal sealed partial class CppEmitter
             baseAbiJson = AbiContract.ManifestJson(abiHash, vtableClasses, itfClasses,
                 genericInstantiations, _c.DefaultRefRecord);
         }
-        bool closedResourceUsers = _backend is ConsoleBackend { Hosted: false }
+        bool onlyFrameworkInterop = _backend is ConsoleBackend { Hosted: false }
             && !_hotUpdateBase && !_c.IsHotUpdate && inlineCppBodies.Count == 0
             && !_c.PInvokeCalls.Any(static m => !m.Module.IsTargetFramework)
             && !_c.LazyPInvokeCaches.Values.Any(static m => !m.Module.IsTargetFramework)
             && !compiledMethods.Any(static m => m.UnmanagedEntryPoint is not null);
-        EmitAssemblyRegistry(o, forwardingScopes, closedResourceUsers);
+        EmitAssemblyRegistry(o, forwardingScopes, onlyFrameworkInterop);
         _c.ValidateReflectionMetadataFormats();
         FinishMetadataEncoding(o);
         EmitStringLiterals(o);
@@ -1590,6 +1590,8 @@ internal sealed partial class CppEmitter
             EmitCensusReport(o);
         if (inlineCppBodies.Count > 0)
             writeChunk(GeneratedFiles.InlineCpp, RenderInlineCppUnit(inlineCppBodies));
+        if (onlyFrameworkInterop)
+            writeChunk(GeneratedFiles.UnusedNativeLibraries, _c.UnusedNativeLibraries());
         if (_c.UsesPlatformIsa)
         {
             // The detector is app-specific: a runtime archive is shared across outputs,
