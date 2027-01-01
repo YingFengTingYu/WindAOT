@@ -438,6 +438,56 @@ int32_t SystemNative_GetSpaceInfoForMountPoint(const char* name, MountSpace* inf
     return 0;
 }
 
+char* SystemNative_RealPath(const char* path)
+{
+    if (!path)
+    {
+        errno = EFAULT;
+        return nullptr;
+    }
+    return ::realpath(path, nullptr);
+}
+
+int32_t SystemNative_GetFileSystemTypeNameForMountPoint(const char* name, char* formatNameBuffer,
+                                                       int32_t bufferLength, int64_t* formatType)
+{
+    if (!name || !formatNameBuffer || !formatType || bufferLength <= 0)
+    {
+        errno = EINVAL;
+        return -1;
+    }
+    formatNameBuffer[0] = '\0';
+    *formatType = -1;
+#if defined(__linux__)
+    struct statfs stats{};
+    if (::statfs(name, &stats) != 0) return -1;
+    *formatType = static_cast<int64_t>(stats.f_type);
+    return 0;
+#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__) || defined(__NetBSD__)
+#if defined(__NetBSD__)
+    struct statvfs stats{};
+    if (::statvfs(name, &stats) != 0) return -1;
+#else
+    struct statfs stats{};
+    if (::statfs(name, &stats) != 0) return -1;
+#endif
+    const size_t len = std::strlen(stats.f_fstypename);
+    if (len >= static_cast<size_t>(bufferLength))
+    {
+        const size_t cap = static_cast<size_t>(bufferLength) - 1;
+        std::memcpy(formatNameBuffer, stats.f_fstypename, cap);
+        formatNameBuffer[cap] = '\0';
+        errno = ERANGE;
+        return -1;
+    }
+    std::memcpy(formatNameBuffer, stats.f_fstypename, len + 1);
+    return 0;
+#else
+    errno = ENOTSUP;
+    return -1;
+#endif
+}
+
 double SystemNative_GetCpuUtilization(ProcessCpuTimes* previous)
 {
     struct rusage usage{};
