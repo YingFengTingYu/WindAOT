@@ -1,5 +1,9 @@
 # Fixed-work Windows x64 comparisons
 
+The [January 2027 Windows x64 report](results/windows-202701/README.md)
+includes the three-engine baseline, paired results, rejected experiments
+and remaining validation work.
+
 See also the [public workload driver](Public/README.md) and the
 [offline Flipside replay](Flipside/README.md). Both accept a frozen input
 and compare the stock CLR, SDK NativeAOT and one or more WindAOT builds.
