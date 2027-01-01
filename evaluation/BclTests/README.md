@@ -66,3 +66,13 @@ This is a test-runner compatibility blocker and **not five failed BCL
 cases**. The explicit direct-Fact lane remains useful while addressing such
 metadata/runner gaps, and does not silently treat skipped/undiscovered
 cases as passing. The evidence is in `official-runner-report.json`.
+
+## Native direct-Fact result
+
+The direct-Fact lane on the exact main 0e432ae source built a Linux x64 ELF
+and actually passed all five cases (5/5 CoreCLR, 5/5 WindAOT; each case in
+its own process). See `pilot-native.json`. The five include reference
+equality semantics, reflection constructor visibility, runtime identity hash,
+and PriorityQueue Dijkstra/Remove behavior. This successful lane does not
+erase the separately recorded upstream-runner export blocker or imply any
+coverage beyond the five selected cases.
