@@ -288,7 +288,16 @@ def guest(args):
     selected = result.get("selected", result["cases"])
     if args.case and not set(args.case).issubset(selected):
         raise ValueError("Requested cases outside of the build selection")
-    for case in args.case or selected:
+    cases = args.case or selected
+    if args.action == "stage":
+        # Fail before publishing a partial batch when a post-link PE check
+        # rejected a binary, or when the build is still in progress.
+        missing = [name for name in cases if not result["cases"].get(name, {}).get("image")]
+        if missing:
+            raise ValueError("No verified image for " + ", ".join(missing))
+        if not cases or len(set(cases)) != len(cases):
+            raise ValueError("Select one or more distinct cases")
+    for case in cases:
         row = result["cases"].get(case, {})
         if "image" not in row:
             observed[case] = {"status": "no-verified-image"}

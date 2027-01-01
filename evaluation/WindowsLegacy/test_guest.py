@@ -46,6 +46,20 @@ class GuestTests(unittest.TestCase):
         self.assertEqual(run.classify(*args), "unsupported")
         self.assertEqual(run.classify(args[0], "version=" + run.SYSTEMS["win7"], *args[2:]), "failed")
 
+    def test_incomplete_build_cannot_publish_a_partial_batch(self):
+        args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None)
+        run.save(self.root / "results.json", {
+            "selected": ["Probe", "Rejected", "Pending"],
+            "cases": {"Probe": {"image": "Probe.exe", "sha256": "unused"},
+                      "Rejected": {"compile": "pass", "link": "pass", "pe": 1}}})
+        with self.assertRaisesRegex(ValueError, "Rejected, Pending"):
+            run.guest(args)
+        self.assertFalse(self.base.exists())
+        self.assertFalse(self.base.with_suffix(".ready").exists())
+        args.case = ["Probe", "Probe"]
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            run.guest(args)
+
     def test_receipt_must_match_os_modes_image_and_hash(self):
         args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None, system="win8")
         (self.root / "images").mkdir()

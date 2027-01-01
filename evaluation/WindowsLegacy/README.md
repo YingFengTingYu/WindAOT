@@ -36,7 +36,9 @@ compile, link, PE audit, executable hash and host exits independently.
 The smoke driver's `export-only` denotes successful C++ generation. A linker
 failure can still have a successful compile. Look in the case directory for
 dumpbin headers and imports, including any imports requiring manual review.
-Only binaries with a completed verification stamp are staged.
+Only binaries with a completed verification stamp are staged. If a selected
+image is missing, staging stops before publishing the batch. To run a
+verified subset, pass the same repeated `--case` arguments to stage and collect.
 
 The PInvoke smoke project builds the original `PInvokeNative.dll` for the
 selected architecture. Its wrapper uses static CRT and the same subsystem
@@ -60,7 +62,7 @@ forwarders, and keep the WOW64 payload separate. Record the file versions
 alongside the hashes in the report.
 
 ```powershell
-$images = Get-ChildItem "$out/images" -File -Filter *.exe | Select-Object -ExpandProperty FullName
+$images = Get-ChildItem "$out/images/*" -File -Include *.exe,*.dll | Select-Object -ExpandProperty FullName
 py -B evaluation/WindowsLegacy/verify_exports.py --arch x64 --reference $systemDlls --out "$out/exports.json" @images
 py -B evaluation/WindowsLegacy/test_exports.py
 ```
