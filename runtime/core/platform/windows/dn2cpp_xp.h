@@ -8,6 +8,9 @@
 
 namespace dn2cpp_xp
 {
+void complete_pipe(OVERLAPPED* operation);
+BOOL cancel_pipe(HANDLE file, OVERLAPPED* operation);
+
 template<class T> inline T kernel(const char* name)
 {
     return reinterpret_cast<T>(::GetProcAddress(::GetModuleHandleW(L"kernel32.dll"), name));

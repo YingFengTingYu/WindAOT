@@ -108,9 +108,8 @@ extern "C" int32_t WINAPI dn2cpp_win_CancelIoEx(intptr_t file, void* overlapped)
 {
     using Cancel = BOOL (WINAPI*)(intptr_t, void*);
     static auto cancel = dn2cpp_xp::kernel<Cancel>("CancelIoEx");
-    // CancelIo could cancel unrelated requests issued by the caller and
-    // cannot cancel a specific request from a different thread.
-    return cancel ? cancel(file, overlapped) : unavailable();
+    if (cancel) return cancel(file, overlapped);
+    return dn2cpp_xp::cancel_pipe(reinterpret_cast<HANDLE>(file), static_cast<OVERLAPPED*>(overlapped));
 }
 
 extern "C" int32_t WINAPI dn2cpp_win_CancelSynchronousIo(intptr_t thread)

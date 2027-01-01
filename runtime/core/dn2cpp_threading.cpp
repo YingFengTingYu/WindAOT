@@ -6,6 +6,9 @@
 
 #include "dn2cpp_core.h"
 #include "dn2cpp_wait_condition.h"
+#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP)
+#include "platform/windows/dn2cpp_xp.h"
+#endif
 #include <algorithm>
 #include <functional> // std::less orders unrelated event pointers
 #include <system_error> // a refused std::thread
@@ -1174,6 +1177,9 @@ static Dn2CppStatusToError dn2cpp_io_error_mapper()
 
 static void CALLBACK dn2cpp_complete_io(DWORD error, DWORD transferred, OVERLAPPED* operation)
 {
+#ifdef DN2CPP_WIN32_XP
+    dn2cpp_xp::complete_pipe(operation);
+#endif
     Dn2CppGCThread registered;
     try
     {

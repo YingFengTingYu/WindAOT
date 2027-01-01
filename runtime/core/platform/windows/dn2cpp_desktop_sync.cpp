@@ -126,6 +126,19 @@ extern "C" intptr_t WINAPI dn2cpp_win_CreateSemaphoreExW(intptr_t security, int3
     return restrict_handle(handle, access, SEMAPHORE_ALL_ACCESS, attrs);
 }
 
+extern "C" int32_t WINAPI dn2cpp_win_AddMandatoryAce(intptr_t acl, int32_t revision,
+    int32_t flags, int32_t policy, intptr_t sid)
+{
+    // Only the explicitly restricted named-object path needs an integrity
+    // label. XP cannot enforce it. Never manufacture a weaker descriptor.
+    using Add = BOOL (WINAPI*)(intptr_t, int32_t, int32_t, int32_t, intptr_t);
+    static auto add = reinterpret_cast<Add>(
+        ::GetProcAddress(::GetModuleHandleW(L"advapi32.dll"), "AddMandatoryAce"));
+    if (add) return add(acl, revision, flags, policy, sid);
+    ::SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
 // RegisterWaitForSingleObject runs through the portable pool. CoreLib
 // retains the Windows pool's cleanup paths too. Never interpret a PTP_WAIT
 // as an XP registration handle or acknowledge cancellation without waiting.

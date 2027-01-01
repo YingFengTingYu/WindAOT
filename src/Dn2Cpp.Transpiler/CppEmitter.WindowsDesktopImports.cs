@@ -18,6 +18,10 @@ internal sealed partial class CppEmitter
                 "WakeByAddressSingle" when ret == "void" && ps is ["void*"] => "0x0602",
                 _ => null
             };
+        if (pinv.ModuleName.Equals("advapi32.dll", StringComparison.OrdinalIgnoreCase) &&
+            pinv.EntryPoint == "AddMandatoryAce" && ret == "int32_t" &&
+            ps is ["intptr_t", "int32_t", "int32_t", "int32_t", "intptr_t"])
+            return "0x0600";
         if (pinv.ModuleName != "kernel32.dll") return null;
         if (pinv.EntryPoint == "SetThreadErrorMode" && ret == "int32_t" && ps is ["uint32_t", "void*"] ||
             pinv.EntryPoint == "FindFirstFileExW" && ret == "intptr_t" &&
@@ -35,6 +39,7 @@ internal sealed partial class CppEmitter
             "GetFileInformationByHandleEx" or "SetFileInformationByHandle" =>
                 ret == "int32_t" && ps is ["intptr_t", "int32_t", "void*", "uint32_t"],
             "CancelIoEx" => ret == "int32_t" && ps is ["intptr_t", "void*"],
+            "ConnectNamedPipe" => ret == "int32_t" && ps is ["intptr_t", "void*"],
             "CancelSynchronousIo" => ret == "int32_t" && ps is ["intptr_t"],
             "SetFileCompletionNotificationModes" => ret == "int32_t" && ps is ["intptr_t", "uint8_t"],
             "CreateThreadpoolIo" => ret == "intptr_t" && ps is ["intptr_t", "void*", "intptr_t", "intptr_t"],
