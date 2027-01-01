@@ -66,9 +66,12 @@ def main():
     print(f"{meta['rounds']} verified rounds, {len(data)} track/mode pairs")
     for candidate in candidates:
         for metric in ["tick_ms", "tick_p95_ms", "draw_ms", "peak_bytes"]:
-            ratios = [group[candidate][metric] / group[base][metric] for group in meta["medians"].values()]
-            pairs = [new[metric] / old[metric] for group in data.values()
-                     for new, old in zip(group[candidate], group[base])]
+            # Both modes run in one process. Count the process peak only
+            # once per track and round, after verifying that the rows agree.
+            keys = [k for k in data if metric != "peak_bytes" or k.endswith("-solo")]
+            ratios = [meta["medians"][k][candidate][metric] / meta["medians"][k][base][metric] for k in keys]
+            pairs = [new[metric] / old[metric] for k in keys
+                     for new, old in zip(data[k][candidate], data[k][base])]
             print(f"{candidate}/{base} {metric} geomean {geometric_mean(ratios)-1:+.2%}, "
                   f"paired median {median(pairs)-1:+.2%}, lower in {sum(x < 1 for x in pairs)}/{len(pairs)}")
 
