@@ -7,6 +7,7 @@
     <SupportedOSPlatformVersion>17.0</SupportedOSPlatformVersion>
   </PropertyGroup>
   <ItemGroup>
+    <RuntimeHostConfigurationOption Include="WindAOT.Test.AppleTarget" Value="$(TargetFramework)/$(RuntimeIdentifier)" />
     <Compile Include="../Mobile/Program.cs" Link="Program.cs" />
     <Compile Include="../Palette.cs" Link="Palette.cs" />
     <BundleResource Include="../Palette.txt" LogicalName="Palette.txt" />

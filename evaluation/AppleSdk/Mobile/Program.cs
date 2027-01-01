@@ -1,6 +1,12 @@
 using CoreGraphics;
 using ObjCRuntime;
 
+#if MACCATALYST || TVOS
+var target = AppContext.GetData("WindAOT.Test.AppleTarget") as string;
+var runtime = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+Console.WriteLine($"Apple SDK target {target} runtime {runtime}");
+#endif
+
 UIApplication.Main(args, null, typeof(PaletteDelegate));
 
 [Register("PaletteDelegate")]

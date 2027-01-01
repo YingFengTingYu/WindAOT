@@ -184,6 +184,11 @@ def check(args, work):
         with destination(args, platform) as udid:
             simulator(udid, bundle, manifest["CFBundleIdentifier"], work / "launch.log",
                       family="tvOS" if platform == "tvos" else "iOS")
+    if name == "AppleUI" and (args.run or args.simulator):
+        expected = f"Apple SDK target {tfm}/{rid} runtime {rid}"
+        if expected not in (work / "launch.log").read_text(errors="replace"):
+            raise RuntimeError(f"The SDK project and running process must agree on the target: {expected}")
+        print(expected)
 
 
 def main():

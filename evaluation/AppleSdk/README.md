@@ -2,6 +2,8 @@
 
 `Desk` 是 `net11.0-macos` AppKit 窗口，`Mobile` 是 `net11.0-ios` UIKit 场景。[AppleUI](AppleUI/) 通过 `net11.0-maccatalyst` 和 `net11.0-tvos` 复用 Mobile 的 UIKit 源码。三个项目均使用系统控件切换配色。应用从 `NSBundle` 读取随包分发的 `Palette.txt`，在完整 GC 后检查同一对象的跟踪内存和句柄，再向按钮发送原生操作。首次回调打印 `Palette selected Tide` 并更新界面。三个项目都只依赖标准 .NET 11 平台工作负载。
 
+`AppleUI` 的项目文件用 `RuntimeHostConfigurationOption` 传递已求值的 `$(TargetFramework)/$(RuntimeIdentifier)`。进入 UIKit 前，应用分别打印从 `AppContext` 读取的值和 `RuntimeInformation.RuntimeIdentifier`。执行测试时，脚本核对两者与请求的 TFM、RID 一致，再结合按钮回调验证原项目的配置和运行时选择。
+
 `Tracker` 使用普通 `net11.0` 入口和原生 C++ 回调。它检查原生引用是否阻止回收、终结器入队通知、消息发送重定向、待处理异常和反向 P/Invoke 异常传播。后者同时覆盖函数指针和委托。测试还将同一句柄的目标清空并改为另一个对象，确认旧对象能够终结，新对象在原生端持有引用时继续存活，再清空后也能终结。运行时分别使用 STW 和增量 GC。
 
 ## 绑定与运行时的边界
