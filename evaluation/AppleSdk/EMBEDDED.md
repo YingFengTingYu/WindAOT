@@ -33,11 +33,14 @@ python3 -B evaluation/AppleSdk/check_embedded.py macos --pack artifacts/apple-bc
 python3 -B evaluation/AppleSdk/check_embedded.py simulator --pack artifacts/apple-bcl --xcode --simulator "$UDID"
 python3 -B evaluation/AppleSdk/check_embedded.py device --pack artifacts/apple-bcl --xcode
 python3 -B evaluation/AppleSdk/check_embedded.py maccatalyst --pack artifacts/apple-bcl --run --negative
+python3 -B evaluation/AppleSdk/check_embedded.py maccatalyst --pack artifacts/apple-bcl --xcode --arch x64 --run
 python3 -B evaluation/AppleSdk/check_embedded.py tvos-simulator --pack artifacts/apple-bcl --simulator auto
 python3 -B evaluation/AppleSdk/check_embedded.py tvos-device --pack artifacts/apple-bcl --xcode --negative
 ```
 
 默认选择 ARM64 和 Ninja。macOS、Mac Catalyst 和模拟器还可以指定 `--arch x64`。只有 `--run` 或 `--simulator` 会运行程序。模拟器使用 `simctl spawn`。`--simulator auto` 只在执行时创建并启动一台模拟器，随后关闭并删除。指定已启动的模拟器 UDID 时，脚本不负责启动和关机。设备只在本地生成 IPA 并核对包内二进制和未签名状态。ARM64 的 `--negative` 会分别检查同一 CPU 上的错误 ABI、越界资源链接和过高的最低系统版本。
+
+Xcode 的 Catalyst 测试对默认临时签名和两个证书身份分别执行 `-showBuildSettings`，确认本地签名设置只用于临时身份。它还检查主程序及内层 Framework 的平台号、签名和实际运行结果。切换证书的测试只读取构建设置，无需证书或开发团队。此处没有验证正式签名和公证。
 
 ## 本地验证范围
 
@@ -46,3 +49,4 @@ python3 -B evaluation/AppleSdk/check_embedded.py tvos-device --pack artifacts/ap
 - iOS 设备 ARM64 的 Xcode 工程从两个 XCFramework 选用设备切片，完成编译、链接和 IPA 打包。主程序及两个 Framework 的平台均为 IOS，最低版本 15.0，均未签名。设备安装、签名和真机运行待测。
 - Mac Catalyst ARM64 在 Ninja 下运行版本化 Framework，返回 `54 71 76`。应用和两个 Framework 的 Mach-O 平台均为 6。指定 macOS 14.0 的清单可用于 Catalyst 17.0。替换为 macOS ARM64 切片、越界链接或过高的版本时均被拒绝。
 - tvOS ARM64 设备工程使用 Xcode 生成未配置签名身份的 IPA。应用和两个动态 Framework 都是平台 3。第二次构建只删 Origin 的资源，验证了 IPA 的文件内容。替换为模拟器切片、越界链接和过高的版本均被拒绝。未在设备上执行。
+- tvOS 模拟器的 ARM64 和 x64 都返回 `55 72 77`。两个动态 Framework 和应用均为平台 8，资源删除后重新验签通过。ARM64 额外验证真机切片替换、越界链接及过高版本都会被拒绝。

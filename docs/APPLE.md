@@ -219,6 +219,7 @@ dotnet msbuild evaluation/AppleSdk/Desk/Desk.csproj -t:WindAOT \
 - `--content path/to/Assets` 保留最后一级目录名及内部路径。macOS 和 Mac Catalyst 应用使用 `Contents/Resources/Assets`，移动端使用 `Assets`，旧 WatchKit 宿主将资源放在扩展内。移动端顶层的 `Resources`、`Contents` 会改变系统对包结构的识别，`Frameworks` 和签名目录也有专用用途。可用 NSBundle 定位打包资源。许可证与资源一起分发。
 - 导出后可直接编辑 `apple/Info.plist` 中的应用字段，或增删、改名和替换 `runfiles/` 内的普通文件。下次构建会在签名前同步文件，只清理先前安装且本次已移除的资源。直接构建 Xcode 的 `program` scheme 也会更新包内的 `WindResources.sha256` 清单，供 Xcode 追踪签名依赖。请保留这个顶层文件名。修改项目中的资源编译设置或资产目录时需重新导出。
 - macOS、Mac Catalyst 和模拟器可执行产物默认本地 ad hoc 签名 `--apple-sign -`。设备默认 `--apple-sign off`。静态库随最终应用签名。工作负载项目合并 `CodesignEntitlements` 和 `CustomEntitlements`，显式 `--apple-entitlements` 可覆盖合并结果。导出的设备工程为 Xcode 保留描述文件前缀变量，未签名 IPA 仍需签名才能安装。模拟器的应用权限写入 Mach-O 的 `__TEXT,__entitlements` 和 `__TEXT,__ents_der`，与 macOS 宿主签名分开。
+- 当 Mac Catalyst 的工作负载项目嵌入动态 Framework 时，Xcode 的临时签名没有 Team ID，可能通过逐层验签却无法加载库。只有这类以 `--apple-sign -` 导出的本地工程，在 Xcode 实际选择临时身份时才不启用 Hardened Runtime，行为与 Ninja 本地构建一致。切换到证书身份时恢复启用。开发或分发应使用相同团队的身份签署应用和所有嵌入库。参见 [Apple 对库验证的说明](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.disable-library-validation)和[验证步骤](../evaluation/AppleSdk/EMBEDDED.md)。
 - 配置设备签名时使用 Xcode 生成器。`--apple-team <TeamID> --apple-sign automatic` 选择自动签名。手动配置使用 `--apple-sign "Apple Development" --apple-provision "<描述文件名称>"` 并按需指定团队。项目中的证书和描述文件不会自动移植到导出工程。需要核对 bundle identifier、权限、证书和本机已配置的描述文件。打包时，选择了正式身份的设备应用须通过签名检查并含嵌入的描述文件。
 
 - 旧版 WatchKit App 和扩展需要独立签名。导出工程支持未配置身份的结构检查，正式部署需将两者接入配套项目并分别配置描述文件。

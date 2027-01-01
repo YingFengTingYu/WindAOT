@@ -214,6 +214,21 @@ def check_staging(project, mac):
             raise RuntimeError("Framework retained a signature after disabling signing in Xcode.")
 
 
+def check_catalyst_signing(build):
+    # Evaluate changes in the generated project without selecting a developer
+    # team or using a certificate. Only the local identity should be special.
+    for identity, expected in ((None, "NO"), ("Apple Development", "YES"), ("Apple Distribution", "YES")):
+        command = ["xcodebuild", "-project", build / "WindApplication.xcodeproj",
+                   "-target", "program", "-configuration", "Release", "-showBuildSettings"]
+        if identity:
+            command.append("CODE_SIGN_IDENTITY=" + identity)
+        settings = subprocess.check_output(command, text=True)
+        actual = re.findall(r"^\s*ENABLE_HARDENED_RUNTIME = (\w+)\s*$", settings, re.MULTILINE)
+        if actual != [expected]:
+            raise RuntimeError(f"Unexpected Catalyst signing settings for {identity or 'ad hoc'}: {actual}")
+        print(f"Verified Catalyst build setting for {identity or 'ad hoc'}: Hardened Runtime {expected}.", flush=True)
+
+
 def check(args, work):
     inputs = prepare(work, args.target)
     original = (inputs[args.target][0] / "Origin").read_bytes()
@@ -232,6 +247,8 @@ def check(args, work):
     build = project / ("xcode" if args.xcode else "build")
     if not args.xcode:
         call("cmake", "-G", "Ninja", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release")
+    elif args.target == "maccatalyst":
+        check_catalyst_signing(build)
     rebuild = ["cmake", "--build", build, "--target", "ipa" if device else "app",
                "--config", "Release", "--parallel", JOBS]
     resource = Path("Resources/delta.txt" if mac else "delta.txt")

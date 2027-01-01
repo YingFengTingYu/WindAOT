@@ -44,6 +44,15 @@ function(_wind_sdk_embed target root)
     if(_wind_cmakeSystem STREQUAL "Darwin")
         set(_path "Contents/Frameworks")
         set(_rpath "@executable_path/../Frameworks")
+        if(_wind_machPlatform EQUAL 6 AND CMAKE_GENERATOR STREQUAL "Xcode" AND _wind_sign STREQUAL "-")
+            # Like Ninja, sign local Catalyst builds ad hoc. There is no
+            # team for library validation to match against embedded code.
+            # Resolve the actual Xcode identity at build time: "-" maps to
+            # "_" and switching to a signing certificate restores hardening.
+            set_target_properties(${target} PROPERTIES
+                XCODE_ATTRIBUTE_WINDAOT_HARDENED_RUNTIME_ NO
+                XCODE_ATTRIBUTE_ENABLE_HARDENED_RUNTIME "$(WINDAOT_HARDENED_RUNTIME$(CODE_SIGN_IDENTITY:identifier):default=YES)")
+        endif()
     elseif(_wind_cmakeSystem MATCHES "^(iOS|tvOS)$")
         set(_path "Frameworks")
         set(_rpath "@executable_path/Frameworks")
