@@ -1,5 +1,7 @@
 # Windows x64 性能实测与未完成事项
 
+后续合入主线 `2a16da0a` 后的[基础与 NativeAOT 回归](INTEGRATION.md)使用合并版本做了正确性检查。以下性能数字仍以各自的原始实验为准。
+
 2027 年 1 月 1 日，基于创建分支时的 main `e1075bea`，本轮最后一项代码改动为 `22a5ae67`。本轮按要求在进行中的回归完成后收尾。**数字来自各项改动的同期对照，不能相加，也没有测量分支最终组合相对 main 的总收益。**
 
 - [首轮基线](BASELINE.md)列出机器、工具链、输入和 CoreCLR、SDK NativeAOT、WindAOT 三方数据。首轮使用 6 轮固定工作量，覆盖 13 个公开用例、10 个仓库内核、MoleWorld 和 Flipside。公开用例直接调用固定版本的 dotnet/performance 与 BenchmarkDotNet 方法体。初测中 WindAOT 数组分配、字符串追加和整数查找比 SDK NativeAOT 分别耗时 6.55、3.52 和 2.84 倍。
