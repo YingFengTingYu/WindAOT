@@ -53,7 +53,7 @@ python3 -B "$probe" --tool "$tool" --pack "$pack" --rid ios-arm64 \
 | [References、Embedded](../AppleSdk/EMBEDDED.md) | `simctl spawn` | 静态引用与嵌套动态 Framework 都返回模拟器切片的 52 |
 | [AppWithOnDemandResources](../AppleSdk/README.md#未修改的上游程序) | 安装和启动 | 请求标签，成功异步读出资源 |
 | MobileSmokeTest | `simctl spawn` | 捕获托管异常并返回 100 |
-| [Http](../AppleSdk/README.md#ios-http-处理器) | 安装启动及无界面入口 | 两种处理器，延迟回环响应，每版 8 次全部通过 |
+| [Http](../AppleSdk/README.md#uikit-http-处理器) | 安装启动及无界面入口 | 两种处理器，延迟回环响应，每版 8 次全部通过 |
 
 原生库回归在 iOS 17.0 的第一次实跑复现过 `thread_suspend failed`。宿主的第一个托管调用发生在短命线程，GC 把它登记为初始线程。修复后由该线程的退出清理负责注销这条记录，上表为修复后的结果。这些结果均来自模拟器，不能作为 iOS 设备运行证据。
 

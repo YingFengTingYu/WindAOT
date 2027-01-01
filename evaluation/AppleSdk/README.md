@@ -54,7 +54,7 @@ python3 -B evaluation/AppleSdk/check_flipside.py "${args[@]}" \
 
 可将 `--rid` 换为 `maccatalyst-x64` 或 `tvossimulator-x64`。`--sdk` 选择 SDK 版本，`--generator Xcode` 切换生成器。每次调用使用新目录。模拟器只在执行阶段启动一台，退出时关闭并移除。每个已构建的应用都会检查 Mach-O、资源摘要和包结构。加上 `--run` 还会检查 Metal 驱动、双人分屏、GPU 效果、软件回退计数和比赛结算值，最后确认回到标题界面。中途截图、控制台输出和结果在工作目录下的 `evidence`。设备路径只检查未配置签名身份的 IPA。[本轮提交与结果](../Apple/EXPANDED.md#flipside)。
 
-## iOS HTTP 处理器
+## UIKit HTTP 处理器
 
 [Http](Http/) 通过普通 `HttpClient` 异步读取本机回环服务器的 UTF-8 响应。一次沿用 macios 的默认 `NSUrlSessionHandler`，另一次设置 `UseNativeHttpHandler=false` 使用 `SocketsHttpHandler`。脚本同时确认与 SDK 冲突的 `--feature` 会被拒绝，`Trim="false"` 的自定义开关只在运行时通过 `AppContext` 读取。
 
@@ -62,10 +62,16 @@ python3 -B evaluation/AppleSdk/check_flipside.py "${args[@]}" \
 
 ```sh
 python3 -B evaluation/AppleSdk/check_http.py --tool artifacts/tool/windaot \
-  --pack artifacts/apple-source-bcl --simulator "$UDID"
+  --pack artifacts/apple-source-bcl --simulator auto
+python3 -B evaluation/AppleSdk/check_http.py --tool artifacts/tool/windaot \
+  --pack artifacts/apple-source-bcl --platform maccatalyst --run
+python3 -B evaluation/AppleSdk/check_http.py --tool artifacts/tool/windaot \
+  --pack artifacts/apple-source-bcl --platform tvos --simulator auto
 ```
 
-省略 `--simulator` 时只导出、编译、链接并校验清单和签名。指定 UDID 时在唯一启动的 ARM64 模拟器上先运行 UIKit 程序，再用 `simctl spawn` 运行同一映像的无界面入口。服务只监听 `127.0.0.1` 的临时端口，每次运行必须恰好请求一次 `/probe`。
+省略 `--simulator` 和 `--run` 时只导出、编译、链接并校验清单和签名。默认为 iOS 和 arm64。其他平台在临时目录沿用原始 C# 文件，调整项目 TFM、部署版本和设备清单。执行时分别测试两种 GC。模拟器先运行 UIKit 程序，再用 `simctl spawn` 运行同一映像的无界面入口。可用 `--simulator auto` 临时启动一台设备，也可传入唯一已启动设备的 UDID。服务只监听 `127.0.0.1` 的临时端口，每次运行必须恰好请求一次 `/probe`。
+
+Mac Catalyst 的无界面入口用 `open -n -g -j -W` 通过 Launch Services 启动，核对实际应用的成功标志和服务端请求数。此次在 macOS 27.2 直接执行包内二进制文件时，默认 NSURLSession 请求在发出前超时。采样中 CFNetwork 打开缓存时正在等待 RunningBoard 的连接。纯 Objective-C 对照也能复现。通过 Launch Services 启动后，同一份应用的两种 HTTP 处理器、窗口与无界面入口、两种 GC 共八次请求全部通过。
 
 macios 在调用 `Main` 之前安装 UIKit 同步上下文。窗口应用让 `UIApplication.Main` 运行事件循环，网络请求完成后用 `NSThread.IsMain` 和托管线程身份检查界面更新。无界面的 SDK 入口不启动主循环，库方法用 `ConfigureAwait(false)` 继续执行，避免挂起的主线程等待需要它自己执行的回调。
 
