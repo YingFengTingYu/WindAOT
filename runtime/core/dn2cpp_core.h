@@ -11157,6 +11157,19 @@ Dn2CppStringBuilder* dn2cpp_sb_new_str_cap(Dn2CppString* s, int32_t capacity);
 Dn2CppStringBuilder* dn2cpp_sb_new_str_range(Dn2CppString* value, int32_t startIndex, int32_t length, int32_t capacity);
 Dn2CppStringBuilder* dn2cpp_sb_move_chunks(Dn2CppStringBuilder* source);
 Dn2CppStringBuilder* dn2cpp_sb_append_str(Dn2CppStringBuilder* sb, Dn2CppString* s);
+// A small literal gives the optimizer a fixed copy size. Leave growth,
+// reentrant formatting and any substituted string to the normal routine.
+template<int32_t Count>
+inline Dn2CppStringBuilder* dn2cpp_sb_append_literal(Dn2CppStringBuilder* sb, Dn2CppString* s)
+{
+    if (s != nullptr && s->length == Count && sb->buf != nullptr && Count <= sb->capacity - sb->length)
+    {
+        std::memmove(sb->buf + sb->length, s->chars, Count * sizeof(char16_t));
+        sb->length += Count;
+        return sb;
+    }
+    return dn2cpp_sb_append_str(sb, s);
+}
 Dn2CppStringBuilder* dn2cpp_sb_append_str_range(Dn2CppStringBuilder* sb, Dn2CppString* value,
                                             int32_t startIndex, int32_t count);
 Dn2CppStringBuilder* dn2cpp_sb_append_char(Dn2CppStringBuilder* sb, char16_t c);
