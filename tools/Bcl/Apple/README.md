@@ -102,6 +102,21 @@ Xcode 27.3 的设备 SDK 已不提供 armv7k 系统库，链接器也已移除�
 )
 ```
 
+### tvOS 9 的设备与模拟器
+
+Xcode 7.3.1 的 AppleTVOS 9.2 和 AppleTVSimulator 9.2 提供了 tvOS 9.0 所需的系统库。沿用上文的 `args` 和 `legacy`，使用当前链接器。此处同样包含 socket、DNS、kqueue 和基于 `mach_absolute_time` 的计时接口，应用需开启 `--invariant-globalization true`。
+
+```sh
+python3 -B tools/Bcl/Apple/build.py "${args[@]}" --minimal --with-io \
+  --target tvos-arm64 --sysroot "$legacy/AppleTVOS9.2.sdk" --min-os 9.0 \
+  --out artifacts/pal-tv-arm64
+python3 -B tools/Bcl/Apple/build.py "${args[@]}" --minimal --with-io \
+  --target tvossimulator-x64 --sysroot "$legacy/AppleTVSimulator9.2.sdk" --min-os 9.0 \
+  --out artifacts/pal-tv-x64
+```
+
+[历史应用验证](../../../evaluation/Apple/LEGACY.md#tvos-9-和-watchos-2)包含 C++ 头文件、链接器选择和完整探针命令。
+
 ## 用同一份应用 IL 验证
 
 ```sh
@@ -129,13 +144,14 @@ python3 -B evaluation/RuntimePacks/check_native.py --project artifacts/mac12-cpp
 | --- | --- | --- | --- | --- |
 | Mac Catalyst x64 / arm64 | macOS 27.3 | 13.1 / 14.0 | 6 | 5 / 77 |
 | tvOS arm64 真机、arm64 与 x64 模拟器 | AppleTVOS / AppleTVSimulator 27.3 | 15.0 | 3 / 8 | 4 / 76 |
+| tvOS arm64 真机、x64 模拟器 | AppleTVOS / AppleTVSimulator 9.2 | 9.0 | 3 / 8 | 2 / 27、2 / 29 |
 | visionOS arm64 真机与模拟器 | XROS / XRSimulator 27.3 | 1.0 | 11 / 12 | 5 / 77 |
 | watchOS arm64_32 / arm64 真机 | WatchOS 27.3 | 9.0 / 26.0 | 4 | 4 / 76 |
 | watchOS arm64 与 x64 模拟器 | WatchSimulator 27.3 | 9.0 | 9 | 4 / 76 |
 | watchOS armv7k 真机 | WatchOS 2.2 | 2.0 | 4 | 2 / 27 |
 | watchOS i386 模拟器 | WatchSimulator 2.2 | 2.0 | 9 | 2 / 29 |
 
-历史对象使用 `LC_VERSION_MIN_WATCHOS`，由 CPU 区分真机与模拟器。另以 visionOS 2.0 模拟器部署目标验证了显式 `--sdk`、`--sysroot` 和 `--native-only`。混入相同 CPU 的另一平台对象、在同一归档混入 arm64 与 arm64_32、将模拟器归档移植到真机包的反向检查均按预期失败。
+历史对象使用 `LC_VERSION_MIN_TVOS` 或 `LC_VERSION_MIN_WATCHOS`，由 CPU 区分真机与模拟器。另以 visionOS 2.0 模拟器部署目标验证了显式 `--sdk`、`--sysroot` 和 `--native-only`。混入相同 CPU 的另一平台对象、在同一归档混入 arm64 与 arm64_32、将模拟器归档移植到真机包的反向检查均按预期失败。
 
 本轮还使用 SDK 27.3 重建了下表中的五个 macOS 和 iOS 切片并通过相同的链接与封装检查。macOS 使用 ICU4C 64.1 头文件。
 

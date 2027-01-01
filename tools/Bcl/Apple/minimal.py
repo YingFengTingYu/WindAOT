@@ -70,12 +70,12 @@ def configure_io(native, work, root, platform, arch, minimum, tools):
     else:
         files.append(api / "pal_log.m")
     mini_files = [mini / "getexepath.c", thread]
-    if platform.system == "watchOS":
-        # Even the first watchOS device SDKs expose Berkeley sockets,
+    if platform.system in ("watchOS", "tvOS"):
+        # The early watchOS and tvOS SDKs expose Berkeley sockets,
         # DNS, kqueue and pthreads. They predate CryptoKit and Network.
         network = api / "pal_networking.c"
         if not (root / "usr/include/sys/socketvar.h").exists():
-            # The watchOS 2 device SDK omits the kernel xsocket declaration.
+            # Some old device SDKs omit the kernel xsocket declaration.
             # The pinned PAL only uses it to assert the size of so_linger.
             # Keep its conservative signed-short bound and public socket API.
             text = network.read_text()
@@ -123,7 +123,7 @@ def build(source, work, root, platform, arch, minimum, have_buf, tools, sdk_vers
             command.append("-DTARGET_MACCATALYST")
         else:
             command.append("-DTARGET_" + platform.system.upper())
-        if platform.system == "watchOS":
+        if platform.system in ("watchOS", "tvOS"):
             command.append("-D__APPLE_USE_RFC_3542")
     else:
         (work / "pal_config.h").write_text("#define HAVE_POSIX_MEMALIGN 1\n#define HAVE_MALLOC_SIZE 1\n")

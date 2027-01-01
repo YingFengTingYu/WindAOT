@@ -246,5 +246,17 @@ macro(wind_apple_validate)
             add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:SHELL:-Xclang -target-sdk-version=${_wind_sdk_version}>")
         endif()
         unset(_wind_frontend_options)
+        # Modern Clang also passes the deployment version in the SDK slot
+        # of -platform_version for plist-only SDKs. Old ld64 uses separate
+        # version flags, so probe the selected linker before overriding it.
+        if(NOT WINDAOT_APPLE_STATIC AND NOT CMAKE_TRY_COMPILE_TARGET_TYPE STREQUAL "STATIC_LIBRARY")
+            include(CheckLinkerFlag)
+            set(_wind_link_version "LINKER:-platform_version,${_wind_machPlatform},${_wind_minOS},${_wind_sdk_version}")
+            unset(_wind_has_platform_version CACHE)
+            check_linker_flag(C "${_wind_link_version}" _wind_has_platform_version)
+            if(_wind_has_platform_version)
+                add_link_options("${_wind_link_version}")
+            endif()
+        endif()
     endif()
 endmacro()
