@@ -7,7 +7,7 @@ namespace
 {
 FARPROC bcrypt_entry(const char* name)
 {
-    static auto library = dn2cpp_desktop::system_library(L"bcrypt.dll");
+    DN2CPP_LOCAL_STATIC(auto, library, dn2cpp_desktop::system_library(L"bcrypt.dll"));
     return library ? ::GetProcAddress(library, name) : nullptr;
 }
 }
@@ -34,7 +34,7 @@ constexpr int hmacFlag = 8, reusableFlag = 0x20;
 // duplication and destruction. BCryptKeyDerivation arrived in Windows 8.
 bool portable_hashes()
 {
-    static bool legacy = !bcrypt_entry("BCryptKeyDerivation");
+    DN2CPP_LOCAL_STATIC(bool, legacy, !bcrypt_entry("BCryptKeyDerivation"));
     return legacy;
 }
 
@@ -77,8 +77,8 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptGenRandom(intptr_t algorithm, void* 
 {
     if (!portable_hashes())
     {
-        static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptGenRandom)>(
-            dn2cpp_win_require_bcrypt("BCryptGenRandom"));
+        DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptGenRandom)>(
+            dn2cpp_win_require_bcrypt("BCryptGenRandom")));
         return call(algorithm, data, size, flags);
     }
     if (algorithm || flags != 2 /* BCRYPT_USE_SYSTEM_PREFERRED_RNG */) return unsupported;
@@ -105,8 +105,8 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptOpenAlgorithmProvider(void* out, voi
             return 0;
         }
     }
-    static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptOpenAlgorithmProvider)>(
-        bcrypt_entry("BCryptOpenAlgorithmProvider"));
+    DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptOpenAlgorithmProvider)>(
+        bcrypt_entry("BCryptOpenAlgorithmProvider")));
 #ifdef DN2CPP_WIN32_XP
     if (!call && !implementation && !flags && !_wcsicmp(static_cast<LPCWSTR>(name), L"AES"))
         return open_aes(out);
@@ -122,8 +122,8 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptCloseAlgorithmProvider(intptr_t hand
         ::InterlockedDecrement(&p->references);
         return 0;
     }
-    static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptCloseAlgorithmProvider)>(
-        bcrypt_entry("BCryptCloseAlgorithmProvider"));
+    DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptCloseAlgorithmProvider)>(
+        bcrypt_entry("BCryptCloseAlgorithmProvider")));
 #ifdef DN2CPP_WIN32_XP
     if (!call) return close_aes(handle, flags);
 #endif
@@ -144,8 +144,8 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptGetProperty(intptr_t handle, void* k
         std::memcpy(data, &length, sizeof(length));
         return 0;
     }
-    static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptGetProperty)>(
-        bcrypt_entry("BCryptGetProperty"));
+    DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptGetProperty)>(
+        bcrypt_entry("BCryptGetProperty")));
     return call ? call(handle, key, data, size, written, flags) : unsupported;
 }
 
@@ -158,8 +158,8 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptCreateHash(intptr_t handle, void* ou
 {
     if (!portable_hashes())
     {
-        static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptCreateHash)>(
-            dn2cpp_win_require_bcrypt("BCryptCreateHash"));
+        DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptCreateHash)>(
+            dn2cpp_win_require_bcrypt("BCryptCreateHash")));
         return call(handle, out, object, objectSize, secret, length, flags);
     }
     auto p = provider(handle);
@@ -182,8 +182,8 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptDuplicateHash(intptr_t handle, void*
 {
     if (!portable_hashes())
     {
-        static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptDuplicateHash)>(
-            dn2cpp_win_require_bcrypt("BCryptDuplicateHash"));
+        DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptDuplicateHash)>(
+            dn2cpp_win_require_bcrypt("BCryptDuplicateHash")));
         return call(handle, out, object, size, flags);
     }
     if (!handle || !out) return invalid;
@@ -198,8 +198,8 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptHashData(intptr_t handle, void* data
 {
     if (!portable_hashes())
     {
-        static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptHashData)>(
-            dn2cpp_win_require_bcrypt("BCryptHashData"));
+        DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptHashData)>(
+            dn2cpp_win_require_bcrypt("BCryptHashData")));
         return call(handle, data, size, flags);
     }
     auto hash = reinterpret_cast<Hash*>(handle);
@@ -212,8 +212,8 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptFinishHash(intptr_t handle, void* ou
 {
     if (!portable_hashes())
     {
-        static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptFinishHash)>(
-            dn2cpp_win_require_bcrypt("BCryptFinishHash"));
+        DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptFinishHash)>(
+            dn2cpp_win_require_bcrypt("BCryptFinishHash")));
         return call(handle, out, size, flags);
     }
     auto hash = reinterpret_cast<Hash*>(handle);
@@ -229,8 +229,8 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptDestroyHash(intptr_t handle)
 {
     if (!portable_hashes())
     {
-        static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptDestroyHash)>(
-            dn2cpp_win_require_bcrypt("BCryptDestroyHash"));
+        DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptDestroyHash)>(
+            dn2cpp_win_require_bcrypt("BCryptDestroyHash")));
         return call(handle);
     }
     if (!handle) return invalid;

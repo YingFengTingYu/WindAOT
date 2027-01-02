@@ -173,7 +173,7 @@ int32_t dn2cpp_pal_user_ui_locale_name(char* buf, size_t size)
     buf[0] = '\0';
 #ifdef DN2CPP_WIN32_XP
     using Languages = BOOL (WINAPI*)(DWORD, PULONG, PWSTR, PULONG);
-    static auto languages = dn2cpp_xp::kernel<Languages>("GetUserPreferredUILanguages");
+    DN2CPP_LOCAL_STATIC(auto, languages, dn2cpp_xp::kernel<Languages>("GetUserPreferredUILanguages"));
     if (!languages)
     {
         const auto name = dn2cpp_xp::locale_name(MAKELCID(::GetUserDefaultUILanguage(), SORT_DEFAULT));
@@ -340,11 +340,11 @@ void dn2cpp_pal_membarrier_processwide(void)
     // this process observes a full barrier before this returns (kernel-issued IPI
     // to each core running one of our threads).
 #ifdef DN2CPP_WIN32_XP
-    static auto flush = dn2cpp_xp::kernel<void (WINAPI*)()>("FlushProcessWriteBuffers");
+    DN2CPP_LOCAL_STATIC(auto, flush, dn2cpp_xp::kernel<void (WINAPI*)()>("FlushProcessWriteBuffers"));
     if (flush) { flush(); return; }
     // As in the POSIX PAL, dirty a dedicated page before revoking access.
     // Invalidating its translation requires a process-wide TLB shootdown.
-    static std::mutex lock;
+    DN2CPP_LOCAL_DEFAULT(std::mutex, lock);
     std::lock_guard<std::mutex> guard(lock);
     static void* page = ::VirtualAlloc(nullptr, 1, MEM_COMMIT | MEM_RESERVE, PAGE_NOACCESS);
     DWORD old;
@@ -390,8 +390,8 @@ int32_t dn2cpp_pal_backtrace(void** buf, int32_t max)
 #else
 #ifdef DN2CPP_WIN32_XP
     using Capture = USHORT (WINAPI*)(ULONG, ULONG, PVOID*, PULONG);
-    static auto capture = reinterpret_cast<Capture>(
-        ::GetProcAddress(::GetModuleHandleW(L"ntdll.dll"), "RtlCaptureStackBackTrace"));
+    DN2CPP_LOCAL_STATIC(auto, capture, reinterpret_cast<Capture>(
+        ::GetProcAddress(::GetModuleHandleW(L"ntdll.dll"), "RtlCaptureStackBackTrace")));
     if (!capture) return 0;
     USHORT written = capture(0, static_cast<ULONG>(max > 63 ? 63 : max), buf, nullptr);
 #else

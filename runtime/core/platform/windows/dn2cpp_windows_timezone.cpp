@@ -7,7 +7,7 @@
 extern "C" DWORD WINAPI dn2cpp_win_GetDynamicTimeZoneInformation(void* output)
 {
     using Query = DWORD (WINAPI*)(void*);
-    static auto query = dn2cpp_xp::kernel<Query>("GetDynamicTimeZoneInformation");
+    DN2CPP_LOCAL_STATIC(auto, query, dn2cpp_xp::kernel<Query>("GetDynamicTimeZoneInformation"));
     if (query) return query(output);
     TIME_ZONE_INFORMATION rule{};
     DWORD status = ::GetTimeZoneInformation(&rule);
@@ -32,10 +32,10 @@ bool dn2cpp_windows_zone_rule(int year, Dn2CppWindowsZoneRule* out)
     // per-year query. Prefer the full rules if this image runs on SP1+.
     using Current = DWORD (WINAPI*)(DYNAMIC_TIME_ZONE_INFORMATION*);
     using ForYear = BOOL (WINAPI*)(USHORT, DYNAMIC_TIME_ZONE_INFORMATION*, TIME_ZONE_INFORMATION*);
-    static auto current = reinterpret_cast<Current>(
-        ::GetProcAddress(::GetModuleHandleW(L"kernel32.dll"), "GetDynamicTimeZoneInformation"));
-    static auto forYear = reinterpret_cast<ForYear>(
-        ::GetProcAddress(::GetModuleHandleW(L"kernel32.dll"), "GetTimeZoneInformationForYear"));
+    DN2CPP_LOCAL_STATIC(auto, current, reinterpret_cast<Current>(
+        ::GetProcAddress(::GetModuleHandleW(L"kernel32.dll"), "GetDynamicTimeZoneInformation")));
+    DN2CPP_LOCAL_STATIC(auto, forYear, reinterpret_cast<ForYear>(
+        ::GetProcAddress(::GetModuleHandleW(L"kernel32.dll"), "GetTimeZoneInformationForYear")));
     if (!current || !forYear)
     {
         if (::GetTimeZoneInformation(&rule) == TIME_ZONE_ID_INVALID)

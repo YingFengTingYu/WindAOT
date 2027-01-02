@@ -42,8 +42,8 @@ extern "C" int32_t WINAPI dn2cpp_win_GetAddrInfoExW(void* host, void* service, i
     void* callback, void* cancelHandle)
 {
     using Lookup = int (WINAPI*)(void*, void*, int32_t, intptr_t, void*, void*, intptr_t, void*, void*, void*);
-    static auto lookup = winsock<Lookup>("GetAddrInfoExW");
-    static auto cancel = winsock<FARPROC>("GetAddrInfoExCancel");
+    DN2CPP_LOCAL_STATIC(auto, lookup, winsock<Lookup>("GetAddrInfoExW"));
+    DN2CPP_LOCAL_STATIC(auto, cancel, winsock<FARPROC>("GetAddrInfoExCancel"));
     // NameResolutionPal normally probes for cancellation first. Even when
     // it gets here, WSATRY_AGAIN makes the BCL schedule GetAddrInfoW on
     // its portable pool instead of waiting for an unavailable callback.
@@ -55,7 +55,7 @@ extern "C" int32_t WINAPI dn2cpp_win_GetAddrInfoExW(void* host, void* service, i
 extern "C" int32_t WINAPI dn2cpp_win_GetAddrInfoExCancel(void* handle)
 {
     using Cancel = int (WINAPI*)(void*);
-    static auto cancel = winsock<Cancel>("GetAddrInfoExCancel");
+    DN2CPP_LOCAL_STATIC(auto, cancel, winsock<Cancel>("GetAddrInfoExCancel"));
     return cancel ? cancel(handle) : WSA_INVALID_HANDLE;
 }
 
@@ -83,7 +83,7 @@ BOOL WINAPI xp_accept(SOCKET listener, SOCKET accepted, PVOID buffer, DWORD rece
 template<class Start>
 int transfer(intptr_t socket, LPWSAOVERLAPPED operation, intptr_t callback, Start start)
 {
-    static auto cancel = dn2cpp_xp::kernel<FARPROC>("CancelIoEx");
+    DN2CPP_LOCAL_STATIC(auto, cancel, dn2cpp_xp::kernel<FARPROC>("CancelIoEx"));
     if (cancel || !operation || operation->hEvent || callback) return start();
     BOOL ok = dn2cpp_xp::issue_io(reinterpret_cast<HANDLE>(socket), operation, [=] {
         return start() != SOCKET_ERROR;
@@ -115,7 +115,7 @@ extern "C" int32_t WINAPI dn2cpp_win_WSASend(intptr_t socket, void* buffers, int
 extern "C" int32_t WINAPI dn2cpp_win_WSAIoctl(intptr_t socket, int32_t code, void* input, int32_t inSize,
     void* output, int32_t outSize, void* bytes, intptr_t operation, intptr_t callback)
 {
-    static auto cancel = dn2cpp_xp::kernel<FARPROC>("CancelIoEx");
+    DN2CPP_LOCAL_STATIC(auto, cancel, dn2cpp_xp::kernel<FARPROC>("CancelIoEx"));
     int result = ::WSAIoctl(socket, code, input, inSize, output, outSize, static_cast<LPDWORD>(bytes),
         reinterpret_cast<LPOVERLAPPED>(operation), reinterpret_cast<LPWSAOVERLAPPED_COMPLETION_ROUTINE>(callback));
     if (!result && !cancel && !operation && !callback &&
@@ -129,7 +129,7 @@ extern "C" int32_t WINAPI dn2cpp_win_WSAIoctl(intptr_t socket, int32_t code, voi
 extern "C" void WINAPI dn2cpp_win_FreeAddrInfoExW(void* result)
 {
     using Free = void (WINAPI*)(void*);
-    static auto release = winsock<Free>("FreeAddrInfoExW");
+    DN2CPP_LOCAL_STATIC(auto, release, winsock<Free>("FreeAddrInfoExW"));
     if (!release) dn2cpp_throw_platform_not_supported("FreeAddrInfoExW requires Windows Vista");
     release(result);
 }
@@ -139,19 +139,19 @@ namespace
 using Convert = DWORD (WINAPI*)(void*, void*);
 Convert interface_conversion(const char* name)
 {
-    static auto module = dn2cpp_desktop::system_library(L"iphlpapi.dll");
+    DN2CPP_LOCAL_STATIC(auto, module, dn2cpp_desktop::system_library(L"iphlpapi.dll"));
     return module ? reinterpret_cast<Convert>(::GetProcAddress(module, name)) : nullptr;
 }
 }
 
 extern "C" uint32_t WINAPI dn2cpp_win_ConvertInterfaceNameToLuidW(void* name, void* luid)
 {
-    static auto convert = interface_conversion("ConvertInterfaceNameToLuidW");
+    DN2CPP_LOCAL_STATIC(auto, convert, interface_conversion("ConvertInterfaceNameToLuidW"));
     return convert ? convert(name, luid) : ERROR_NOT_SUPPORTED;
 }
 extern "C" uint32_t WINAPI dn2cpp_win_ConvertInterfaceLuidToIndex(void* luid, void* index)
 {
-    static auto convert = interface_conversion("ConvertInterfaceLuidToIndex");
+    DN2CPP_LOCAL_STATIC(auto, convert, interface_conversion("ConvertInterfaceLuidToIndex"));
     return convert ? convert(luid, index) : ERROR_NOT_SUPPORTED;
 }
 #endif

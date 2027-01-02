@@ -24,6 +24,9 @@ static class ConcurrentEntry
         if (previous != null && previous != array) return -3;
         if (CultureInfo.InvariantCulture.Name != string.Empty ||
             (-12).ToString(CultureInfo.InvariantCulture) != "-12") return -4;
+        // On XP the first name lookup builds the LCID table. On later
+        // systems the same binary can use the resolved locale entry point.
+        if (CultureInfo.GetCultureInfo("en-US").Name != "en-US") return -6;
         return 100;
     }
 }

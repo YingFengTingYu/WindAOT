@@ -24,7 +24,7 @@ inline std::wstring locale_name(LCID id)
 inline int default_name(wchar_t* buffer, int capacity)
 {
     using Query = int (WINAPI*)(wchar_t*, int);
-    static auto query = kernel<Query>("GetUserDefaultLocaleName");
+    DN2CPP_LOCAL_STATIC(auto, query, kernel<Query>("GetUserDefaultLocaleName"));
     if (query) return query(buffer, capacity);
     std::wstring name = locale_name(::GetUserDefaultLCID());
     if (name.empty() || name.size() >= static_cast<size_t>(capacity)) return 0;
@@ -40,7 +40,7 @@ struct Locale
 
 inline std::vector<Locale>& locales()
 {
-    static std::vector<Locale> names;
+    DN2CPP_LOCAL_DEFAULT(std::vector<Locale>, names);
     return names;
 }
 
@@ -59,7 +59,7 @@ inline LCID lookup(const wchar_t* name, bool& neutral)
     if (!*name) return LOCALE_INVARIANT;
     // EnumSystemLocalesW has no context argument. C++11 once-only
     // initialization publishes the completed list to concurrent readers.
-    static const BOOL ok = ::EnumSystemLocalesW(add_locale, LCID_SUPPORTED);
+    DN2CPP_LOCAL_STATIC(const BOOL, ok, ::EnumSystemLocalesW(add_locale, LCID_SUPPORTED));
     if (!ok) return 0;
     size_t length = std::wcslen(name);
     LCID fallback = 0;
@@ -81,7 +81,7 @@ inline LCID lookup(const wchar_t* name, bool& neutral)
 inline bool supports(const std::wstring& name)
 {
     using Query = int (WINAPI*)(LPCWSTR, LCTYPE, LPWSTR, int);
-    static auto query = kernel<Query>("GetLocaleInfoEx");
+    DN2CPP_LOCAL_STATIC(auto, query, kernel<Query>("GetLocaleInfoEx"));
     if (query)
     {
         wchar_t locale[LOCALE_NAME_MAX_LENGTH];

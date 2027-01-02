@@ -52,7 +52,7 @@ static std::string dn2cpp_mmap_path_utf8(Dn2CppString* p)
 // the POSIX file caches sysconf(_SC_PAGESIZE) per call (this is cheaper still).
 static int64_t dn2cpp_mmap_allocation_granularity()
 {
-    static const int64_t granularity = [] {
+    auto initialize = [] {
         SYSTEM_INFO si;
 #ifdef DN2CPP_WINDOWS_APP
         ::GetNativeSystemInfo(&si);
@@ -62,7 +62,8 @@ static int64_t dn2cpp_mmap_allocation_granularity()
         return si.dwAllocationGranularity > 0
             ? static_cast<int64_t>(si.dwAllocationGranularity)
             : static_cast<int64_t>(65536);
-    }();
+    };
+    DN2CPP_LOCAL_STATIC(const int64_t, granularity, initialize());
     return granularity;
 }
 

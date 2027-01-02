@@ -83,7 +83,7 @@ uint32_t aes_blocks(bool encrypt, intptr_t handle, void* input, int32_t length, 
 extern "C" uint32_t WINAPI dn2cpp_win_BCryptSetProperty(intptr_t handle, void* key, void* data,
     int32_t size, int32_t flags)
 {
-    static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptSetProperty)>(bcrypt_entry("BCryptSetProperty"));
+    DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptSetProperty)>(bcrypt_entry("BCryptSetProperty")));
     if (call) return call(handle, key, data, size, flags);
     if (!handle || !key || !data) return invalid;
     if (provider(handle) || flags || std::wcscmp(static_cast<LPCWSTR>(key), L"ChainingMode")) return unsupported;
@@ -146,7 +146,7 @@ uint32_t destroy_aes(intptr_t handle)
 extern "C" uint32_t WINAPI dn2cpp_win_BCryptEncrypt(intptr_t handle, void* input, int32_t length,
     intptr_t padding, void* iv, int32_t ivSize, void* output, int32_t capacity, void* written, int32_t flags)
 {
-    static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptEncrypt)>(bcrypt_entry("BCryptEncrypt"));
+    DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptEncrypt)>(bcrypt_entry("BCryptEncrypt")));
     if (call) return call(handle, input, length, padding, iv, ivSize, output, capacity, written, flags);
     return aes_blocks(true, handle, input, length, padding, iv, ivSize, output, capacity, written, flags);
 }
@@ -154,7 +154,7 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptEncrypt(intptr_t handle, void* input
 extern "C" uint32_t WINAPI dn2cpp_win_BCryptDecrypt(intptr_t handle, void* input, int32_t length,
     intptr_t padding, void* iv, int32_t ivSize, void* output, int32_t capacity, void* written, int32_t flags)
 {
-    static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptDecrypt)>(bcrypt_entry("BCryptDecrypt"));
+    DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptDecrypt)>(bcrypt_entry("BCryptDecrypt")));
     if (call) return call(handle, input, length, padding, iv, ivSize, output, capacity, written, flags);
     return aes_blocks(false, handle, input, length, padding, iv, ivSize, output, capacity, written, flags);
 }

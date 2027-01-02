@@ -16,8 +16,8 @@ extern "C" intptr_t WINAPI dn2cpp_win_FindFirstFileExW(void* path, uint32_t leve
 extern "C" int32_t WINAPI dn2cpp_win_SetThreadErrorMode(uint32_t mode, void* previous)
 {
     using Set = BOOL (WINAPI*)(DWORD, LPDWORD);
-    static auto set = reinterpret_cast<Set>(
-        ::GetProcAddress(::GetModuleHandleW(L"kernel32.dll"), "SetThreadErrorMode"));
+    DN2CPP_LOCAL_STATIC(auto, set, reinterpret_cast<Set>(
+        ::GetProcAddress(::GetModuleHandleW(L"kernel32.dll"), "SetThreadErrorMode")));
     if (set) return set(mode, static_cast<LPDWORD>(previous));
     // SetErrorMode affects unrelated threads. Leave the process policy
     // intact and report the missing optional thread-local operation.
@@ -44,10 +44,10 @@ BOOL file_information(intptr_t file, int kind, void* buffer, uint32_t size, bool
 {
     using Operation = NTSTATUS (NTAPI*)(HANDLE, PIO_STATUS_BLOCK, PVOID, ULONG, ULONG);
     using Translate = ULONG (NTAPI*)(NTSTATUS);
-    static auto ntdll = ::GetModuleHandleW(L"ntdll.dll");
-    static auto query = reinterpret_cast<Operation>(::GetProcAddress(ntdll, "NtQueryInformationFile"));
-    static auto change = reinterpret_cast<Operation>(::GetProcAddress(ntdll, "NtSetInformationFile"));
-    static auto translate = reinterpret_cast<Translate>(::GetProcAddress(ntdll, "RtlNtStatusToDosError"));
+    DN2CPP_LOCAL_STATIC(auto, ntdll, ::GetModuleHandleW(L"ntdll.dll"));
+    DN2CPP_LOCAL_STATIC(auto, query, reinterpret_cast<Operation>(::GetProcAddress(ntdll, "NtQueryInformationFile")));
+    DN2CPP_LOCAL_STATIC(auto, change, reinterpret_cast<Operation>(::GetProcAddress(ntdll, "NtSetInformationFile")));
+    DN2CPP_LOCAL_STATIC(auto, translate, reinterpret_cast<Translate>(::GetProcAddress(ntdll, "RtlNtStatusToDosError")));
     Operation operation = set ? change : query;
     if (!operation || !translate) return unavailable();
     ULONG info = 0;
@@ -91,7 +91,7 @@ BOOL file_information(intptr_t file, int kind, void* buffer, uint32_t size, bool
 extern "C" int32_t WINAPI dn2cpp_win_GetFileInformationByHandleEx(intptr_t file, int32_t kind, void* out, uint32_t size)
 {
     using Get = BOOL (WINAPI*)(intptr_t, int32_t, void*, uint32_t);
-    static auto get = dn2cpp_xp::kernel<Get>("GetFileInformationByHandleEx");
+    DN2CPP_LOCAL_STATIC(auto, get, dn2cpp_xp::kernel<Get>("GetFileInformationByHandleEx"));
     if (get) return get(file, kind, out, size);
     return file_information(file, kind, out, size, false);
 }
@@ -99,7 +99,7 @@ extern "C" int32_t WINAPI dn2cpp_win_GetFileInformationByHandleEx(intptr_t file,
 extern "C" int32_t WINAPI dn2cpp_win_SetFileInformationByHandle(intptr_t file, int32_t kind, void* data, uint32_t size)
 {
     using Set = BOOL (WINAPI*)(intptr_t, int32_t, void*, uint32_t);
-    static auto set = dn2cpp_xp::kernel<Set>("SetFileInformationByHandle");
+    DN2CPP_LOCAL_STATIC(auto, set, dn2cpp_xp::kernel<Set>("SetFileInformationByHandle"));
     if (set) return set(file, kind, data, size);
     return file_information(file, kind, data, size, true);
 }
@@ -107,7 +107,7 @@ extern "C" int32_t WINAPI dn2cpp_win_SetFileInformationByHandle(intptr_t file, i
 extern "C" int32_t WINAPI dn2cpp_win_CancelIoEx(intptr_t file, void* overlapped)
 {
     using Cancel = BOOL (WINAPI*)(intptr_t, void*);
-    static auto cancel = dn2cpp_xp::kernel<Cancel>("CancelIoEx");
+    DN2CPP_LOCAL_STATIC(auto, cancel, dn2cpp_xp::kernel<Cancel>("CancelIoEx"));
     if (cancel) return cancel(file, overlapped);
     return dn2cpp_xp::cancel_io(reinterpret_cast<HANDLE>(file), static_cast<OVERLAPPED*>(overlapped));
 }
@@ -115,13 +115,13 @@ extern "C" int32_t WINAPI dn2cpp_win_CancelIoEx(intptr_t file, void* overlapped)
 extern "C" int32_t WINAPI dn2cpp_win_CancelSynchronousIo(intptr_t thread)
 {
     using Cancel = BOOL (WINAPI*)(intptr_t);
-    static auto cancel = dn2cpp_xp::kernel<Cancel>("CancelSynchronousIo");
+    DN2CPP_LOCAL_STATIC(auto, cancel, dn2cpp_xp::kernel<Cancel>("CancelSynchronousIo"));
     return cancel ? cancel(thread) : unavailable();
 }
 
 void dn2cpp_win_check_sync_pipe(intptr_t file)
 {
-    static auto cancel = dn2cpp_xp::kernel<FARPROC>("CancelSynchronousIo");
+    DN2CPP_LOCAL_STATIC(auto, cancel, dn2cpp_xp::kernel<FARPROC>("CancelSynchronousIo"));
     if (!cancel && ::GetFileType(reinterpret_cast<HANDLE>(file)) == FILE_TYPE_PIPE)
         dn2cpp_throw_platform_not_supported("Cancelable synchronous pipe I/O requires Windows Vista or later. Use an overlapped pipe.");
 }
@@ -129,7 +129,7 @@ void dn2cpp_win_check_sync_pipe(intptr_t file)
 extern "C" int32_t WINAPI dn2cpp_win_SetFileCompletionNotificationModes(intptr_t file, uint8_t flags)
 {
     using Set = BOOL (WINAPI*)(intptr_t, uint8_t);
-    static auto set = dn2cpp_xp::kernel<Set>("SetFileCompletionNotificationModes");
+    DN2CPP_LOCAL_STATIC(auto, set, dn2cpp_xp::kernel<Set>("SetFileCompletionNotificationModes"));
     // False leaves normal IOCP notifications enabled, including synchronous
     // completions. The socket PAL uses this result to choose its wait path.
     return set ? set(file, flags) : unavailable();
@@ -140,7 +140,7 @@ extern "C" int32_t WINAPI dn2cpp_win_SetFileCompletionNotificationModes(intptr_t
 extern "C" intptr_t WINAPI dn2cpp_win_CreateThreadpoolIo(intptr_t file, void* callback, intptr_t context, intptr_t env)
 {
     using Create = intptr_t (WINAPI*)(intptr_t, void*, intptr_t, intptr_t);
-    static auto create = dn2cpp_xp::kernel<Create>("CreateThreadpoolIo");
+    DN2CPP_LOCAL_STATIC(auto, create, dn2cpp_xp::kernel<Create>("CreateThreadpoolIo"));
     if (create) return create(file, callback, context, env);
     ::SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
     return 0;

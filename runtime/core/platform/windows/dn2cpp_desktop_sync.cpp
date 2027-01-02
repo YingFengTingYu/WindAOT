@@ -132,8 +132,8 @@ extern "C" int32_t WINAPI dn2cpp_win_AddMandatoryAce(intptr_t acl, int32_t revis
     // Only the explicitly restricted named-object path needs an integrity
     // label. XP cannot enforce it. Never manufacture a weaker descriptor.
     using Add = BOOL (WINAPI*)(intptr_t, int32_t, int32_t, int32_t, intptr_t);
-    static auto add = reinterpret_cast<Add>(
-        ::GetProcAddress(::GetModuleHandleW(L"advapi32.dll"), "AddMandatoryAce"));
+    DN2CPP_LOCAL_STATIC(auto, add, reinterpret_cast<Add>(
+        ::GetProcAddress(::GetModuleHandleW(L"advapi32.dll"), "AddMandatoryAce")));
     if (add) return add(acl, revision, flags, policy, sid);
     ::SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
     return FALSE;
@@ -145,7 +145,7 @@ extern "C" int32_t WINAPI dn2cpp_win_AddMandatoryAce(intptr_t acl, int32_t revis
 extern "C" void WINAPI dn2cpp_win_SetThreadpoolWait(intptr_t wait, intptr_t handle, intptr_t timeout)
 {
     using Set = void (WINAPI*)(intptr_t, intptr_t, intptr_t);
-    static auto set = dn2cpp_xp::kernel<Set>("SetThreadpoolWait");
+    DN2CPP_LOCAL_STATIC(auto, set, dn2cpp_xp::kernel<Set>("SetThreadpoolWait"));
     if (!set) dn2cpp_throw_platform_not_supported("Native thread pool waits require Windows Vista");
     set(wait, handle, timeout);
 }
@@ -153,7 +153,7 @@ extern "C" void WINAPI dn2cpp_win_SetThreadpoolWait(intptr_t wait, intptr_t hand
 extern "C" void WINAPI dn2cpp_win_WaitForThreadpoolWaitCallbacks(intptr_t wait, int32_t cancel)
 {
     using Drain = void (WINAPI*)(intptr_t, int32_t);
-    static auto drain = dn2cpp_xp::kernel<Drain>("WaitForThreadpoolWaitCallbacks");
+    DN2CPP_LOCAL_STATIC(auto, drain, dn2cpp_xp::kernel<Drain>("WaitForThreadpoolWaitCallbacks"));
     if (!drain) dn2cpp_throw_platform_not_supported("Native thread pool waits require Windows Vista");
     drain(wait, cancel);
 }
@@ -161,7 +161,7 @@ extern "C" void WINAPI dn2cpp_win_WaitForThreadpoolWaitCallbacks(intptr_t wait, 
 extern "C" void WINAPI dn2cpp_win_CloseThreadpoolWait(intptr_t wait)
 {
     using Close = void (WINAPI*)(intptr_t);
-    static auto close = dn2cpp_xp::kernel<Close>("CloseThreadpoolWait");
+    DN2CPP_LOCAL_STATIC(auto, close, dn2cpp_xp::kernel<Close>("CloseThreadpoolWait"));
     if (!close) dn2cpp_throw_platform_not_supported("Native thread pool waits require Windows Vista");
     close(wait);
 }

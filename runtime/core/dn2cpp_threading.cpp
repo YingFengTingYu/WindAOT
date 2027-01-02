@@ -1170,8 +1170,8 @@ static std::atomic<Dn2CppIoCompletion> dn2cpp_io_completion{nullptr};
 using Dn2CppStatusToError = ULONG (WINAPI*)(LONG);
 static Dn2CppStatusToError dn2cpp_io_error_mapper()
 {
-    static auto translate = reinterpret_cast<Dn2CppStatusToError>(
-        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlNtStatusToDosError"));
+    DN2CPP_LOCAL_STATIC(auto, translate, reinterpret_cast<Dn2CppStatusToError>(
+        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlNtStatusToDosError")));
     return translate;
 }
 

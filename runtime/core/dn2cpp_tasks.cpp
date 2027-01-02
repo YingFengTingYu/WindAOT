@@ -6249,8 +6249,8 @@ static int32_t dn2cpp_current_apartment()
     // CoGetApartmentType is unavailable on older desktops. Keep the legacy
     // loader independent of it even when built with a recent SDK.
     using Query = HRESULT (WINAPI *)(APTTYPE*, APTTYPEQUALIFIER*);
-    static const auto query = reinterpret_cast<Query>(
-        ::GetProcAddress(::GetModuleHandleW(L"ole32.dll"), "CoGetApartmentType"));
+    DN2CPP_LOCAL_STATIC(const auto, query, reinterpret_cast<Query>(
+        ::GetProcAddress(::GetModuleHandleW(L"ole32.dll"), "CoGetApartmentType")));
 #endif
     APTTYPE type;
     APTTYPEQUALIFIER qualifier;

@@ -33,8 +33,8 @@ int WINAPI locale_info(LPCWSTR name, LCTYPE type, LPWSTR out, int capacity)
 {
     const LCTYPE isNeutral = 0x71 /* LOCALE_INEUTRAL */ | LOCALE_RETURN_NUMBER;
     using Query = int (WINAPI*)(LPCWSTR, LCTYPE, LPWSTR, int);
-    static auto query = reinterpret_cast<Query>(::GetProcAddress(
-        ::GetModuleHandleW(L"kernel32.dll"), "GetLocaleInfoEx"));
+    DN2CPP_LOCAL_STATIC(auto, query, reinterpret_cast<Query>(::GetProcAddress(
+        ::GetModuleHandleW(L"kernel32.dll"), "GetLocaleInfoEx")));
     if (query)
     {
         int result = query(name, type, out, capacity);
@@ -156,8 +156,8 @@ BOOL WINAPI enum_times(TimeCallback fn, LPCWSTR name, DWORD flags, LPARAM contex
 
 void* dn2cpp_win_calendar_import(const char* name)
 {
-    static HMODULE kernel = ::GetModuleHandleW(L"kernel32.dll");
-    static auto resolve = ::GetProcAddress(kernel, "ResolveLocaleName");
+    DN2CPP_LOCAL_STATIC(HMODULE, kernel, ::GetModuleHandleW(L"kernel32.dll"));
+    DN2CPP_LOCAL_STATIC(auto, resolve, ::GetProcAddress(kernel, "ResolveLocaleName"));
     if (!std::strcmp(name, "ResolveLocaleName"))
         return resolve ? reinterpret_cast<void*>(resolve) : reinterpret_cast<void*>(&resolve_locale);
     if (!std::strcmp(name, "GetLocaleInfoEx"))

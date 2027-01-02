@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include "../../dn2cpp_local_static.h"
 #include <cwchar>
 
 #if !defined(DN2CPP_WINDOWS_APP) && (defined(_M_IX86) || defined(__i386__))
@@ -65,10 +66,10 @@ inline HMODULE load_library(LPCWSTR name, HANDLE file, DWORD flags)
 // export the SSPI and LSA entry points directly from Secur32 instead.
 inline FARPROC sspi_address(const char* name)
 {
-    static HMODULE client = system_library(L"sspicli.dll");
+    DN2CPP_LOCAL_STATIC(HMODULE, client, system_library(L"sspicli.dll"));
     if (client)
         if (auto symbol = ::GetProcAddress(client, name)) return symbol;
-    static HMODULE legacy = system_library(L"secur32.dll");
+    DN2CPP_LOCAL_STATIC(HMODULE, legacy, system_library(L"secur32.dll"));
     return legacy ? ::GetProcAddress(legacy, name) : nullptr;
 }
 #endif

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <windows.h>
+#include "../../dn2cpp_local_static.h"
 
 // Keep desktop downlevel probes out of the Store/Phone API partitions.
 #if !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0600

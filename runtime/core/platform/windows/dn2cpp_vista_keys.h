@@ -46,7 +46,7 @@ KeyStorage* detach_key(intptr_t handle)
 extern "C" uint32_t WINAPI dn2cpp_win_BCryptImportKey(intptr_t handle, intptr_t wrapping, void* type,
     void* out, intptr_t object, int32_t size, void* input, int32_t length, int32_t flags)
 {
-    static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptImportKey)>(bcrypt_entry("BCryptImportKey"));
+    DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptImportKey)>(bcrypt_entry("BCryptImportKey")));
     if (!call)
     {
 #ifdef DN2CPP_WIN32_XP
@@ -80,7 +80,7 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptImportKey(intptr_t handle, intptr_t 
 
 extern "C" uint32_t WINAPI dn2cpp_win_BCryptDestroyKey(intptr_t handle)
 {
-    static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptDestroyKey)>(bcrypt_entry("BCryptDestroyKey"));
+    DN2CPP_LOCAL_STATIC(auto, call, reinterpret_cast<decltype(&dn2cpp_win_BCryptDestroyKey)>(bcrypt_entry("BCryptDestroyKey")));
     if (!call)
     {
 #ifdef DN2CPP_WIN32_XP

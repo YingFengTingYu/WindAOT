@@ -110,7 +110,7 @@ extern "C" int32_t WINAPI dn2cpp_win_ConnectNamedPipe(intptr_t file, void* overl
 {
     HANDLE pipe = reinterpret_cast<HANDLE>(file);
     auto operation = static_cast<OVERLAPPED*>(overlapped);
-    static auto cancel = dn2cpp_xp::kernel<FARPROC>("CancelIoEx");
+    DN2CPP_LOCAL_STATIC(auto, cancel, dn2cpp_xp::kernel<FARPROC>("CancelIoEx"));
     if (cancel || !operation) return ::ConnectNamedPipe(pipe, operation);
     return dn2cpp_xp::issue_io(pipe, operation, [=] { return ::ConnectNamedPipe(pipe, operation); });
 }
@@ -129,7 +129,7 @@ BOOL transfer(intptr_t file, void* buffer, int32_t size, intptr_t count, void* o
     };
     // Only the BCL's IOCP pipe path guarantees a completion callback.
     // Leave synchronous, event-based and disk requests with the caller.
-    static auto cancel = dn2cpp_xp::kernel<FARPROC>("CancelIoEx");
+    DN2CPP_LOCAL_STATIC(auto, cancel, dn2cpp_xp::kernel<FARPROC>("CancelIoEx"));
     if (cancel || !operation || operation->hEvent || ::GetFileType(handle) != FILE_TYPE_PIPE)
         return start();
     return dn2cpp_xp::issue_io(handle, operation, start);

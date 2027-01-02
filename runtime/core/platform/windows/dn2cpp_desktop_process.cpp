@@ -16,7 +16,7 @@ namespace
 {
 HMODULE psapi_module()
 {
-    static auto module = dn2cpp_desktop::system_library(L"psapi.dll");
+    DN2CPP_LOCAL_STATIC(auto, module, dn2cpp_desktop::system_library(L"psapi.dll"));
     return module;
 }
 
@@ -30,7 +30,7 @@ template<class T> T psapi(const char* name)
 extern "C" int32_t WINAPI dn2cpp_win_K32EnumProcesses(void* ids, int32_t bytes, void* written)
 {
     using Enum = BOOL (WINAPI*)(void*, int32_t, void*);
-    static auto enumerate = psapi<Enum>("EnumProcesses");
+    DN2CPP_LOCAL_STATIC(auto, enumerate, psapi<Enum>("EnumProcesses"));
     if (enumerate) return enumerate(ids, bytes, written);
     ::SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
     return FALSE;
@@ -39,8 +39,8 @@ extern "C" int32_t WINAPI dn2cpp_win_K32EnumProcesses(void* ids, int32_t bytes, 
 extern "C" int32_t WINAPI dn2cpp_win_QueryUnbiasedInterruptTime(void* time)
 {
     using Query = BOOL (WINAPI*)(void*);
-    static auto query = reinterpret_cast<Query>(
-        ::GetProcAddress(::GetModuleHandleW(L"kernel32.dll"), "QueryUnbiasedInterruptTime"));
+    DN2CPP_LOCAL_STATIC(auto, query, reinterpret_cast<Query>(
+        ::GetProcAddress(::GetModuleHandleW(L"kernel32.dll"), "QueryUnbiasedInterruptTime")));
     if (query) return query(time);
     // Tick counts include sleep. They cannot serve as an unbiased clock.
     ::SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
@@ -51,7 +51,7 @@ extern "C" int32_t WINAPI dn2cpp_win_QueryUnbiasedInterruptTime(void* time)
 #ifdef DN2CPP_WIN32_XP
 extern "C" intptr_t WINAPI dn2cpp_win_OpenProcess(int32_t access, int32_t inherit, int32_t id)
 {
-    static auto fullName = dn2cpp_xp::kernel<FARPROC>("QueryFullProcessImageNameW");
+    DN2CPP_LOCAL_STATIC(auto, fullName, dn2cpp_xp::kernel<FARPROC>("QueryFullProcessImageNameW"));
     constexpr DWORD limited = 0x1000; // PROCESS_QUERY_LIMITED_INFORMATION
     if (!fullName && (access & limited)) access = (access & ~limited) | PROCESS_QUERY_INFORMATION;
     return reinterpret_cast<intptr_t>(::OpenProcess(access, inherit, id));
@@ -61,12 +61,12 @@ extern "C" int32_t WINAPI dn2cpp_win_QueryFullProcessImageNameW(intptr_t process
     void* buffer, void* length)
 {
     using Query = BOOL (WINAPI*)(intptr_t, uint32_t, void*, void*);
-    static auto query = dn2cpp_xp::kernel<Query>("QueryFullProcessImageNameW");
+    DN2CPP_LOCAL_STATIC(auto, query, dn2cpp_xp::kernel<Query>("QueryFullProcessImageNameW"));
     if (query) return query(process, flags, buffer, length);
     auto size = static_cast<DWORD*>(length);
     if (!buffer || !size || flags > 1) { ::SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
     using Name = DWORD (WINAPI*)(HANDLE, LPWSTR, DWORD);
-    static auto name = psapi<Name>("GetProcessImageFileNameW");
+    DN2CPP_LOCAL_STATIC(auto, name, psapi<Name>("GetProcessImageFileNameW"));
     if (!name) { ::SetLastError(ERROR_CALL_NOT_IMPLEMENTED); return FALSE; }
     // PSAPI returns the NT device path and only requires query access.
     // Avoid opening the target with PROCESS_VM_READ just to fetch a name.
@@ -105,7 +105,7 @@ extern "C" int32_t WINAPI dn2cpp_win_InitializeProcThreadAttributeList(void* lis
     int32_t flags, void* size)
 {
     using Init = BOOL (WINAPI*)(void*, int32_t, int32_t, void*);
-    static auto init = dn2cpp_xp::kernel<Init>("InitializeProcThreadAttributeList");
+    DN2CPP_LOCAL_STATIC(auto, init, dn2cpp_xp::kernel<Init>("InitializeProcThreadAttributeList"));
     if (!init) dn2cpp_throw_platform_not_supported("Extended process attributes require Windows Vista");
     return init(list, count, flags, size);
 }
@@ -114,7 +114,7 @@ extern "C" int32_t WINAPI dn2cpp_win_UpdateProcThreadAttribute(void* list, int32
     intptr_t attribute, void* value, uintptr_t size, void* previous, void* length)
 {
     using Update = BOOL (WINAPI*)(void*, int32_t, intptr_t, void*, uintptr_t, void*, void*);
-    static auto update = dn2cpp_xp::kernel<Update>("UpdateProcThreadAttribute");
+    DN2CPP_LOCAL_STATIC(auto, update, dn2cpp_xp::kernel<Update>("UpdateProcThreadAttribute"));
     if (!update) dn2cpp_throw_platform_not_supported("Extended process attributes require Windows Vista");
     return update(list, flags, attribute, value, size, previous, length);
 }
@@ -122,7 +122,7 @@ extern "C" int32_t WINAPI dn2cpp_win_UpdateProcThreadAttribute(void* list, int32
 extern "C" void WINAPI dn2cpp_win_DeleteProcThreadAttributeList(void* list)
 {
     using Delete = void (WINAPI*)(void*);
-    static auto destroy = dn2cpp_xp::kernel<Delete>("DeleteProcThreadAttributeList");
+    DN2CPP_LOCAL_STATIC(auto, destroy, dn2cpp_xp::kernel<Delete>("DeleteProcThreadAttributeList"));
     if (!destroy) dn2cpp_throw_platform_not_supported("Extended process attributes require Windows Vista");
     destroy(list);
 }
