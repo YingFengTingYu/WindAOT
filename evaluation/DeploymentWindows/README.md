@@ -13,6 +13,11 @@ a program with no imports, direct and delay imports, an API set, an ordinal and
 a private DLL exporting a familiar function name. The test also checks
 the installed template's import table against [Sources.tsv](Sources.tsv) offline.
 
+For XP desktop DLLs the checker also examines the PE TLS directory. An image
+with static TLS can pass all import checks and then fault when a thread first
+accesses its data after [LoadLibraryW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryw).
+The same fixture must pass for Vista. This restriction does not apply to EXEs.
+
 To check an existing executable in PowerShell, pass whole `-D` arguments in quotes.
 Use `x86`, `x64`, `arm32`, `arm64` or `auto` for the target. The experimental
 ARM32 desktop profile checks the Windows baseline (6.2 by default, also 6.3

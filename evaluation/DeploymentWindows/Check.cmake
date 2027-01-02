@@ -89,6 +89,14 @@ expect(container.dll x64 6.2 fail "Expected a Windows desktop DLL")
 expect(probe.dll x64 6.1 fail "direct bcrypt.dll!BCryptHash requires Windows 10.0")
 expect(probe.dll x64 10.0 pass "direct 3, delay 0")
 
+# An otherwise compatible DLL may load on XP and crash on first TLS access.
+execute_process(COMMAND "${cl}" /nologo /LD /MT /O1 /GS- /DSTATIC_TLS /Fetls.dll /Fotls.obj
+    "${here}/probe.c" /link /nologo /SUBSYSTEM:WINDOWS,5.02 /OSVERSION:5.02
+    /NODEFAULTLIB /NOENTRY /INCLUDE:_tls_used libcmt.lib
+    WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
+expect(tls.dll x64 5.2 fail "XP LoadLibrary DLL contains static TLS")
+expect(tls.dll x64 6.0 pass)
+
 # Identical imports, different PE machines. Use an import library
 # so the x86 negative fixture does not need declarations from the x64 SDK.
 function(import_fixture fixture dll)

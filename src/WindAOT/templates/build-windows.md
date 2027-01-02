@@ -79,3 +79,11 @@ Windows x64 桌面控制台程序可在导出时指定 `--custom-native-main exe
 从原生宿主通过 `LoadLibraryW` 和 `GetProcAddress` 调用相应的 C 接口。
 第一次调用时，DLL 会固定自身并初始化运行时和托管模块。此后调用
 `FreeLibrary` 不能卸载托管映像，进程结束时由系统回收资源。
+
+以 `--min-os 5.2` 生成供 XP Professional x64 SP2 动态加载的 DLL 时，
+请使用该 DLL 构建的运行时。可执行文件的预编译运行时与它的线程存储方式不同。
+XP 不会为 `LoadLibraryW` 新加载的 DLL 分配静态 TLS。WindAOT 在此配置使用
+动态 TLS 和显式模块初始化同步，并检查最终 DLL 的 TLS 目录。
+自带的原生代码或静态库也要避免依赖静态 TLS。此配置关闭 MSVC 的
+`/Zc:threadSafeInit`，原生代码中的动态局部静态初始化若有并发访问，
+请用 `std::call_once` 等方式同步。

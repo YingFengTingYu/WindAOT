@@ -13,6 +13,11 @@
 __declspec(dllimport) void ByOrdinal(void);
 #endif
 
+#ifdef STATIC_TLS
+__declspec(thread) int slot;
+__declspec(dllexport) int touch(void) { return ++slot; }
+#endif
+
 int main(void)
 {
 #ifdef IMPORTS

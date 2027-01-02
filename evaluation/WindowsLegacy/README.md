@@ -84,6 +84,14 @@ and DLL PE logs. The driver verifies both hashes at staging and collection.
 For the x86 CoreCLR control install a matching .NET 11 x86 runtime or set
 `DOTNET_ROOT_X86` to its directory. An x64 apphost cannot load the x86 DLL.
 
+For the [native DLL test](../WindowsNativeLibrary) export x64 with
+`--windows-library --min-os 5.2`. Build its own runtime, then build
+`Driver.cpp` with the XP toolset and a 5.02 subsystem. Check both images
+and run the driver twice with `DN2CPP_GC_INCREMENTAL` set to 0 and 1.
+Each run must return 100. Two native threads enter the same module and
+use separate scalar and reference thread statics. The original thread
+checks both the shared count and its own fresh slots after a second load.
+
 The ILC-specific `HardwareIntrinsics/X64Baseline` executable-size and
 instruction-set policy test is outside the default selection. Keep separate
 results for any policy comparisons with ILC.
