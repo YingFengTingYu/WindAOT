@@ -1,0 +1,9 @@
+{
+  "target": "linux-x64",
+  "production_commit": "7bce58f204000e9bb932bf60f2e468f4a9b57015",
+  "managed_exit": 0,
+  "native_exit": 0,
+  "byte_exact": true,
+  "checks": 12,
+  "scope": "Hijri, UmAlQura, ChineseLunisolar and Persian calendar exception contract for three invalid month values each."
+}

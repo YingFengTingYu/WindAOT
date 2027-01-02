@@ -1,0 +1,24 @@
+HijriCalendar:month:-1:Month must be between one and twelve. (Parameter 'month')
+Actual value was -1.
+HijriCalendar:month:0:Month must be between one and twelve. (Parameter 'month')
+Actual value was 0.
+HijriCalendar:month:14:Month must be between one and twelve. (Parameter 'month')
+Actual value was 14.
+UmAlQuraCalendar:month:-1:Month must be between one and twelve. (Parameter 'month')
+Actual value was -1.
+UmAlQuraCalendar:month:0:Month must be between one and twelve. (Parameter 'month')
+Actual value was 0.
+UmAlQuraCalendar:month:14:Month must be between one and twelve. (Parameter 'month')
+Actual value was 14.
+ChineseLunisolarCalendar:month:-1:Month must be between one and twelve. (Parameter 'month')
+Actual value was -1.
+ChineseLunisolarCalendar:month:0:Month must be between one and twelve. (Parameter 'month')
+Actual value was 0.
+ChineseLunisolarCalendar:month:14:Month must be between one and twelve. (Parameter 'month')
+Actual value was 14.
+PersianCalendar:month:-1:Month must be between one and twelve. (Parameter 'month')
+Actual value was -1.
+PersianCalendar:month:0:Month must be between one and twelve. (Parameter 'month')
+Actual value was 0.
+PersianCalendar:month:14:Month must be between one and twelve. (Parameter 'month')
+Actual value was 14.
