@@ -1,0 +1,84 @@
+{
+  "project": "src/libraries/System.Net.Primitives/tests/UnitTests/System.Net.Primitives.UnitTests.Tests.csproj",
+  "assembly": "System.Net.Primitives.UnitTests.Tests",
+  "tfm": "net11.0-unix",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 5.63,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 15.46,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 4.89,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 191.7,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 2.35,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 231.08,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 4.21,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "b4cdf740cdb11be0e7f652293789740e89748767dbecfa9508e8be0c153c6ac9",
+  "input_path": "official-runtime/artifacts/bin/System.Net.Primitives.UnitTests.Tests/Release/net11.0-unix/publish/System.Net.Primitives.UnitTests.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "74f38597c73b2d69084255c86e1660a12e31726ceb0e2992d81564450f499728",
+  "method_multiplicity_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "scope": "Unmodified official test assembly and original assertions; all 186 tests pass; exact case names and statuses match.",
+  "counts": {
+    "reference": {
+      "total": 186,
+      "passed": 186,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 186,
+      "passed": 186,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "case_names_status_match": true,
+  "xml": {
+    "reference": {
+      "sha256": "d9d530c827e343bcaccc250e4fa312edadd4eec43376c65612d9588738da3dc5",
+      "gzip_sha256": "ee92827062893f5d3bd117767dec20bc697c1426a26053f9e562a28e7419c195"
+    },
+    "native": {
+      "sha256": "c5319fcf226a44cc3fdea01ae8d88472e56e1bc6a1a0bb2f412062bbf0530ed3",
+      "gzip_sha256": "c32f9664a5284edb96f3e048fe4081a09792a5284dbaf40713d893cbe8d9c8c5"
+    }
+  }
+}
