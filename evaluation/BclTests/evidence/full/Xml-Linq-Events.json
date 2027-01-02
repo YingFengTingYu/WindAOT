@@ -1,0 +1,109 @@
+{
+  "project": "src/libraries/System.Private.Xml.Linq/tests/events/System.Xml.Linq.Events.Tests.csproj",
+  "assembly": "System.Xml.Linq.Events.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 5.9,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 16.05,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 8.44,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 145.22,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 1,
+      "elapsed": 1.95,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "configure-shared-runtime-1": {
+      "exit": 1,
+      "elapsed": 0.52,
+      "log": "configure-shared-runtime-1.log"
+    },
+    "configure-shared-runtime-2": {
+      "exit": 1,
+      "elapsed": 0.52,
+      "log": "configure-shared-runtime-2.log"
+    },
+    "configure-shared-runtime-3": {
+      "exit": 1,
+      "elapsed": 1.04,
+      "log": "configure-shared-runtime-3.log"
+    },
+    "configure-shared-runtime-4": {
+      "exit": 1,
+      "elapsed": 0.59,
+      "log": "configure-shared-runtime-4.log"
+    },
+    "configure": {
+      "exit": 0,
+      "elapsed": 28.89,
+      "log": "configure.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 643.96,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.03,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 6.59,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "7a1234b9ca29ccd6c74fe7cf1c83128ea94f8304a9ec631616ec698d39a798c5",
+  "input_path": "official-runtime/artifacts/bin/System.Xml.Linq.Events.Tests/Release/net11.0/publish/System.Xml.Linq.Events.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "3bc895173921581f80b0cbca420d463cd76be4d5b2589f1e421276758a9a4ffc",
+  "method_multiplicity_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "counts": {
+    "reference": {
+      "total": 264,
+      "passed": 264,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 264,
+      "passed": 264,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "1392c24aa6356757bebd5b48a311a7fad8675dca6f515a65bf03237fb7e3d121",
+      "gzip_sha256": "7c0cb87f277db684c584ce37a9918473ba6f557598010fb5400759a37fca3c65"
+    },
+    "native": {
+      "sha256": "751e531a807a7c5b8cab4e2a553c3ad76b5e8b4cf9478d12c256477066778182",
+      "gzip_sha256": "a38d739a54f9d821dbe176e0d096dbcb7ee1b68287b1f30474dfbcba098e2929"
+    }
+  },
+  "scope": "All 264 original XML LINQ Events cases passed in native and CoreCLR with matching method/status multiplicity. Raw XML preserved locally and SHA-256 recorded; verbose generated display names make the compressed payload large.",
+  "xml_storage": "local; raw and gzip hashes preserved"
+}
