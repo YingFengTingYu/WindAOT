@@ -6,6 +6,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants Condition="'$(UwpIo)' == 'true'">$(DefineConstants);UWP_IO</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/WindAOT.Windows/WindAOT.Windows.csproj" />

@@ -9,3 +9,9 @@ UWP 首选 [GetFinalPathNameByHandleW](https://learn.microsoft.com/en-us/windows
 - 在有 x86 和 x64 C++ 工具链、Windows SDK 26100 和 NTFS 临时目录的 Windows 上运行 `py -3 -B evaluation/WindowsApps/Files/check.py`。[本机测试](Directory.cpp)使用实际内核句柄，在文件名查询处分别注入访问拒绝和无效句柄。验证两层 Unicode 枚举、非法子项、普通文件、关闭后登记清除。将打开的目录改名并在原路径放置不同目录，拒绝沿旧路径进入替代目录。两种架构均通过。该测试不具有包身份。
 - 按[导出步骤](../README.md)指定匹配目标的 Windows.winmd，应用程序使用 `UwpFiles.dll`。将 `--exports <目录1> <目录2> … --out report.json` 附加到上面的命令，先检查导出分派及 PE，再运行本机测试。[14 个静态结果](directories.json)覆盖 UWP 的四个架构、两代 Store 的三个架构及两代 Phone 的两个架构。只有 UWP 导入了句柄路径查询。每个目标都需要真实的 `CreateFile2` 和 `CloseHandle`。
 - [ARM32 来宾首轮结果](../ArmLab/README.md)记录了触发本次修改的拒绝访问。主机注入的失败可复现相同错误类型，不能据此断定旧系统中哪个内部调用返回了错误。
+
+### UWP 异步文件
+
+用 `dotnet build evaluation/WindowsApps/Files/UwpFiles.csproj -c Release -p:UwpIo=true` 单独生成 [I/O 变体](AsyncFiles.cs)，只面向 UWP。新安装的测试包使用空的 LocalFolder，每次测试都需使用新的数据目录。它直接查询目录的规范名、打开名和文件 ID，仅输出三个错误码。随后用异步文件句柄写入 65,539 字节并刷新，确认预先取消的读取抛出异常且未移动文件位置，执行 `ReadExactlyAsync`，检查 EOF，关闭后重开并逐字节比对。预先取消不覆盖已提交内核请求的取消竞态。
+
+针对四个导出目录运行 `check.py --io-controls --exports <x86> <x64> <ARM32> <ARM64> --out async.json`。先检查所有包的导入和哈希，再对可信的 x86、x64 对象执行无包身份的控制程序。`desktop-control` 将文件写入控制进程的临时目录。[结果](async.json)中四个 PE 均包含线程池 I/O 调用，两种 PC 架构都通过异步读写和递归枚举。ARM 的包内结果另见 [ARM32 测试](../ArmLab/README.md)。

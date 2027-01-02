@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using WindAOT.Windows;
 using static WindAOT.Windows.WindowsRuntime;
 
-internal static unsafe class Program
+internal static unsafe partial class Program
 {
     [WinRTMethod("Windows.Storage.IApplicationDataStatics", "get_Current")]
     [DllImport("__Internal", EntryPoint = "windaot_winrt_call_data", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
@@ -37,15 +37,28 @@ internal static unsafe class Program
         }
     }
 
-    private static int Main()
+    private static int Main(string[] args)
     {
+#if UWP_IO
+        // The relinked control lives in a disposable directory. Only normal
+        // package activation uses the application's LocalFolder.
+        bool control = args.Length == 1 && args[0] == "desktop-control";
+        string local = control ? AppContext.BaseDirectory : LocalFolder();
+        if (!Path.IsPathFullyQualified(local) || Environment.OSVersion.Version.Major != 10) return 1;
+        Console.WriteLine(control ? "Desktop file control" : "WinRT LocalFolder and OSVersion OK");
+#else
         string local = LocalFolder();
         if (!Path.IsPathFullyQualified(local) || Environment.OSVersion.Version.Major != 10) return 1;
         Console.WriteLine("WinRT LocalFolder and OSVersion OK");
+#endif
         string root = Path.Combine(local, "files");
         string child = Path.Combine(root, "风🌿", "nested");
         Directory.CreateDirectory(child);
         if (Directory.GetFiles(child).Length != 0) return 2;
+#if UWP_IO
+        DirectoryQueries(root);
+        AsyncFiles.RoundTrip(Path.Combine(child, "async.bin")).GetAwaiter().GetResult();
+#endif
         File.WriteAllText(Path.Combine(root, "readme.txt"), "root");
         File.WriteAllText(Path.Combine(child, "ignored.bin"), "not text");
         string file = Path.Combine(child, "存档.txt");

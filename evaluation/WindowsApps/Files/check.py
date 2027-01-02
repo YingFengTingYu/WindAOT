@@ -15,8 +15,9 @@ from evidence import load, summarize
 from windows_tools import WindowsTools, require
 
 
-def inspect(folders, output):
+def inspect(folders, io_controls):
     report = summarize([], folders, [])
+    controls = []
     for folder in folders:
         require(load(folder / 'windaot.json')['app'] == 'UwpFiles', 'Wrong probe')
         header = (folder / 'generated/generated.h').read_bytes()
@@ -28,8 +29,31 @@ def inspect(folders, output):
         require({'CreateFile2', 'CloseHandle'} <= symbols and
                 not {'CreateFileW', 'NtCreateFile', 'NtQueryDirectoryFile'} & symbols, 'Wrong PE imports')
         require(('GetFinalPathNameByHandleW' in symbols) == (receipt['model'] == 'uwp'), 'Wrong path lookup')
-    output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf8', newline='\n')
+        if io_controls:
+            require(receipt['model'] == 'uwp' and
+                    {'CreateThreadpoolIo', 'StartThreadpoolIo', 'CancelThreadpoolIo',
+                     'GetFileInformationByHandleEx'} <= symbols, 'Expected UWP overlapped I/O')
+            if receipt['arch'] in ('x86', 'x64'):
+                controls.append((folder, receipt['sha256']))
     print('PASS directory routes and imports in', len(folders), 'packages')
+    # Finish inspecting the complete batch before executing any trusted PC objects.
+    if io_controls:
+        require(controls, 'No PC control to execute')
+    for folder, digest in controls:
+        result = subprocess.run([sys.executable, '-B', HERE.parent / 'console_host.py', folder,
+                                 '--argument', 'desktop-control'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        log = result.stdout.decode(errors='replace')
+        print(log, flush=True)
+        result.check_returncode()
+        checks = ['Desktop file control', 'Directory errors normalized=0 opened=0 id=0',
+                  'PASS overlapped file write, flush, cancelled read, exact read, EOF and reopen',
+                  'File read and write OK', 'Recursive directory enumeration and filtering OK',
+                  'PASS UwpFiles', 'PASS control exit code 0']
+        require([s for s in log.splitlines() if s in checks] == checks,
+                'Missing or duplicate control results')
+        row, = (r for r in report['windaot'] if r['packageSha256'] == digest)
+        row['unpackagedControl'] = dict(argument='desktop-control', exitCode=0, stdout=checks[1:-1])
+    return report
 
 
 def run(cpu, sdk):
@@ -53,10 +77,16 @@ if __name__ == '__main__':
     parser.add_argument('--sdk', default='10.0.26100.0')
     parser.add_argument('--exports', type=Path, nargs='+')
     parser.add_argument('--out', type=Path)
+    parser.add_argument('--io-controls', action='store_true',
+                        help='Check UWP I/O imports and run trusted x86/x64 UwpIo controls')
     options = parser.parse_args()
     if bool(options.exports) != bool(options.out):
         parser.error('Supply both --exports and --out')
+    if options.io_controls and not options.exports:
+        parser.error('--io-controls requires --exports')
     if options.exports:
-        inspect(options.exports, options.out)
+        evidence = inspect(options.exports, options.io_controls)
     for arch in ('x86', 'x64'):
         run(arch, options.sdk)
+    if options.exports:
+        options.out.write_text(json.dumps(evidence, indent=2) + '\n', encoding='utf8', newline='\n')
