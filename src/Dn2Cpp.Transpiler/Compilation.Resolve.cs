@@ -343,6 +343,8 @@ internal sealed partial class Compilation
                     return null;
                 if (CoreIntrinsics.MdMarshalStructureToPtr.Matches(mi))
                     return null;
+                if (CoreIntrinsics.MdPortableConsoleEncoding.Matches(mi))
+                    return null;
                 return mi;
             }
             case HandleKind.MethodSpecification:

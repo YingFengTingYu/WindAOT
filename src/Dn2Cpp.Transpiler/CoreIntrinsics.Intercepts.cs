@@ -3704,6 +3704,18 @@ internal static partial class CoreIntrinsics
         typeGate: "System.Runtime.InteropServices.Marshal", nameGate: "StructureToPtr",
         extra: static mi => IsMarshalStructureToPtr(mi));
 
+    /// <summary>The portable Console.Out factory calls OutputEncoding by
+    /// MethodDef inside System.Console. SelectConsoleImplementation marks just
+    /// the portable provider. Keep its writer factory managed and lower the
+    /// getter through the same UTF-8 path as an application MemberRef.</summary>
+    public static readonly MethodDefIntercept MdPortableConsoleEncoding = new(
+        InterceptCutKind.Cut, InterceptEmitArm.IntrinsicUnderDeclType,
+        typeGate: "System.Console", nameGate: "get_OutputEncoding",
+        extra: static mi => mi.DeclaringClass.IntrinsicCppName is not null
+            && mi.Module.AssemblyName == "System.Console" && mi.IsStatic
+            && mi.Signature.Header.RawValue == 0 && mi.Signature.ParameterTypes.Length == 0
+            && mi.Signature.ReturnType.Class?.FullName == "System.Text.Encoding");
+
     /// <summary>A member of an intrinsic-mapped type
     /// (<see cref="IsIntrinsicType"/>): emitted inline, never transpiled, so an
     /// intra-assembly call into one is not a reachability edge.</summary>
@@ -3789,6 +3801,7 @@ internal static partial class CoreIntrinsics
         MdSyncContextSlot,
         MdMemoryMarshalArrayData,
         MdMarshalStructureToPtr,
+        MdPortableConsoleEncoding,
         MdIntrinsicType,
         MdPlatformIsa,
         MdSafeHandleLifetime,

@@ -760,6 +760,8 @@ internal sealed partial class MethodCompiler
                     return;
                 if (TryEmitMethodDefIntercept(CoreIntrinsics.MdMarshalStructureToPtr, callee))
                     return;
+                if (TryEmitMethodDefIntercept(CoreIntrinsics.MdPortableConsoleEncoding, callee))
+                    return;
                 // An intra-assembly call into an intrinsic-mapped type (e.g.
                 // corelib's Span<T> -> ThrowHelper) is emitted inline, not
                 // transpiled — its body is never pulled into the tree.
