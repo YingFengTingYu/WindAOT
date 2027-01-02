@@ -134,15 +134,34 @@ internal sealed partial class MethodCompiler
             case ("System.Threading.ThreadPool", "get_CompletedWorkItemCount") when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
                 Push(StackKind.I8, "int64_t", "dn2cpp_threadpool_completed_count()");
                 return true;
-            // UseWindowsThreadPool — a feature-switch flag selecting the real OS
-            // Windows thread pool (native `TP_POOL`/`TP_CALLBACK_ENVIRON` APIs) vs
-            // the portable managed one. The ThreadPool model above
-            // (dn2cpp_threadpool_queue/_workitem) is the portable pool in either case —
-            // there is no native-Windows-thread-pool arm to select — so this is always
-            // false, the branch every caller falls back to when the real BCL isn't built
-            // for the native pool.
+            case ("System.Threading.ThreadPool", "IncrementCompletedWorkItemCount") when Comp.UseUwpThreadPoolIo &&
+                Method.Module.IsTargetFramework && !sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+                Emit("dn2cpp_threadpool_count_io_completion();");
+                return true;
+            case ("System.Threading.ThreadPool", "InitializeForThreadPoolThread") when Comp.UseUwpThreadPoolIo &&
+                Method.Module.IsTargetFramework && Method.DeclaringClass.FullName == "System.Threading.ThreadPoolCallbackWrapper" &&
+                !sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+                // CoreLib only adds a WindowsThreadPool thread-count holder
+                // when the global thread pool uses Windows (ours does not).
+                return true;
+            case ("System.Threading.Thread", "ResetThreadPoolThread") when Comp.UseUwpThreadPoolIo &&
+                Method.Module.IsTargetFramework && Method.DeclaringClass.FullName == "System.Threading.ThreadPoolCallbackWrapper" &&
+                sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+            {
+                string thread = Cast(Pop(), "Dn2CppThread*");
+                Emit("dn2cpp_sync_ctx_set(nullptr);");
+                Emit($"dn2cpp_thread_set_name({thread}, nullptr);");
+                Emit($"if (!dn2cpp_thread_get_background({thread})) dn2cpp_thread_set_background({thread}, 1);");
+                Emit($"if (dn2cpp_thread_priority({thread}, false, 0) != 2) dn2cpp_thread_priority({thread}, true, 2);");
+                return true;
+            }
+            // UWP exposes CreateThreadpoolIo but not BindIoCompletionCallback.
+            // Select CoreLib's native I/O lifetime for both the binding and its
+            // preallocated operations. Work items and waits stay on our pool.
             case ("System.Threading.ThreadPool", "get_UseWindowsThreadPool"):
-                Push(StackKind.I4, "int32_t", "0");
+                Push(StackKind.I4, "int32_t", Comp.UseUwpThreadPoolIo && Method.Module.IsTargetFramework &&
+                    Method.DeclaringClass.FullName is "System.Threading.ThreadPoolBoundHandle" or
+                        "System.Threading.PreAllocatedOverlapped" ? "1" : "0");
                 return true;
             case ("System.Threading.ThreadPool", "BindHandle") when
                 !sig.Header.IsInstance && sig.ParameterTypes is [{ Class.FullName: "System.Runtime.InteropServices.SafeHandle" }]:

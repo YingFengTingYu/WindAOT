@@ -7379,6 +7379,10 @@ int32_t dn2cpp_threadpool_queue(Dn2CppObject* callback, Dn2CppObject* state, boo
 int32_t dn2cpp_threadpool_thread_count();
 int64_t dn2cpp_threadpool_pending_count();
 int64_t dn2cpp_threadpool_completed_count();
+#if defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS)
+void dn2cpp_threadpool_count_io_completion();
+[[noreturn]] void dn2cpp_threadpool_abort_io_callback(Dn2CppObject* exception);
+#endif
 int64_t dn2cpp_timer_active_count();
 void dn2cpp_timer_adjust_count(int32_t change);
 template<typename T>

@@ -1,0 +1,46 @@
+{
+  "revision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "sources": [
+    {
+      "path": "src/libraries/System.Security.Cryptography/tests/IncrementalHashTests.cs",
+      "sha256": "c4b3b84840d925bab5124244fa8a46e10689d1e2a4178b142b73abcf985367b3",
+      "ranges": [[1,5],[8,15],[307,379]]
+    },
+    {
+      "path": "src/libraries/System.Security.Cryptography/tests/X509Certificates/ChainPolicyTests.cs",
+      "sha256": "1f907dcec7465840b8cce120324a9d68869acfacdc2d5ea4afffebb674faf2b3",
+      "ranges": [[1,3],[5,8],[10,20],[45,52],[102,122]]
+    },
+    {
+      "path": "src/libraries/System.Net.Security/tests/FunctionalTests/ParameterValidationTest.cs",
+      "sha256": "2251a42ea6d05783404c4ddfff58b48a8b3b5c125d33a2a61045e20ca33800a2",
+      "ranges": [[1,7],[10,27]]
+    },
+    {
+      "path": "src/libraries/System.Net.Security/tests/FunctionalTests/TestHelper.cs",
+      "sha256": "366639099eced8573b404dd2d9770d7892fe94a822b16b266db5b4f9f8530d13",
+      "ranges": [[1,3],[7,7],[11,11],[15,22],[50,53],[90,107]]
+    },
+    {
+      "path": "src/libraries/System.Net.Security/tests/FunctionalTests/TestConfiguration.cs",
+      "sha256": "8ab9c8f0c2587dc3dd638172a742337715cdb4642e3804447ce1030989502b83",
+      "ranges": [[1,3],[12,17]]
+    },
+    {
+      "path": "src/libraries/Common/tests/TestUtilities/System/AssertExtensions.cs",
+      "sha256": "52daf469fce6aed5795e2dd7c8ac9fd0297bdaef7cc3833cd352ba6af9f7f73c",
+      "ranges": [[1,3],[13,13],[16,19],[91,99]]
+    }
+  ],
+  "cases": [
+    {"id":"AppendDataAfterHashClose","type":"System.Security.Cryptography.Tests.IncrementalHashTests"},
+    {"id":"AppendDataAfterHMACClose","type":"System.Security.Cryptography.Tests.IncrementalHashTests"},
+    {"id":"GetHashTwice","type":"System.Security.Cryptography.Tests.IncrementalHashTests"},
+    {"id":"GetHMACTwice","type":"System.Security.Cryptography.Tests.IncrementalHashTests"},
+    {"id":"ModifyAfterHashDispose","type":"System.Security.Cryptography.Tests.IncrementalHashTests"},
+    {"id":"ModifyAfterHMACDispose","type":"System.Security.Cryptography.Tests.IncrementalHashTests"},
+    {"id":"DefaultCtorState","type":"System.Security.Cryptography.X509Certificates.Tests.ChainPolicyTests"},
+    {"id":"SetVerificationTimeClearsIgnored","type":"System.Security.Cryptography.X509Certificates.Tests.ChainPolicyTests"},
+    {"id":"SslStreamConstructor_BadEncryptionPolicy_ThrowException","type":"System.Net.Security.Tests.ParameterValidationTest","instance":true,"async":true}
+  ]
+}

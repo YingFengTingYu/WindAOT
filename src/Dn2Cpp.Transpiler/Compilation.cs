@@ -803,9 +803,12 @@ internal sealed partial class Compilation
     /// kind and the emit arm are recorded; the other two sets are per-instance and cannot
     /// be static rows, so the union stays here.</para></summary>
     internal bool IsBoundedMethod(string declType, string name) =>
-        CoreIntrinsics.BdCoreBounded.Matches(declType, name)
+        (CoreIntrinsics.BdCoreBounded.Matches(declType, name) &&
+            !(UseUwpThreadPoolIo && declType == "System.Threading.ThreadPoolBoundHandle" && name == "OnNativeIOCompleted"))
             || _backendBoundedMethods.Contains((declType, name))
             || _cliCutMethods.Contains((declType, name));
+
+    internal bool UseUwpThreadPoolIo => TargetsWindows && WindowsAppModel == "uwp";
 
     /// <summary>Keyed by module, entry point and declaring method so two same-named
     /// overloads binding one entry point collapse and two entry points in one module do

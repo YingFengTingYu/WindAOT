@@ -7025,6 +7025,19 @@ int64_t dn2cpp_threadpool_completed_count()
     return g_pool_completed.load(std::memory_order_relaxed);
 }
 
+#if defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS)
+// UWP thread-pool I/O bypasses the portable queue's CountCompletion guard.
+void dn2cpp_threadpool_count_io_completion()
+{
+    g_pool_completed.fetch_add(1, std::memory_order_relaxed);
+}
+
+[[noreturn]] void dn2cpp_threadpool_abort_io_callback(Dn2CppObject* exception)
+{
+    dn2cpp_abort_unhandled_exception(exception);
+}
+#endif
+
 static DN2CPP_GC_STATIC_ROOT Dn2CppPoolNode* g_pool_pending = nullptr; // static => a GC root that keeps queued items reachable
 
 // Idle workers in the order they fell asleep; guarded by g_pool_mtx. Whoever wakes one

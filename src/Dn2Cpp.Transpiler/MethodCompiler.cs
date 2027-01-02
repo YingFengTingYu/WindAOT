@@ -1430,12 +1430,18 @@ internal sealed partial class MethodCompiler : IEvalStack
         sb.AppendLine("{");
         // Native code can call the method address directly, bypassing any named export.
         EmitCcwGuard(sb);
+        bool uwpIoCallback = _method.IsUnmanagedCallersOnly && _c.UseUwpThreadPoolIo &&
+            _method.Module.IsTargetFramework && _method.DeclaringClass.FullName == "System.Threading.ThreadPoolBoundHandle"
+            && _method.Name == "OnNativeIOCompleted";
         if (_method.IsUnmanagedCallersOnly)
         {
+            // The OS may create this worker before any native delegate or host
+            // enables the ordinary callback registration prologue.
+            if (uwpIoCallback) sb.AppendLine("    dn2cpp_gc_ensure_thread_registered();");
             sb.AppendLine($"    {NativeCallbackEntry(_c)}");
             sb.AppendLine($"    Dn2CppNativeCallbackScope __nativeCallback((void*)&{_method.CppName});");
             // Raw function pointers bypass the named export wrapper.
-            if (_c.TargetsApple) sb.AppendLine("    try {");
+            if (_c.TargetsApple || uwpIoCallback) sb.AppendLine("    try {");
         }
         if (_nativeTask)
             sb.AppendLine("    Dn2CppNativeTaskScope __nativeTask;");
@@ -1484,6 +1490,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             sb.AppendLine("    });");
         if (_method.IsUnmanagedCallersOnly && _c.TargetsApple)
             sb.AppendLine("    } catch (Dn2CppException& error) { dn2cpp_objc_propagate(error.obj); throw; }");
+        if (uwpIoCallback)
+            sb.AppendLine("    } catch (const Dn2CppException& error) { dn2cpp_threadpool_abort_io_callback(error.obj); }");
         sb.AppendLine("}");
         return sb.ToString();
     }

@@ -1,0 +1,108 @@
+{
+  "revision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "manifestSha256": "4d99e1b194e3598e81f16f72a0385ba2a6d1f4c4fee37867e273086c2a23c4ff",
+  "packages": {
+    "microsoft.dotnet.xunitassert.3.2.2-beta.26257.113.nupkg": "ed5e94b5fd726cf3a737e393ce46453cf479003ad46b13fecc4c4c19a892b699",
+    "xunit.v3.common.3.2.2.nupkg": "90e5960fde1a502083a333be75bf05cb0de11b03471435c31ac48ad3bc5f1290",
+    "xunit.v3.extensibility.core.3.2.2.nupkg": "2285bf7868701c97e2e0a0fdf89f97761a1d49ce3ac33d1ce8bfe86ae54eeb51"
+  },
+  "assemblySha256": {
+    "OfficialFacts": "03a69f9027d109c378ea6885ae465d5ffe76641c69e62cd2618ba3c813c0670e",
+    "xunit.assert": "b96b9214f6e1e24013848ce729153c0f0751d9673fdb22fbe1dab3516a0ce0f6",
+    "xunit.v3.common": "e4175bc165d01b9828acdc996776370adf4f8d0a5865e75ec9ded17fb70258a9",
+    "xunit.v3.core": "b3641e9e80cd8175e2d9995d6fa9750b8fb31740c87ba121e56cfe515f7f06cc"
+  },
+  "cryptoPolicy": {
+    "provider": "platform",
+    "chainPal": "mbedtls",
+    "sslStreamPal": "mbedtls",
+    "nativeTls": "mbedtls"
+  },
+  "package": {
+    "model": "uwp",
+    "arch": "x64",
+    "sdk": "10.0.26100.0",
+    "toolset": "v145",
+    "compiler": "d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee",
+    "minimum": "10.0.10240.0",
+    "device": null,
+    "family": "Windows.Universal",
+    "frontend": "cl 19.52.37032",
+    "runtime": {
+      "rid": "win-x64",
+      "origin": "source",
+      "version": "11.0.1-windaot.coreclr.win-x64",
+      "manifestSha256": "C823D8D75B718A4C065C00A67DA9D9A08BE16CE194ED9ABDE26A16518C6BC4F8",
+      "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "inputSha256": "03A69F9027D109C378EA6885AE465D5FFE76641C69E62CD2618BA3C813C0670E",
+    "winmd": "e4e3552b1032d22276d1b3b029b61c9f10a7d03217e68d8e391d842d391145d5",
+    "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "importLibrariesSha256": "0a53fd919854dd39f314a7840c6962b085290721d8a737630af2a6f9f1b147a4",
+    "linker": "5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276",
+    "crt": "8c1dc103f983c51efb5b74015413f15a62d1878242f148ab9ccee8672635f5e5",
+    "vclibsSha256": "9c17b521f9d690a1f504da5108ed6eec5669eb3a8fd1331eef43e40d84e74283",
+    "apiList": "SupportedAPIs-x64.xml",
+    "apiListSha256": "5da1ef2248af5b0adfbf44d30e6f3629a60b665fb6c4e0a3ea0aedc779c1c376",
+    "manifestSha256": "1c530f34877fafc5a06ce99556eec4513d3ebb1396a7803526f9704b9a0f6d73",
+    "ordinalNames": {
+      "ws2_32.dll": {
+        "#10": "ioctlsocket",
+        "#115": "WSAStartup",
+        "#116": "WSACleanup",
+        "#13": "listen",
+        "#16": "recv",
+        "#18": "select",
+        "#2": "bind",
+        "#21": "setsockopt",
+        "#22": "shutdown",
+        "#3": "closesocket",
+        "#5": "getpeername",
+        "#6": "getsockname",
+        "#7": "getsockopt"
+      }
+    },
+    "machine": "0x8664",
+    "subsystem": "10.0",
+    "dllCharacteristics": "0x9160",
+    "importsSha256": "72f5d52e84bb2da5290d9bd8887bb2131ed21535756cd8e267a662b70d8b5ff0",
+    "imports": 249,
+    "exeSha256": "0996ab2679eace8be225f000adf5c18620708060e881b0b4710474126857a3a0",
+    "packageSha256": "9a51fcb9a2bad02122297944abb108225480ca5aec4ac97cec926caa73390e70",
+    "activation": null
+  },
+  "adapter": "selected direct Facts",
+  "selected": 9,
+  "coreclr": {
+    "commandExit": 0,
+    "timeout": false,
+    "statuses": [
+      "PASS AppendDataAfterHashClose",
+      "PASS AppendDataAfterHMACClose",
+      "PASS GetHashTwice",
+      "PASS GetHMACTwice",
+      "PASS ModifyAfterHashDispose",
+      "PASS ModifyAfterHMACDispose",
+      "PASS DefaultCtorState",
+      "PASS SetVerificationTimeClearsIgnored",
+      "PASS SslStreamConstructor_BadEncryptionPolicy_ThrowException"
+    ],
+    "passed": true
+  },
+  "desktopControl": {
+    "commandExit": 0,
+    "timeout": false,
+    "statuses": [
+      "PASS AppendDataAfterHashClose",
+      "PASS AppendDataAfterHMACClose",
+      "PASS GetHashTwice",
+      "PASS GetHMACTwice",
+      "PASS ModifyAfterHashDispose",
+      "PASS ModifyAfterHMACDispose",
+      "PASS DefaultCtorState",
+      "PASS SetVerificationTimeClearsIgnored",
+      "PASS SslStreamConstructor_BadEncryptionPolicy_ThrowException"
+    ],
+    "passed": true
+  }
+}
