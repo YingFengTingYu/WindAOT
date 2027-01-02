@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 using Dn2Cpp;
 
 namespace WindAOT;
@@ -134,6 +136,26 @@ internal sealed class AndroidProject
             yield return (path, Path.GetRelativePath(template, path));
     }
 
+    // The console and window hosts share this manifest, including on NDK r16b
+    // console exports. SDK captures and external library hosts own their manifests.
+    private static void WriteHostManifest(string stage, Arguments options)
+    {
+        string path = Path.Combine(stage, "app", "src", "main", "AndroidManifest.xml");
+        var manifest = XElement.Load(path);
+        XNamespace android = "http://schemas.android.com/apk/res/android";
+        var application = manifest.Element("application")!;
+        if (options.AndroidWindow)
+        {
+            var activity = application.Elements("activity").Single();
+            activity.SetAttributeValue(android + "name", "org.windaot.host.WindowActivity");
+            activity.SetAttributeValue(android + "windowSoftInputMode", "adjustResize");
+        }
+        foreach (string permission in options.AndroidPermissions)
+            application.AddBeforeSelf(new XElement("uses-permission", new XAttribute(android + "name", permission)));
+        using var writer = new StreamWriter(path, false, new UTF8Encoding(false));
+        manifest.Save(writer);
+    }
+
     private void Write(string stage, Arguments options, Inputs[] inputs)
     {
         string root = Path.Combine(AppContext.BaseDirectory, "templates");
@@ -190,8 +212,12 @@ internal sealed class AndroidProject
         }
         if (options.Activity != null)
             AndroidActivityHost.Write(options.Activity, root, stage, cryptoLoad);
-        else if (options.AndroidWindow)
-            AndroidWindowHost.Write(options.AndroidPermissions, root, stage, cryptoLoad);
+        else if (options.AndroidWindow || options.AndroidPermissions.Count != 0)
+        {
+            WriteHostManifest(stage, options);
+            if (options.AndroidWindow)
+                AndroidWindowHost.Write(options.AndroidPermissions, root, stage, cryptoLoad);
+        }
         // A raw JSON resource keeps user strings out of Java and Gradle source.
         // The resource is shared by every ABI and cannot be changed by an Intent.
         if (options.AndroidArguments.Count != 0)
@@ -240,6 +266,8 @@ internal sealed class AndroidProject
                 ReportJson.Strings(json, "permissions", options.AndroidPermissions);
                 json.WriteEndObject();
             }
+            else if (options.AndroidPermissions.Count != 0)
+                ReportJson.Strings(json, "permissions", options.AndroidPermissions);
             if (options.Activity is { } activity)
             {
                 json.WriteStartObject("activity");

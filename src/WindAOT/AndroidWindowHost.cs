@@ -1,8 +1,6 @@
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
-using System.Text;
-using System.Xml.Linq;
 using Sig = System.Reflection.Metadata.SignatureTypeCode;
 
 namespace WindAOT;
@@ -78,18 +76,6 @@ internal static class AndroidWindowHost
     internal static void Write(List<string> permissions, string templates, string stage, string cryptoLoad)
     {
         string main = Path.Combine(stage, "app", "src", "main");
-        string path = Path.Combine(main, "AndroidManifest.xml");
-        var manifest = XElement.Load(path);
-        XNamespace android = "http://schemas.android.com/apk/res/android";
-        var application = manifest.Element("application")!;
-        var activity = application.Elements("activity").Single();
-        activity.SetAttributeValue(android + "name", "org.windaot.host.WindowActivity");
-        activity.SetAttributeValue(android + "windowSoftInputMode", "adjustResize");
-        foreach (string permission in permissions)
-            application.AddBeforeSelf(new XElement("uses-permission", new XAttribute(android + "name", permission)));
-        using (var writer = new StreamWriter(path, false, new UTF8Encoding(false)))
-            manifest.Save(writer);
-
         // The allowlist and manifest always come from the same validated names.
         string java = File.ReadAllText(Path.Combine(templates, "window", "WindowActivity.java"));
         string values = string.Join(", ", permissions.Select(p => "\"" + p + "\""));

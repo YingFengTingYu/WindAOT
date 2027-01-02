@@ -91,7 +91,7 @@ macOS、iOS、Mac Catalyst 和 tvOS 支持上述 .NET 11 平台项目入口。vi
 | `--compile-sdk`、`--target-sdk` | `WindAOTCompileSdk`、`WindAOTTargetSdk` | Gradle 应用的编译 API 和行为目标。普通应用默认编译 API 36，目标 API 取编译 API 和 36 中较小者，需满足 `minSdk ≤ targetSdk ≤ compileSdk` |
 | `--ndk-version` | `WindAOTNdkVersion` | Gradle 工程默认 `27.3.13750724`，可选兼容的 r27 或更新稳定版。历史 r16b 使用 `16.1.4479499` |
 | `--application-id` | `WindAOTApplicationId` | Gradle 应用标识 |
-| `--android-window`、`--android-permission` | `WindAOTAndroidWindow`、`WindAOTAndroidPermission` 项 | 窗口宿主和逐项声明的权限。窗口要求最低 API 24、编译 API 30 或更高 |
+| `--android-window`、`--android-permission` | `WindAOTAndroidWindow`、`WindAOTAndroidPermission` 项 | 窗口允许逐项声明权限，要求最低 API 24、编译 API 30 或更高。普通[控制台工程](ANDROID.md#控制台-apk-的联网权限)只接受显式的 `android.permission.INTERNET` |
 | `--android-argument`、`--android-library` | 仅 CLI | 前者向控制台宿主传固定参数，后者导出供外部宿主加载的共享库或 AAR 工程 |
 | `--android-activity`、`--android-sdk` | 仅 CLI | 由 SDK 捕获目录提供应用和依赖。选择其中一种，省略位置参数 DLL |
 

@@ -113,8 +113,10 @@
            Text="Set WindAOTAndroidWindow to true or false." />
     <Error Condition="'$(WindAOTAndroidWindow)' == 'true' and ('$(WindAOTAndroidProject)' == '' or '$(_WindAOTPlatform)' != 'android')"
            Text="WindAOTAndroidWindow requires WindAOTAndroidProject and an Android target." />
-    <Error Condition="'@(WindAOTAndroidPermission->Count())' != '0' and '$(WindAOTAndroidWindow)' != 'true'"
-           Text="WindAOTAndroidPermission items require WindAOTAndroidWindow=true." />
+    <Error Condition="'@(WindAOTAndroidPermission->Count())' != '0' and ('$(WindAOTAndroidProject)' == '' or '$(_WindAOTPlatform)' != 'android')"
+           Text="WindAOTAndroidPermission requires WindAOTAndroidProject and an Android target." />
+    <Error Condition="'%(WindAOTAndroidPermission.Identity)' != '' and '$(WindAOTAndroidWindow)' != 'true' and '%(WindAOTAndroidPermission.Identity)' != 'android.permission.INTERNET'"
+           Text="Console projects accept only android.permission.INTERNET in WindAOTAndroidPermission. Other permissions require WindAOTAndroidWindow=true." />
     <!-- The 19-character prefix leaves 236 characters within the 255-character limit.
          Validate every item before expanding it into the command line. -->
     <Error Condition="'%(WindAOTAndroidPermission.Identity)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(WindAOTAndroidPermission.Identity)', '\Aandroid\.permission\.[A-Z0-9_]{1,236}\z'))"

@@ -22,6 +22,12 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 `--android-sdk` 为主线实验功能。请使用项目副本，从 `evaluation/AndroidSdk` 执行[项目捕获脚本](../evaluation/AndroidSdk/PROJECT.md)。包含该功能的工具包将脚本放在 `tools/AndroidSdk`。该路径可用内置源码包或锁定的官方对照包，要求 CoreCLR 实现及 Android PAL 与捕获的目标 RID 和补丁版本完全一致，通过原始 Mono.Android 和 Java.Interop IL 调用 SDK 的 JNI 接口。原生代码由 WindAOT 和 NDK 生成。每个工程构建单个 ABI。默认输出已对齐的未签名 Release APK，`assembleDebug` 使用临时签名。已验证的行为见[回调与对象身份探针](../evaluation/AndroidSdkPeer/README.md)，完整的 SDK 兼容性仍在验证中。
 
+### 控制台 APK 的联网权限
+
+普通控制台工程默认不请求网络。需要 Socket、DNS 或 HTTP 时，给 `--android-project` 添加一次 `--android-permission android.permission.INTERNET`。MSBuild 可添加 `<WindAOTAndroidPermission Include="android.permission.INTERNET" />`。授权由 APK 清单负责，仍须遵守设备网络和传输策略。控制台只接受这一个权限。窗口可声明更多权限。外部宿主和 SDK 项目使用自己的清单。
+
+[配置回归](../evaluation/AndroidBcl/Network/permissions.py)核对默认、显式联网、r16b、窗口和 MSBuild 导出结果，并检查 11 种非法组合。运行 `py -3 -B evaluation/AndroidBcl/Network/permissions.py --tool $tool --runtime-pack $pack`，其中 `$tool` 为本地构建的工具，`$pack` 含锁定的 Android x64 实现。脚本只检查生成内容和拒绝行为。
+
 ## 接入已有的 Android 宿主
 
 例如，运行 `windaot App.dll --platform android --abi arm64-v8a --min-os 24 -o native/arm64-v8a`，按输出的 `BUILD.md` 编译。将 `libwindaot_app.so` 和同一 ABI 的 `pal/libSystem.Globalization.Native.so`（若有）一起打包。应用负责把运行所需的文件放入工作目录，并管理自己的生命周期、线程和渲染。无需引用默认的 Activity。

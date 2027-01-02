@@ -151,7 +151,8 @@ internal sealed class Arguments
         --android-sdk <directory>         Experimental .NET Android SDK project, one captured ABI. Also accepts --check.
         --android-library <name>          Export lib<name>.so for an external host. --android-project produces an AAR project.
         --android-window                  Host Main with a SurfaceView and input events (project or check).
-        --android-permission <name>       Declare one android.permission.* for the window host. Repeatable.
+        --android-permission <name>       Declare android.permission.INTERNET for console projects.
+                                          Window hosts accept repeated android.permission.* entries.
         --application-id <id>             Apple bundle identifier or Android Studio application ID.
         --android-argument <arg>          Package one fixed Main argument. Repeat to preserve order.
         --compile-sdk <api>               Android SDK used at build time (default 36).
@@ -476,8 +477,9 @@ internal sealed class Arguments
                 throw new ArgumentException("--android-window requires a Main executable and an Android project or --check.");
             platform = "android";
         }
-        else if (result.AndroidPermissions.Count != 0)
-            throw new ArgumentException("--android-permission requires --android-window.");
+        else if (result.AndroidPermissions.Count != 0 &&
+                 (!android || activity != null || result.AndroidPermissions is not ["android.permission.INTERNET"]))
+            throw new ArgumentException("For a console --android-project, --android-permission accepts only android.permission.INTERNET. Other permissions require --android-window.");
         if (activity != null)
         {
             if (result.Input.Length != 0 || !(android || result.Check) || platform is not (null or "android"))
