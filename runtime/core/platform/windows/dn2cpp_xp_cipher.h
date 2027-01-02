@@ -94,11 +94,11 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptSetProperty(intptr_t handle, void* k
     return 0;
 }
 
-extern "C" uint32_t WINAPI dn2cpp_win_BCryptImportKey(intptr_t handle, intptr_t wrapping, void* type,
+namespace
+{
+uint32_t import_aes(intptr_t handle, intptr_t wrapping, void* type,
     void* out, intptr_t object, int32_t size, void* input, int32_t length, int32_t flags)
 {
-    static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptImportKey)>(bcrypt_entry("BCryptImportKey"));
-    if (call) return call(handle, wrapping, type, out, object, size, input, length, flags);
     if (!handle || !out || !type || !input || length < 12) return invalid;
     if (provider(handle) || flags || wrapping || object || size ||
         std::wcscmp(static_cast<LPCWSTR>(type), L"KeyDataBlob")) return unsupported;
@@ -132,16 +132,15 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptImportKey(intptr_t handle, intptr_t 
     return 0;
 }
 
-extern "C" uint32_t WINAPI dn2cpp_win_BCryptDestroyKey(intptr_t handle)
+uint32_t destroy_aes(intptr_t handle)
 {
-    static auto call = reinterpret_cast<decltype(&dn2cpp_win_BCryptDestroyKey)>(bcrypt_entry("BCryptDestroyKey"));
-    if (call) return call(handle);
     if (!handle) return invalid;
     auto key = reinterpret_cast<AesKey*>(handle);
     BOOL destroyed = ::CryptDestroyKey(key->key);
     BOOL released = ::CryptReleaseContext(key->context, 0);
     delete key;
     return destroyed && released ? 0 : failure;
+}
 }
 
 extern "C" uint32_t WINAPI dn2cpp_win_BCryptEncrypt(intptr_t handle, void* input, int32_t length,

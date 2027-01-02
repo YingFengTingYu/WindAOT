@@ -60,6 +60,12 @@ and [RtlDecryptMemory](https://learn.microsoft.com/en-us/windows/win32/api/ntsec
 functions when Crypt32 lacks the corresponding exports. The adapter keeps
 the 16-byte block constraint and rejects other protection scopes. XP
 Professional x64 SP2 provides the Crypt32 exports.
+\`LegacyCipher\` checks public AES test vectors, chained and in-place
+transforms, overlapping key lifetimes and padded round trips. Test both
+the XP and the 6.0 builds on Vista. Its
+[BCryptImportKey](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptimportkey)
+requires an object buffer that stays alive until the associated key has
+been destroyed. The XP fallback uses the system CSP when CNG is absent.
 Each run uses a fresh runtime per globalization setting, shared only within
 that build. `results.json` records managed build, export, configuration, native
 compile, link, PE audit, executable hash and host exits independently.
@@ -130,6 +136,15 @@ cl /nologo /EHsc /O1 /MT /D_WIN32_WINNT=0x0501 /DWINVER=0x0501 evaluation/Window
 the bytes and restores them on decryption, rejects an 8-byte input and an
 unsupported scope, and selects the native export when present. Neither
 probe reads user data.
+
+On Vista and later, compare native key import with and without a caller
+buffer. The first call reports `c000000d` on Vista SP2. The second call must
+succeed in both architectures. This native control imports `bcrypt.dll`
+directly and must stay out of the XP test directory.
+
+```powershell
+cl /nologo /EHsc /O1 /MT /D_WIN32_WINNT=0x0600 /DWINVER=0x0600 evaluation/WindowsLegacy/VistaKey.cpp /Fo:"$out/VistaKey.obj" /Fe:"$out/VistaKey.exe" /link bcrypt.lib /subsystem:console,6.00
+```
 
 ## Run on a guest
 

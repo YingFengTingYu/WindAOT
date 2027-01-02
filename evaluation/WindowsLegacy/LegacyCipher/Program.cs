@@ -31,6 +31,23 @@ using (var dec = aes.CreateDecryptor())
         throw new CryptographicException("streamed CBC and in-place decrypt");
 }
 Console.WriteLine("CBC block chaining and in-place decryption passed");
+
+// Vista retains the caller's object buffer for the lifetime of each key.
+// Destroy the first key while another key still has pending work.
+ICryptoTransform second;
+using (var first = aes.CreateEncryptor())
+{
+    if (!first.TransformFinalBlock(input, 0, input.Length).AsSpan().SequenceEqual(expected))
+        throw new CryptographicException("first key");
+    second = aes.CreateDecryptor();
+}
+using (second)
+{
+    if (!aes.EncryptEcb(input, PaddingMode.None).AsSpan().SequenceEqual(ecb) ||
+        !second.TransformFinalBlock(expected, 0, expected.Length).AsSpan().SequenceEqual(input))
+        throw new CryptographicException("independent key lifetime");
+}
+Console.WriteLine("Independent key lifetimes passed");
 foreach (int size in new[] { 16, 24, 32 })
 {
     aes.Key = RandomNumberGenerator.GetBytes(size);

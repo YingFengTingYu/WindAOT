@@ -149,6 +149,10 @@ extern "C" uint32_t WINAPI dn2cpp_win_BCryptGetProperty(intptr_t handle, void* k
     return call ? call(handle, key, data, size, written, flags) : unsupported;
 }
 
+#if _WIN32_WINNT < 0x0601
+#include "dn2cpp_vista_keys.h"
+#endif
+
 extern "C" uint32_t WINAPI dn2cpp_win_BCryptCreateHash(intptr_t handle, void* out, intptr_t object,
     int32_t objectSize, void* secret, int32_t length, int32_t flags)
 {

@@ -90,7 +90,9 @@ internal sealed partial class CppEmitter
         if (pinv.ModuleName.Equals("bcrypt.dll", StringComparison.OrdinalIgnoreCase) && ret == "uint32_t")
         {
             if (DesktopDigestImport(pinv.EntryPoint, ps)) return "0x0602";
-            if (DesktopCipherImport(pinv.EntryPoint, ps)) return "0x0600";
+            if (DesktopCipherImport(pinv.EntryPoint, ps))
+                // Vista has CNG, but the caller owns imported key storage until BCryptDestroyKey.
+                return pinv.EntryPoint is "BCryptImportKey" or "BCryptDestroyKey" ? "0x0601" : "0x0600";
             return pinv.EntryPoint switch
             {
                 "BCryptKeyDerivation" => "0x0602",
