@@ -209,3 +209,17 @@ xcrun clang -target x86_64-apple-macos10.9 -isysroot "$tc/SDKs/MacOSX10.13.sdk" 
 在包含 `net/if_types.h` 的 SDK 上，`BsdNetworkInterface` 构造时需要的接口统计也随接口地址查询一起编译。上表的 macOS 和旧 tvOS、watchOS 模拟器计数包含随后加入的两个对象，均重新封装、检查并链接了 C 程序。[回环接口回归](../evaluation/ApplePal/Interfaces.cs)在 macOS 和 Mac Catalyst arm64 的独立原生程序上匹配 CoreCLR。精简 macOS 10.9 的 i386 通过链接，x86_64 两种 GC 在 Rosetta 上匹配 CoreCLR。检查接口索引、MTU、回环地址、前缀、字节计数以及不能获取 DHCP 状态和发送丢弃计数时的异常。不记录主机适配器列表或非回环地址。
 
 精简 macOS 包不能直接导出默认 [HttpLoopback](../evaluation/HttpLoopback)。补齐 `SystemNative_GetNativeIPInterfaceStatistics` 后，在 x86_64 上复测，导出明确报告缺少 `libSystem.Net.Security.Native.a` 的 `NetSecurityNative_AcceptSecContext`。完整包的同一程序还保留了 Apple 加密和 GSS 依赖。未用空实现绕过导入检查。
+
+### 旧版 HTTP 计时器
+
+精简 macOS 包可显式选择 `--portable-http --tls-provider disabled` 运行明文回环。此前该组合在 10.9 目标上可以链接，但 nghttp2 含有无保护的 `clock_gettime` 弱导入。现在 nghttp2 和 Mbed TLS 共用按部署目标探测的单调时钟，分别取秒和毫秒。在 10.13 SDK 上为 10.9 i386、x86_64 重新导出 [HttpLoopback](../evaluation/HttpLoopback)，检查归档和最终映像都没有该导入。x86_64 在 Rosetta 上的两种 GC 均匹配 CoreCLR，流回调按预期在连接前被拒绝。[单独的计时测试](../evaluation/ApplePal/legacy_http_clock.c)直接链接同一份 nghttp2 归档，在 x86_64 上核对秒数和递增。i386 仅链接。未测 HTTP/2 数据传输。
+
+```sh
+# build 为该导出的 CMake 构建目录。tc 和 work 同上。
+xcrun clang -target x86_64-apple-macos10.9 -isysroot "$tc/SDKs/MacOSX10.13.sdk" \
+  -fuse-ld="$tc/usr/bin/ld" -mlinker-version=305 -Werror=unguarded-availability \
+  -Wl,-fatal_warnings -std=c11 -Ithird_party/nghttp2/lib -Ithird_party/nghttp2/lib/includes \
+  evaluation/ApplePal/legacy_http_clock.c "$build/native/runtime/libdn2cpp_nghttp2.a" \
+  -o "$work/http-clock"
+"$work/http-clock"
+```

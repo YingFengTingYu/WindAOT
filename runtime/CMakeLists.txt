@@ -878,6 +878,15 @@ else()
         # exempt this target, and do not drop NGHTTP2_STATICLIB — without it the
         # BUILDING_NGHTTP2 arm would stamp visibility("default") back onto the whole API.
         file(GLOB DN2CPP_NGHTTP2_SRCS CONFIGURE_DEPENDS "${DN2CPP_ROOT}/third_party/nghttp2/lib/*.c")
+        if(APPLE)
+            # Plain curl can build without Mbed TLS. Probe the target clock
+            # here too, even when the TLS backend is disabled.
+            dn2cpp_apple_check_monotonic_clock()
+            if(NOT DN2CPP_APPLE_HAS_MONOTONIC_CLOCK)
+                list(REMOVE_ITEM DN2CPP_NGHTTP2_SRCS "${DN2CPP_ROOT}/third_party/nghttp2/lib/nghttp2_time.c")
+                list(APPEND DN2CPP_NGHTTP2_SRCS "${CMAKE_CURRENT_SOURCE_DIR}/core/platform/apple/dn2cpp_apple_nghttp2_clock.c")
+            endif()
+        endif()
         add_library(dn2cpp_nghttp2 STATIC ${DN2CPP_NGHTTP2_SRCS})
         _dn2cpp_compile_options_silent(dn2cpp_nghttp2)
         target_include_directories(dn2cpp_nghttp2 PUBLIC "${DN2CPP_ROOT}/third_party/nghttp2/lib/includes")
@@ -924,9 +933,12 @@ else()
                 endif()
             endif()
         else()
-            target_compile_definitions(dn2cpp_nghttp2 PRIVATE
-                HAVE_ARPA_INET_H HAVE_NETINET_IN_H
-                HAVE_CLOCK_GETTIME HAVE_DECL_CLOCK_MONOTONIC=1)
+            target_compile_definitions(dn2cpp_nghttp2 PRIVATE HAVE_ARPA_INET_H HAVE_NETINET_IN_H)
+            if(APPLE AND NOT DN2CPP_APPLE_HAS_MONOTONIC_CLOCK)
+                target_include_directories(dn2cpp_nghttp2 PRIVATE "${DN2CPP_ROOT}/third_party/nghttp2/lib")
+            else()
+                target_compile_definitions(dn2cpp_nghttp2 PRIVATE HAVE_CLOCK_GETTIME HAVE_DECL_CLOCK_MONOTONIC=1)
+            endif()
         endif()
         list(APPEND _rt_export_targets dn2cpp_nghttp2)
 

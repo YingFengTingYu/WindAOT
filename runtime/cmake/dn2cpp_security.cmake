@@ -62,7 +62,7 @@ endfunction()
 
 # Older SDKs omit clock_gettime. Later ones can declare it even when the
 # deployment target cannot call it. Probe with the selected sysroot and ABI.
-function(dn2cpp_apple_mbed_clock target)
+function(dn2cpp_apple_check_monotonic_clock)
     include(CheckCSourceCompiles)
     include(CMakePushCheckState)
     cmake_push_check_state(RESET)
@@ -71,6 +71,10 @@ function(dn2cpp_apple_mbed_clock target)
         int main(void) { struct timespec t; return clock_gettime(CLOCK_MONOTONIC, &t); }"
         DN2CPP_APPLE_HAS_MONOTONIC_CLOCK)
     cmake_pop_check_state()
+endfunction()
+
+function(dn2cpp_apple_mbed_clock target)
+    dn2cpp_apple_check_monotonic_clock()
     if(NOT DN2CPP_APPLE_HAS_MONOTONIC_CLOCK)
         target_sources(${target} PRIVATE "${DN2CPP_ROOT}/runtime/core/platform/apple/dn2cpp_apple_mbed_clock.c")
         target_compile_definitions(${target} PUBLIC MBEDTLS_PLATFORM_MS_TIME_ALT)
