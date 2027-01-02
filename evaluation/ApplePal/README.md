@@ -85,7 +85,7 @@ xcrun simctl spawn "$UDID" "$sim"
 python3 -B evaluation/Apple/run_app.py "$RID" "$APP" --work "$work/watch-$RID" --pal-watch --repeat 3
 ```
 
-脚本检查目标 RID、实际 GC、超时恢复和四种文件事件。Mac Catalyst 会在托管入口返回后保留事件循环，脚本等到宿主打印返回码再结束自己的测试进程。未开启监听时，完整程序不会等待文件事件。
+脚本检查目标 RID、实际 GC、超时恢复和四种文件事件。先只等待尚未创建的文件，防止 FSEvents 重放准备文件的创建通知。再切换到通配符并按操作记录通知，追加到另一文件时必须收到独立的修改通知，重命名还须匹配原文件名。Mac Catalyst 会在托管入口返回后保留事件循环，脚本等到宿主打印返回码再结束自己的测试进程。未开启监听时，完整程序不会等待文件事件。
 
 ## 进程与终端
 

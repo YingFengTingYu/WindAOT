@@ -136,6 +136,8 @@ ILDiet 与代码生成在选择映射和日历实现时，统一处理内部平�
 
 未申请额外文件权限，未验证跨应用容器、iCloud 或文件提供器。旧 SDK 的精简包需要 `--with-io`。
 
+文件监听复测时将预先写好的文件与新建文件分开。CoreCLR 的三次对照均观察到准备文件的创建通知被重放，因此超时用例先按待创建的文件名过滤。收紧通知顺序、修改文件名和重命名旧名称的检查后，CoreCLR 连续 10 次、macOS 与 Mac Catalyst arm64 原生应用各 6 次通过。
+
 ## 线程、事件和同步
 
 Unix 的 `EventWaitHandle` 带名称构造重载在 Apple 目标上曾无法导出。现复用 Linux 与 Apple 共有的等待实现。名称为 null 时建立本地事件，成功后才填写 `createdNew`。先校验复位模式，再拒绝包括空串在内的非空引用名称。两种 `OpenExisting` 和两种 `TryOpenExisting` 与 CoreLib 的 Unix 实现一致，求值实参后抛出平台不支持异常，保留传入的输出槽。

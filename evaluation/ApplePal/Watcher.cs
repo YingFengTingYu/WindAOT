@@ -3,9 +3,8 @@ using System.Runtime.Versioning;
 
 internal static partial class Program
 {
-    // FSEvents may report a write made immediately before the stream was
-    // scheduled. Start from an empty directory and create each file only
-    // after the corresponding watcher has been enabled.
+    // Creating a file can also generate Changed. Append to a separate
+    // existing file so a delayed notification cannot satisfy that check.
     [SupportedOSPlatform("macos")]
     [SupportedOSPlatform("maccatalyst")]
     private static void Watch()
@@ -13,8 +12,12 @@ internal static partial class Program
         string folder = Directory.CreateTempSubdirectory("wind-apple-watch-").FullName;
         try
         {
+            string existing = Path.Combine(folder, "existing.probe");
+            File.WriteAllText(existing, "before");
             using var signal = new AutoResetEvent(false);
-            using var watcher = new FileSystemWatcher(folder, "*.probe");
+            // FSEvents may replay the setup write after we start the
+            // stream. Scope the timeout to a name not yet created.
+            using var watcher = new FileSystemWatcher(folder, "数据.probe");
             var events = new List<FileSystemEventArgs>();
             Exception? error = null;
             void Record(object sender, FileSystemEventArgs change)
@@ -25,15 +28,24 @@ internal static partial class Program
                     signal.Set();
                 }
             }
-            void Expect(WatcherChangeTypes kind, string name)
+            void Expect(Action operation, WatcherChangeTypes kind, string name, string? oldName = null)
             {
+                int first;
+                lock (events) first = events.Count;
+                operation();
                 var clock = Stopwatch.StartNew();
                 while (true)
                 {
                     lock (events)
                     {
                         if (error != null) throw new IOException("FileSystemWatcher", error);
-                        if (events.Exists(e => e.ChangeType == kind && e.Name == name)) return;
+                        while (first < events.Count)
+                        {
+                            var change = events[first++];
+                            if (change.ChangeType == kind && change.Name == name &&
+                                (oldName == null || change is RenamedEventArgs rename && rename.OldName == oldName))
+                                return;
+                        }
                     }
                     int remaining = 7000 - (int)clock.ElapsedMilliseconds;
                     if (remaining <= 0 || !signal.WaitOne(remaining))
@@ -54,17 +66,14 @@ internal static partial class Program
             };
             Check(watcher.WaitForChanged(WatcherChangeTypes.Created, 80).TimedOut &&
                 !watcher.EnableRaisingEvents, "watch timeout");
+            watcher.Filter = "*.probe";
             watcher.EnableRaisingEvents = true;
             string source = Path.Combine(folder, "数据.probe");
             string target = Path.Combine(folder, "renamed.probe");
-            File.WriteAllText(source, "one");
-            Expect(WatcherChangeTypes.Created, "数据.probe");
-            File.AppendAllText(source, "two");
-            Expect(WatcherChangeTypes.Changed, "数据.probe");
-            File.Move(source, target);
-            Expect(WatcherChangeTypes.Renamed, "renamed.probe");
-            File.Delete(target);
-            Expect(WatcherChangeTypes.Deleted, "renamed.probe");
+            Expect(() => File.WriteAllText(source, "one"), WatcherChangeTypes.Created, "数据.probe");
+            Expect(() => File.AppendAllText(existing, "after"), WatcherChangeTypes.Changed, "existing.probe");
+            Expect(() => File.Move(source, target), WatcherChangeTypes.Renamed, "renamed.probe", "数据.probe");
+            Expect(() => File.Delete(target), WatcherChangeTypes.Deleted, "renamed.probe");
         }
         finally { Directory.Delete(folder, true); }
         Console.WriteLine(OperatingSystem.IsMacCatalyst() ?
