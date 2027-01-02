@@ -1,6 +1,6 @@
 # Windows 8.x 应用包的 RSA 和 ECDsa 探针
 
-[Program.cs](Program.cs) 的标准构建仅调用 .NET API。探针生成临时密钥，断言私钥与公钥的编码往返、签名验签、篡改签名拒绝、公钥不能导出私钥以及释放后的行为。密钥仅在内存中使用。无需证书库、网络、包激活或安装。
+[Program.cs](Program.cs) 的标准构建仅调用 .NET API。探针生成临时密钥，断言私钥与公钥的编码往返、签名验签、篡改签名拒绝、公钥不能导出私钥以及释放后的行为。RSA 还检查公钥加密、私钥解密、空消息、最大合法长度、原位解密、短目标、超长消息和不匹配的 OAEP 哈希。密钥仅在内存中使用。无需证书库、网络、包激活或安装。
 
 ## 独立互操作检查
 
@@ -10,7 +10,9 @@
 py -B evaluation/WindowsApps/CryptoKeys/check.py --sdk 10.0.26100.0
 ```
 
-[check.py](check.py) 使用 `-p:AdapterTest=true` 编译探针，直接调用 [AppKeys](../../../internal/DnSecurity/AppKeys.cs)。[原生适配器](../../../runtime/core/security/mbedtls/app_keys.cpp) 与仓库内 Mbed TLS 构建为普通测试 DLL。测试使用宿主默认的 Mbed TLS 熵源和仓库的互斥锁回调。回调安装程序位于单独的静态库成员中，核对只用密钥、不用 TLS 或证书时仍能正确链接。测试同时调用 Windows 的 .NET 提供程序进行双向验签，额外检查错误 RSA CRT 字段、EC 公私钥不匹配、失败后保留原密钥、两种 ECDsa 工厂重载和拒绝 P-384。
+[check.py](check.py) 使用 `-p:AdapterTest=true` 编译探针，直接调用 [AppKeys](../../../internal/DnSecurity/AppKeys.cs)。[原生适配器](../../../runtime/core/security/mbedtls/app_keys.cpp) 与仓库内 Mbed TLS 构建为普通测试 DLL。测试使用宿主默认的 Mbed TLS 熵源和仓库的互斥锁回调。回调安装程序位于单独的静态库成员中，核对只用密钥、不用 TLS 或证书时仍能正确链接。
+
+测试同时调用 Windows 的 .NET 提供程序进行双向验签和 RSA 加解密，额外检查解密失败时清空输出、错误 RSA CRT 字段、EC 公私钥不匹配、失败后保留原密钥、两种 ECDsa 工厂重载和拒绝未支持的曲线。
 
 ## Store x64 应用包对照
 
@@ -34,16 +36,19 @@ py -B evaluation/WindowsApps/console_host.py "$out/store-keys" --kits $storeKits
 
 ## 实现范围
 
-8.x 仅在显式指定 `--crypto-backend portable` 时使用这些工厂。密钥参数在托管层和 Mbed TLS 间以定长大端字段传递，私钥传输缓冲区在使用后清零。ASN.1 读写和格式转换沿用 .NET 基类。RSA 支持 2048、3072、4096 位，签名支持 PKCS#1 v1.5 和 PSS。ECDsa 支持命名曲线 NIST P-256，私钥导入需要相符的公钥点。测试覆盖 SHA-256、SHA-384 和 SHA-512。其余曲线、显式 EC 参数和 RSA 加解密不在当前适配范围内。
+8.x 仅在显式指定 `--crypto-backend portable` 时使用这些工厂。密钥参数在托管层和 Mbed TLS 间以定长大端字段传递，私钥传输缓冲区在使用后清零。ASN.1 读写和格式转换沿用 .NET 基类。
+
+- RSA 支持 2048、3072、4096 位。签名支持 PKCS#1 v1.5 和 PSS。加解密使用 Mbed TLS 的 OAEP 或 PKCS#1 v1.5，OAEP 接受 SHA-1、SHA-256、SHA-384 和 SHA-512。解密先写入独立临时缓冲区，再拷贝成功结果。调用结束会清空临时缓冲区。
+- ECDsa 支持命名曲线 NIST P-256、P-384、P-521，私钥导入需要相符的公钥点。其余曲线和显式 EC 参数不在当前适配范围内。签名测试覆盖 SHA-256、SHA-384 和 SHA-512。
 
 ## 2027-01-02 本机证据
 
-Windows 11 x64 上，.NET 11.0.1 的标准探针和 `check.py` 互操作测试通过。下表为显式启用 Mbed TLS 的未签名包。三份 PE 均无直接 `bcrypt.dll` 或 `ncrypt.dll` 导入，链接映射中均有 `wa_key_create` 和 `wa_mbed_threading_ready`。
+Windows 11 x64 上，.NET 11.0.1 的标准探针和 `check.py` 互操作测试通过。下表为显式启用 Mbed TLS 的未签名包。核对 `build-*/package.json` 中的 PE 导入表和 `program.map`，确认没有直接 `bcrypt.dll` 或 `ncrypt.dll` 导入，且包含 `wa_key_create`、`wa_key_rsa_crypt` 和 `wa_mbed_threading_ready`。
 
 | 目标 | 构建与核验 | 运行证据 |
 | --- | --- | --- |
-| Store 8.0 x64 | 在初次导出目录中更新密钥和线程回调源码后重建，AppX 静态检查通过 | 控制台输出 RSA、ECDsa、释放三组成功信息 |
+| Store 8.0 x64 | 全新导出，AppX 静态检查通过 | 控制台输出 RSA、ECDsa、释放三组成功信息，同一包带 `proof` 返回 73，无参返回 0 |
 | Store 8.1 x86 | 全新导出，AppX 静态检查通过 | 控制台无托管标准输出，同一包带 `proof` 返回 73，无参返回 0 |
 | Store 8.0 ARM32 | 全新导出，交叉编译与 AppX 静态检查通过 | 未运行 |
 
-表中只有 x86 构建使用了新增的可选成功码。三份探针的密钥断言相同，均使用 RSA 2048 和 P-256。本次未激活任何应用包。
+探针使用 RSA 2048 和 NIST P-256、P-384、P-521。Store 8.1 x86 早期测试曾在拒绝超长 RSA 输入后发生访问冲突。临时缓冲区改为固定长度的托管数组后，同一异常路径和其余断言均通过。本次未激活任何应用包。

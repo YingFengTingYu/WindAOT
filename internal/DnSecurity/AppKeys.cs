@@ -8,18 +8,18 @@ namespace WindAOT.Security;
 public static unsafe class AppKeys
 {
     public static RSA CreateRSA() => new Rsa();
-    public static ECDsa CreateECDsa() => new P256();
+    public static ECDsa CreateECDsa() => new Ec();
 
     public static ECDsa CreateECDsa(ECCurve curve)
     {
-        var key = new P256();
+        var key = new Ec();
         try { key.GenerateKey(curve); return key; }
         catch { key.Dispose(); throw; }
     }
 
     public static ECDsa CreateECDsa(ECParameters parameters)
     {
-        var key = new P256();
+        var key = new Ec();
         try { key.ImportParameters(parameters); return key; }
         catch { key.Dispose(); throw; }
     }
@@ -108,12 +108,16 @@ public static unsafe class AppKeys
             }
         }
 
+        // EC signatures contain two fixed-width coordinates. RSA signatures
+        // occupy exactly one modulus and supported RSA keys start at 2048 bits.
+        private int SignatureSize => _bits >= 2048 ? _bits / 8 : 2 * ((_bits + 7) / 8);
+
         internal byte[] Sign(byte[] hash, bool pss)
         {
             ArgumentNullException.ThrowIfNull(hash);
             lock (this)
             {
-                byte[] result = new byte[_bits == 256 ? 64 : _bits / 8];
+                byte[] result = new byte[SignatureSize];
                 fixed (byte* h = hash, s = result)
                     Require(Native.wa_key_signature(Value, 1, pss ? 1 : 0, h, hash.Length, s, result.Length));
                 return result;
@@ -127,13 +131,28 @@ public static unsafe class AppKeys
             lock (this)
             {
                 Check();
-                if (signature.Length != (_bits == 256 ? 64 : _bits / 8)) return false;
+                if (signature.Length != SignatureSize) return false;
                 int status;
                 fixed (byte* h = hash, s = signature)
                     status = Native.wa_key_signature(Value, 0, pss ? 1 : 0, h, hash.Length, s, signature.Length);
                 if (status == Native.Rejected) return false;
                 Require(status);
                 return true;
+            }
+        }
+
+        internal int Crypt(bool decrypt, int oaep, ReadOnlySpan<byte> data, Span<byte> scratch)
+        {
+            lock (this)
+            {
+                int result;
+                fixed (byte* input = data, output = scratch)
+                    result = Native.wa_key_rsa_crypt(Value, decrypt ? 1 : 0, oaep, input, data.Length,
+                                                     output, scratch.Length);
+                if (result < 0) Require(result);
+                if (result > _bits / 8 || (!decrypt && result != _bits / 8))
+                    throw new CryptographicException("Invalid RSA result length.");
+                return result;
             }
         }
 
@@ -245,10 +264,61 @@ public static unsafe class AppKeys
             _state.Sign(hash, Padding(hash, hashAlgorithm, padding));
         public override bool VerifyHash(byte[] hash, byte[] signature, HashAlgorithmName hashAlgorithm,
             RSASignaturePadding padding) => _state.Verify(hash, signature, Padding(hash, hashAlgorithm, padding));
-        public override byte[] Encrypt(byte[] data, RSAEncryptionPadding padding) =>
-            throw new PlatformNotSupportedException("RSA encryption is unavailable for this provider.");
-        public override byte[] Decrypt(byte[] data, RSAEncryptionPadding padding) =>
-            throw new PlatformNotSupportedException("RSA decryption is unavailable for this provider.");
+
+        private static int OaepHashSize(RSAEncryptionPadding padding)
+        {
+            ArgumentNullException.ThrowIfNull(padding);
+            if (padding.Mode == RSAEncryptionPaddingMode.Pkcs1) return 0;
+            if (padding.Mode != RSAEncryptionPaddingMode.Oaep)
+                throw new PlatformNotSupportedException("Unsupported RSA encryption padding.");
+            return padding.OaepHashAlgorithm.Name switch
+            {
+                "SHA1" => 20, "SHA256" => 32, "SHA384" => 48, "SHA512" => 64,
+                _ => throw new PlatformNotSupportedException("Unsupported RSA OAEP hash algorithm.")
+            };
+        }
+
+        private const int MaxKeyBytes = 4096 / 8;
+        private byte[] Crypt(bool decrypt, byte[] data, RSAEncryptionPadding padding)
+        {
+            ArgumentNullException.ThrowIfNull(data);
+            // Keep this buffer off the dynamic stack. VC12 x86 must unwind
+            // through the cleanup when a provider rejects a message.
+            Span<byte> scratch = new byte[MaxKeyBytes];
+            try
+            {
+                int count = _state.Crypt(decrypt, OaepHashSize(padding), data, scratch);
+                return scratch[..count].ToArray();
+            }
+            finally { CryptographicOperations.ZeroMemory(scratch); }
+        }
+
+        private bool TryCrypt(bool decrypt, ReadOnlySpan<byte> data, Span<byte> destination,
+                              RSAEncryptionPadding padding, out int bytesWritten)
+        {
+            bytesWritten = 0;
+            Span<byte> scratch = new byte[MaxKeyBytes];
+            try
+            {
+                int count = _state.Crypt(decrypt, OaepHashSize(padding), data, scratch);
+                if (!scratch[..count].TryCopyTo(destination)) return false;
+                bytesWritten = count;
+                return true;
+            }
+            catch (CryptographicException)
+            {
+                if (decrypt) CryptographicOperations.ZeroMemory(destination);
+                throw;
+            }
+            finally { CryptographicOperations.ZeroMemory(scratch); }
+        }
+
+        public override byte[] Encrypt(byte[] data, RSAEncryptionPadding padding) => Crypt(false, data, padding);
+        public override byte[] Decrypt(byte[] data, RSAEncryptionPadding padding) => Crypt(true, data, padding);
+        public override bool TryEncrypt(ReadOnlySpan<byte> data, Span<byte> destination,
+            RSAEncryptionPadding padding, out int bytesWritten) => TryCrypt(false, data, destination, padding, out bytesWritten);
+        public override bool TryDecrypt(ReadOnlySpan<byte> data, Span<byte> destination,
+            RSAEncryptionPadding padding, out int bytesWritten) => TryCrypt(true, data, destination, padding, out bytesWritten);
         protected override void Dispose(bool disposing)
         {
             if (disposing) _state.Dispose();
@@ -256,62 +326,72 @@ public static unsafe class AppKeys
         }
     }
 
-    private sealed class P256 : ECDsa
+    private sealed class Ec : ECDsa
     {
-        private const string CurveOid = "1.2.840.10045.3.1.7";
+        private const string P256 = "1.2.840.10045.3.1.7", P384 = "1.3.132.0.34", P521 = "1.3.132.0.35";
         private readonly State _state = new(256);
-        public override KeySizes[] LegalKeySizes => [new KeySizes(256, 256, 0)];
+        public override KeySizes[] LegalKeySizes => [new KeySizes(256, 384, 128), new KeySizes(521, 521, 0)];
         public override int KeySize
         {
             get => _state.Bits;
             set
             {
-                if (value != 256) throw new PlatformNotSupportedException("Only ECDSA P-256 is supported.");
+                if (value is not (256 or 384 or 521)) throw UnsupportedCurve();
                 _state.Bits = value;
             }
         }
 
-        private static void Supported(ECCurve curve)
+        private static PlatformNotSupportedException UnsupportedCurve() =>
+            new("Only the NIST P-256, P-384 and P-521 named curves are supported.");
+
+        private static int Size(ECCurve curve)
         {
-            if (!curve.IsNamed || curve.Oid.Value != CurveOid)
-                throw new PlatformNotSupportedException("Only the NIST P-256 named curve is supported.");
+            if (!curve.IsNamed) throw UnsupportedCurve();
+            return curve.Oid.Value switch { P256 => 256, P384 => 384, P521 => 521, _ => throw UnsupportedCurve() };
         }
 
-        public override void GenerateKey(ECCurve curve)
-        {
-            Supported(curve);
-            _state.Replace(256, null);
-        }
+        public override void GenerateKey(ECCurve curve) => _state.Replace(Size(curve), null);
 
         public override void ImportParameters(ECParameters parameters)
         {
-            Supported(parameters.Curve);
-            byte[] fields = new byte[parameters.D == null ? 65 : 97];
+            int bits = Size(parameters.Curve);
+            int n = (bits + 7) / 8;
+            byte[] fields = new byte[1 + (parameters.D == null ? 2 : 3) * n];
             try
             {
                 fields[0] = 4;
-                Put(fields, 1, 32, parameters.Q.X);
-                Put(fields, 33, 32, parameters.Q.Y);
-                if (parameters.D != null) Put(fields, 65, 32, parameters.D);
-                _state.Replace(256, fields);
+                Put(fields, 1, n, parameters.Q.X);
+                Put(fields, 1 + n, n, parameters.Q.Y);
+                if (parameters.D != null) Put(fields, 1 + 2 * n, n, parameters.D);
+                _state.Replace(bits, fields);
             }
             finally { CryptographicOperations.ZeroMemory(fields); }
         }
 
         public override ECParameters ExportParameters(bool includePrivateParameters)
         {
-            byte[] fields = new byte[includePrivateParameters ? 97 : 65];
-            try
+            lock (_state)
             {
-                _state.Export(fields);
-                return new ECParameters
+                int bits = _state.Bits;
+                int n = (bits + 7) / 8;
+                byte[] fields = new byte[1 + (includePrivateParameters ? 3 : 2) * n];
+                try
                 {
-                    Curve = ECCurve.CreateFromOid(new Oid(CurveOid, "nistP256")),
-                    Q = new ECPoint { X = fields[1..33], Y = fields[33..65] },
-                    D = includePrivateParameters ? fields[65..] : null
-                };
+                    _state.Export(fields);
+                    Oid oid = bits switch
+                    {
+                        256 => new Oid(P256, "nistP256"), 384 => new Oid(P384, "nistP384"),
+                        521 => new Oid(P521, "nistP521"), _ => throw UnsupportedCurve()
+                    };
+                    return new ECParameters
+                    {
+                        Curve = ECCurve.CreateFromOid(oid),
+                        Q = new ECPoint { X = fields[1..(1 + n)], Y = fields[(1 + n)..(1 + 2 * n)] },
+                        D = includePrivateParameters ? fields[(1 + 2 * n)..] : null
+                    };
+                }
+                finally { CryptographicOperations.ZeroMemory(fields); }
             }
-            finally { CryptographicOperations.ZeroMemory(fields); }
         }
 
         public override ECParameters ExportExplicitParameters(bool includePrivateParameters) =>
@@ -337,4 +417,7 @@ internal static unsafe partial class Native
     [DllImport(Pal, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int wa_key_signature(nint key, int sign, int pss, byte* hash, int size,
         byte* signature, int length);
+    [DllImport(Pal, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int wa_key_rsa_crypt(nint key, int decrypt, int oaepHashSize, byte* data,
+        int count, byte* output, int capacity);
 }

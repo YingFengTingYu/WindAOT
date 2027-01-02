@@ -47,6 +47,7 @@ struct Key {
     virtual int write(uint8_t* fields, bool include_private) = 0;
     virtual int signature(bool sign, bool pss, mbedtls_md_type_t md, const uint8_t* hash,
                           int size, uint8_t* sig) = 0;
+    virtual int crypt(bool, int, const uint8_t*, int, uint8_t*, int) { return WA_UNSUPPORTED; }
 };
 
 struct Rsa : Key {
@@ -87,6 +88,32 @@ struct Rsa : Key {
             f + n, n)) return WA_ERROR;
         return priv ? crt(f + 4 * n) : WA_SUCCESS;
     }
+    int crypt(bool decrypt, int oaep, const uint8_t* input, int count, uint8_t* output, int capacity) override {
+        mbedtls_md_type_t md;
+        switch (oaep) {
+        case 0: md = MBEDTLS_MD_NONE; break;
+        case 20: md = MBEDTLS_MD_SHA1; break;
+        case 32: md = MBEDTLS_MD_SHA256; break;
+        case 48: md = MBEDTLS_MD_SHA384; break;
+        case 64: md = MBEDTLS_MD_SHA512; break;
+        default: return WA_UNSUPPORTED;
+        }
+        if (capacity < n || (decrypt ? !secret || count != n : count > n - (oaep ? 2 * oaep + 2 : 11)))
+            return WA_INVALID;
+        if (mbedtls_rsa_set_padding(&rsa, oaep ? MBEDTLS_RSA_PKCS_V21 : MBEDTLS_RSA_PKCS_V15, md))
+            return WA_ERROR;
+        // The library handles padding, the empty OAEP label and blinding.
+        // Never expose distinct provider diagnostics for a failed decryption.
+        if (decrypt) {
+            size_t written = 0;
+            if (mbedtls_rsa_pkcs1_decrypt(&rsa, mbedtls_ctr_drbg_random, &rng, &written, input,
+                                          output, n) || written > static_cast<size_t>(n)) return WA_ERROR;
+            return static_cast<int>(written);
+        }
+        const uint8_t empty = 0;
+        return mbedtls_rsa_pkcs1_encrypt(&rsa, mbedtls_ctr_drbg_random, &rng, count,
+                                         count ? input : &empty, output) ? WA_ERROR : n;
+    }
     int signature(bool sign, bool pss, mbedtls_md_type_t md, const uint8_t* hash,
                   int size, uint8_t* sig) override {
         if (mbedtls_rsa_set_padding(&rsa, pss ? MBEDTLS_RSA_PKCS_V21 : MBEDTLS_RSA_PKCS_V15,
@@ -104,38 +131,42 @@ struct Rsa : Key {
     }
 };
 
-struct P256 : Key {
+struct Ec : Key {
+    const mbedtls_ecp_group_id curve;
+    const int width;
     mbedtls_ecp_group group;
     mbedtls_ecp_point point;
     Integer d;
-    P256() : Key(65, 97, 64) {
+    Ec(mbedtls_ecp_group_id id, int bytes)
+        : Key(1 + 2 * bytes, 1 + 3 * bytes, 2 * bytes), curve(id), width(bytes) {
         mbedtls_ecp_group_init(&group);
         mbedtls_ecp_point_init(&point);
     }
-    ~P256() {
+    ~Ec() {
         mbedtls_ecp_point_free(&point);
         mbedtls_ecp_group_free(&group);
     }
     int load(const uint8_t* f) override {
-        if (mbedtls_ecp_group_load(&group, MBEDTLS_ECP_DP_SECP256R1)) return WA_ERROR;
+        if (mbedtls_ecp_group_load(&group, curve)) return WA_ERROR;
         if (!f) return mbedtls_ecp_gen_keypair(&group, &d.value, &point, mbedtls_ctr_drbg_random, &rng)
             ? WA_ERROR : WA_SUCCESS;
-        if (!secret) return mbedtls_ecp_point_read_binary(&group, &point, f, 65) ||
+        if (!secret) return mbedtls_ecp_point_read_binary(&group, &point, f, public_size) ||
             mbedtls_ecp_check_pubkey(&group, &point) ? WA_INVALID : WA_SUCCESS;
         mbedtls_ecp_keypair key;
         mbedtls_ecp_keypair_init(&key);
-        int rc = mbedtls_ecp_read_key(MBEDTLS_ECP_DP_SECP256R1, &key, f + 65, 32);
+        int rc = mbedtls_ecp_read_key(curve, &key, f + public_size, width);
         if (!rc) rc = mbedtls_ecp_keypair_calc_public(&key, mbedtls_ctr_drbg_random, &rng);
         if (!rc) rc = mbedtls_ecp_export(&key, nullptr, &d.value, &point);
         mbedtls_ecp_keypair_free(&key);
-        uint8_t expected[65];
-        if (rc || write(expected, false) || std::memcmp(expected, f, 65)) return WA_INVALID;
+        uint8_t expected[1 + 2 * 66]; // Largest supported point is P-521.
+        if (rc || write(expected, false) || std::memcmp(expected, f, public_size)) return WA_INVALID;
         return WA_SUCCESS;
     }
     int write(uint8_t* f, bool priv) override {
         size_t n;
-        if (mbedtls_ecp_point_write_binary(&group, &point, MBEDTLS_ECP_PF_UNCOMPRESSED, &n, f, 65) ||
-            n != 65 || (priv && mbedtls_mpi_write_binary(&d.value, f + 65, 32))) return WA_ERROR;
+        if (mbedtls_ecp_point_write_binary(&group, &point, MBEDTLS_ECP_PF_UNCOMPRESSED, &n, f, public_size) ||
+            n != static_cast<size_t>(public_size) ||
+            (priv && mbedtls_mpi_write_binary(&d.value, f + public_size, width))) return WA_ERROR;
         return WA_SUCCESS;
     }
     int signature(bool sign, bool pss, mbedtls_md_type_t, const uint8_t* hash,
@@ -146,12 +177,12 @@ struct P256 : Key {
         if (sign) {
             if (mbedtls_ecdsa_sign(&group, &r.value, &s.value, &d.value, hash, size,
                                   mbedtls_ctr_drbg_random, &rng) ||
-                mbedtls_mpi_write_binary(&r.value, sig, 32) ||
-                mbedtls_mpi_write_binary(&s.value, sig + 32, 32)) return WA_ERROR;
+                mbedtls_mpi_write_binary(&r.value, sig, width) ||
+                mbedtls_mpi_write_binary(&s.value, sig + width, width)) return WA_ERROR;
             return WA_SUCCESS;
         }
-        if (mbedtls_mpi_read_binary(&r.value, sig, 32) ||
-            mbedtls_mpi_read_binary(&s.value, sig + 32, 32)) return WA_ERROR;
+        if (mbedtls_mpi_read_binary(&r.value, sig, width) ||
+            mbedtls_mpi_read_binary(&s.value, sig + width, width)) return WA_ERROR;
         return mbedtls_ecdsa_verify(&group, hash, size, &point, &r.value, &s.value)
             ? WA_REJECTED : WA_SUCCESS;
     }
@@ -167,20 +198,34 @@ int32_t wa_key_create(int32_t bits, const uint8_t* fields, int32_t count, void**
     if (!wa_mbed_threading_ready()) return WA_ERROR;
 #endif
     std::unique_ptr<Key> key;
-    if (bits == 256) key.reset(new (std::nothrow) P256());
+    if (bits == 256) key.reset(new (std::nothrow) Ec(MBEDTLS_ECP_DP_SECP256R1, 32));
+    else if (bits == 384) key.reset(new (std::nothrow) Ec(MBEDTLS_ECP_DP_SECP384R1, 48));
+    else if (bits == 521) key.reset(new (std::nothrow) Ec(MBEDTLS_ECP_DP_SECP521R1, 66));
     else if (bits == 2048 || bits == 3072 || bits == 4096) key.reset(new (std::nothrow) Rsa(bits / 8));
     else return WA_UNSUPPORTED;
     if (!key) return WA_ERROR;
     if (count && count != key->public_size && count != key->private_size) return WA_INVALID;
     key->secret = count != key->public_size;
-    if (key->secret && mbedtls_ctr_drbg_seed(&key->rng, mbedtls_entropy_func, &key->entropy,
-                                             nullptr, 0)) return WA_ERROR;
+    // RSA public keys also need random padding for encryption.
+    if ((key->secret || bits >= 2048) &&
+        mbedtls_ctr_drbg_seed(&key->rng, mbedtls_entropy_func, &key->entropy, nullptr, 0)) return WA_ERROR;
     int rc = key->load(fields);
     if (!rc) *result = key.release();
     return rc;
 }
 
 void wa_key_destroy(void* key) { delete static_cast<Key*>(key); }
+
+int32_t wa_key_rsa_crypt(void* handle, int32_t decrypt, int32_t oaep, const uint8_t* input,
+                         int32_t count, uint8_t* output, int32_t capacity) {
+    Key* key = static_cast<Key*>(handle);
+    if (!output || capacity < 0 || capacity > 512) return WA_INVALID;
+    int result = WA_INVALID;
+    if (key && (decrypt == 0 || decrypt == 1) && count >= 0 && (input || !count))
+        result = key->crypt(decrypt != 0, oaep, input, count, output, capacity);
+    if (result < 0) mbedtls_platform_zeroize(output, capacity);
+    return result;
+}
 
 int32_t wa_key_export(void* handle, uint8_t* fields, int32_t count) {
     Key* key = static_cast<Key*>(handle);
