@@ -1,0 +1,1 @@
+Linux x64 CoreCLR versus WindAOT exact outputs, C shared-library helper. Main db71cb82d9d0aeb891a36b4e36d3329a2433537b supports exact I4/U4 ref/out. Three native cases passed. No assertion removed.
