@@ -7,6 +7,31 @@ using var handler = new SocketsHttpHandler();
 using var request = new HttpRequestMessage(HttpMethod.Get, "http://localhost/");
 int failures = 0;
 
+if (args is ["--version-policy"])
+{
+    foreach (bool asyncSend in new[] { false, true })
+    foreach (var (policy, expected) in new (HttpVersionPolicy?, int)[] {
+        (null, 0),
+        (HttpVersionPolicy.RequestVersionOrLower, 0),
+        (HttpVersionPolicy.RequestVersionOrHigher, 2),
+        (HttpVersionPolicy.RequestVersionExact, 1)
+    })
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Get, request.RequestUri);
+        if (policy.HasValue)
+            message.VersionPolicy = policy.Value;
+        Http2Native.OpenVersionPolicy = -1;
+        using var response = asyncSend ? await DnHttpBackend.SendAsync(handler, message, default)
+                                       : DnHttpBackend.Send(handler, message, default);
+        int actual = Http2Native.OpenVersionPolicy;
+        Console.WriteLine($"{(asyncSend ? "SendAsync" : "Send")} {policy?.ToString() ?? "default"} " +
+                          $".NET={(int)message.VersionPolicy} native={actual} expected={expected}");
+        if (actual != expected)
+            failures++;
+    }
+    return failures;
+}
+
 // Share the in-process native substitute with the independent Http/proxy.py check.
 if (args is ["--proxy-options"])
 {

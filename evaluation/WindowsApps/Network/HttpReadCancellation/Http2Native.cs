@@ -7,6 +7,7 @@ internal static class Http2Native
     internal static Func<byte[], int, int> Read = null!;
     internal static bool Aborted;
     internal static int OpenOptions;
+    internal static int OpenVersionPolicy;
     internal static TaskCompletionSource Freed = null!;
 
     internal static IntPtr dn2cpp_http2_call_open(
@@ -17,6 +18,7 @@ internal static class Http2Native
         if (method != "GET" || bodyMode != BodyNone)
             throw new NotSupportedException();
         OpenOptions = options;
+        OpenVersionPolicy = versionPolicy;
         Aborted = false;
         Freed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         return 1;

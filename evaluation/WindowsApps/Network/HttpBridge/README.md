@@ -29,6 +29,23 @@ py -3 -B evaluation/WindowsApps/Http/check.py
 
 同日使用 [HttpProbe](../../Http/Managed/README.md) 交叉编译并核验清单。Phone 8.0 x86 XAP 检查了 213 个导入和 Marketplace `AllowList.xml`，ARM32 XAP 也通过检查。Phone 8.1 x86 AppX 的 206 个导入通过 `AllowList81.xml` 检查。未在手机上激活。
 
+## HTTP 版本策略
+
+本机 .NET 11.0.1 共享框架和 `win-x64` 运行时包的 `System.Net.Http.dll` 枚举值与[官方源码](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Net.Http/src/System/Net/Http/HttpVersionPolicy.cs#L19-L38)一致。[托管入口](../../../../internal/DnHttp/src/DnHttp/Http2StreamBackend.cs)按名称转换为[原生协议](../../../../runtime/core/dn2cpp_core.h)的整数。直接传递枚举值会对调后两种策略。
+
+| 策略 | .NET 11 | DnHttp | 请求 1.0、响应 1.1 时三个 Windows 后端的结果 |
+| --- | ---: | ---: | --- |
+| `RequestVersionOrLower`（默认） | 0 | 0 | 拒绝 |
+| `RequestVersionOrHigher` | 1 | 2 | 接受，保留响应版本 1.1 |
+| `RequestVersionExact` | 2 | 1 | 拒绝 |
+
+在仓库根目录执行以下命令。第一项捕获同步、异步原生调用的实际参数，包括未设置策略的请求。修复前有四处不匹配，修复后八项均通过。第二项在本机 HTTP/1.1 服务上执行 `HEAD /head`。三个 Windows 后端的同步和异步请求均符合表中结果。拒绝时检查 `HttpRequestException` 的版本策略错误，其他连接失败不算通过。此处没有测试 HTTP/2 协商或 curl。
+
+```powershell
+dotnet run --project evaluation/WindowsApps/Network/HttpReadCancellation -c Release -- --version-policy
+py -3 -B evaluation/WindowsApps/Network/http_bridge.py --sdk 10.0.26100.0
+```
+
 ## UWP 代理选择
 
 从仓库根目录运行[独立探针](../../Http/proxy.py)。它不发送 HTTP 请求，不读取代理地址，也不修改系统设置。

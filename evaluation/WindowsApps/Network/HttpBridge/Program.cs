@@ -28,11 +28,13 @@ async Task Run()
 {
     foreach (bool asyncSend in new[] { false, true })
     {
-        async Task<HttpResponseMessage> Send(string url, Action<SslClientAuthenticationOptions>? configure = null)
+        async Task<HttpResponseMessage> Send(string url, Action<SslClientAuthenticationOptions>? configure = null,
+                                             Action<HttpRequestMessage>? configureRequest = null)
         {
             using var handler = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false };
             configure?.Invoke(handler.SslOptions);
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            configureRequest?.Invoke(request);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             return asyncSend ? await DnHttpBackend.SendAsync(handler, request, timeout.Token)
                              : DnHttpBackend.Send(handler, request, timeout.Token);
@@ -60,6 +62,30 @@ async Task Run()
             if (response.StatusCode != HttpStatusCode.NotFound || await response.Content.ReadAsStringAsync() != "abcdef")
                 throw new Exception("Expected an ordinary HTTP error response with its body.");
         }
+        // The loopback endpoint always returns HTTP/1.1, even to a 1.0 request.
+        foreach (var policy in new[] { HttpVersionPolicy.RequestVersionOrHigher,
+                                       HttpVersionPolicy.RequestVersionExact,
+                                       HttpVersionPolicy.RequestVersionOrLower })
+        {
+            try
+            {
+                using var response = await Send(http + "/head", configureRequest: request =>
+                {
+                    request.Method = HttpMethod.Head;
+                    request.Version = HttpVersion.Version10;
+                    request.VersionPolicy = policy;
+                });
+                if (policy != HttpVersionPolicy.RequestVersionOrHigher ||
+                    response.StatusCode != HttpStatusCode.OK || response.Version != HttpVersion.Version11)
+                    throw new Exception($"HTTP/1.0 {policy} unexpectedly returned {response.Version}.");
+            }
+            catch (HttpRequestException ex) when (policy != HttpVersionPolicy.RequestVersionOrHigher &&
+                ex.StatusCode is null && ex.Message.Contains("satisfy the request policy", StringComparison.Ordinal))
+            {
+                // Only the explicit version mismatch is an expected refusal.
+            }
+        }
+        Console.WriteLine($"PASS {(asyncSend ? "SendAsync" : "Send")} HTTP/1.0 version policies against HTTP/1.1");
         try
         {
             using var rejected = await Send(https + "/unexpected");

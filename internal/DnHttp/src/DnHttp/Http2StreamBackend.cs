@@ -213,7 +213,7 @@ internal static class Http2StreamBackend
     }
 
     /// <summary>The request's version demand travels to the native side as Major*10+Minor
-    /// plus the raw HttpVersionPolicy value, and the native side owns the whole policy:
+    /// plus the DnHttp policy code. The native side owns version negotiation:
     /// what to offer (ALPN / h2c prior knowledge), and that a negotiation the policy cannot
     /// accept is a transport failure. gRPC is the load-bearing caller: it sends (2.0,
     /// RequestVersionExact) and rejects any response that does not read 2.0. The handler's
@@ -227,6 +227,15 @@ internal static class Http2StreamBackend
         SocketsHttpHandler handler, HttpRequestMessage req, string[] lines, int mode, byte[] body)
     {
         int version = req.Version.Major * 10 + req.Version.Minor;
+        // dn2cpp_core.h assigns Exact and OrHigher the opposite numbers
+        // from System.Net.Http. Keep the existing native ABI on every target.
+        int versionPolicy = req.VersionPolicy switch
+        {
+            HttpVersionPolicy.RequestVersionOrLower => 0,
+            HttpVersionPolicy.RequestVersionExact => 1,
+            HttpVersionPolicy.RequestVersionOrHigher => 2,
+            _ => throw new HttpRequestException("Unsupported HTTP version policy."),
+        };
         int maxConns = handler.MaxConnectionsPerServer;
         // Match dn2cpp_core.h. The original 0/1 values leave proxy policy
         // unchanged. Only an explicit opt-out requests direct UWP transport.
@@ -236,7 +245,7 @@ internal static class Http2StreamBackend
         return Http2Native.dn2cpp_http2_call_open(
             req.Method.Method, req.RequestUri!.AbsoluteUri, lines, lines.Length,
             mode, body.Length == 0 ? s_noBody : body, body.Length,
-            version, (int)req.VersionPolicy,
+            version, versionPolicy,
             PoolSeconds(handler.PooledConnectionIdleTimeout),
             PoolSeconds(handler.PooledConnectionLifetime),
             maxConns == int.MaxValue ? 0 : maxConns,

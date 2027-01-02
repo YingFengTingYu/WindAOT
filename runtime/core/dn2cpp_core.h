@@ -8161,11 +8161,12 @@ void dn2cpp_file_write_all_bytes(Dn2CppString* path, Dn2CppArrayN* bytes);
 // accessor hands back is owned by the handle and valid only until free().
 //
 // HTTP version selection: httpVersion is Major*10+Minor (0 = unset = HTTP/1.1,
-// matching real .NET's request default), versionPolicy the System.Net.HttpVersionPolicy
-// value (0 RequestVersionOrLower, 1 Exact, 2 OrHigher). The 1.x rows always pin
-// CURLOPT_HTTP_VERSION explicitly — with nghttp2 linked curl's own default is
-// attempt-h2-over-TLS, and the transport must not change protocol under a request that
-// never asked. HTTP/2 negotiates per policy (ALPN over https, prior knowledge over
+// matching real .NET's request default). versionPolicy is a private DnHttp code:
+// 0 = OrLower, 1 = Exact, 2 = OrHigher. Http2StreamBackend.Open maps the .NET
+// enum by name because its OrHigher and Exact values are reversed. The curl
+// transport sets CURLOPT_HTTP_VERSION explicitly, allowing an HTTP/1.1 request
+// over TLS to offer HTTP/2 only for OrHigher.
+// HTTP/2 negotiates per policy (ALPN over https, prior knowledge over
 // cleartext http); a policy the negotiated protocol cannot satisfy is a TRANSPORT
 // failure naming both sides, and HTTP/3 is refused the same way. http_version()
 // reports the NEGOTIATED protocol (10/11/20, 0 unknown), which the managed side must
