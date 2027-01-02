@@ -3545,6 +3545,12 @@ struct Dn2CppAssemblyRegEntry
     int32_t neutralResourcesSatellite;
     Dn2CppMetadataTable<Dn2CppAttrInfo> moduleCustomAttrs;
     int32_t moduleCustomAttrCount;
+    // Original metadata module identifier, in Guid field order. Numeric
+    // fields use the target's native byte order, unlike the serialized MVID.
+    uint32_t mvidA;
+    uint16_t mvidB;
+    uint16_t mvidC;
+    uint8_t mvidTail[8];
 };
 extern const Dn2CppAssemblyRegEntry dn2cpp_assembly_registry[];
 extern const int32_t dn2cpp_assembly_registry_count;
@@ -3637,6 +3643,7 @@ Dn2CppString* dn2cpp_assembly_name_missing_message(Dn2CppString* fileName);
 // DIVERGENCE: real .NET reports the full on-disk path, which a self-hosted
 // native binary does not have).
 Dn2CppString* dn2cpp_module_name(const char* name);
+void dn2cpp_module_version_id(Dn2CppObject* module, void* out16);
 
 // Each list is materialized on demand. The handle publishes immutable row
 // copies so metadata-only enumeration still needs only one word per object.

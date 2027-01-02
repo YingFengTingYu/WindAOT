@@ -7711,6 +7711,16 @@ internal sealed partial class CppEmitter
         sb.AppendLine("// ---- assembly registry (Assembly identity + assembly-level custom attributes) ----");
         var rows = new List<string>();
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
+        // The first three fields of Guid are native integers even on big-endian
+        // targets. Emit numeric field values, not a raw little-endian Guid blob.
+        static string MvidFields(MetadataReader reader)
+        {
+            byte[] b = reader.GetGuid(reader.GetModuleDefinition().Mvid).ToByteArray();
+            uint a = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(0, 4));
+            ushort x = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(4, 2));
+            ushort y = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(6, 2));
+            return $"{a}u, {x}, {y}, {{ {string.Join(", ", b.Skip(8))} }}";
+        }
         foreach (var module in _c.Modules)
         {
             string name = module.AssemblyName;
@@ -7748,23 +7758,15 @@ internal sealed partial class CppEmitter
             // a fact none of them can ask about.
             (string? Culture, bool Satellite) nrl = res.Count != 0 || res.Dropped
                 ? NeutralResourcesLanguageOf(module) : (null, false);
-            // The resource members are appended only when there is something to say — a
-            // table to name, or the resourcesDropped bit: a shorter row zero-fills the
-            // rest (the struct's trailing-member 0-fill convention), so a program that
-            // reads no manifest resource emits exactly the text it always did. A dropped
-            // assembly whose roots kept nothing carries `nullptr, 0, 1` — the bit is what
-            // makes a run-time miss throw instead of lying with null. The initializers are
-            // POSITIONAL, so a neutral-language column obliges the three before it.
-            string tail = nrl.Culture is not null
-                    ? $", {res.Expr}, {res.Count}, {(res.Dropped ? 1 : 0)}, "
-                      + $"{CppUtf8Literal(nrl.Culture)}, {(nrl.Satellite ? 1 : 0)}"
-                : res.Dropped ? $", {res.Expr}, {res.Count}, 1"
-                : res.Count == 0 ? "" : $", {res.Expr}, {res.Count}";
-            if (moduleAttributes.Count != 0)
-                tail = $", {res.Expr}, {res.Count}, {(res.Dropped ? 1 : 0)}, "
-                    + $"{(nrl.Culture is null ? "nullptr" : CppUtf8Literal(nrl.Culture))}, {(nrl.Satellite ? 1 : 0)}, "
-                    + $"{moduleAttributes.Expr}, {moduleAttributes.Count}";
             string imageVersion = CppUtf8Literal(module.Reader.MetadataVersion);
+            // ILDiet can rewrite the module and generate a different MVID. AOT
+            // represents the original input module, not that internal artifact.
+            using var original = module.IsILDietRewritten
+                ? new System.Reflection.PortableExecutable.PEReader(File.OpenRead(_c.OriginalAssemblyPaths[module.Index])) : null;
+            string mvid = MvidFields(original?.GetMetadataReader() ?? module.Reader);
+            string tail = $", {res.Expr}, {res.Count}, {(res.Dropped ? 1 : 0)}, "
+                + $"{(nrl.Culture is null ? "nullptr" : CppUtf8Literal(nrl.Culture))}, {(nrl.Satellite ? 1 : 0)}, "
+                + $"{moduleAttributes.Expr}, {moduleAttributes.Count}, {mvid}";
             rows.Add($"{{ \"{name}\", {ca.Expr}, {ca.Count}, {version}, {culture}, {pkt}, {imageVersion}{tail} }}");
         }
         // A retained type forwarder has a source assembly identity even
@@ -7784,7 +7786,8 @@ internal sealed partial class CppEmitter
                 string culture = reader.GetString(manifest.Culture);
                 string token = PublicKeyTokenOf(reader, manifest) is { } key ? CppUtf8Literal(key) : "nullptr";
                 rows.Add($"{{ {CppUtf8Literal(name)}, nullptr, 0, {CppUtf8Literal(manifest.Version.ToString())}, "
-                    + $"{CppUtf8Literal(culture.Length == 0 ? "neutral" : culture)}, {token}, {CppUtf8Literal(reader.MetadataVersion)} }}");
+                    + $"{CppUtf8Literal(culture.Length == 0 ? "neutral" : culture)}, {token}, {CppUtf8Literal(reader.MetadataVersion)}, "
+                    + $"nullptr, 0, 0, nullptr, 0, nullptr, 0, {MvidFields(reader)} }}");
             }
         sb.AppendLine($"const Dn2CppAssemblyRegEntry dn2cpp_assembly_registry[] = {{ {string.Join(", ", rows)} }};");
         sb.AppendLine($"const int32_t dn2cpp_assembly_registry_count = {rows.Count};");

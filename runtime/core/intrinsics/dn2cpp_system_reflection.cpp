@@ -12705,6 +12705,21 @@ const char* dn2cpp_assembly_load_partial(Dn2CppString* name)
     return dn2cpp_assembly_lookup_by_name(name, "partialName", DN2CPP_SR_STRING_ZERO_LENGTH, false);
 }
 
+void dn2cpp_module_version_id(Dn2CppObject* module, void* out16)
+{
+    dn2cpp_null_check(module);
+    const Dn2CppAssemblyRegEntry* entry = dn2cpp_assembly_reg_find(dn2cpp_asm_name(module));
+    // NativeAOT uses Guid.Empty when the module has no recorded identifier.
+    auto* bytes = static_cast<uint8_t*>(out16);
+    std::memset(bytes, 0, 16);
+    if (entry == nullptr)
+        return;
+    std::memcpy(bytes, &entry->mvidA, 4);
+    std::memcpy(bytes + 4, &entry->mvidB, 2);
+    std::memcpy(bytes + 6, &entry->mvidC, 2);
+    std::memcpy(bytes + 8, entry->mvidTail, 8);
+}
+
 Dn2CppString* dn2cpp_module_name(const char* name)
 {
     if (name == nullptr)

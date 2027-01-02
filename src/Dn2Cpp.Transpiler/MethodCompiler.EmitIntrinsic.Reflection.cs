@@ -2550,18 +2550,15 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Ref, "Dn2CppObject*", "nullptr"); // unreachable; stack typing only
                 return true;
             }
-            // Module.ModuleVersionId: the on-disk metadata MVID is not recorded in
-            // the AOT image, and its consumers are dynamic-codegen machinery anyway.
-            case ("System.Reflection.Module", "get_ModuleVersionId"):
+            case ("System.Reflection.Module", "get_ModuleVersionId") when sig.ParameterTypes.Length == 0:
             {
-                Pop();
-                Emit("dn2cpp_throw_platform_not_supported(\"Module.ModuleVersionId is not available in AOT-compiled code (the metadata MVID is not recorded)\");");
-                // Unreachable; stack typing only — the value-struct dummy names the
-                // Guid layout, so force its (fieldful) emission.
-                if (sig.ReturnType is { Kind: TypeKind.Class, Class: { } gCls })
-                    Comp.NoteForceEmit(gCls);
-                string gct = CppTypes.Of(sig.ReturnType);
-                Push(CppTypes.KindOf(sig.ReturnType), gct, $"{gct}{{}}");
+                var module = Pop();
+                NoteLocalValueLayout(sig.ReturnType);
+                string ct = CppTypes.Of(sig.ReturnType);
+                string tmp = NewTemp(ct);
+                Emit($"{tmp} = {CppTypes.ZeroInitExpr(ct)};");
+                Emit($"dn2cpp_module_version_id({Cast(module, "Dn2CppObject*")}, &{tmp});");
+                Push(CppTypes.KindOf(sig.ReturnType), ct, tmp);
                 return true;
             }
             // MemberInfo.CacheEquals (internal; behind MemberInfo.Equals): the same
