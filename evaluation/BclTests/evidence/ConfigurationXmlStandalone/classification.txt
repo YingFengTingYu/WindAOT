@@ -1,0 +1,1 @@
+43 discovered native tests pass, one original test omitted by upstream ActiveIssue(IsBuiltWithAggressiveTrimming): LoadKeyValuePairsFromValidEncryptedXml. Source attribute inspected; not a full match and not evidence of successful encrypted XML.
