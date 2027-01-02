@@ -3,14 +3,34 @@ using System.Security.Cryptography.X509Certificates;
 
 // A separate process for each trust configuration. Only loopback addresses
 // are accepted. The server verifies the SNI, path and number of requests.
-if (args is ["--verify-https", "localhost" or "127.0.0.1", var service] &&
+if (args is ["--verify-https" or "--verify-h2", "localhost" or "127.0.0.1", var service] &&
     ushort.TryParse(service, out ushort tlsPort) && tlsPort != 0)
 {
     using var transport = new SocketsHttpHandler { UseProxy = false };
     using var http = new HttpClient(transport) { Timeout = TimeSpan.FromSeconds(10) };
     try
     {
-        string body = http.GetStringAsync($"https://{args[1]}:{tlsPort}/verified").GetAwaiter().GetResult();
+        string uri = $"https://{args[1]}:{tlsPort}/verified";
+        if (args[0] == "--verify-h2")
+        {
+            // Exceed the default HTTP/2 flow control window in both directions.
+            byte[] bytes = new byte[98317];
+            for (int i = 0; i < bytes.Length; i++) bytes[i] = unchecked((byte)(i * 31 + 17));
+            using var request = new HttpRequestMessage(HttpMethod.Post, uri)
+            {
+                Version = System.Net.HttpVersion.Version20,
+                VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+                Content = new ByteArrayContent(bytes)
+            };
+            using var reply = http.SendAsync(request).GetAwaiter().GetResult();
+            if (reply.Version != System.Net.HttpVersion.Version20 || reply.StatusCode != System.Net.HttpStatusCode.OK)
+                return 2;
+            Array.Reverse(bytes);
+            if (!reply.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult().AsSpan().SequenceEqual(bytes)) return 2;
+            Console.WriteLine("PASS verified HTTP/2");
+            return 0;
+        }
+        string body = http.GetStringAsync(uri).GetAwaiter().GetResult();
         if (body != "verified") return 2;
         Console.WriteLine("PASS verified HTTPS");
         return 0;

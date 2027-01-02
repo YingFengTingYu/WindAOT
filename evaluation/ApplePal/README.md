@@ -159,13 +159,15 @@ for target in curl-only curl-on; do
     for gc in 0 1; do
         DN2CPP_GC_INCREMENTAL="$gc" node evaluation/ApplePal/check_curl.cjs \
             "$work/fixtures/Fixtures.dll" "$work/$target/Http/build/bin/Http"
+        DN2CPP_GC_INCREMENTAL="$gc" node evaluation/ApplePal/check_curl.cjs \
+            "$work/fixtures/Fixtures.dll" "$work/$target/Http/build/bin/Http" --http2
     done
 done
 build_apple_probe "$suite/Http" curl-off --platform macos --portable-http --tls-provider disabled
 python3 -B "$suite/check_http.py" "$work/curl-off/Http/build/bin/Http"
 ```
 
-[check_curl.cjs](check_curl.cjs) 给证书生成器传入 `--localhost`，仅将测试叶证书的 DNS SAN 设为 localhost。每个 TLS 版本都应有两个成功请求和五个证书错误。失败用例必须建立到测试端口的 TCP 连接并报告证书错误，服务端不得收到 HTTP 请求。禁用模式由另一个独立服务端核实没有发起 TLS 连接。
+[check_curl.cjs](check_curl.cjs) 给证书生成器传入 `--localhost`，仅将测试叶证书的 DNS SAN 设为 localhost。对 HTTP/1.1 和 HTTP/2 分别运行 TLS 1.2 和 1.3。每组都应有两个成功请求和五个证书错误。HTTP/2 客户端要求精确版本，服务端核对 ALPN 和 98,317 字节的二进制 POST 后将正文倒序返回，客户端逐字节检查。失败用例必须建立到测试端口的 TCP 连接并报告证书错误，服务端不得收到 HTTP 请求。禁用模式由另一个独立服务端核实没有发起 TLS 连接。
 
 `curl-only` 保留托管 `system`，其 Mbed TLS 归档不含托管 PAL 的线程配置。直接链接此归档测试时需要 `-DWIND_CURL_ONLY`，以保证熵上下文的布局一致。旧系统计时器回退启用时，另加 `-DMBEDTLS_PLATFORM_MS_TIME_ALT`。
 

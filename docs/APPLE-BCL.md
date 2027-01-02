@@ -13,7 +13,7 @@
 | [文件和目录](#文件与目录) | 路径、编码、时间戳、文件句柄、异步读写和桌面 FSEvents | 移动框架缺少文件监听。跨容器、iCloud 和文件提供器未实测 |
 | [内存映射](#内存映射) | 本地文件、匿名映射、共享视图、写时复制和释放顺序 | Unix 不支持按名称打开映射。未测跨应用与可执行映射 |
 | [Socket](#socket-和框架-http) | DNS、TCP、UDP、事件与取消、包信息、支持时的 Unix 域套接字 | 受 BCL 开关和沙箱约束。未测外部网络、多播及真实网络切换 |
-| [HTTP](#可选-curl-传输) | 框架 HTTP/1.1、HTTPS 回环、重定向、取消、流回调。可选 curl 有独立 CA 策略 | curl 不实现托管流回调。HTTP/2 仅测计时器，未测 HTTP/3 或外部代理 |
+| [HTTP](#可选-curl-传输) | 框架 HTTP/1.1、HTTPS 回环、重定向、取消、流回调。可选 curl 另测 HTTP/2 双向传输和独立 CA 策略 | curl 不实现托管流回调。未测框架 HTTP/2、HTTP/3 或外部代理 |
 | [线程与同步](#线程事件和同步) | 线程启动、优先级、GC 栈根、内存屏障、事件、等待、监视器、信号量、线程局部存储 | Unix 不支持命名事件。跨进程互斥仅在 macOS 命令行实测 |
 | [全球化](#全球化与日历) | 桌面 ICU、移动混合模式、规范化、排序、日期与日本纪年、不变模式 | 混合模式不支持数字排序。不同系统数据版本的文化与时区未穷举 |
 | [进程与控制台](#进程与控制台) | macOS 子进程及终端、Mac Catalyst 自身 CPU 时间、移动进程身份及控制台能力查询 | 移动目标的进程时间与交互式终端接口有限。未在沙箱中试启外部进程 |
@@ -203,9 +203,11 @@ macOS arm64 的下列原生程序均与 CoreCLR 输出逐行相同。
 
 在 macOS arm64 上与 `--tls-provider mbedtls` 一同构建，通过 HTTP/1.1 重定向、响应头、二进制 POST、取消、连接复用，以及流回调在连接前被拒绝的检查。[独立 HTTPS 对照](../evaluation/ApplePal/README.md#验证可选-curl-传输)用 TLS 1.2 和 1.3 分别验证 7 组，每种 GC 各通过 14 组。RSA 和 ECDSA 身份经中间 CA 签发，服务端检查协议、SNI、方法及路径。嵌入证书包不信任临时根、替代根错误、名称不匹配、过期、仅客户端用途这五种情况下，客户端报告证书错误，服务端均未收到 HTTP 请求。
 
-使用 `--tls-provider disabled` 另测时，服务端只记录到明文 GET 和返回重定向的两次连接。直接访问 HTTPS、重定向至 HTTPS 及不受支持的托管策略均失败。仅测试了本机回环，未测 HTTP/2、HTTP/3、外部代理和系统钥匙串对 curl 的影响。
+使用 `--tls-provider disabled` 另测时，服务端只记录到明文 GET 和返回重定向的两次连接。直接访问 HTTPS、重定向至 HTTPS 及不受支持的托管策略均失败。仅测试了本机回环，未测 HTTP/3、外部代理和系统钥匙串对 curl 的影响。
 
 只传 `--portable-http` 时，托管 TLS 仍为 `system`。curl 使用的 Mbed TLS 同样经 Security 框架取熵，不要求应用打开随机设备文件。macOS arm64 和部署到 10.9 的 x86_64（Rosetta）均在两种 GC 下各通过 14 项 HTTPS 对照。使用各自的真实静态库另验系统取熵和错误传播。10.9 i386 完成链接。三个目标的归档均含 `SecRandomCopyBytes` 导入且未编入默认平台取熵函数。10.9 的两个目标也复核了时钟导入。
+
+进一步使用同一个 Http.dll 对比三组 curl 客户端。arm64 保留默认托管后端和显式选用 Mbed TLS 各一组，10.9 x86_64 目标经 Rosetta 运行默认组。每组在两种 GC 下分别通过 HTTP/1.1 的 14 项与 HTTP/2 的 14 项。后者要求实际协商 `h2`，双向传送并逐字节核对 98,317 字节正文，十个证书错误均在服务端收到请求前中止。此处 ALPN 由 curl 使用，托管 Mbed TLS 的 `SslStream` 仍不接受 ALPN 设置。未测多路复用。
 
 ## 反射与裁剪
 
@@ -253,7 +255,7 @@ xcrun clang -target x86_64-apple-macos10.9 -isysroot "$tc/SDKs/MacOSX10.13.sdk" 
 
 ### 旧版 HTTP 计时器
 
-精简 macOS 包可显式选择 `--portable-http --tls-provider disabled` 运行明文回环。此前该组合在 10.9 目标上可以链接，但 nghttp2 含有无保护的 `clock_gettime` 弱导入。现在 nghttp2 和 Mbed TLS 共用按部署目标探测的单调时钟，分别取秒和毫秒。在 10.13 SDK 上为 10.9 i386、x86_64 重新导出 [HttpLoopback](../evaluation/HttpLoopback)，检查归档和最终映像都没有该导入。x86_64 在 Rosetta 上的两种 GC 均匹配 CoreCLR，流回调按预期在连接前被拒绝。[单独的计时测试](../evaluation/ApplePal/legacy_http_clock.c)直接链接同一份 nghttp2 归档，在 x86_64 上核对秒数和递增。i386 仅链接。未测 HTTP/2 数据传输。
+精简 macOS 包可显式选择 `--portable-http --tls-provider disabled` 运行明文回环。此前该组合在 10.9 目标上可以链接，但 nghttp2 含有无保护的 `clock_gettime` 弱导入。现在 nghttp2 和 Mbed TLS 共用按部署目标探测的单调时钟，分别取秒和毫秒。在 10.13 SDK 上为 10.9 i386、x86_64 重新导出 [HttpLoopback](../evaluation/HttpLoopback)，检查归档和最终映像都没有该导入。x86_64 在 Rosetta 上的两种 GC 均匹配 CoreCLR，流回调按预期在连接前被拒绝。[单独的计时测试](../evaluation/ApplePal/legacy_http_clock.c)直接链接同一份 nghttp2 归档，在 x86_64 上核对秒数和递增。i386 仅链接。此组只测明文 HTTP，另见[启用 HTTPS 时的 HTTP/2 传输](#可选-curl-传输)。
 
 ```sh
 # build 为该导出的 CMake 构建目录。tc 和 work 同上。
