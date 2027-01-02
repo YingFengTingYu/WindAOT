@@ -338,6 +338,31 @@ xcrun clang++ -std=c++11 -target x86_64-apple-macos10.9 -isysroot "$tc/SDKs/MacO
 "$work/random"
 ```
 
+### 精简包的 CommonCrypto
+
+[构建器](../tools/Bcl/Apple/README.md#历史-sdk-的基础接口)可显式选择 `--minimal --with-crypto`。它复用锁定的 .NET 11 HMAC、对称密码与 PBKDF2 代码，随机数走 `SecRandomCopyBytes`。[摘要适配器](../tools/Bcl/Apple/legacy_digest.c)使用 CommonCrypto，保留原有 Swift 调用约定、快照、克隆、重置和错误返回值。无需修改系统密钥库。仅该精简路径无需链接 Network、CryptoKit 和 Swift 运行库。
+
+| 部署目标 | 加密模块的导入匹配 | 归档与原生测试 |
+| --- | --- | --- |
+| iOS 4.0 ARMv6 | 17/116 | 系统随机数、摘要和 HMAC。设备 SDK 4.0 验证链接 |
+| iOS 7.0 ARMv7、ARM64，tvOS 9 ARM64 和 x64 模拟器，watchOS 2 ARMv7k 和 i386 模拟器 | 22/116 | 增加对称密码和 PBKDF2，检查链接与导入 |
+| iOS 15 arm64、x64 模拟器 | 22/116 | SDK 27.3 检查链接与导入 |
+| macOS 10.9 i386、x64，14 arm64 | 22/131 | i386 仅链接。x64 通过 Rosetta、arm64 本机通过下列原生测试 |
+
+[独立调用方](../evaluation/ApplePal/legacy_digest.c)链接上述 12 份真实归档，检查 MD5、SHA-1、SHA-256、SHA-384、SHA-512 的已有接口，包括空输入、已知答案、非消耗快照、克隆、复用、短缓冲区与非法参数。兼容性测试不改变证书接受规则。每份归档经 `-force_load` 链接，检查最终依赖，未在旧 iOS 设备运行。
+
+```sh
+# libs 指向上述 osx-arm64 外部包的 targets/osx-arm64/native
+xcrun clang -std=c11 -target arm64-apple-macos14.0 -Werror=unguarded-availability \
+  -isysroot "$(xcrun --sdk macosx --show-sdk-path)" -Wl,-fatal_warnings \
+  evaluation/ApplePal/legacy_digest.c -Xlinker -force_load -Xlinker \
+  "$libs/libSystem.Security.Cryptography.Native.Apple.a" -framework Security -o "$work/digests"
+"$work/digests"
+dotnet run --project evaluation/RuntimePacks -c Release -- --apple-minimal "$external"
+```
+
+[导入回归](../evaluation/RuntimePacks/Program.cs)覆盖上述 12 份精简密码包和 9 份原有 I/O 包。前者校验真实的随机数、摘要与 HMAC 导入，拒绝缺失的 AES-GCM 和证书导入。两者均拒绝 `--tls-provider mbedtls`。托管链和流仍需完整 Apple PAL 创建证书和密钥。仅有同名归档不满足该条件。
+
 ### 旧版 HTTP 计时器
 
 精简 macOS 包可显式选择 `--portable-http --tls-provider disabled` 运行明文回环。此前该组合在 10.9 目标上可以链接，但 nghttp2 含有无保护的 `clock_gettime` 弱导入。现在 nghttp2 和 Mbed TLS 共用按部署目标探测的单调时钟，分别取秒和毫秒。在 10.13 SDK 上为 10.9 i386、x86_64 重新导出 [HttpLoopback](../evaluation/HttpLoopback)，检查归档和最终映像都没有该导入。x86_64 在 Rosetta 上的两种 GC 均匹配 CoreCLR，流回调按预期在连接前被拒绝。[单独的计时测试](../evaluation/ApplePal/legacy_http_clock.c)直接链接同一份 nghttp2 归档，在 x86_64 上核对秒数和递增。i386 仅链接。此组只测明文 HTTP，另见[启用 HTTPS 时的 HTTP/2 传输](#可选-curl-传输)。

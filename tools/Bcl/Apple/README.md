@@ -90,6 +90,10 @@ artifacts/gss-attribute
 
 需要文件、用户信息、进程、终端、环境变量、字符串格式化、系统架构、线程和时间查询时，可在 `--minimal` 后加 `--with-io`。macOS 和 iOS 4.0 起的移动目标还包含 Foundation 的目录查询。
 
+可选的 `--minimal --with-crypto` 增加 `libSystem.Security.Cryptography.Native.Apple.a`，也可与 `--with-io` 同用。来源标识追加 `-commoncrypto`。此模式要求支持 `swiftcall` 的 Apple Clang，使用系统 Security 和 CommonCrypto。摘要入口沿用 .NET 11 的 Swift 调用约定，无需安装 Swift 运行库。除系统随机数、摘要和 HMAC 外，iOS 5 及以上和其余支持的部署目标还包含对称密码上下文和 PBKDF2。脚本逐项检查导出和依赖，并对整个归档强制链接。
+
+这个可选模块不含 X.509、钥匙串、CryptoKit 或 `SslStream` 实现。缺少证书导入入口时不能选择托管 Mbed TLS。应用实际依赖的函数仍按符号核验。已有完整包和不带此参数的精简包保持原有选择。见[能力与验证范围](../../../docs/APPLE-BCL.md#精简包的-commoncrypto)。
+
 脚本运行[上游 LibsNative 探测](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/configure.cmake)，以目标 SDK 和部署版本编译对应的 System.Native 和 minipal 源文件。交叉编译时还需要 CMake、Ninja 和能链接目标程序的工具链。macOS 使用桌面控制台与信号处理，iOS 使用 Foundation 日志并禁用 `fork`。缺少编译器线程存储时，minipal 逐次查询线程 ID。若目标 SDK 不提供 `pthread_threadid_np` 声明，使用 `thread_info` 的 `THREAD_IDENTIFIER_INFO`，读取内核线程 ID。如果 macOS SDK 缺少进程创建所需的 `posix_spawn` 选项，使用上游 POSIX 进程实现。打包前会强制链接两个归档的所有对象，检查重复的实现和未解析的符号。对于早于 `openat`、`mkdirat` 和 `unlinkat` 的部署目标，临时编译副本移除对应的三个导出，避免把缺失的系统调用带进应用。依赖这些导出的程序会在 WindAOT 导出时报告缺少的符号。
 
 同一配置还会探测 kqueue、网络接口和 IPv6 数据包信息，具备所需 API 的 SDK 加入上游 Socket、DNS 及网络变更接口。对于缺少 `net/if_types.h` 的 iOS、tvOS、watchOS SDK，额外编译链接 `getifaddrs`、索引与名称互转、MTU 和路由统计查询。确认所需结构和接口可用后，在临时构建目录中提供[五个 Darwin 接口类型常量](legacy_if_types.h)，其余未知类型仍由上游映射为 Unknown。缺少 `netinet/tcp_var.h` 时，协议全局统计与活动连接查询仍返回 `ENOTSUP`。iPhoneOS 4.0 SDK 不满足必要条件，省略整组网络接口。应用需要的符号缺失时，导出会报错。

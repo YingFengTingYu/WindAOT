@@ -154,7 +154,43 @@ def configure_io(native, work, root, platform, arch, minimum, tools):
     return files, mini_files
 
 
-def build(source, work, root, platform, arch, minimum, have_buf, tools, sdk_version, with_io):
+def crypto_sources(native, work, platform, minimum):
+    """CommonCrypto primitives only. Never synthesize a certificate or key store."""
+    apple = native / "libs/System.Security.Cryptography.Native.Apple"
+    # SDK 4.0 has CommonDigest and CommonHMAC but not the umbrella header.
+    # Keep these headers separate from System.Native's pal_random.h.
+    stage = work / "crypto"
+    stage.mkdir()
+    for name in ("pal_random.h", "pal_hmac.h", "pal_hmac.c"):
+        shutil.copyfile(apple / name, stage / name)
+    header = (apple / "pal_digest.h").read_text()
+    common = "#include <CommonCrypto/CommonCrypto.h>"
+    require(header.count(common) == 1, "Recheck the pinned CommonCrypto digest headers")
+    (stage / "pal_digest.h").write_text(header.replace(common, """#include <limits.h>
+#include <stdlib.h>
+#include <string.h>
+#include <CommonCrypto/CommonDigest.h>"""))
+
+    text = (apple / "pal_random.c").read_text()
+    for old, new in (
+        (common + "\n#include <CommonCrypto/CommonRandom.h>", "#include <Security/SecRandom.h>"),
+        ("CCRNGStatus status = CCRandomGenerateBytes(pBuf, cbBuf);",
+         "int status = SecRandomCopyBytes(kSecRandomDefault, cbBuf, pBuf);"),
+        ("status == kCCSuccess", "status == 0"),
+    ):
+        require(text.count(old) == 1, "Recheck the pinned Apple crypto RNG")
+        text = text.replace(old, new)
+    random = stage / "pal_crypto_random.c"
+    random.write_text(text)
+    sources = [random, stage / "pal_hmac.c", Path(__file__).with_name("legacy_digest.c")]
+    # CCCryptorCreateWithMode and CCKeyDerivationPBKDF require macOS 10.7 or
+    # iOS 5. All other supported Apple platforms started above those floors.
+    if platform.system != "iOS" or int(minimum.split(".")[0]) >= 5:
+        sources.extend([apple / "pal_symmetric.c", apple / "pal_keyderivation.c"])
+    return sources
+
+
+def build(source, work, root, platform, arch, minimum, have_buf, tools, sdk_version, with_io, with_crypto=False):
     triple = platform.triple(arch, minimum)
     work.mkdir()
     native = source / "src/native"
@@ -201,11 +237,14 @@ def build(source, work, root, platform, arch, minimum, have_buf, tools, sdk_vers
     (work / "random.c").write_text(text)
 
     archives = []
-    for name, sources in {
+    modules = {
         "libSystem.Native.a": [api / "pal_autoreleasepool.m", api / "pal_errno.c", api / "pal_memory.c",
                                api / "pal_random.c", *system_io],
         "libaotminipal.a": [work / "random.c", *mini_io],
-    }.items():
+    }
+    if with_crypto:
+        modules["libSystem.Security.Cryptography.Native.Apple.a"] = crypto_sources(native, work, platform, minimum)
+    for name, sources in modules.items():
         objects = []
         for path in sources:
             # pal_datetime.c and pal_datetime.m implement distinct exports.

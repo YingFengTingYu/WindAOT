@@ -51,6 +51,7 @@ function(dn2cpp_apple_pal target)
         libSystem.Security.Cryptography.Native.Apple libSystem.Net.Security.Native)
     set(_needed libSystem.Native)
     set(_security_random OFF)
+    set(_commoncrypto_only OFF)
     set(_symbols_libSystem.Native SystemNative_GetCryptographicallySecureRandomBytes
         SystemNative_CreateAutoreleasePool SystemNative_DrainAutoreleasePool)
     file(STRINGS "${_imports}" _lines ENCODING UTF-8)
@@ -114,6 +115,18 @@ function(dn2cpp_apple_pal target)
                     message(FATAL_ERROR "${_name} does not export ${_entry} for ${_rid}.")
                 endif()
             endforeach()
+            # An optional minimal PAL uses the same module name and Swift
+            # calling convention, but calls only CommonCrypto and Security.
+            # Do not raise its deployment floor by linking modern frameworks.
+            if(_module STREQUAL "libSystem.Security.Cryptography.Native.Apple" AND
+               "_AppleCryptoNative_DigestOneShot" IN_LIST _exports AND
+               NOT "_AppleCryptoNative_X509ImportCertificate" IN_LIST _exports)
+                execute_process(COMMAND "${CMAKE_NM}" -uj "${_archive}"
+                    OUTPUT_VARIABLE _references COMMAND_ERROR_IS_FATAL ANY)
+                if(NOT _references MATCHES "(^|\n)_+(swift|[$]s|nw_|OBJC_CLASS_[$]_NW)")
+                    set(_commoncrypto_only ON)
+                endif()
+            endif()
         endif()
         # A PAL for an older SDK can use SecRandomCopyBytes instead of
         # CommonRandom even when managed crypto is unreachable. Carry its
@@ -154,7 +167,7 @@ function(dn2cpp_apple_pal target)
             endif()
         endforeach()
     endif()
-    if("libSystem.Security.Cryptography.Native.Apple" IN_LIST _needed)
+    if("libSystem.Security.Cryptography.Native.Apple" IN_LIST _needed AND NOT _commoncrypto_only)
         # The .NET Apple PAL uses Security, Network.framework and Swift
         # CryptoKit bindings. clang++ does not add the SDK Swift library path.
         set(_sdk "${CMAKE_OSX_SYSROOT}")

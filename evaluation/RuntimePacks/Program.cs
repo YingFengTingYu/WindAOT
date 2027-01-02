@@ -147,19 +147,32 @@ if (args is ["--apple-minimal", var minimalRoot])
             Require(profile.IsApple, target.Name);
             var pack = RuntimePack.ResolveTarget(profile, root, external: true, invariant: true);
             Require(pack.Selection(profile)!.Tls == ManagedCryptoRoute.Framework, "Unexpected TLS default");
-            Reject(() => pack.Selection(profile, tlsProvider: "mbedtls"), "lacks " + crypto);
+            bool primitives = pack.NativeLibraries.Any(file => Path.GetFileName(file) == crypto + ".a");
+            Reject(() => pack.Selection(profile, tlsProvider: "mbedtls"),
+                primitives ? "AppleCryptoNative_X509ImportCertificate" : "lacks " + crypto);
             void Validate() => pack.ValidateApplePal(tmp.FullName, profile);
             File.WriteAllLines(imports, [crypto + "\t" + random]);
             File.Delete(adapters);
-            Reject(Validate, "lacks " + crypto);
+            if (primitives) Validate();
+            else Reject(Validate, "lacks " + crypto);
             File.WriteAllLines(adapters, [random]);
             Validate();
             File.AppendAllLines(imports, [crypto + "\tAppleCryptoNative_DigestOneShot"]);
-            Reject(Validate, "AppleCryptoNative_DigestOneShot");
+            if (primitives)
+            {
+                File.AppendAllLines(imports, [crypto + "\tAppleCryptoNative_HmacOneShot"]);
+                Validate();
+                foreach (string missing in new[] { "AppleCryptoNative_X509ImportCertificate", "AppleCryptoNative_AesGcmEncrypt" })
+                {
+                    File.WriteAllLines(imports, [crypto + "\t" + missing]);
+                    Reject(Validate, missing);
+                }
+            }
+            else Reject(Validate, "AppleCryptoNative_DigestOneShot");
             File.WriteAllLines(imports, ["libSystem.Native\t" + random]);
             Reject(Validate, "Missing Apple PAL export");
             pack.Verify();
-            Console.WriteLine("PASS minimal Apple random contract " + target.Name);
+            Console.WriteLine("PASS minimal Apple " + (primitives ? "CommonCrypto" : "random") + " contract " + target.Name);
         }
     }
     finally { tmp.Delete(recursive: true); }

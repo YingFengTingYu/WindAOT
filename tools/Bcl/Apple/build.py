@@ -199,7 +199,7 @@ def check_versions(sdk, path, minimum, actual, target, arch):
           f"minimum {minimum}, SDK {actual})", flush=True)
 
 
-def check_link(target, arch, root, minimum, archives, work, sdk):
+def check_link(target, arch, root, minimum, archives, work, sdk, *, minimal_crypto=False):
     # A static archive alone does not validate its dependencies. In particular
     # check that Swift, GSS (where available) and the C PAL all link together.
     command = [*xcrun_args(sdk), "clang", "-target", target.triple(arch, minimum), "-isysroot", root,
@@ -208,7 +208,7 @@ def check_link(target, arch, root, minimum, archives, work, sdk):
         command.extend(["-Xlinker", "-force_load", "-Xlinker", path])
     names = {path.name for path in archives}
     frameworks = ["Foundation", "CoreFoundation", "Security"]
-    if "libSystem.Security.Cryptography.Native.Apple.a" in names:
+    if "libSystem.Security.Cryptography.Native.Apple.a" in names and not minimal_crypto:
         if target.suffix == "-macabi":
             command.extend(["-F" + str(root / "System/iOSSupport/System/Library/Frameworks"),
                             "-L" + str(root / "System/iOSSupport/usr/lib/swift")])
@@ -267,11 +267,11 @@ def build(rid, options, source, target, root, actual):
     if options.minimal:
         have_buf = profile.system != "iOS" or version(options.min_os) >= version("4.3")
         archives = minimal.build(source, work, root, profile, arch, options.min_os, have_buf,
-                                 xcrun_args(sdk), actual, options.with_io)
+                                 xcrun_args(sdk), actual, options.with_io, options.with_crypto)
     else:
         archives = build_full(rid, options, source, work, root)
-    if not options.minimal or options.with_io:
-        check_link(profile, arch, root, options.min_os, archives, work, sdk)
+    if not options.minimal or options.with_io or options.with_crypto:
+        check_link(profile, arch, root, options.min_os, archives, work, sdk, minimal_crypto=options.with_crypto)
     # A source BCL can initially have no native directory. Replace the
     # complete set in the temporary stage; never keep a stale optional PAL.
     native.mkdir(parents=True, exist_ok=True)
@@ -302,6 +302,20 @@ def build(rid, options, source, target, root, actual):
                         forbidden.update(("_utimensat", "_futimens"))
             require(not imports.intersection(forbidden),
                     f"Unsupported Apple imports in {rid}: {sorted(imports.intersection(forbidden))}")
+        if options.with_crypto and path.name == "libSystem.Security.Cryptography.Native.Apple.a":
+            exports = xcrun(sdk, "nm", "-gjU", path).splitlines()
+            methods = {"GetRandomBytes"}
+            for prefix, reset in (("Digest", "Reset"), ("Hmac", "Init")):
+                methods.update(prefix + s for s in ("OneShot", "Create", "Update", "Final", "Current",
+                                                     "Clone", "Free", reset))
+            if profile.system != "iOS" or version(options.min_os) >= version("5.0"):
+                methods.update(("CryptorCreate", "CryptorUpdate", "CryptorReset", "CryptorFree", "Pbkdf2"))
+            require(sorted(s for s in exports if s.startswith("_AppleCryptoNative_")) ==
+                    sorted("_AppleCryptoNative_" + s for s in methods), f"Unexpected CommonCrypto exports in {rid}")
+            imports = xcrun(sdk, "nm", "-uj", path).splitlines()
+            require("_SecRandomCopyBytes" in imports and
+                    not any(s.startswith(("_CCRandomGenerateBytes", "_swift", "_$s", "_SecTrust", "_SecKey", "_nw_"))
+                            for s in imports), f"Unexpected CommonCrypto dependencies in {rid}")
         if path.name == "libSystem.Net.Security.Native.a":
             exports = xcrun(sdk, "nm", "-gjU", path).splitlines()
             for entry in ("GetNameAttribute", "IsGetNameAttributeSupported"):
@@ -332,6 +346,9 @@ def main():
                         help="Only build the System.Native memory, errno, random and autorelease pool APIs")
     parser.add_argument("--with-io", action="store_true",
                         help="Include I/O, process, user, time and threading APIs, plus networking on capable SDKs")
+    parser.add_argument("--with-crypto", action="store_true",
+                        help="Add Security RNG, CommonCrypto digests and HMAC to --minimal, plus symmetric cryptors "
+                             "and PBKDF2 from iOS 5. No certificates, platform keys or TLS.")
     parser.add_argument("--sysroot", type=Path, help="Standalone Apple SDK root")
     parser.add_argument("--icu-include", type=Path, action="append", help="macOS ICU header root, repeatable")
     parser.add_argument("--out", required=True, type=Path, help="New archive or external pack directory")
@@ -342,6 +359,7 @@ def main():
     require(bool(args.bundle) == bool(args.producer), "Use --bundle with --producer, or use --native-only")
     if not args.minimal:
         require(not args.with_io, "--with-io requires --minimal")
+        require(not args.with_crypto, "--with-crypto requires --minimal")
         require(not set(args.target).intersection(HISTORICAL), "Historical targets require --minimal")
     else:
         require(not args.icu_include, "--minimal does not include globalization")
@@ -376,6 +394,8 @@ def main():
                 publisher += "-minimal-security-random"
                 if args.with_io:
                     publisher += "-io"
+                if args.with_crypto:
+                    publisher += "-commoncrypto"
             elif any(TARGETS[rid][1] == "x86_64" and
                      (output / rid / "native/libSystem.Net.Security.Native.a").exists() for rid in args.target):
                 publisher += "-system-gss-oid"

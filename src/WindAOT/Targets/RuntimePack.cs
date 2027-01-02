@@ -96,10 +96,18 @@ internal sealed partial class RuntimePack
         }
         // DnSecurity replaces chain building and the stream, not certificate
         // objects, import/export or platform keys. Minimal Apple PALs lack these.
-        if (profile.IsApple && tls == ManagedCryptoRoute.MbedTls &&
-            !_applePal.ContainsKey("libSystem.Security.Cryptography.Native.Apple.a"))
-            throw new InvalidDataException($"The selected {Rid} pack lacks libSystem.Security.Cryptography.Native.Apple.a " +
-                "required for certificates and keys with --tls-provider mbedtls.");
+        if (profile.IsApple && tls == ManagedCryptoRoute.MbedTls)
+        {
+            const string library = "libSystem.Security.Cryptography.Native.Apple.a";
+            if (!_applePal.TryGetValue(library, out var apple))
+                throw new InvalidDataException($"The selected {Rid} pack lacks {library} " +
+                    "required for certificates and keys with --tls-provider mbedtls.");
+            // --minimal --with-crypto supplies symmetric primitives in the
+            // same module, but cannot materialize a certificate for DnSecurity.
+            if (!apple.Symbols.Contains("AppleCryptoNative_X509ImportCertificate"))
+                throw new InvalidDataException($"The selected {Rid} {library} lacks AppleCryptoNative_X509ImportCertificate " +
+                    "required by --tls-provider mbedtls.");
+        }
         if (Origin == "legacy" && tlsProvider != null)
             throw new InvalidDataException("Explicit TLS providers require a verified CoreCLR pack.");
         return Origin == "legacy" ? null :
