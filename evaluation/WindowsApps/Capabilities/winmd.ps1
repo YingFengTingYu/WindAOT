@@ -7,6 +7,7 @@ $members = @(
     'Windows.Storage.StorageFolder.CreateFileAsync'
     'Windows.Storage.StorageFile.OpenAsync'
     'Windows.Storage.FileIO.ReadBufferAsync'
+    'Windows.Storage.Streams.IBufferFactory.Create'
     'Windows.Storage.Pickers.FileOpenPicker.PickSingleFileAsync'
     'Windows.System.Threading.ThreadPool.RunAsync'
     'Windows.System.Threading.ThreadPoolTimer.CreateTimer'

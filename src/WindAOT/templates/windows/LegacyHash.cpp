@@ -88,9 +88,14 @@ using Microsoft::WRL::Wrappers::HString;
 
 bool makeBuffer(ICryptographicBufferStatics* factory, void* bytes, int32_t size, ComPtr<IBuffer>& buffer)
 {
-    BYTE empty = 0;
-    return SUCCEEDED(factory->CreateFromByteArray(size, size ? static_cast<BYTE*>(bytes) : &empty, &buffer))
-        && buffer;
+    if (size)
+        return SUCCEEDED(factory->CreateFromByteArray(size, static_cast<BYTE*>(bytes), &buffer)) && buffer;
+    // Windows 10 ARM build 15035 returns S_OK and a null IBuffer for
+    // CreateFromByteArray(0, ...). An empty key/message is still an input.
+    ComPtr<ABI::Windows::Storage::Streams::IBufferFactory> streams;
+    return SUCCEEDED(RoGetActivationFactory(HStringReference(
+        L"Windows.Storage.Streams.Buffer").Get(), IID_PPV_ARGS(&streams))) && streams
+        && SUCCEEDED(streams->Create(0, &buffer)) && buffer;
 }
 
 bool macName(const wchar_t* name, HSTRING* value)

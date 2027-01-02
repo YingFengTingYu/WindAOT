@@ -4,7 +4,7 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 
 ## 独立 BCL 对照
 
-[SDK 探针](Capabilities/sdk.py)逐架构编译应用分区声明并核对真实导入库与应用 API 清单，另从 SDK 的 WinMD 读取所查成员。2027-01-02 的[矩阵](Capabilities/sdk.json)覆盖 14 个目标、192 个原生入口和 29 个 WinRT 成员。`H`、`L`、`A` 分别表示声明、导入库和清单匹配，`n` 仅为同名项，`?` 表示缺少适用的清单。头文件和导入库必须来自相同的目标分区，单项命中不能证明设备可用。
+[SDK 探针](Capabilities/sdk.py)逐架构编译应用分区声明并核对真实导入库与应用 API 清单，另从 SDK 的 WinMD 读取所查成员。2027-01-02 的[矩阵](Capabilities/sdk.json)覆盖 14 个目标、192 个原生入口和 30 个 WinRT 成员。`H`、`L`、`A` 分别表示声明、导入库和清单匹配，`n` 仅为同名项，`?` 表示缺少适用的清单。头文件和导入库必须来自相同的目标分区，单项命中不能证明设备可用。
 
 先用导出工程的 `windows/build.py` 检查 SDK、CRT、清单和 PE，再运行探针。在可注册开发包的设备上用下文的 `Activate.ps1`。另可在 Windows x86/x64 PC 执行 [console_host.py](console_host.py)，它会重新核验包与 EXE 哈希、导入和 VCLibs，将同一次构建的托管转译对象与原生运行库换用[控制台入口](ConsoleHost.cpp)重链接。只用于刚构建的可信项目。这个进程没有包身份，不能验证 AppContainer 权限、激活与生命周期。Store 8.x 还需传入构建时的 `--kits` 等 SDK 参数。
 

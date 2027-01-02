@@ -13,6 +13,12 @@
 
 已知答案包括 RFC 4231 用例 1、NIST SP 800-38A 和 AES-GCM 全零测试向量。CBC 检查跨块原位解密和 IV 更新。认证加密检查错误标签、空消息以及失败时清空输出。随机数断言仅检查调用和输出，不能评估熵质量。
 
+## 旧版 WinRT 的空输入
+
+Windows 10 ARM32 构建 15035 的原生对照中，`CreateFromByteArray(0, …)` 返回 `S_OK` 和空指针，影响 Store 8.0 的空消息 HMAC 以及两代 Store 的空消息 CCM。改为通过目标 [WinMD](../Capabilities/sdk.json) 中的 `IBufferFactory.Create(0)` 构造有效的零长度输入。直接调用系统 WinRT 的同机对照确认 HMAC 签名有 32 字节，GCM、CCM 的标签有 16 字节，错误标签均返回 `0x80070017`。空消息仍需验证标签。
+
+2027-01-02 的[修复后八份 PE 记录](empty.json)覆盖两代 Store 的三个架构和 Phone 8.1 的两个架构。四个 Store x86/x64 桌面对照均退出 0，8.1 无重定向输出。宿主 x64 三个原生后端还用 Python 的 HMAC 结果逐项核对空密钥、空消息和重置后的状态。ARM32 跨架构包与原生对照分别统计。
+
 ## 本机复现
 
 需要 Windows x64、带 x64 C++ 工具和 Store 库的 Visual Studio、Windows SDK、Python 3.11 以上。以下命令从仓库根目录执行，不注册应用包。

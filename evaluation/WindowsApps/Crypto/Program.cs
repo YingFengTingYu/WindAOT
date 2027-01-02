@@ -33,6 +33,8 @@ byte[] key = new byte[20];
 Array.Fill(key, (byte)0x0b);
 byte[] mac = Convert.FromHexString("B0344C61D8DB38535CA8AFCEAF0BF12B881DC200C9833DA726E9376C2E32CFF7");
 Equal(HMACSHA256.HashData(key, "Hi There"u8), mac, "RFC 4231 case 1");
+Equal(HMACSHA256.HashData(Array.Empty<byte>(), Array.Empty<byte>()),
+    Convert.FromHexString("B613679A0814D9EC772F95D778C35FC5FF1697C493715653C6C712144292C5AD"), "HMAC empty key and message");
 using (var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, key))
 {
     hmac.AppendData("Hi "u8);
@@ -43,6 +45,8 @@ using (var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, key))
 #endif
     hmac.AppendData("There"u8);
     Equal(hmac.GetHashAndReset(), mac, "HMAC split");
+    Equal(hmac.GetHashAndReset(),
+        Convert.FromHexString("999A901219F032CD497CADB5E6051E97B6A29AB297BD6AE722BD6062A2F59542"), "HMAC after reset");
     hmac.AppendData("Hi There"u8);
     Equal(hmac.GetHashAndReset(), mac, "HMAC reuse");
 }
@@ -111,6 +115,7 @@ using (var ccm = new AesCcm(new byte[24]))
     Equal(expected, input, "CCM in-place decrypt");
     nonce[0] = 1;
     ccm.Encrypt(nonce, Array.Empty<byte>(), Array.Empty<byte>(), tag, abc);
+    ccm.Decrypt(nonce, Array.Empty<byte>(), tag, Array.Empty<byte>(), abc);
     tag[0] ^= 1;
     try
     {

@@ -223,6 +223,7 @@
     "Windows.Storage.StorageFolder.CreateFileAsync": "Y Y Y Y Y Y",
     "Windows.Storage.StorageFile.OpenAsync": "Y Y Y Y Y Y",
     "Windows.Storage.FileIO.ReadBufferAsync": "Y Y Y Y - Y",
+    "Windows.Storage.Streams.IBufferFactory.Create": "Y Y Y Y Y Y",
     "Windows.Storage.Pickers.FileOpenPicker.PickSingleFileAsync": "Y Y Y Y Y Y",
     "Windows.System.Threading.ThreadPool.RunAsync": "Y Y Y Y Y Y",
     "Windows.System.Threading.ThreadPoolTimer.CreateTimer": "Y Y Y Y Y Y",
