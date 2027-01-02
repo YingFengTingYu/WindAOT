@@ -1,0 +1,13 @@
+{
+  "target": "linux-x64",
+  "main_commit": "d7b2673deaf38fdbe923225b78b0bd573e48faf1",
+  "comparison": "CoreCLR exact stdout",
+  "passed": 9,
+  "failed": 0,
+  "compiler_build_exit": 0,
+  "export_exit": 0,
+  "native_build_exit": 0,
+  "native_exit": 0,
+  "diff_exit": 0,
+  "scope": "named non-invariant globalization; selected calendar defaults"
+}
