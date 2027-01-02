@@ -184,11 +184,11 @@ macOS arm64 的 GenericReflectionCalls（显式传入项目的 `rd.xml`）、Ref
 
 | 目标和部署版本 | SDK | 每切片两个归档的对象总数 | 连接路径 | C 程序 |
 | --- | --- | ---: | --- | --- |
-| macOS 10.9 i386、x86_64 | 10.13 | 31 | `connect`，无 `connectx`、`disconnectx` | i386 链接，x86_64 在当前主机的 Rosetta 运行 |
+| macOS 10.9 i386、x86_64 | 10.13 | 33 | `connect`，无 `connectx`、`disconnectx` | i386 链接，x86_64 在当前主机的 Rosetta 运行 |
 | iOS 4.0 ARMv6 | 4.0 | 26 | 旧 IPv6 选项，未提供 Socket | 链接，线程 ID 走 Mach |
 | iOS 7.0 ARMv7、ARM64 | 9.3 | 28 | `connect`，无 `connectx`、`disconnectx` | 链接 |
-| tvOS 9.0 ARM64、模拟器 x86_64 | 9.2 | 28、30 | `connectx` | 链接 |
-| watchOS 2.0 ARMv7k、模拟器 i386 | 2.2 | 28、30 | `connectx` | 链接 |
+| tvOS 9.0 ARM64、模拟器 x86_64 | 9.2 | 28、32 | `connectx` | 链接 |
+| watchOS 2.0 ARMv7k、模拟器 i386 | 2.2 | 28、32 | `connectx` | 链接 |
 
 x86_64 上直接检查了两个线程的 ID 区别、低级监视器超时、系统时间与单调计时单位、kqueue 的建立和关闭，以及 `SystemNative_Connectx` 在普通连接时将已发送字节数从非零哨兵改写为零，随后验证恰好收到一个字节和 EOF。此处未在历史系统上开机执行。示例假设 `external` 指向上述 x64 外部包，`tc` 为含 ld64-305 的 Command Line Tools 10.13 目录。
 
@@ -206,4 +206,6 @@ xcrun clang -target x86_64-apple-macos10.9 -isysroot "$tc/SDKs/MacOSX10.13.sdk" 
 
 再用同一批精简包和 `--invariant-globalization true` 导出托管程序。macOS 10.9 目标的 [UnixSockets](../evaluation/UnixSockets) 在 i386、x86_64 都链接成功，后者在 Rosetta 下两种 GC 的全部输出与 CoreCLR 相同。iOS 7.0 两种架构、tvOS 9.0 和 watchOS 2.0 的设备与模拟器用 [Sockets](../evaluation/ApplePal/Sockets.cs) 单独构建，核对 Socket 和事件端口导入。iOS 4.0 ARMv6 使用[同步](../evaluation/ApplePal/Synchronization.cs)和[内存映射](../evaluation/ApplePal/Mappings.cs)子集。上述移动目标只做链接和检查。设备包核对未签名 IPA 内容，旧模拟器包使用本地临时签名。watchOS 同时核对 WatchKit 外壳和扩展中的实际代码。ARMv7 编译器报告 64 位原子操作在四字节对齐处可能较慢，未在设备上测量。
 
-精简 macOS 包不能直接导出默认 [HttpLoopback](../evaluation/HttpLoopback)。首次缺失的是接口统计入口 `SystemNative_GetNativeIPInterfaceStatistics`。完整包的同一程序还保留了 Apple 加密和 GSS 依赖。未用空实现绕过导入检查。
+在包含 `net/if_types.h` 的 SDK 上，`BsdNetworkInterface` 构造时需要的接口统计也随接口地址查询一起编译。上表的 macOS 和旧 tvOS、watchOS 模拟器计数包含随后加入的两个对象，均重新封装、检查并链接了 C 程序。[回环接口回归](../evaluation/ApplePal/Interfaces.cs)在 macOS 和 Mac Catalyst arm64 的独立原生程序上匹配 CoreCLR。精简 macOS 10.9 的 i386 通过链接，x86_64 两种 GC 在 Rosetta 上匹配 CoreCLR。检查接口索引、MTU、回环地址、前缀、字节计数以及不能获取 DHCP 状态和发送丢弃计数时的异常。不记录主机适配器列表或非回环地址。
+
+精简 macOS 包不能直接导出默认 [HttpLoopback](../evaluation/HttpLoopback)。补齐 `SystemNative_GetNativeIPInterfaceStatistics` 后，在 x86_64 上复测，导出明确报告缺少 `libSystem.Net.Security.Native.a` 的 `NetSecurityNative_AcceptSecContext`。完整包的同一程序还保留了 Apple 加密和 GSS 依赖。未用空实现绕过导入检查。

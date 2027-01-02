@@ -273,6 +273,8 @@ internal static partial class Program
             Cultures();
             Eras();
             Primitives();
+            if (OperatingSystem.IsMacOS() || OperatingSystem.IsMacCatalyst())
+                LoopbackInterface();
             Sockets();
             Transport(args.Contains("--mbedtls"));
             Console.WriteLine("PASS Apple PAL");

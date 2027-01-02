@@ -186,6 +186,8 @@ def run(bundle, platform, rid, mode, work, test, udid):
             cpu = "PASS process CPU time unavailable" if udid else "PASS process CPU time"
             if cpu not in trace.splitlines():
                 raise RuntimeError(f"Missing process CPU check in {log}")
+            if not udid and "PASS loopback interface counters and properties" not in trace:
+                raise RuntimeError(f"Missing desktop interface check in {log}")
             if not ("PASS IPv6 UDP select and packet info" in trace or "SKIP IPv6 unavailable" in trace):
                 raise RuntimeError(f"Missing IPv6 result in {log}")
             if not ("PASS Unix domain socket bind stream and cleanup" in trace or "PASS Unix domain sockets unavailable" in trace):

@@ -115,7 +115,10 @@ def configure_io(native, work, root, platform, arch, minimum, tools):
     network.write_text(text.replace(old, old.replace("sent =", "*sent =")))
     files.extend([network, api / "pal_networkchange.c"])
     if (root / "usr/include/net/if_types.h").exists():
-        files.extend([api / "pal_interfaceaddresses.c", api / "pal_maphardwaretype.c"])
+        # BsdNetworkInterface reads per-interface statistics even when
+        # the application requests only the list of interfaces.
+        files.extend([api / "pal_interfaceaddresses.c", api / "pal_maphardwaretype.c",
+                      api / "pal_networkstatistics.c", api / "pal_tcpstate.c"])
     return files, mini_files
 
 
