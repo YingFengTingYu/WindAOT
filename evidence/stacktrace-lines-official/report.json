@@ -1,0 +1,62 @@
+{
+  "configuration": "Release; --stack-trace-line-numbers; original matching PDB; unchanged official SingleFileTestRunner, assertions and metadata-root descriptors",
+  "reference": {
+    "discovered": 149,
+    "counts": {
+      "Pass": 145,
+      "Skip": 4
+    }
+  },
+  "default": {
+    "discovered": 130,
+    "counts": {
+      "Skip": 9,
+      "Fail": 57,
+      "Pass": 64
+    }
+  },
+  "line_numbers": {
+    "discovered": 130,
+    "counts": {
+      "Pass": 66,
+      "Fail": 55,
+      "Skip": 9
+    }
+  },
+  "changed_default_to_lines": {
+    "removed": [
+      [
+        "System.Diagnostics.Tests.StackTraceTests",
+        "ToString_Async",
+        "System.Diagnostics.Tests.StackTraceTests.ToString_Async(asyncMethod: Func`1 { }, expectedPatterns: [\\\"Exception from Baz method.\\\", \\\"V2Methods\\\\\\\\.Baz\\\\\\\\(\\\\\\\\).*Baz.*\\\\\\\\.cs:line 4\\\", \\\"V2Methods\\\\\\\\.Bux\\\\\\\\(\\\\\\\\).*Bux.*\\\\\\\\.cs:line 6\\\"])",
+        "Fail",
+        1
+      ],
+      [
+        "System.Diagnostics.Tests.StackTraceTests",
+        "ToString_Async",
+        "System.Diagnostics.Tests.StackTraceTests.ToString_Async(asyncMethod: Func`1 { }, expectedPatterns: [\\\"Exception from EdiInner\\\", \\\"V2Methods\\\\\\\\.EdiInner\\\\\\\\(\\\\\\\\).*EdiInner.*\\\\\\\\.cs:line 3\\\", \\\"V2Methods\\\\\\\\.EdiMiddle\\\\\\\\(\\\\\\\\).*EdiMiddle.*\\\\\\\\.cs:line\\\"\u00b7\u00b7\u00b7, \\\"V1Methods.*EdiOuter\\\"])",
+        "Fail",
+        1
+      ]
+    ],
+    "added": [
+      [
+        "System.Diagnostics.Tests.StackTraceTests",
+        "ToString_Async",
+        "System.Diagnostics.Tests.StackTraceTests.ToString_Async(asyncMethod: Func`1 { }, expectedPatterns: [\\\"Exception from Baz method.\\\", \\\"V2Methods\\\\\\\\.Baz\\\\\\\\(\\\\\\\\).*Baz.*\\\\\\\\.cs:line 4\\\", \\\"V2Methods\\\\\\\\.Bux\\\\\\\\(\\\\\\\\).*Bux.*\\\\\\\\.cs:line 6\\\"])",
+        "Pass",
+        1
+      ],
+      [
+        "System.Diagnostics.Tests.StackTraceTests",
+        "ToString_Async",
+        "System.Diagnostics.Tests.StackTraceTests.ToString_Async(asyncMethod: Func`1 { }, expectedPatterns: [\\\"Exception from EdiInner\\\", \\\"V2Methods\\\\\\\\.EdiInner\\\\\\\\(\\\\\\\\).*EdiInner.*\\\\\\\\.cs:line 3\\\", \\\"V2Methods\\\\\\\\.EdiMiddle\\\\\\\\(\\\\\\\\).*EdiMiddle.*\\\\\\\\.cs:line\\\"\u00b7\u00b7\u00b7, \\\"V1Methods.*EdiOuter\\\"])",
+        "Pass",
+        1
+      ]
+    ]
+  },
+  "full_parity": false,
+  "counted": false
+}
