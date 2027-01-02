@@ -15,7 +15,7 @@
 | [Socket](#socket-和框架-http) | DNS、TCP、UDP、事件与取消、包信息、支持时的 Unix 域套接字 | 受 BCL 开关和沙箱约束。未测外部网络、多播及真实网络切换 |
 | [HTTP](#可选-curl-传输) | 框架 HTTP/1.1、HTTPS 回环、重定向、取消、流回调。可选 curl 另测 HTTP/2 双向传输和独立 CA 策略 | curl 不实现托管流回调。未测框架 HTTP/2、HTTP/3 或外部代理 |
 | [线程与同步](#线程事件和同步) | 线程启动、优先级、GC 栈根、内存屏障、事件、等待、监视器、信号量、线程局部存储 | Unix 不支持命名事件。跨进程互斥仅在 macOS 命令行实测 |
-| [全球化](#全球化与日历) | 桌面 ICU、移动混合模式、规范化、排序、日期与日本纪年、不变模式 | 混合模式不支持数字排序。不同系统数据版本的文化与时区未穷举 |
+| [全球化](#全球化与日历) | 桌面 ICU、移动混合模式、规范化、排序、日期、日本纪年、IANA 时区和不变模式 | 混合模式不支持数字排序。不同系统数据版本的文化与时区未穷举 |
 | [进程与控制台](#进程与控制台) | macOS 子进程及终端、Mac Catalyst 自身 CPU 时间、移动进程身份及控制台能力查询 | 移动目标的进程时间与交互式终端接口有限。未在沙箱中试启外部进程 |
 | [反射](#反射与裁剪) | 特性、委托、调用器、闭合泛型、按引用写回、异常及两种发现策略 | 受 AOT 可达性和元数据保留策略限制。未验证任意运行时实例化 |
 | [Legacy](#精简-io-pal) | 旧 SDK 的时间、线程及 I/O 适配。macOS x64 产物在当前系统上经 Rosetta 抽测 | 其余历史架构仅编译、链接与检查。精简包没有完整全球化、GSS 和 Apple 密码 PAL |
@@ -180,6 +180,7 @@ Mac Catalyst 的 `Process.TotalProcessorTime` 原先被替换成默认值，在�
 
 - [纪年测试](../evaluation/ApplePal/Eras.cs)检查 2019 年 4 月 30 日和 5 月 1 日的年号、年数、名称，以及当前纪年与目标日历最新纪年的等价性。macOS 和 Mac Catalyst arm64 独立程序匹配 CoreCLR，iOS 27.2 arm64 模拟器进程通过两种 GC。关闭 ILDiet 的 macOS arm64 应用和 tvOS 27.2 arm64 模拟器安装应用也通过两种 GC。
 - macOS arm64 的 CultureOrdering 和 CultureCalendars 输出与 CoreCLR 一致。主程序另查 Unicode 规范化、德语和瑞典语排序、中日文日期往返及本地时区换算。混合模式对 `NumericOrdering` 抛出平台不支持异常。系统数据版本会影响可用文化、显示名和历法，未穷举这些差异。
+- [时区检查](../evaluation/ApplePal/TimeZones.cs)以 2024 年的洛杉矶和加德满都为例。检查冬夏偏移、跳时拒绝、重复时刻的两种偏移与默认 UTC 换算、UTC+05:45 的 100 纳秒精度往返及未知标识。macOS arm64 分别以 UTC、洛杉矶和加德满都为进程时区，CoreCLR 和原生程序均通过。两种 TLS 构建和两种 GC 还在 iOS 27.2 arm64 模拟器的安装应用中通过。未在运行中切换设备系统时区。
 - [不变模式](../evaluation/AndroidGlobalization)在 macOS arm64、iOS 模拟器 arm64 通过。两者的 PAL 导入表与最终镜像均无全球化符号。完整包的链接命令仍列出静态归档。另用没有全球化归档的精简 I/O 包，交叉链接 macOS 10.9 的 i386 和 x86_64 目标，后者在 Rosetta 下通过两种 GC。
 
 ## Socket 和框架 HTTP

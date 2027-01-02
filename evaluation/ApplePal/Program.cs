@@ -273,6 +273,7 @@ internal static partial class Program
             Mappings();
             Cultures();
             Eras();
+            TimeZones();
             Primitives();
             KeyAgreement();
             if (OperatingSystem.IsMacOS() || OperatingSystem.IsMacCatalyst())

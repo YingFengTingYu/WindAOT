@@ -26,6 +26,7 @@ PAL = ("PASS Unicode normalization", "PASS priority processors=", "PASS threads 
        "PASS files timestamps", "PASS files BOM bytes exceptions", "PASS memory maps shared private anonymous lifetime",
        "PASS German Swedish Chinese Japanese dates collation timezone",
        "PASS Japanese calendar current era and transition",
+       "PASS IANA zones DST gap fold and subsecond round trip",
        "PASS SHA-256 HMAC PBKDF2 HKDF", "PASS AES-GCM", "PASS ChaCha20-Poly1305", "PASS AES key wrap",
        "PASS X25519 agreement and P-256 import",
        "PASS IPv4 UDP select and packet info",
