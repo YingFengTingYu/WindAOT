@@ -1,0 +1,54 @@
+{
+  "nativeaot_version": "11.0.1",
+  "input": "original System.Runtime.InteropServices.RuntimeInformation.Tests.dll",
+  "test_preservation": "same testroots.xml, official xunit descriptor and default.rd.xml; NativeAOT explicit standard initialization and root switches",
+  "methodcode": 86902,
+  "methodcode_bytes": 14649927,
+  "unboxing_stubs": 6037,
+  "windaot_reachable_methods": 99725,
+  "windaot_shared_generic_bodies": "46562/49669",
+  "nativeaot_codegen_seconds": 154.321,
+  "test_results": {
+    "CoreCLR": [
+      11,
+      1,
+      3
+    ],
+    "NativeAOT": [
+      11,
+      1,
+      3
+    ],
+    "WindAOT": [
+      11,
+      4,
+      0
+    ]
+  },
+  "files": {
+    "RuntimeInformation.map.xml": {
+      "sha256": "58fe184978239195290f9f5ac2958330f1e65e53274c6895978bd134c0c3c869",
+      "size": 101961568
+    },
+    "RuntimeInformation.mstat": {
+      "sha256": "f35429c5e7de3a9a5f2533681ec42b5fc9eb66cfa5f434210cb37515edfb292d",
+      "size": 27411456
+    },
+    "RuntimeInformation.o": {
+      "sha256": "138893b9aa3dc8431273d68acdf3d9352e4cef5d6ef61976ad8326b8d6f90794",
+      "size": 119171356
+    },
+    "RuntimeInformation.stripped": {
+      "sha256": "84ac5ceb81950a9970063e893af81e661c68e1d775e3abb373af810a92cee9b5",
+      "size": 33261544
+    },
+    "WindAOT.stripped": {
+      "sha256": "fccc0722caf6b2c337821d8670a4fc68d5290be766f4521a4c6d85016154dabf",
+      "size": 94973232
+    },
+    "RuntimeInformation": {
+      "sha256": "052eda31401363d22390f20fbb536485f4498575a24025a02f0074dfae3c22f8",
+      "size": 101263848
+    }
+  }
+}
