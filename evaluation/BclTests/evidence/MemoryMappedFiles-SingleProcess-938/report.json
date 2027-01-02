@@ -1,0 +1,41 @@
+{
+  "project": "System.IO.MemoryMappedFiles.Tests",
+  "target": "linux-x64",
+  "scope": "All 938 runnable original cases in the 11 single-process classes. The separate cross-process case was skipped in original managed reference and remains unverified. The runner used the upstream project rd.xml and an explicit direct P/Invoke to the existing PAL GetEUid; no test source or assertions modified.",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "state": "all_singleprocess_match",
+  "native_exit": 0,
+  "reference_pass": 938,
+  "native_pass": 938,
+  "native_fail": 0,
+  "method_multiplicity_status_match": true,
+  "case_names_status_match": false,
+  "random_name_difference_count": 52,
+  "random_name_difference_by_method": {
+    "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile.MapNamesNotSupported_Unix": 5,
+    "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateOrOpen.MapNamesNotSupported_Unix": 5,
+    "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_OpenExisting.MapNamesNotSupported_Unix": 5,
+    "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateNew.MapNamesNotSupported_Unix": 5,
+    "System.IO.MemoryMappedFiles.Tests.AnonymousMemoryMappedViewStreamConformanceTests.CopyTo_CopiesAllDataFromRightPosition_Success": 8,
+    "System.IO.MemoryMappedFiles.Tests.NamedMemoryMappedViewStreamConformanceTests.CopyTo_CopiesAllDataFromRightPosition_Success": 8,
+    "System.IO.MemoryMappedFiles.Tests.FileMemoryMappedViewStreamConformanceTests.CopyTo_CopiesAllDataFromRightPosition_Success": 8,
+    "System.IO.MemoryMappedFiles.Tests.NamedFileMemoryMappedViewStreamConformanceTests.CopyTo_CopiesAllDataFromRightPosition_Success": 8
+  },
+  "random_name_note": "Upstream CreateValidMapNames creates fresh unique names and StreamConformanceTests.CopyTo... generates random byte arrays, so display argument strings differ. Method, status and multiplicity agree.",
+  "upstream_project_rdxml_sha256": "a2f412d7e6db4977e283471ca00fb8aa8f0a88c6e5588bf7876562764e4c64ff",
+  "candidate_patch_sha256": "7b4ae57102ad3c094c223f3043652755797a8c63dd49eae5f870c9f1eb92df3c",
+  "input_sha256": "8ff103a76f36bff186dbf818e0f7fd5317d5413bf522681be848d8a0008bae89",
+  "elf_sha256": "b093a197cebd68d7ea708a3a9e0da1d65846f10edfe9de67173d201409ed498f",
+  "xml": {
+    "reference": {
+      "sha256": "f3d155890ff7e8721fc3525e1a4da33b9a7e4f834a33dd2ee55ee1f79008854e",
+      "gzip_sha256": "1d1b7549654a4dac42f1922411d9d943dc0dca9b4b10e89b48faff39932bfc1d",
+      "size": 19920
+    },
+    "native": {
+      "sha256": "14d23594a77778209da2974aadbf325a3b1c3b43d4ee8e1a04735ab5cbba590c",
+      "gzip_sha256": "fc265e4f90c5eba6b046e7423d1b4b172de342347e91f53a787ad956dae82365",
+      "size": 18947
+    }
+  }
+}

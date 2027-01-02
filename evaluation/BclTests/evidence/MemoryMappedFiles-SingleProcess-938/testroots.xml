@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='utf-8'?>
+<linker>
+  <assembly fullname="System.IO.MemoryMappedFiles.Tests">
+    <type fullname="System.IO.MemoryMappedFiles.Tests.AnonymousMemoryMappedViewStreamConformanceTests" preserve="all" />
+    <type fullname="System.IO.MemoryMappedFiles.Tests.FileMemoryMappedViewStreamConformanceTests" preserve="all" />
+    <type fullname="System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile" preserve="all" />
+    <type fullname="System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateNew" preserve="all" />
+    <type fullname="System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateOrOpen" preserve="all" />
+    <type fullname="System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_OpenExisting" preserve="all" />
+    <type fullname="System.IO.MemoryMappedFiles.Tests.MemoryMappedViewAccessorTests" preserve="all" />
+    <type fullname="System.IO.MemoryMappedFiles.Tests.MemoryMappedViewStreamTests" preserve="all" />
+    <type fullname="System.IO.MemoryMappedFiles.Tests.NamedFileMemoryMappedViewStreamConformanceTests" preserve="all" />
+    <type fullname="System.IO.MemoryMappedFiles.Tests.NamedMemoryMappedViewStreamConformanceTests" preserve="all" />
+    <type fullname="System.IO.MemoryMappedFiles.Tests.SafeMemoryMappedViewHandleTests" preserve="all" />
+  </assembly>
+  <assembly fullname="TestUtilities">
+    <type fullname="System.PlatformDetection" preserve="all" />
+  </assembly>
+  <assembly fullname="StreamConformanceTests" preserve="all" />
+  <assembly fullname="xunit.execution.dotnet">
+    <type fullname="Xunit.Sdk.TheoryDiscoverer" preserve="all" />
+  </assembly>
+</linker>
