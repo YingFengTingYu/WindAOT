@@ -1,0 +1,104 @@
+{
+  "project": "src/libraries/System.Net.Http.Json/tests/UnitTests/System.Net.Http.Json.Unit.Tests.csproj",
+  "assembly": "System.Net.Http.Json.Unit.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_partial",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 5.44,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 8.35,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.58,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 77.88,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 1.69,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 292.67,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 1,
+      "elapsed": 0.22,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "790befbaa1470e645896d8cd1defe2eba47da9b353efbab93d3c947baa69253a",
+  "input_path": "official-runtime/artifacts/bin/System.Net.Http.Json.Unit.Tests/Release/net11.0/publish/System.Net.Http.Json.Unit.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "6c099d96c396043e5177a2cf63eb812fd060912e69e8ea6c20ea8f07519aed72",
+  "method_multiplicity_status_match": false,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_changes": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "scope": "Original test assembly and original assertions; native partial only; no complete pass claimed.",
+  "reference": {
+    "assembly": {
+      "name": "System.Net.Http.Json.Unit.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "16:24:06",
+      "total": "92",
+      "passed": "92",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.320",
+      "errors": "0"
+    },
+    "sha256": "43f8f6d4c0e0460ca169f0ded6aa34c600e27cf0de65c2e9f79ac8c873fd4848"
+  },
+  "native": {
+    "assembly": {
+      "name": "System.Net.Http.Json.Unit.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "16:30:19",
+      "total": "92",
+      "passed": "8",
+      "failed": "84",
+      "skipped": "0",
+      "time": "0.113",
+      "errors": "0"
+    },
+    "sha256": "d4fa02c6f372b10be544ac07cbac03230c2c81ec8878280ba055a7d697f9f0bb"
+  },
+  "missing_method_multiplicity": 0,
+  "failure_clusters": [
+    {
+      "exception": "System.PlatformNotSupportedException",
+      "message": "System.PlatformNotSupportedException : System.Runtime.CompilerServices.NullableAttribute::.ctor in System.Private.CoreLib: reflection found this attribute on System.Net.Http.Json.Functional.Tests.TranscodingReadStreamTest+TestModel but its constructor was not retained; fix: [Preserve] on the target, or link.xml <assembly fullname=\\\"System.Private.CoreLib\\\"><type fullname=\\\"System.Runtime.CompilerServices.NullableAttribute\\\"><method name=\\\".ctor\\\" /></type></assembly>",
+      "count": 42
+    },
+    {
+      "exception": "System.PlatformNotSupportedException",
+      "message": "System.PlatformNotSupportedException : System.Text.Json.Serialization.Converters.ObjectDefaultConverter`1[System.Net.Http.Json.Functional.Tests.TranscodingWriteStreamTest+TestModel] in System.Text.Json: this closed generic instantiation has no compiled code; fix: name the closed generic instantiation statically",
+      "count": 42
+    }
+  ]
+}
