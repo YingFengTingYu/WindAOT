@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Backend>../../../../internal/DnHttp/src/DnHttp</Backend>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Replace only the native entry points, leaving the response stream and its owner intact. -->
+    <Compile Include="$(Backend)/DnHttpBackend.cs;$(Backend)/Http2StreamBackend.cs" />
+  </ItemGroup>
+</Project>

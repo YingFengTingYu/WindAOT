@@ -765,10 +765,30 @@ internal static class Http2StreamBackend
         public override int Read(byte[] buffer, int offset, int count)
             => Interpret(ReadNoThrow(buffer, offset, count));
 
-        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            ValidateBufferArguments(buffer, offset, count);
+            return ReadCoreAsync(new Memory<byte>(buffer, offset, count), cancellationToken);
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => new ValueTask<int>(ReadCoreAsync(buffer, cancellationToken));
+
+        private async Task<int> ReadCoreAsync(Memory<byte> buffer, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Task<int> work = Task.Run(() => ReadNoThrow(buffer, offset, count));
+            // WhenAny can report cancellation while the worker is still reading.
+            // Give that worker its own array so the caller can immediately reuse
+            // the destination, even if the transport returns data after abort.
+            ArraySegment<byte> target = default;
+            bool copy = cancellationToken.CanBeCanceled || !MemoryMarshal.TryGetArray<byte>(buffer, out target);
+            if (copy)
+            {
+                // Stream allows a short read. Bound the temporary even when
+                // CopyToAsync passes a large rented destination.
+                target = new ArraySegment<byte>(new byte[Math.Min(buffer.Length, 64 * 1024)]);
+            }
+            Task<int> work = Task.Run(() => ReadNoThrow(target.Array!, target.Offset, target.Count));
             if (cancellationToken.CanBeCanceled)
             {
                 var canceled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -785,23 +805,9 @@ internal static class Http2StreamBackend
             // fired token with an OperationCanceledException, never an IOException.
             if (n < 0)
                 cancellationToken.ThrowIfCancellationRequested();
+            if (copy && n > 0)
+                new ReadOnlyMemory<byte>(target.Array!, 0, n).CopyTo(buffer);
             return Interpret(n);
-        }
-
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            if (MemoryMarshal.TryGetArray<byte>(buffer, out ArraySegment<byte> seg))
-                return new ValueTask<int>(ReadAsync(seg.Array!, seg.Offset, seg.Count, cancellationToken));
-            return SlowReadAsync(buffer, cancellationToken);
-        }
-
-        private async ValueTask<int> SlowReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
-        {
-            byte[] tmp = new byte[buffer.Length];
-            int n = await ReadAsync(tmp, 0, tmp.Length, cancellationToken).ConfigureAwait(false);
-            if (n > 0)
-                new ReadOnlyMemory<byte>(tmp, 0, n).CopyTo(buffer);
-            return n;
         }
 
         protected override void Dispose(bool disposing)
