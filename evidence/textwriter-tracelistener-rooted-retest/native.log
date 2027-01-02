@@ -1,0 +1,6 @@
+Running assembly:System.Diagnostics.TextWriterTraceListener.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51
+[SKIP] System.Diagnostics.TextWriterTraceListenerTests.ConsoleTraceListenerTests.WriteLineExpectedOutput
+[SKIP] System.Diagnostics.TextWriterTraceListenerTests.ConsoleTraceListenerTests.WriteExpectedOutput
+Finished System.Diagnostics.TextWriterTraceListener.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51
+
+Tests run: 132, Errors: 0, Failures: 0, Skipped: 2. Time: 0.1189538s
