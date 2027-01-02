@@ -349,3 +349,11 @@ xcrun clang -target x86_64-apple-macos10.9 -isysroot "$tc/SDKs/MacOSX10.13.sdk" 
   -o "$work/http-clock"
 "$work/http-clock"
 ```
+
+进一步启用默认 TLS 配置导出 `LegacyBcl` 时，旧 SDK 还暴露了两处问题。curl 的计时器可能选中部署目标没有的弱符号，TCP Fast Open 可能引入 `connectx` 和旧链接器无法提供的可用性检查。单调时钟探测失败时，curl 使用自己的 Mach 时钟。低于 macOS 10.11 或 iOS 9 时，仅在 curl 的套接字和选项文件中关闭这项快速连接优化，仍使用普通 `connect`。这两处改动均保留 TLS 和证书验证逻辑。
+
+[归档检查](../evaluation/ApplePal/check_legacy_http.py)覆盖了 macOS 10.9 x64、iOS 7 ARMv7 和 ARM64，及 iOS 15 arm64 模拟器部署目标。前三者的 curl、nghttp2 和 Mbed TLS 都导入 Mach 时钟，无 `clock_gettime`，curl 没有 `connectx`，Mbed TLS 使用 `SecRandomCopyBytes`。检查归档可覆盖被最终链接裁掉的对象。实际回环仅发送明文 HTTP，不能证明旧系统上 HTTPS 可用。
+
+```sh
+python3 -B evaluation/ApplePal/check_legacy_http.py "$project" "$build"
+```

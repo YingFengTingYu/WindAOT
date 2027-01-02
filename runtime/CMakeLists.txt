@@ -1020,7 +1020,24 @@ else()
         set(CURL_ZLIB            OFF CACHE STRING "" FORCE)
         set(CURL_BROTLI          OFF CACHE STRING "" FORCE)
         set(CURL_ZSTD            OFF CACHE STRING "" FORCE)
+        if(APPLE AND NOT DN2CPP_APPLE_HAS_MONOTONIC_CLOCK)
+            # The curl probe can find a weak SDK symbol below its OS floor.
+            # Let curl use its own mach_absolute_time implementation.
+            set(HAVE_CLOCK_GETTIME_MONOTONIC OFF)
+            set(HAVE_CLOCK_GETTIME_MONOTONIC_RAW OFF)
+        endif()
         add_subdirectory("${DN2CPP_ROOT}/third_party/curl" "${CMAKE_BINARY_DIR}/third_party/curl" EXCLUDE_FROM_ALL)
+        if(APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET AND
+           ((CMAKE_SYSTEM_NAME STREQUAL "iOS" AND CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS 9.0) OR
+            (CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS 10.11)))
+            # Older SDKs expose the fast-open constant without a callable
+            # connectx. Keep this local to the socket and option code, leaving
+            # curl's TLS and trust availability checks untouched.
+            set_property(SOURCE "${DN2CPP_ROOT}/third_party/curl/lib/cf-socket.c"
+                "${DN2CPP_ROOT}/third_party/curl/lib/setopt.c" TARGET_DIRECTORY libcurl_static
+                APPEND PROPERTY COMPILE_OPTIONS "-include"
+                "${CMAKE_CURRENT_SOURCE_DIR}/core/platform/apple/dn2cpp_apple_curl_connect.h")
+        endif()
         # The USE_NGHTTP2 above is a REQUEST, not a result: curl's CMakeLists answers a
         # failed find_package(NGHTTP2 MODULE) with `set(USE_NGHTTP2 OFF)` and no diagnostic
         # (third_party/curl/CMakeLists.txt, beside its option()), so a handoff that stopped
