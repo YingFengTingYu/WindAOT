@@ -1,0 +1,10 @@
+{
+  "target": "linux-x64",
+  "production_commit": "06fdeded75db66fd3c2ce63160a55bd2cb65d44c",
+  "scope": "Focused managed/native capacity contract regression; original System.IO suite is not yet rerun.",
+  "managed_exit": 0,
+  "native_exit": 0,
+  "byte_exact": true,
+  "checks": 8,
+  "notes": "Six over-limit array/MemoryStream capacity operations throw matching OutOfMemoryException, negative length throws matching OverflowException, normal length 3 succeeds."
+}

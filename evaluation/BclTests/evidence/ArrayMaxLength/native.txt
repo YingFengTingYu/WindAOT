@@ -1,0 +1,8 @@
+bytes: OutOfMemoryException: Array dimensions exceeded supported range.
+int: OutOfMemoryException: Array dimensions exceeded supported range.
+refs: OutOfMemoryException: Array dimensions exceeded supported range.
+struct: OutOfMemoryException: Array dimensions exceeded supported range.
+uninitialized: OutOfMemoryException: Array dimensions exceeded supported range.
+stream: OutOfMemoryException: Array dimensions exceeded supported range.
+negative: OverflowException: Arithmetic operation resulted in an overflow.
+3
