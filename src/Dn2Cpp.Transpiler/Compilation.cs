@@ -7484,6 +7484,7 @@ internal sealed partial class Compilation
             or "GlobalizationNative_EnumCalendarInfo" or "GlobalizationNative_IsPredefinedLocale"
             || TargetsLinux && (p.RawEntryPoint is "GlobalizationNative_GetLatestJapaneseEra" or "GlobalizationNative_GetJapaneseEraStartDate")
             || UseAndroidIcu && (p.RawEntryPoint is "GlobalizationNative_IsNormalized"
+                or "GlobalizationNative_IanaIdToWindowsId" or "GlobalizationNative_WindowsIdToIanaId"
                 or "GlobalizationNative_NormalizeString" || IsAndroidIcuLoader(method)))
         && CoreIntrinsics.PiAbsentGlobalizationNative.Matches(method)
         && !_directPInvokes.Contains("*") && !ExplicitDirectPInvoke(p);

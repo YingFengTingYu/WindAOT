@@ -21,6 +21,13 @@ internal static partial class CoreIntrinsics
         var compilation = caller.Module.Owner;
         if (compilation.InvariantGlobalization)
             return fallback;
+        // Android's tzdata resolves IANA IDs. Cross-platform ID conversion
+        // additionally requires ICU and the two CoreLib globalization imports.
+        if (compilation.UseAndroidIcu && owner == "System.Globalization.GlobalizationMode"
+            && name == "get_Invariant" && caller.Module.AssemblyName == "System.Private.CoreLib"
+            && caller.DeclaringClass.FullName == "System.TimeZoneInfo"
+            && caller.Name is "TryConvertIanaIdToWindowsId" or "TryConvertWindowsIdToIanaId")
+            return false;
         if (compilation.UseBclNormalization && owner == "System.Globalization.GlobalizationMode"
             && name == "get_Invariant" && caller.Module.AssemblyName == "System.Private.CoreLib"
             && caller.DeclaringClass.FullName == "System.Globalization.Normalization")
