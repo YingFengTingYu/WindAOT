@@ -6,15 +6,17 @@ internal static class Http2Native
     internal const int BodyNone = 0, BodyComplete = 1, BodyIncremental = 2;
     internal static Func<byte[], int, int> Read = null!;
     internal static bool Aborted;
+    internal static int OpenOptions;
     internal static TaskCompletionSource Freed = null!;
 
     internal static IntPtr dn2cpp_http2_call_open(
         string method, string url, string[] headers, int headerCount,
         int bodyMode, byte[] body, int bodyLen, int httpVersion, int versionPolicy,
-        int maxIdleSeconds, int maxLifetimeSeconds, int maxConnsPerServer, int multipleH2)
+        int maxIdleSeconds, int maxLifetimeSeconds, int maxConnsPerServer, int options)
     {
         if (method != "GET" || bodyMode != BodyNone)
             throw new NotSupportedException();
+        OpenOptions = options;
         Aborted = false;
         Freed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         return 1;

@@ -37,13 +37,14 @@ internal static class Http2Native
     /// <see cref="BodyComplete"/> / <see cref="BodyIncremental"/>; only
     /// <see cref="BodyComplete"/> reads <paramref name="body"/>, and the other two
     /// still pass a non-empty array because an empty <c>byte[]</c> does not reliably
-    /// marshal to a valid pointer.</summary>
+    /// marshal to a valid pointer. <paramref name="options"/> combines multiple
+    /// HTTP/2 connections (1) with explicit UWP proxy disablement (2).</summary>
     [DllImport(Module, CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr dn2cpp_http2_call_open(
         string method, string url, string[] headers, int headerCount,
         int bodyMode, byte[] body, int bodyLen, int httpVersion, int versionPolicy,
         int maxIdleSeconds, int maxLifetimeSeconds,
-        int maxConnsPerServer, int multipleH2);
+        int maxConnsPerServer, int options);
 
     /// <summary>No request body.</summary>
     internal const int BodyNone = 0;

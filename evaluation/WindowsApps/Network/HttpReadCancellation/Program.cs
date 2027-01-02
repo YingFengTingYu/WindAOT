@@ -7,6 +7,26 @@ using var handler = new SocketsHttpHandler();
 using var request = new HttpRequestMessage(HttpMethod.Get, "http://localhost/");
 int failures = 0;
 
+// Share the in-process native substitute with the independent Http/proxy.py check.
+if (args is ["--proxy-options"])
+{
+    foreach (bool asyncSend in new[] { false, true })
+    foreach (bool? proxy in new bool?[] { null, true, false })
+    foreach (bool multiple in new[] { false, true })
+    {
+        using var transport = new SocketsHttpHandler { EnableMultipleHttp2Connections = multiple };
+        if (proxy.HasValue)
+            transport.UseProxy = proxy.Value;
+        Http2Native.OpenOptions = -1;
+        using var response = asyncSend ? await DnHttpBackend.SendAsync(transport, request, default)
+                                       : DnHttpBackend.Send(transport, request, default);
+        int expected = (multiple ? 1 : 0) | (proxy == false ? 2 : 0);
+        Check(Http2Native.OpenOptions == expected, $"unexpected options {Http2Native.OpenOptions}, expected {expected}");
+    }
+    Console.WriteLine("PASS Send and SendAsync proxy and multiple HTTP/2 connection flags");
+    return 0;
+}
+
 foreach (bool memory in new[] { false, true })
 {
     await CheckNormalReads(memory);

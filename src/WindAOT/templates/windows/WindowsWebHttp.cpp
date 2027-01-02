@@ -150,13 +150,15 @@ BYTE* bytes(const ComPtr<IBuffer>& buffer)
     return p;
 }
 
-ComPtr<IHttpClient> createClient(HttpVersion maximum)
+ComPtr<IHttpFilter> createFilter(HttpVersion maximum, int32_t options)
 {
     ComPtr<IInspectable> instance;
     check(RoActivateInstance(HStringReference(L"Windows.Web.Http.Filters.HttpBaseProtocolFilter").Get(),
                              &instance), "Activating HTTP protocol filter");
     ComPtr<IHttpBaseProtocolFilter> settings;
     check(instance.As(&settings), "Getting HTTP settings");
+    if (options & DN2CPP_HTTP_DISABLE_PROXY)
+        check(settings->put_UseProxy(false), "Disabling the HTTP proxy");
     check(settings->put_AllowAutoRedirect(false), "Disabling automatic redirects");
     check(settings->put_AllowUI(false), "Disabling HTTP prompts");
     check(settings->put_AutomaticDecompression(false), "Disabling HTTP decompression");
@@ -181,6 +183,12 @@ ComPtr<IHttpClient> createClient(HttpVersion maximum)
         check(cache->put_ReadBehavior(HttpCacheReadBehavior_MostRecent), "Requesting fresh HTTP data");
     ComPtr<IHttpFilter> filter;
     check(instance.As(&filter), "Getting HTTP filter");
+    return filter;
+}
+
+ComPtr<IHttpClient> createClient(HttpVersion maximum, int32_t options)
+{
+    auto filter = createFilter(maximum, options);
     ComPtr<IHttpClient> client;
     check(factory<IHttpClientFactory>(L"Windows.Web.Http.HttpClient")->Create(filter.Get(), &client),
           "Creating HTTP client");
@@ -368,14 +376,15 @@ struct Dn2CppHttp2Call
     }
 
     void open(const char* method, const char* url, const char* const* lines, int32_t count,
-              int32_t mode, const uint8_t* body, int32_t length, int32_t cap, int32_t multipleH2)
+              int32_t mode, const uint8_t* body, int32_t length, int32_t cap, int32_t options)
     {
         if (!method || !token(method) || !url || count < 0 || (count && !lines))
             throw "Invalid HTTP method, URL or headers.";
         if (mode == 2) throw "Windows.Web.Http does not support streaming uploads through DnHttp.";
         if ((mode != 0 && mode != 1) || length < 0 || (mode == 1 && length && !body))
             throw "Invalid HTTP request body.";
-        if (cap || multipleH2) throw "Windows.Web.Http does not support custom DnHttp connection limits.";
+        if (cap || (options & DN2CPP_HTTP_MULTIPLE_H2))
+            throw "Windows.Web.Http does not support custom DnHttp connection limits.";
         if ((requested != 10 && requested != 11 && requested != 20) || policy < 0 || policy > 2)
             throw "Unsupported Windows.Web.Http version or policy.";
         // The filter has MaxVersion but cannot require HTTP/2 before upload.
@@ -383,7 +392,7 @@ struct Dn2CppHttp2Call
         head = !strcmp(method, "HEAD");
         auto request = createRequest(method, url, lines, count, mode == 1, body, mode == 1 ? length : 0);
         client = createClient(requested == 20 || policy == 2 ? HttpVersion_Http20 :
-                              requested == 10 ? HttpVersion_Http10 : HttpVersion_Http11);
+                              requested == 10 ? HttpVersion_Http10 : HttpVersion_Http11, options);
         check(client->SendRequestWithOptionAsync(request.Get(), HttpCompletionOption_ResponseHeadersRead, &sending),
               "Starting HTTP request");
         check(sending.As(&active), "Getting HTTP send operation");
@@ -502,7 +511,7 @@ struct Dn2CppHttp2Call
 
 Dn2CppHttp2Call* dn2cpp_http2_call_open(const char* method, const char* url, const char* const* headers,
     int32_t count, int32_t mode, const uint8_t* body, int32_t length, int32_t version, int32_t policy,
-    int32_t idle, int32_t lifetime, int32_t maxConnections, int32_t multipleH2)
+    int32_t idle, int32_t lifetime, int32_t maxConnections, int32_t options)
 {
     Dn2CppHttp2Call* c;
     try { c = new Dn2CppHttp2Call; }
@@ -512,7 +521,7 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(const char* method, const char* url, con
     c->invoke([&] {
         if ((idle && idle != 60) || lifetime)
             throw "Windows.Web.Http cannot set custom DnHttp connection lifetimes.";
-        c->open(method, url, headers, count, mode, body, length, maxConnections, multipleH2);
+        c->open(method, url, headers, count, mode, body, length, maxConnections, options);
         return 1;
     }, 0);
     return c;

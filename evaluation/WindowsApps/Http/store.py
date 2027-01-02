@@ -163,7 +163,8 @@ def duplex(api, url):
 
 def policy(api, url):
     for options in [dict(version=30), dict(version=20, policy=1), dict(version=20, policy=2),
-                    dict(limit=1), dict(multiple=1), dict(idle=10), dict(lifetime=30),
+                    dict(limit=1), dict(multiple=1), dict(multiple=1, use_proxy=False),
+                    dict(idle=10), dict(lifetime=30),
                     dict(mode=2, version=10, policy=1), dict(headers=[b'Content-Length: 2'])]:
         with api.request(url + b'/unexpected', **options) as h:
             require(not api.wait_headers(h) and api.error(h), f'Unexpectedly accepted {options}')

@@ -28,3 +28,18 @@ py -3 -B evaluation/WindowsApps/Http/check.py
 使用 WindAOT 从 DLL 生成清单时，`--windows-internet-client` 为 Store、UWP 和 Phone 8.1 的 AppX 添加 `internetClient`，为 Phone 8.0 的原生 XAP 添加 `ID_CAP_NETWORKING`。省略选项时不添加联网能力。UWP 项目使用自己的清单，不能用此选项覆盖。
 
 同日使用 [HttpProbe](../../Http/Managed/README.md) 交叉编译并核验清单。Phone 8.0 x86 XAP 检查了 213 个导入和 Marketplace `AllowList.xml`，ARM32 XAP 也通过检查。Phone 8.1 x86 AppX 的 206 个导入通过 `AllowList81.xml` 检查。未在手机上激活。
+
+## UWP 代理选择
+
+从仓库根目录运行[独立探针](../../Http/proxy.py)。它不发送 HTTP 请求，不读取代理地址，也不修改系统设置。
+
+```powershell
+py -3 -B evaluation/WindowsApps/Http/proxy.py --sdk 10.0.26100.0
+```
+
+在 x64 桌面使用 SDK 10.0.26100.0 通过以下检查。SDK 10.0.22621.0 的 ARM32 应用分区另通过两条 UWP 传输的 DLL 编译和链接。
+
+- [托管测试](../HttpReadCancellation/Program.cs)用 `--proxy-options` 检查同步和异步发送，组合 `UseProxy` 的默认值、显式开启和关闭，以及 `EnableMultipleHttp2Connections` 的两个值。原生打开函数的最后一个整数保留原有标志 1，新增标志 2 表示禁用代理。
+- [原生测试](../../Http/proxy.cpp)读回实际 Windows.Web.Http 过滤器的 `UseProxy`，并检查传给 `WinHttpOpen` 的访问模式。默认配置保留系统选择。显式关闭时分别调用 `IHttpBaseProtocolFilter::put_UseProxy(false)` 和选择 `WINHTTP_ACCESS_TYPE_NO_PROXY`。前者属于 UniversalApiContract 1.0，现有 Cookie 隔离仍需 10586。WinHTTP 的 SDK 和最低系统门槛仍为 20348。
+
+Store 与 Phone 沿用 StreamSocket 的系统连接策略。该接口没有等效的代理开关，不能保证强制直连。现代 Windows 上的 [StreamSocket 可以自动探测代理](https://learn.microsoft.com/en-us/uwp/api/windows.networking.sockets.streamsocket#support-for-proxies)。便携版 curl 的代理行为保持原样。此项只覆盖 UWP 的代理开关，没有增加自定义代理地址、凭据或绕过列表支持。应用的联网能力和回环限制仍由 Windows 执行。

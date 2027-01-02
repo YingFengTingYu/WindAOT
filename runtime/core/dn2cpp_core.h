@@ -8208,7 +8208,7 @@ void dn2cpp_file_write_all_bytes(Dn2CppString* path, Dn2CppArrayN* bytes);
 // easy handle (0 = no limit, how Timeout.InfiniteTimeSpan crosses). The two structural
 // pool knobs are HONORED, not merely reported: maxConnsPerServer (0 = unlimited) caps
 // CONCURRENT connections per host and transfers past it queue, as real .NET queues past
-// MaxConnectionsPerServer; multipleH2 == 0 (EnableMultipleHttp2Connections's default)
+// MaxConnectionsPerServer. Clearing DN2CPP_HTTP_MULTIPLE_H2 (the default)
 // makes an h2-capable request wait for the connection already being established and
 // multiplex onto it. The cap's one approximation is scope — per process, not per
 // handler.
@@ -8232,6 +8232,9 @@ void dn2cpp_file_write_all_bytes(Dn2CppString* path, Dn2CppArrayN* bytes);
 // read's 0 means EOS. abort() releases every blocked caller and stops the transfer;
 // free() aborts, joins and releases, and the caller must serialize it against in-flight
 // calls on the same handle (the DnHttp wrapper refcounts).
+// Preserve the original 0/1 open ABI. Only UWP interprets the second bit.
+#define DN2CPP_HTTP_MULTIPLE_H2   1 // SocketsHttpHandler.EnableMultipleHttp2Connections
+#define DN2CPP_HTTP_DISABLE_PROXY 2 // SocketsHttpHandler.UseProxy == false
 struct Dn2CppHttp2Call; // opaque; real def is private to dn2cpp_http2_stream.cpp
 extern "C" {
 Dn2CppHttp2Call* dn2cpp_http2_call_open(
@@ -8244,7 +8247,7 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(
     int32_t maxIdleSeconds,      // SocketsHttpHandler.PooledConnectionIdleTimeout, 0 = none
     int32_t maxLifetimeSeconds,  // SocketsHttpHandler.PooledConnectionLifetime, 0 = none
     int32_t maxConnsPerServer,   // SocketsHttpHandler.MaxConnectionsPerServer, 0 = unlimited
-    int32_t multipleH2);         // SocketsHttpHandler.EnableMultipleHttp2Connections (0/1)
+    int32_t options);            // DN2CPP_HTTP_* flags above
 int32_t     dn2cpp_http2_call_write(Dn2CppHttp2Call* c, const uint8_t* buf, int32_t len);
 int32_t     dn2cpp_http2_call_await_send_drain(Dn2CppHttp2Call* c); // blocks; pool worker only
 void        dn2cpp_http2_call_finish_send(Dn2CppHttp2Call* c);

@@ -157,10 +157,11 @@ class Native:
 
     @contextmanager
     def request(self, url, method=b'GET', headers=(), body=None, mode=0, version=11, policy=0,
-                idle=60, lifetime=0, limit=0, multiple=0):
+                idle=60, lifetime=0, limit=0, multiple=0, use_proxy=True):
         lines = (c.c_char_p * len(headers))(*headers)
+        options = (1 if multiple else 0) | (0 if use_proxy else 2)
         h = self.open(method, url, lines, len(headers), mode, body, len(body) if body else 0,
-                      version, policy, idle, lifetime, limit, multiple)
+                      version, policy, idle, lifetime, limit, options)
         require(h, 'Null call handle')
         try:
             yield h
@@ -192,7 +193,7 @@ def basic(api, url):
         require(api.read(h, None, 0) == 0 and not api.trailer_count(h), 'Stable EOF')
     with api.request(url + b'/redirect') as h:
         require(api.wait_headers(h) and api.status(h) == 302 and api.drain(h) == b'', 'Followed redirect')
-    with api.request(url + b'/head', b'HEAD') as h:
+    with api.request(url + b'/head', b'HEAD', use_proxy=False) as h:
         require(api.wait_headers(h) and api.status(h) == 200 and api.drain(h) == b'', 'HEAD body length')
     original = bytes(range(256)) * 180
     buf = c.create_string_buffer(original, len(original))
@@ -236,7 +237,8 @@ def test(web):
                 require(api.read(h, data, len(data)) > 0, 'Missing partial body')
                 require(api.read(h, data, len(data)) == -1 and api.error(h), 'Missing stream failure')
         for options in [dict(mode=2), dict(version=30), dict(version=20, policy=1),
-                        dict(limit=1), dict(multiple=1), dict(idle=10), dict(lifetime=30),
+                        dict(limit=1), dict(multiple=1), dict(multiple=1, use_proxy=False),
+                        dict(idle=10), dict(lifetime=30),
                         dict(headers=[b'Host: example.invalid']), dict(headers=[b'Content-Length: 2']),
                         dict(headers=[b'X-Probe: unsafe\r\nOther: 2'])]:
             with api.request(url + b'/unexpected', **options) as h:
@@ -254,7 +256,7 @@ def test(web):
     print('PASS', 'Windows.Web.Http' if web else 'WinHTTP', 'local ABI, streaming, abort, redirect, policy and untrusted TLS')
 
 
-def build_probe(tools, work, src, *, store=False):
+def build_probe(tools, work, src, *, store=False, defines=()):
     minimum = '0x0602' if store else '0x0A00'
     header = (ROOT / 'runtime/core/dn2cpp_core.h').read_text(encoding='utf8')
     symbols = re.findall(r'^(?:Dn2CppHttp2Call\*|int32_t|void|const char\*)\s+(dn2cpp_http2_call_\w+)\(', header, re.M)
@@ -262,7 +264,7 @@ def build_probe(tools, work, src, *, store=False):
     Path(work, 'probe.def').write_text('EXPORTS\n' + '\n'.join(symbols) + '\n', encoding='ascii')
     subprocess.run([tools.tool('cl'), '/nologo', '/c', '/utf-8', '/O2', '/MD', '/EHsc',
                     '/DWINAPI_FAMILY=WINAPI_FAMILY_APP', f'/D_WIN32_WINNT={minimum}', '/DNOMINMAX',
-                    '/DDN2CPP_WINDOWS_APP', '/I' + str(ROOT / 'runtime/core'), src],
+                    '/DDN2CPP_WINDOWS_APP', *('/D' + d for d in defines), '/I' + str(ROOT / 'runtime/core'), src],
                    cwd=work, env=tools.env, check=True)
     cmd = [tools.tool('link'), '/nologo', '/dll', '/def:probe.def', src.stem + '.obj', 'WindowsApp.lib']
     if not store:

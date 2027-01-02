@@ -870,7 +870,7 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(
     int32_t bodyMode, const uint8_t* body, int32_t bodyLen,
     int32_t httpVersion, int32_t versionPolicy,
     int32_t maxIdleSeconds, int32_t maxLifetimeSeconds,
-    int32_t maxConnsPerServer, int32_t multipleH2)
+    int32_t maxConnsPerServer, int32_t options)
 {
     auto* c = new Dn2CppHttp2Call();
 
@@ -912,7 +912,7 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(
     bool h2Capable = plan.curlOpt == CURL_HTTP_VERSION_2TLS ||
                      plan.curlOpt == CURL_HTTP_VERSION_2_0 ||
                      plan.curlOpt == CURL_HTTP_VERSION_2_PRIOR_KNOWLEDGE;
-    if (h2Capable && multipleH2 == 0)
+    if (h2Capable && !(options & DN2CPP_HTTP_MULTIPLE_H2))
         curl_easy_setopt(c->easy, CURLOPT_PIPEWAIT, 1L);
 
     curl_easy_setopt(c->easy, CURLOPT_URL, url);
@@ -1313,7 +1313,7 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(
     int32_t /*bodyMode*/, const uint8_t* /*body*/, int32_t /*bodyLen*/,
     int32_t /*httpVersion*/, int32_t /*versionPolicy*/,
     int32_t /*maxIdleSeconds*/, int32_t /*maxLifetimeSeconds*/,
-    int32_t /*maxConnsPerServer*/, int32_t /*multipleH2*/)
+    int32_t /*maxConnsPerServer*/, int32_t /*options*/)
 {
     return new Dn2CppHttp2Call();
 }

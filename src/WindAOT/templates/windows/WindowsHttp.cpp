@@ -13,6 +13,11 @@ namespace
 {
 using Headers = std::vector<std::pair<std::string, std::string>>;
 
+constexpr DWORD proxyAccess(int32_t options)
+{
+    return (options & DN2CPP_HTTP_DISABLE_PROXY) ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
+}
+
 std::wstring wide(const char* value)
 {
     int n = value ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value, -1, nullptr, 0) : 0;
@@ -138,7 +143,7 @@ struct Dn2CppHttp2Call
 
     void open(const char* method, const char* url, const char* const* lines, int32_t count,
               int32_t mode, const uint8_t* body, int32_t length, int32_t idle, int32_t lifetime,
-              int32_t maxConnections, int32_t multipleH2)
+              int32_t maxConnections, int32_t options)
     {
         if (!method || !token(method) || !url || !*url || count < 0 || (count && !lines))
             throw "Invalid HTTP method, URL or headers.";
@@ -147,7 +152,7 @@ struct Dn2CppHttp2Call
             throw "Invalid HTTP request body.";
         // WinHTTP manages connection reuse. Accept the DnHttp defaults
         // (60 seconds idle, unlimited lifetime) or unspecified values.
-        if ((idle && idle != 60) || lifetime || maxConnections || multipleH2)
+        if ((idle && idle != 60) || lifetime || maxConnections || (options & DN2CPP_HTTP_MULTIPLE_H2))
             throw "UWP WinHTTP does not support custom connection pooling settings.";
         if (mode == 1 && length) upload.assign(body, body + length);
         if (requested == 0) requested = 11;
@@ -172,7 +177,7 @@ struct Dn2CppHttp2Call
         std::wstring path = uri.dwUrlPathLength ? std::wstring(uri.lpszUrlPath, uri.dwUrlPathLength) : L"/";
         if (uri.dwExtraInfoLength) path.append(uri.lpszExtraInfo, uri.dwExtraInfoLength);
 
-        session = WinHttpOpen(nullptr, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, WINHTTP_FLAG_ASYNC);
+        session = WinHttpOpen(nullptr, proxyAccess(options), nullptr, nullptr, WINHTTP_FLAG_ASYNC);
         if (!session) return fail("WinHttpOpen", GetLastError());
         // On systems with HTTP/2 trailer support, wait for END_STREAM even
         // when a Content-Length was supplied. This has no effect on HTTP/1.
@@ -399,7 +404,7 @@ struct Dn2CppHttp2Call
 
 Dn2CppHttp2Call* dn2cpp_http2_call_open(const char* method, const char* url, const char* const* headers,
     int32_t count, int32_t mode, const uint8_t* body, int32_t length, int32_t version, int32_t policy,
-    int32_t idle, int32_t lifetime, int32_t maxConnections, int32_t multipleH2)
+    int32_t idle, int32_t lifetime, int32_t maxConnections, int32_t options)
 {
     Dn2CppHttp2Call* c;
     try { c = new Dn2CppHttp2Call; }
@@ -411,7 +416,7 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(const char* method, const char* url, con
     }
     c->requested = version;
     c->policy = policy;
-    try { c->open(method, url, headers, count, mode, body, length, idle, lifetime, maxConnections, multipleH2); }
+    try { c->open(method, url, headers, count, mode, body, length, idle, lifetime, maxConnections, options); }
     catch (const char* message) { c->fail(message); }
     catch (...) { c->fail("WinHTTP request allocation failed."); }
     return c;

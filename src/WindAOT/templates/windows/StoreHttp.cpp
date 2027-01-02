@@ -573,13 +573,14 @@ struct Dn2CppHttp2Call
 
 Dn2CppHttp2Call* dn2cpp_http2_call_open(const char* method, const char* url, const char* const* headers,
     int32_t count, int32_t mode, const uint8_t* body, int32_t length, int32_t version, int32_t policy,
-    int32_t idle, int32_t lifetime, int32_t maxConnections, int32_t multipleH2)
+    int32_t idle, int32_t lifetime, int32_t maxConnections, int32_t options)
 {
     Dn2CppHttp2Call* c;
     try { c = new Dn2CppHttp2Call; }
     catch (...) { return nullptr; }
     c->invoke([&] {
-        if ((idle && idle != 60) || lifetime || maxConnections || multipleH2)
+        // StreamSocket owns connection policy. Its API has no UseProxy switch.
+        if ((idle && idle != 60) || lifetime || maxConnections || (options & DN2CPP_HTTP_MULTIPLE_H2))
             throw "StreamSocket HTTP does not implement custom connection pool settings.";
         c->request.requested = version ? version : 11;
         c->request.policy = policy;

@@ -228,6 +228,11 @@ internal static class Http2StreamBackend
     {
         int version = req.Version.Major * 10 + req.Version.Minor;
         int maxConns = handler.MaxConnectionsPerServer;
+        // Match dn2cpp_core.h. The original 0/1 values leave proxy policy
+        // unchanged. Only an explicit opt-out requests direct UWP transport.
+        const int MultipleH2 = 1, DisableProxy = 2;
+        int options = (handler.EnableMultipleHttp2Connections ? MultipleH2 : 0)
+                    | (handler.UseProxy ? 0 : DisableProxy);
         return Http2Native.dn2cpp_http2_call_open(
             req.Method.Method, req.RequestUri!.AbsoluteUri, lines, lines.Length,
             mode, body.Length == 0 ? s_noBody : body, body.Length,
@@ -235,7 +240,7 @@ internal static class Http2StreamBackend
             PoolSeconds(handler.PooledConnectionIdleTimeout),
             PoolSeconds(handler.PooledConnectionLifetime),
             maxConns == int.MaxValue ? 0 : maxConns,
-            handler.EnableMultipleHttp2Connections ? 1 : 0);
+            options);
     }
 
     /// <summary>A pool TimeSpan as curl's whole seconds. Infinite is 0, which is curl's
