@@ -137,3 +137,120 @@ The parser rejects replacement of an existing System32 table.
 
 Run `py -B -m unittest discover -s evaluation/WindowsLegacy -v` to check
 offline fixtures, including delay imports and forwarding by ordinal.
+
+## Check the generated resolver sites
+
+Collect before pruning exported sources. Each input is an export directory
+containing `windaot.json`. Keep the project name equal to the case name
+in the suite when the program has private DLLs.
+
+```powershell
+$audit = "evaluation/WindowsLegacy/Audit"
+$projects = Get-ChildItem $suite -Filter windaot.json -Recurse |
+    Where-Object { $_.Directory.Name -eq "generated" } | ForEach-Object DirectoryName
+py -B "$audit/emitted.py" --arch x86 --out "$out/calls.tsv" @projects
+```
+
+The index preserves name spelling, effective library search flags, assembly,
+code location, generated source SHA-256 and the expression. Parameterized
+names stay unresolved. For x86 WinAPI and stdcall, the runtime tries the
+original export, then `_name@bytes` for each spelling. The byte count uses
+the **marshalled** signature. The optional layout check handles structures
+passed by value. Run it separately for each such project in the x86
+development environment. Use the include paths, preprocessor definitions
+and packing flags of its generated C++ compilation, excluding PCH options.
+
+```powershell
+py -B "$audit/emitted.py" --arch x86 --out "$out/raw.tsv" --layout-source "$out/layout.cpp" $project
+cl /nologo /c @flags "$out/layout.cpp" "/Fo$out/layout.obj"
+py -B "$audit/emitted.py" --arch x86 --out "$out/typed.tsv" --layout-object "$out/layout.obj" $project
+```
+
+This reads the sizes from a dedicated COFF section without linking or
+executing the program. The section includes a digest of `generated.h` and
+the ordered type names. Keep the object, flags and logs with the report.
+An unknown size never authorizes a match on decoration alone. Use the
+typed rows in place of the same project's raw rows.
+
+## Compare with the matching reference systems
+
+Build a UTF-8 JSON manifest next to the inputs. All paths are relative
+to the manifest. This minimal example uses a single system. Add a profile
+for each OS and architecture, and include the applicable `contracts`,
+`forwarders` and `winhttp` files from the collection steps above. Set
+`receipt` to the guest runner's result and `system` to its first line
+for a check of the OS, collector name and both process exits. The collector
+header validates the **process** architecture, which may differ from
+the native architecture recorded in a WOW64 receipt.
+
+```json
+{
+  "schema": 1,
+  "profiles": [
+    {
+      "name": "xp-x86", "arch": "x86", "version": "5.1",
+      "system": "version=5.1.2600 sp=3 arch=0", "receipt": "xp-x86/catalog.result",
+      "catalog": "xp-x86/catalog.tsv", "contracts": "xp-x86/hosts.tsv"
+    }
+  ],
+  "managed": "managed.jsonl",
+  "native": { "x86": "native/x86/native.tsv" },
+  "archives": [
+    { "name": "v141_xp", "arch": "x86", "directory": "coff-x86" }
+  ],
+  "suites": [
+    { "name": "legacy86", "results": "legacy86/results.json", "calls": "calls.tsv" }
+  ]
+}
+```
+
+```powershell
+py -B "$audit/reconcile.py" "$out/manifest.json" --out "$out/comparison"
+py -B -m unittest discover -s evaluation/WindowsLegacy/Audit
+```
+
+* A `suites` entry expands every selected `run.py` case, including
+  companions. Incomplete builds fail the check. Omit `calls` to inspect
+  just the linked binaries.
+* For other builds, `images` takes an array of objects with `name`,
+  `arch`, `minimum`, `path` and `sha256`. A `companions` array can list
+  additional files with `path` and `sha256`. Use a unique `group/app`
+  name so a separate `calls` entry with `name` equal to `group`, `arch`,
+  `minimum` and `path` can see only that app's private exports. A companion
+  cannot replace a system reference.
+* Omit uncollected sections for a partial audit. All evidence is compared
+  against same-architecture profiles at or above its minimum. Archives
+  without a `minimum` also get compared with earlier systems, which can
+  identify incompatible library members. A COFF candidate is not evidence
+  that the linker selected that member. For example, the MSVC 14.16
+  static STL contains a `sharedmutex.obj` referencing six SRW functions
+  missing on XP. Check the selected objects and PE before drawing a
+  conclusion about a C++11 application.
+
+`inventory.tsv` records every observation. Join it by `id` to
+`resolutions.tsv` for each profile's chain and result. `summary.tsv` and
+`groups.tsv` count observations, including overlapping generated methods,
+repeated sites, optional calls and alternate providers. `gaps.tsv` keeps
+named discrepancies. `direct` means that this spelling resolves on that
+profile. It does not establish reachability or behavior. Read `guarded`,
+`unsupported`, `required` and `unverified` with the rationale from the
+[managed](Managed.md) and [native](Native.md) policies. Internal modules,
+opaque function pointers, unrelated CRT spellings and unresolved
+provider candidates must not be promoted to loader dependencies.
+
+The check returns nonzero for unresolved direct PE imports (`blockers.tsv`),
+uncovered target groups, changed reviewed inputs or new untriaged
+framework and resolved native lookup gaps (`pending.tsv`). Missing delay
+imports remain visible for individual review. A clean exit does not
+establish complete support. In particular, inspect each `unverified`
+result, test applicable guards on the target, and retain the actual
+execution logs separately.
+
+`inputs.tsv` hashes the supplied evidence and review tables.
+`observed.tsv` and `unreviewed.tsv` identify review inputs by owner and
+SHA-256. Verify changed files, new overloads, branches and adapters
+before editing `reviewed.tsv`. Never automatically accept the observed
+table. Emitted framework policies additionally require a matching
+assembly, module spelling, entry, architecture, search policy and
+character set in a reviewed ImplMap. No policy can waive a missing
+direct PE import.

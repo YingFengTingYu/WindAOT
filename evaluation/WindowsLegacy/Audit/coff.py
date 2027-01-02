@@ -17,11 +17,13 @@ BIGOBJ = bytes.fromhex("c7a1bad1eebaa94baf20faf66aa4dcb8")
 
 
 def tsv(path, fields, rows):
+    header = fields.split()
     with path.open("w", encoding="utf-8", newline="") as output:
         writer = csv.writer(output, delimiter="\t", lineterminator="\n")
-        writer.writerow(fields.split())
+        writer.writerow(header)
         for row in rows:
-            require(len(row) == len(fields.split()), f"Bad record: {row}")
+            if len(row) != len(header):
+                raise ValueError(f"Bad record: {row}")
             writer.writerow(row)
 
 
@@ -216,7 +218,8 @@ def scan(arch, sdk, paths, out, modules):
     rows = [(*row[:3], "defined-in-set", *row[4:]) if row[4] in defined and row[3] != "short-import" else row
             for row in candidates]
     prefix = "archive index member "
-    tsv(out / "archives.tsv", "archive sha256 objects imports unverified", libraries)
+    tsv(out / "archives.tsv", "arch archive sha256 objects imports unverified",
+        ((arch, *row) for row in libraries))
     tsv(out / "objects.tsv", prefix + "state detail", objects)
     tsv(out / "candidates.tsv", prefix + "kind symbol module entry", rows)
     tsv(out / "strings.tsv", prefix + "kind literal providers", strings)
