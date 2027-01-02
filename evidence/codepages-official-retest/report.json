@@ -1,0 +1,23 @@
+{
+  "assembly": "System.Text.Encoding.CodePages.Tests",
+  "configuration": "linux-x64 Release, invariant globalization false; original Microsoft official SingleFileTestRunner and assertions; upstream descriptors and test infrastructure metadata roots; no synthetic passes",
+  "reference": {
+    "discovered": 1265,
+    "counts": {
+      "Pass": 1262,
+      "Skip": 3
+    }
+  },
+  "native": {
+    "discovered": 1265,
+    "counts": {
+      "Skip": 3,
+      "Pass": 1262
+    }
+  },
+  "method_multiplicity_status_match": true,
+  "display_name_status_match": true,
+  "skip_message_match": true,
+  "previous_export_blocker": "EventSource.GetSources, since implemented",
+  "counted": true
+}
