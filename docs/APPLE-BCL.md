@@ -184,10 +184,13 @@ ILDiet 与代码生成在选择映射和日历实现时，统一处理内部平�
 | [编码与异常](../evaluation/ApplePal/FileContents.cs) | macOS arm64 原生程序和关闭 ILDiet 的 macOS x64 在 Rosetta 下均与 CoreCLR 一致。覆盖 UTF-8、两种端序的 UTF-16 和 UTF-32、默认无 BOM 写入、嵌入空字符、截断序列、空文件、目录误用、缺失文件与父目录 |
 | 应用内文件和时间戳 | macOS 与 Mac Catalyst arm64 的系统、Mbed TLS 两种构建及 iOS 27.2 arm64 模拟器安装应用的 Mbed TLS 构建均通过两种 GC。在临时目录检查路径、内容、路径及句柄时间戳和清理 |
 | 异步和链接 | macOS arm64 的 [AsyncFiles](../evaluation/AsyncFiles) 和 [UnixLinks](../evaluation/UnixLinks) 逐行匹配 CoreCLR。覆盖异步流、随机读写、取消、硬链接、符号链接、失效链接和清理 |
+| [复制和覆盖](../evaluation/ApplePal/FileContents.cs) | 在临时目录使用中文路径，检查同名拒绝、保留旧内容、覆盖与截断。macOS 10.9 x86_64 目标经 Rosetta 及 iOS 27.2 arm64 模拟器安装应用各跑两种 GC，均通过。iOS 4.0 ARMv6、7.0 ARMv7 和 ARM64 完成链接，未运行 |
 | [文件监听](../evaluation/ApplePal/README.md#文件与监听) | macOS 和 Mac Catalyst arm64 每端两种 GC 各 3 轮，均通过超时恢复、创建、修改、重命名和删除。iOS 27.2 模拟器应用在两种 GC 下均按预期拒绝构造 FileSystemWatcher |
 | 旧系统与公共代码 | macOS 10.9 部署、10.13 SDK 的 i386 和 x86_64 用精简 I/O PAL 链接编码与异常测试，后者在 Rosetta 上两种 GC 均通过。Windows x64、Linux x64 和 Android arm64 的相同 IL 在官方包上完成 C++ 导出，核对保留原有 File 路径，未在这三个系统运行 |
 
 未申请额外文件权限，未验证跨应用容器、iCloud 或文件提供器。旧 SDK 的精简包需要 `--with-io`。
+
+原版 CoreLib 的 `File.Copy` 会先尝试 `clonefile`，导致 iPhoneOS 4.0 和 9.3 SDK 无法链接。现在仅对 Apple 目标的框架 CoreLib 使用[部署版本检查](../runtime/core/platform/posix/dn2cpp_setattrlist.cpp)。若 SDK 没有声明或目标早于 macOS 10.12、iOS / tvOS 10、watchOS 3，返回 `ENOTSUP`，由 CoreLib 重试 `SystemNative_CopyFile`。三个旧 iOS 应用和 macOS 10.9 目标的镜像均不依赖 `clonefile`，现代 iOS 模拟器保留该导入。使用相同的运行时辅助程序集复核 Windows x64、Linux x64、Android arm64 的复制和编码用例，改动前后各目标生成的 C++ 和头文件逐字节相同。
 
 文件监听复测时将预先写好的文件与新建文件分开。CoreCLR 的三次对照均观察到准备文件的创建通知被重放，因此超时用例先按待创建的文件名过滤。收紧通知顺序、修改文件名和重命名旧名称的检查后，CoreCLR 连续 10 次、macOS 与 Mac Catalyst arm64 原生应用各 6 次通过。
 

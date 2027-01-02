@@ -2,6 +2,27 @@ using System.Text;
 
 internal static partial class Program
 {
+    private static void CopyFiles()
+    {
+        string folder = Directory.CreateTempSubdirectory("wind-copy-").FullName;
+        try
+        {
+            string source = Path.Combine(folder, "源.bin");
+            string copy = source + ".copy";
+            byte[] data = [0, 255, 1, 2, 127];
+            File.WriteAllBytes(source, data);
+            File.Copy(source, copy);
+            File.WriteAllBytes(source, [42]);
+            try { File.Copy(source, copy); throw new InvalidOperationException("existing file accepted"); }
+            catch (IOException) { }
+            Check(File.ReadAllBytes(copy).AsSpan().SequenceEqual(data), "non-overwriting copy");
+            File.Copy(source, copy, overwrite: true);
+            Check(File.ReadAllBytes(copy) is [42] && File.ReadAllBytes(source) is [42], "overwrite and truncate");
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+        Console.WriteLine("PASS file copy collision overwrite truncate");
+    }
+
     private static void FileContents()
     {
         string folder = Directory.CreateTempSubdirectory("wind-file-").FullName;

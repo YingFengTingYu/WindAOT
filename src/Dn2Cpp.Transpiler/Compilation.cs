@@ -7246,6 +7246,11 @@ internal sealed partial class Compilation
         // fields and the size_t/options widths, in the POSIX bridge.
         if (moduleName == "libc" && entryPoint is "setattrlist" or "fsetattrlist")
             entryPoint = "dn2cpp_" + entryPoint;
+        // Only CoreLib's optional file-copy optimization can treat ENOTSUP
+        // as a request to retry using the ordinary System.Native copy path.
+        if (moduleName == "libc" && entryPoint == "clonefile" && module.Owner.TargetsApple &&
+            module.IsTargetFramework && module.AssemblyName == "System.Private.CoreLib")
+            entryPoint = "dn2cpp_clonefile";
 
         // Per-parameter / return [MarshalAs(UnmanagedType.*)] overrides. The
         // marshalling-descriptor blob's first byte is the UnmanagedType; the Parameter's

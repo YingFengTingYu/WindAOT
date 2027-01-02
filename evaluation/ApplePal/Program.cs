@@ -263,6 +263,7 @@ internal static partial class Program
             Synchronization();
             Files();
             FileContents();
+            CopyFiles();
             if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsMacCatalyst())
             {
 #pragma warning disable CA1416 // The mobile watcher assembly rejects construction.
