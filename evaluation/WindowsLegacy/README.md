@@ -149,7 +149,8 @@ on the guest's own temporary volume. It runs with `DN2CPP_GC_INCREMENTAL` set
 to 0 and 1 and preserves separate logs and a result file with OS version, CPU,
 elapsed times and exit codes. Re-run collect after pending cases finish.
 Collection checks the staged hashes, image names, run modes and OS. The
-profiles are XP x86 SP3 (`xp`), Vista x64 SP2 build 6002 (`vista`),
+profiles are XP x86 SP3 (`xp`), XP Professional x64 SP2 build 3790 (`xp64`),
+Vista x64 SP2 build 6002 (`vista`),
 Windows 7 x64 SP1 (`win7`) and Windows 8 x64
 (`win8`). The launcher queries RtlGetVersion. Rebuild it before testing
 Windows 8 because GetVersionEx in an unmanifested executable can also

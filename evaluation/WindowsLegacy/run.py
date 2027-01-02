@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 EVAL = HERE.parent
 SYSTEMS = {
     "xp": "5.1.2600 sp=3 arch=0",
+    "xp64": "5.2.3790 sp=2 arch=9",
     "vista": "6.0.6002 sp=2 arch=9",
     "win7": "6.1.7601 sp=1 arch=9",
     "win8": "6.2.9200 sp=0 arch=9",
@@ -298,7 +299,7 @@ def build_all(args):
 def classify(case, system, codes, expected, base):
     if case == "Exceptions" and codes == [42, 42]:
         return "server-gc-prerequisite"
-    if case == "SyncFileCancellation" and system.startswith("version=5.1.") and codes == [77, 77]:
+    if case == "SyncFileCancellation" and system.startswith(("version=5.1.", "version=5.2.")) and codes == [77, 77]:
         for mode in (0, 1):
             log = base.with_suffix(f".{mode}.log").read_bytes()
             if not all(word in log for word in (b"read unsupported:", b"write unsupported:")):
@@ -406,7 +407,7 @@ def guest(args):
             system = lines[0]
             if records("version") != [system] or args.system and system != "version=" + SYSTEMS[args.system]:
                 raise ValueError(f"Unexpected guest for {name}: {system}")
-            if system.startswith(("version=6.0.", "version=6.2.")) and records("version-api") != ["version-api=RtlGetVersion"]:
+            if system.startswith(("version=5.2.", "version=6.0.", "version=6.2.")) and records("version-api") != ["version-api=RtlGetVersion"]:
                 raise ValueError("Ambiguous Windows result. Rebuild Guest.cpp and repeat the run.")
             pages = records("ansi-code-page")
             if pages and (len(pages) != 1 or not re.fullmatch(r"ansi-code-page=[1-9]\d{0,4}", pages[0])):

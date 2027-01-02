@@ -66,6 +66,8 @@ class GuestTests(unittest.TestCase):
         self.assertEqual(run.classify(*args), "failed")
         self.logs(both, both)
         self.assertEqual(run.classify(*args), "unsupported")
+        self.assertEqual(run.classify(args[0], "version=" + run.SYSTEMS["xp64"], *args[2:]), "unsupported")
+        self.assertEqual(run.classify(args[0], "version=" + run.SYSTEMS["vista"], *args[2:]), "failed")
         self.assertEqual(run.classify(args[0], "version=" + run.SYSTEMS["win7"], *args[2:]), "failed")
 
     def test_unicode_control_requires_an_exact_match_and_recorded_code_page(self):
@@ -144,8 +146,14 @@ class GuestTests(unittest.TestCase):
         receipt.write_text(header + runs, encoding="ascii")
         self.assertEqual(run.guest(args), 0)
 
+    def test_xp64_guest_requires_native_version_and_x64_sp2(self):
+        self.check_x64_sp2("xp64", "5.2.3790")
+
     def test_vista_guest_requires_native_version_and_x64_sp2(self):
-        args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None, system="vista")
+        self.check_x64_sp2("vista", "6.0.6002")
+
+    def check_x64_sp2(self, system, version):
+        args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None, system=system)
         (self.root / "images").mkdir()
         image = self.root / "images" / "Probe.exe"
         image.write_bytes(b"fixture")
@@ -155,9 +163,10 @@ class GuestTests(unittest.TestCase):
         args.action = "collect"
         self.logs("", "")
         receipt = self.base.with_suffix(".result")
-        full = ("version=6.0.6002 sp=2 arch=9\nversion-api=RtlGetVersion\nimage=Probe.exe\n"
+        full = (f"version={version} sp=2 arch=9\nversion-api=RtlGetVersion\nimage=Probe.exe\n"
                 "gc=0 exit=0 ms=2\ngc=1 exit=0 ms=3\n")
-        for invalid in (full.replace("6002", "6001"), full.replace("sp=2", "sp=1"),
+        for invalid in (full.replace(version, "6.0.6001"), full.replace("sp=2", "sp=1"),
+                        full.replace("version-api=RtlGetVersion\n", ""),
                         full.replace("arch=9", "arch=0"), full.replace("RtlGetVersion", "GetVersionExW")):
             receipt.write_text(invalid, encoding="ascii")
             with self.assertRaises(ValueError):
