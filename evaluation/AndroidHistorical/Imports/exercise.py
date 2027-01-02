@@ -47,7 +47,9 @@ def run(source, ndk, reader, out):
     expect("unknown", [], False, [*base, "libapplication.so"])
     expect("provider", [Import("dladdr", "GLOBAL", "LIBC", "libc.so")], False)
     version = expect("version", [Import("__aeabi_memcpy", "GLOBAL", "LIBC_N", "libc.so")], False)["strong"][0]
-    require(version["status"] == "version-mismatch" and version["firstDefault"] == 16
+    # The complete Windows r16b archive includes API 14 and 15 stubs too.
+    # __aeabi_memcpy is already present there without a version.
+    require(version["status"] == "version-mismatch" and version["firstDefault"] == min(levels)
             and version["firstExact"] == 24, "Unversioned and versioned exports conflated")
     expect("unversioned", [Import("__aeabi_memcpy", "GLOBAL")], True)
     expect("no-provider", [Import("__android_log_write", "GLOBAL")], False)

@@ -1,4 +1,13 @@
-# Check a Legacy Android library against r16b
+# Check Android library imports against NDK stubs
+
+The default layout is r16b. Pass `--unified` for a single installed LLVM sysroot
+from NDK r22 or later. The check uses the selected ABI's target triple, requires
+an exact API directory and checks the CRT note and LOAD alignment with the
+corresponding modern ELF rules. The [multi-ABI probe](../../AndroidBcl/README.md)
+uses the same symbol and version resolver. A successful direct import check
+does not cover dynamic lookups or the permissions of an installed APK.
+
+## Legacy layout
 
 Inspect a single self-contained shared library from the APK's `lib/<abi>/`
 directory. The check reads the image and the installed NDK stubs. It never

@@ -1,4 +1,4 @@
-"""Compare one legacy Android shared library's direct imports to installed NDK r16b stubs."""
+"""Compare an Android library's direct imports to r16b or unified NDK stubs."""
 import argparse
 from dataclasses import asdict, dataclass
 import os
@@ -14,6 +14,13 @@ from Toolchain.run import ROOT, TARGETS, digest, require, save
 CHECK = ROOT / "src/WindAOT/templates/CheckElf.cmake"
 REVISION = "16.1.4479499"
 LOOKUPS = {"dlopen", "android_dlopen_ext", "dlsym", "dlvsym"}
+TRIPLES = {
+    "armeabi-v7a": "arm-linux-androideabi", "arm64-v8a": "aarch64-linux-android",
+    "x86": "i686-linux-android", "x86_64": "x86_64-linux-android",
+    "riscv64": "riscv64-linux-android",
+}
+ELF = {abi: (cpu, width, machine) for abi, (cpu, _, width, machine) in TARGETS.items()}
+ELF["riscv64"] = ("riscv64", 8, 243)
 
 
 @dataclass(frozen=True)
@@ -100,7 +107,7 @@ def imports(text):
 def exports(reader, path, abi):
     with path.open("rb") as stream:
         header = stream.read(20)
-    _, _, width, machine = TARGETS[abi]
+    _, width, machine = ELF[abi]
     require(header[:7] == b"\x7fELF" + bytes([width // 4, 1, 1]) and
             struct.unpack_from("<HH", header, 16) == (3, machine), f"Wrong stub architecture: {path}")
     text = output(reader, "-W", "-d", "--dyn-syms", path)
@@ -125,12 +132,29 @@ def catalog(ndk, reader, abi, api, needed):
             f"Expected NDK {REVISION}")
     arch = {"armeabi": "arm", "armeabi-v7a": "arm", "arm64-v8a": "arm64"}.get(abi, abi)
     lib = "lib64" if arch in ("x86_64", "mips64") else "lib"
+    folders = [(int(p.name[8:]), p / f"arch-{arch}" / "usr" / lib)
+               for p in sorted((ndk / "platforms").glob("android-[0-9][0-9]"))]
+    return inspect_folders(ndk, reader, abi, api, needed, folders)
+
+
+def unified_catalog(ndk, reader, abi, api, needed):
+    require(abi in TRIPLES, f"No unified NDK triple for {abi}")
+    revision = re.search(r"^Pkg\.Revision\s*=\s*(\d+\.\d+\.\d+)\s*$",
+                         (ndk / "source.properties").read_text(), re.M)
+    require(revision and int(revision[1].split(".")[0]) >= 22, "Expected NDK r22 or newer")
+    prebuilt = ndk / "toolchains" / "llvm" / "prebuilt"
+    roots = list(prebuilt.glob("*/sysroot/usr/lib/" + TRIPLES[abi]))
+    require(len(roots) == 1, f"Expected one installed sysroot for {abi}")
+    folders = [(int(p.name), p) for p in roots[0].iterdir() if p.name.isdecimal()]
+    levels, stubs = inspect_folders(ndk, reader, abi, api, needed, sorted(folders))
+    return revision[1], levels, stubs
+
+
+def inspect_folders(ndk, reader, abi, api, needed, folders):
     levels, stubs = {}, {}
-    for platform in sorted((ndk / "platforms").glob("android-[0-9][0-9]")):
-        folder = platform / f"arch-{arch}" / "usr" / lib
+    for level, folder in folders:
         if not folder.is_dir():
             continue
-        level = int(platform.name[8:])
         paths = {p.name: p for p in folder.glob("*.so")}
         require("libc.so" in paths, f"Missing Bionic stubs: {folder}")
         levels[level], stubs[level] = {}, {}
@@ -178,18 +202,24 @@ def resolve(levels, needed, requirements, api):
                 dynamicLookupImports=sorted({item.name for item in requirements} & LOOKUPS))
 
 
-def verify(image, ndk, reader, abi, api):
+def verify(image, ndk, reader, abi, api, unified=False):
+    require(abi in (TRIPLES if unified else TARGETS), "Unsupported ABI for the selected NDK layout")
     before = digest(image)
     checked = output("cmake", f"-DWINDAOT_IMAGE={image}", f"-DWINDAOT_READELF={reader}",
-                     "-DWINDAOT_PLATFORM=android", "-DLEGACY=ON", f"-DWINDAOT_CPU={TARGETS[abi][0]}",
+                     "-DWINDAOT_PLATFORM=android", "-DLEGACY=" + ("OFF" if unified else "ON"),
+                     f"-DWINDAOT_CPU={ELF[abi][0]}",
                      f"-DWINDAOT_ABI={abi}", f"-DWINDAOT_MIN_OS={api}", "-P", CHECK)
     text = output(reader, "-W", "-d", "--dyn-syms", "-V", image)
     if "(VERNEED)" in text:
         text += "\n" + output(reader, "-W", "-x", ".gnu.version", image)
     needed, requirements = imports(text)
-    levels, stubs = catalog(ndk, reader, abi, api, needed)
+    if unified:
+        revision, levels, stubs = unified_catalog(ndk, reader, abi, api, needed)
+    else:
+        revision = REVISION
+        levels, stubs = catalog(ndk, reader, abi, api, needed)
     require(before == digest(image), "Image changed during inspection")
-    return dict(abi=abi, api=api, image=image.name, sha256=before, ndk=REVISION, stubs=stubs,
+    return dict(abi=abi, api=api, image=image.name, sha256=before, ndk=revision, stubs=stubs,
                 elfCheck=checked.strip(), checkSha256=digest(CHECK), readerSha256=digest(reader),
                 **resolve(levels, needed, requirements, api))
 
@@ -199,11 +229,13 @@ def main():
     parser.add_argument("--image", required=True, type=Path)
     parser.add_argument("--ndk", required=True, type=Path)
     parser.add_argument("--llvm-readelf", required=True, type=Path)
-    parser.add_argument("--abi", required=True, choices=TARGETS)
+    parser.add_argument("--abi", required=True, choices=ELF)
+    parser.add_argument("--unified", action="store_true", help="Use the unified LLVM sysroot (r22+)")
     parser.add_argument("--api", required=True, type=int)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    report = verify(args.image.resolve(), args.ndk.resolve(), args.llvm_readelf.resolve(), args.abi, args.api)
+    report = verify(args.image.resolve(), args.ndk.resolve(), args.llvm_readelf.resolve(),
+                    args.abi, args.api, args.unified)
     save(args.out, report)
     for library, data in report["needed"].items():
         if not data["present"]:

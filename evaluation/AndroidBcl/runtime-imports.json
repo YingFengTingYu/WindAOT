@@ -1,0 +1,108 @@
+{
+  "api": 24,
+  "checkSha256": "ab3055c8e0d8bed16f63e20400bd5ce1dabd09c8910eef853c7e74507309dd78",
+  "readerSha256": "cf388203d30c2b5aa5cb3b274d128ed76c54aeb6f075ab3c3431897abcaf8da3",
+  "images": {
+    "armeabi-v7a": {
+      "sha256": "695b3ce7288a9c54dcca1d878ebe339781dd2052ec1663989729b6aedec3a411",
+      "elf": "-- WindAOT ELF: Android armeabi-v7a, API 24, minimum LOAD alignment 4096, dependencies libdl.so;libm.so;libc.so",
+      "ndk": "27.3.13750724",
+      "stubs": {
+        "libdl.so": {
+          "path": "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/arm-linux-androideabi/24/libdl.so",
+          "sha256": "bc4c1f6ea63471d9e96a61c5ac303250ed0b0ada958883ac5240b8896edfdbdc"
+        },
+        "libm.so": {
+          "path": "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/arm-linux-androideabi/24/libm.so",
+          "sha256": "a3cea12397e1cf566385b47714e69d607581811be33725581aa38a65194bb448"
+        },
+        "libc.so": {
+          "path": "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/arm-linux-androideabi/24/libc.so",
+          "sha256": "4cfa5c96f4307eaea163613224429f8231d131ae8f3633bfdcf1c560e19f626b"
+        }
+      },
+      "strong": 204,
+      "weak": 2,
+      "unmatchedWeak": [
+        "__end__"
+      ],
+      "dynamicLookup": []
+    },
+    "arm64-v8a": {
+      "sha256": "932cf09560f636381c6a48b5566e1112c82058e90f406b82a13944ab6b636d7b",
+      "elf": "-- WindAOT ELF: Android arm64-v8a, API 24, minimum LOAD alignment 16384, dependencies libdl.so;libm.so;libc.so",
+      "ndk": "27.3.13750724",
+      "stubs": {
+        "libdl.so": {
+          "path": "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/24/libdl.so",
+          "sha256": "9ced2b2527f569adbc58d8a9cac2ea92ddace0fb3b9bbb90df5404c5ef6a4bc2"
+        },
+        "libm.so": {
+          "path": "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/24/libm.so",
+          "sha256": "1c143fc459bee1bde272afc0986118f44571e3e421a4ef3d10f3e4458f09f9ff"
+        },
+        "libc.so": {
+          "path": "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/24/libc.so",
+          "sha256": "7a2116784004c3ab86297243ae88dd47b231a944e11a758b5eee1c31116f47a3"
+        }
+      },
+      "strong": 202,
+      "weak": 3,
+      "unmatchedWeak": [
+        "__data_start",
+        "__end__"
+      ],
+      "dynamicLookup": []
+    },
+    "x86": {
+      "sha256": "e0c3cbb82bbef6b9be839215a6414a77f5a9345e4a8dce6b576dcbed0f231297",
+      "elf": "-- WindAOT ELF: Android x86, API 24, minimum LOAD alignment 4096, dependencies libdl.so;libm.so;libc.so",
+      "ndk": "27.3.13750724",
+      "stubs": {
+        "libdl.so": {
+          "path": "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/i686-linux-android/24/libdl.so",
+          "sha256": "0f187fb811a4c9cbeff7f0fcbdd4838b9beddbdc658830807c897c47c6d12e01"
+        },
+        "libm.so": {
+          "path": "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/i686-linux-android/24/libm.so",
+          "sha256": "8269a51ba603e4ea77c2af84a1e5a49a40e4c71ea6021eb9cc6dcca8c42997de"
+        },
+        "libc.so": {
+          "path": "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/i686-linux-android/24/libc.so",
+          "sha256": "9dea25874d86d4e3ec78e3d2e9d46ff2b79474ee01d7057f6d54108afdcd37bc"
+        }
+      },
+      "strong": 206,
+      "weak": 2,
+      "unmatchedWeak": [
+        "__end__"
+      ],
+      "dynamicLookup": []
+    },
+    "x86_64": {
+      "sha256": "8f79aa88e97772e99b5b04a7316d72cf441852e76a7b7094bd13545d5718183e",
+      "elf": "-- WindAOT ELF: Android x86_64, API 24, minimum LOAD alignment 16384, dependencies libdl.so;libm.so;libc.so",
+      "ndk": "27.3.13750724",
+      "stubs": {
+        "libdl.so": {
+          "path": "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/x86_64-linux-android/24/libdl.so",
+          "sha256": "1e5dac65145684463be0f34845aa3b9569b46553139d4fb06820fa36a1c706ec"
+        },
+        "libm.so": {
+          "path": "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/x86_64-linux-android/24/libm.so",
+          "sha256": "9092df31328ef65d852a962e611ce6f53df7d4e34080396ee346b218d1b69357"
+        },
+        "libc.so": {
+          "path": "toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/x86_64-linux-android/24/libc.so",
+          "sha256": "a4606f83f52f9a13c2b6b6cf7bf5bdd9dd2346722323c7b70e521d33e8e9b988"
+        }
+      },
+      "strong": 202,
+      "weak": 2,
+      "unmatchedWeak": [
+        "__end__"
+      ],
+      "dynamicLookup": []
+    }
+  }
+}
