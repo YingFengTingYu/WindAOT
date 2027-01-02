@@ -276,6 +276,15 @@ internal sealed partial class MethodCompiler
             case ("System.Threading.Interlocked", "MemoryBarrierProcessWide"):
                 Emit("dn2cpp_interlocked_membarrier_processwide();");
                 return true;
+            // CoreLib's .NET 11 bodies call themselves. Respect the directional
+            // ordering for direct calls and for generated reflection thunks.
+            case ("System.Threading.Volatile", "ReadBarrier" or "WriteBarrier")
+                when !sig.Header.IsInstance && sig.GenericParameterCount == 0
+                    && sig.ParameterTypes.Length == 0 && sig.ReturnType.IsVoid:
+                Emit(name == "ReadBarrier"
+                    ? "std::atomic_thread_fence(std::memory_order_acquire);"
+                    : "std::atomic_thread_fence(std::memory_order_release);");
+                return true;
             // Volatile.Read/Write(ref T): acquire load / release store via seq_cst
             // atomics. Integer/pointer overloads inline __atomic_load_n/store_n at the
             // element's storage width; float/double route through bit-cast helpers.

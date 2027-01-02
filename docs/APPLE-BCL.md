@@ -50,3 +50,9 @@ macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS�
 | watchOS 2.0 | 2.2 | armv7k、模拟器 i386 | 未运行 |
 
 均检查了 Mach-O 架构、部署版本、SDK、链和 TLS 导出、系统取熵及计时符号。未引用 `clock_gettime`。这里的独立原生库不要求托管 Apple 密码 PAL。完整应用依然需要匹配的该归档。
+
+## 定向官方用例
+
+[固定清单及复跑方法](../evaluation/ApplePal/README.md#官方用例对照)包含 18 个上游测试类、56 个展开后的用例。2027-01-02 的 macOS arm64 CoreCLR 及 WindAOT Release 均为 56 项通过、零错误、零失败、零跳过，两份 xUnit XML 的用例名称和结果逐项一致。覆盖集合、DNS 主机名、套接字句柄及关闭、HTTP 消息调用、认证异常、密码操作清零和元数据、HMAC 属性、时钟、日历、进程退出状态结构、文件事件参数及线程。仅验证命中的 API。例如退出状态结构的测试不启动进程，文件事件参数测试不监听文件。
+
+原先导出在 `System.Threading.Volatile.ReadBarrier` 中断。.NET 11 的 `ReadBarrier` 和 `WriteBarrier` 需由编译器实现。现在直接调用和反射调用都使用 C++11 acquire / release 栅栏。两种调用路径的官方检查通过。对 arm64 反射入口的目标文件反汇编确认分别为 `dmb ishld`、`dmb ish`。iOS 模拟器首次导出在 xUnit 的控制台颜色设置处停止，未计入上述通过数。
