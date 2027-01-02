@@ -6,6 +6,12 @@ raw files for that run. A declaration, a member of a static library,
 an import of a linked image and a call made at runtime are four
 different observations.
 
+Use the [managed import review](Managed.md) to interpret framework and
+adapter declarations and the [native source inventory](Native.md) to
+include conditional C/C++ paths and dynamic resolution sites. Both
+reviews apply to desktop framework defaults. Always inspect the final
+link for explicit binding or toolchain choices.
+
 ## Managed input
 
 ```powershell

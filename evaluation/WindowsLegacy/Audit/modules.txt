@@ -41,15 +41,18 @@ dinput8.dll
 dnsapi.dll
 dwmapi.dll
 dwrite.dll
+dxcore.dll
 dxgi.dll
 ext-ms-win-ntuser-dialogbox-l1-1-0.dll
 ext-ms-win-ntuser-windowstation-l1-1-0.dll
 gdi32.dll
+gdi32full.dll
 hid.dll
 httpapi.dll
 icu.dll
 imm32.dll
 iphlpapi.dll
+kernel.appcore.dll
 kernel32.dll
 kernelappcore.dll
 kernelbase.dll
@@ -72,6 +75,7 @@ psapi.dll
 rasapi32.dll
 rpcrt4.dll
 runtimeobject.dll
+sechost.dll
 secur32.dll
 setupapi.dll
 shcore.dll
@@ -85,6 +89,7 @@ userenv.dll
 uxtheme.dll
 version.dll
 websocket.dll
+windows.storage.dll
 winhttp.dll
 wininet.dll
 winmm.dll
