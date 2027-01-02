@@ -11085,21 +11085,22 @@ internal sealed partial class CppEmitter
             // scanned bytes.
             string root = !f.IsThreadStatic && f.Type.ContainsGcReferences() ? "DN2CPP_GC_STATIC_ROOT " : "";
             var data = o.BeginDataBlock();
-            bool appleThreadLocal = f.IsThreadStatic && TargetsApple;
-            if (appleThreadLocal)
+            bool keyedThreadLocal = f.IsThreadStatic && (TargetsApple ||
+                (_c.TargetsWindows && _c.WindowsAppModel == null));
+            if (keyedThreadLocal)
             {
-                // Older Darwin deployment targets lack native TLVs. An external
+                // Older Darwin targets and XP DLLs need keyed TLS. An external
                 // inline accessor gives all TUs the same slot identity, with an
                 // addressable lvalue for ldsflda and by-ref interop.
-                o.Header.AppendLine("#ifdef DN2CPP_PTHREAD_TLS");
+                o.Header.AppendLine("#ifdef DN2CPP_KEYED_TLS");
                 o.Header.AppendLine($"inline {t}& tls_{f.CppStaticName}() {{ using T = {t}; DN2CPP_LOCAL_THREAD_VALUE(T, value); return value; }}");
                 o.Header.AppendLine($"#define {f.CppStaticName} (tls_{f.CppStaticName}())");
                 o.Header.AppendLine("#else");
-                data.AppendLine("#ifndef DN2CPP_PTHREAD_TLS");
+                data.AppendLine("#ifndef DN2CPP_KEYED_TLS");
             }
             o.Header.AppendLine($"{storage}extern {t} {f.CppStaticName};");
             data.AppendLine($"{root}DN2CPP_MAYBE_UNUSED {storage}{t} {f.CppStaticName} = {StaticInitialValue(f, t)};");
-            if (appleThreadLocal)
+            if (keyedThreadLocal)
             {
                 o.Header.AppendLine("#endif");
                 data.AppendLine("#endif");

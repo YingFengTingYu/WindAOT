@@ -5185,7 +5185,7 @@ struct Dn2CppShadowStack
     int32_t cap;          // allocated capacity (0 if allocation failed: count-only mode)
     Dn2CppShadowEntry* frames; // never GC-scanned, malloc-managed
 };
-#ifdef DN2CPP_PTHREAD_TLS
+#ifdef DN2CPP_KEYED_TLS
 inline Dn2CppShadowStack*& dn2cpp_shadow_slot()
 {
     DN2CPP_LOCAL_THREAD_VALUE(Dn2CppShadowStack*, slot);

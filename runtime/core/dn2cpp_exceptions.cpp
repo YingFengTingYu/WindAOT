@@ -257,7 +257,7 @@ static constexpr int32_t kExcTraceMax = 64;
 // every platform anyway.
 static constexpr int32_t kShadowStackCap = 1024;
 
-#ifndef DN2CPP_PTHREAD_TLS
+#ifndef DN2CPP_KEYED_TLS
 DN2CPP_CONSTINIT thread_local Dn2CppShadowStack* dn2cpp_shadow_tls = nullptr;
 #endif
 

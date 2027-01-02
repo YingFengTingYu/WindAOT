@@ -184,7 +184,7 @@ internal sealed class ConsoleBackend : IEmitBackend
                 // A module initializer can call back into the same image.
                 DN2CPP_LOCAL_THREAD_VALUE(bool, starting);
                 if (starting) return;
-                static const bool ready = [&]() {
+                auto initialize = [&]() {
                     starting = true;
                     try {
                         dn2cpp_initialize_image();
@@ -194,8 +194,14 @@ internal sealed class ConsoleBackend : IEmitBackend
         EmitHostFailure(sb, "        ");
         sb.AppendLine("        starting = false;");
         sb.AppendLine("        return true;");
-        sb.AppendLine("    }();");
+        sb.AppendLine("    };");
+        sb.AppendLine("#ifdef DN2CPP_WIN32_DLL_TLS");
+        sb.AppendLine("    static std::once_flag once;");
+        sb.AppendLine("    std::call_once(once, initialize);");
+        sb.AppendLine("#else");
+        sb.AppendLine("    static const bool ready = initialize();");
         sb.AppendLine("    (void)ready;");
+        sb.AppendLine("#endif");
         sb.AppendLine("}");
     }
 

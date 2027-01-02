@@ -1,12 +1,15 @@
 #pragma once
 
 // Use native C++11 TLS whenever the target supports it. Older Darwin targets
-// have pthread keys but no TLV image support (including ARMv7 before iOS 9).
+// lack TLV image support. XP doesn't allocate static TLS in LoadLibrary DLLs.
 // Give each declaration its own addressable object even when types coincide.
-#ifdef DN2CPP_PTHREAD_TLS
+#if defined(DN2CPP_PTHREAD_TLS) || defined(DN2CPP_WIN32_DLL_TLS)
+#define DN2CPP_KEYED_TLS
 #include <cstdlib>
 #include <new>
+#ifdef DN2CPP_PTHREAD_TLS
 #include <pthread.h>
+#endif
 #include <type_traits>
 
 namespace dn2cpp_tls
@@ -24,7 +27,7 @@ struct Value : Slot
     T data{};
 };
 
-// A single key per image. Per-slot keys exhaust PTHREAD_KEYS_MAX in large
+// A single key per image. Per-slot keys exhaust platform limits in large
 // assemblies and their destructors have no guaranteed order. A foreign GC
 // registration guard must still see the original scalar slots when it releases
 // pinned roots, even if those slots were populated after registration.
@@ -33,6 +36,10 @@ struct State
     Slot* owners = nullptr;
     Slot* plain = nullptr;
 
+#ifdef DN2CPP_WIN32_DLL_TLS
+    static State* lookup();
+    static void bind(State* state);
+#else
     static pthread_key_t key()
     {
         static const pthread_key_t index = [] {
@@ -47,6 +54,9 @@ struct State
     {
         if (pthread_setspecific(key(), state) != 0) std::abort();
     }
+
+    static State* lookup() { return static_cast<State*>(pthread_getspecific(key())); }
+#endif
 
     static void drain(Slot*& head)
     {
@@ -72,7 +82,7 @@ struct State
 
     static State& current()
     {
-        State* state = static_cast<State*>(pthread_getspecific(key()));
+        State* state = lookup();
         if (!state)
         {
             state = new (std::nothrow) State;

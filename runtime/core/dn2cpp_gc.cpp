@@ -3559,14 +3559,22 @@ int32_t dn2cpp_current_processor_id()
     // A stable per-thread round-robin id in [0, hardware_concurrency) — callers
     // (SharedArrayPoolPartitions) use it only as a partition-spreading hint.
     static std::atomic<uint32_t> next{0};
-#if defined(__APPLE__)
-    static const uint32_t ncpu = static_cast<uint32_t>(dn2cpp_environment_processor_count());
-#else
-    static const uint32_t ncpu = std::max(1u, std::thread::hardware_concurrency());
-#endif
     struct ProcessorId
     {
-        int32_t value = static_cast<int32_t>(next.fetch_add(1, std::memory_order_relaxed) % ncpu);
+        int32_t value;
+        // An explicit constructor keeps v141 from looking up the enclosing
+        // function's locals in the TLS slot template at instantiation time.
+        ProcessorId()
+        {
+#if defined(__APPLE__)
+            static const uint32_t ncpu = static_cast<uint32_t>(dn2cpp_environment_processor_count());
+#elif defined(DN2CPP_WIN32_DLL_TLS)
+            const uint32_t ncpu = std::max(1u, std::thread::hardware_concurrency());
+#else
+            static const uint32_t ncpu = std::max(1u, std::thread::hardware_concurrency());
+#endif
+            value = static_cast<int32_t>(next.fetch_add(1, std::memory_order_relaxed) % ncpu);
+        }
     };
     DN2CPP_LOCAL_THREAD_VALUE(ProcessorId, id);
     return id.value;

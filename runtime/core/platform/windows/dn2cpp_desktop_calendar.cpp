@@ -1,4 +1,5 @@
 #include "dn2cpp_xp_locale.h"
+#include "../../dn2cpp_thread_local.h"
 #include <cstring>
 
 #if !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0601
@@ -112,24 +113,23 @@ using DateCallback = BOOL (CALLBACK*)(LPWSTR, CALID, LPWSTR, LPARAM);
 using TimeCallback = BOOL (CALLBACK*)(LPWSTR, LPARAM);
 template<class T> struct Enumeration
 {
-    static thread_local Enumeration* current;
+    DN2CPP_THREAD_SLOT(Enumeration*, current)
     Enumeration* previous;
     T callback;
     LPARAM context;
-    Enumeration(T fn, LPARAM arg) : previous(current), callback(fn), context(arg) { current = this; }
-    ~Enumeration() { current = previous; }
+    Enumeration(T fn, LPARAM arg) : previous(current()), callback(fn), context(arg) { current() = this; }
+    ~Enumeration() { current() = previous; }
 };
-template<class T> thread_local Enumeration<T>* Enumeration<T>::current = nullptr;
 
 BOOL CALLBACK on_date(LPWSTR value, CALID id)
 {
-    auto* state = Enumeration<DateCallback>::current;
+    auto* state = Enumeration<DateCallback>::current();
     return state->callback(value, id, nullptr, state->context);
 }
 
 BOOL CALLBACK on_time(LPWSTR value)
 {
-    auto* state = Enumeration<TimeCallback>::current;
+    auto* state = Enumeration<TimeCallback>::current();
     return state->callback(value, state->context);
 }
 

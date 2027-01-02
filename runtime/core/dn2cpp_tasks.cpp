@@ -6230,7 +6230,13 @@ int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority)
 // ApartmentState values are STA=0, MTA=1 and Unknown=2. Only cache
 // apartments owned by this runtime. A native caller can change its own
 // apartment between entries into a shared library.
+#ifdef DN2CPP_WIN32_DLL_TLS
+struct OwnedApartment { int32_t value = 2; };
+DN2CPP_THREAD_SLOT(OwnedApartment, owned_apartment)
+#define t_owned_apartment (owned_apartment().value)
+#else
 static thread_local int32_t t_owned_apartment = 2;
+#endif
 
 static int32_t dn2cpp_current_apartment()
 {

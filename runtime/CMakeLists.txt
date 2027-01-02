@@ -591,6 +591,11 @@ if(MSVC AND WINDAOT_MIN_OS AND NOT WINDOWS_STORE AND NOT WIND_WINDOWS_MODEL)
         set(_desktop_crt MD)
     endif()
     set(_desktop_variant "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}/${WINDAOT_MIN_OS}/${_desktop_crt}")
+    if(DN2CPP_SHARED AND WINDAOT_MIN_OS VERSION_LESS "6.0")
+        # An XP LoadLibrary DLL needs a different TLS ABI from an EXE.
+        set(_dn2cpp_win32_dll_tls ON)
+        string(APPEND _desktop_variant "/dynamic-tls")
+    endif()
 endif()
 if(DN2CPP_RUNTIME_EXPORT)
     set(_dn2cpp_explicit_runtime ON)
@@ -604,7 +609,7 @@ if(DN2CPP_RUNTIME_EXPORT)
     include("${DN2CPP_RUNTIME_EXPORT}")
     if(_desktop_variant)
         get_property(_desktop_import TARGET dn2cpp::dn2cpp_runtime PROPERTY DN2CPP_WINDOWS_DESKTOP)
-        if(_desktop_import AND NOT _desktop_import STREQUAL _desktop_variant)
+        if((_desktop_import OR _dn2cpp_win32_dll_tls) AND NOT _desktop_import STREQUAL _desktop_variant)
             message(FATAL_ERROR "Imported Windows runtime ${_desktop_import} differs from ${_desktop_variant}. Build a matching runtime or omit DN2CPP_RUNTIME_EXPORT.")
         endif()
     endif()
@@ -775,6 +780,10 @@ else()
             # USE_SPIN_LOCK keeps the allocator lock, which threads still share for
             # refills, from becoming a pthread mutex.
             target_compile_definitions(dn2cpp_gc PUBLIC THREAD_LOCAL_ALLOC PRIVATE USE_SPIN_LOCK)
+            if(_dn2cpp_win32_dll_tls)
+                # Select the collector's existing TlsAlloc backend as well.
+                target_compile_definitions(dn2cpp_gc PRIVATE USE_WIN32_SPECIFIC)
+            endif()
             if(CMAKE_SYSTEM_NAME STREQUAL "Windows" AND NOT WINDOWS_STORE AND NOT WIND_WINDOWS_MODEL)
                 # Enable the measured size classes only in desktop Unity builds.
                 # gc_tiny_fl.h also checks the compiler target and block size.
@@ -1314,6 +1323,12 @@ else()
         ${DN2CPP_CA_BUNDLE_SRC})
     if(APPLE AND NOT DN2CPP_HAS_APPLE_THREAD_LOCAL)
         target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_PTHREAD_TLS)
+    endif()
+    if(_dn2cpp_win32_dll_tls)
+        # MSVC also accesses static TLS for its local static initialization
+        # epoch. The generated image initializer uses an explicit once flag.
+        target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_WIN32_DLL_TLS)
+        target_compile_options(dn2cpp_runtime PUBLIC "$<$<COMPILE_LANGUAGE:CXX>:/Zc:threadSafeInit->")
     endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "musl")
         # musl does not define a public libc macro; publish the verified export
