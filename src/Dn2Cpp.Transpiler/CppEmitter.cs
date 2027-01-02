@@ -9822,6 +9822,8 @@ internal sealed partial class CppEmitter
             if (pinv.EntryPoint == "CreateFileW" && ret == "intptr_t" &&
                 ps is ["void*", "int32_t", "int32_t", "void*", "int32_t", "int32_t", "intptr_t"])
                 return "windaot_CreateFileW";
+            if (pinv.EntryPoint == "CloseHandle" && ret == "int32_t" && ps is ["intptr_t"])
+                return "windaot_CloseHandle";
             if (model == "uwp") return null;
             // 8.x app partitions predate the UWP file surface. The adapters
             // use CreateFile2 and preserve the handle used for enumeration.
@@ -9829,7 +9831,7 @@ internal sealed partial class CppEmitter
             {
                 "GetCPInfo" when model is "phone80" or "phone81" =>
                     ret == "int32_t" && ps is ["uint32_t", "void*"],
-                "CloseHandle" or "GetFileType" => ret == "int32_t" && ps is ["intptr_t"],
+                "GetFileType" => ret == "int32_t" && ps is ["intptr_t"],
                 "GetFullPathNameW" => ret == "uint32_t" && ps is ["void*", "uint32_t", "void*", "intptr_t"],
                 "GetLongPathNameW" => ret == "uint32_t" && ps is ["void*", "void*", "uint32_t"],
                 "SetThreadErrorMode" => ret == "int32_t" && ps is ["uint32_t", "void*"],

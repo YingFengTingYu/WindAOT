@@ -64,9 +64,11 @@ function(wind_windows_host target)
              "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsRuntime.cpp"
              "${CMAKE_BINARY_DIR}/WindowsImports.cpp"
              "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../WindowsBindings.cpp")
-    # Keep file imports and the 8.x directory registry out of binaries
+    # Keep file imports and the directory registry out of binaries
     # whose CoreLib closure does not need them.
-    target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsFiles.cpp")
+    target_sources(dn2cpp_runtime PRIVATE
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsFiles.cpp"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsDirectories.cpp")
     if(NOT WIND_WINDOWS_MODEL STREQUAL "uwp")
         list(APPEND host "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyCrt.cpp")
         target_sources(dn2cpp_runtime PRIVATE

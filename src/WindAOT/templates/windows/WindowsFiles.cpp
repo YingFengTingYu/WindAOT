@@ -1,9 +1,6 @@
 // Windows app adapters for the private P/Invokes used by the pinned CoreLib.
 // Keep real Windows handles throughout, including the directory scan cursor.
-#include <windows.h>
-#ifdef DN2CPP_LEGACY_WINDOWS
-#include "LegacyFiles.h"
-#endif
+#include "WindowsDirectories.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -97,7 +94,35 @@ NTSTATUS lastFailure()
     return static_cast<NTSTATUS>(0xc0070000u | error);
 }
 
-NTSTATUS openChild(const ObjectAttributes& parent, DWORD access, DWORD share, HANDLE& child)
+#ifndef DN2CPP_LEGACY_WINDOWS
+// An app can list a directory without being allowed to resolve its full
+// normalized name. Recheck the original path against the live directory
+// handle before using it. Refuse a stale alias or an unverifiable identity.
+struct ParentCheck
+{
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    ~ParentCheck() { if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
+
+    bool matches(HANDLE parent, const wchar_t* path)
+    {
+        FILE_ID_INFO expected{}, actual{};
+        if (!GetFileInformationByHandleEx(parent, FileIdInfo, &expected, sizeof(expected))) return false;
+        CREATEFILE2_EXTENDED_PARAMETERS args{};
+        args.dwSize = sizeof(args);
+        args.dwFileFlags = FILE_FLAG_BACKUP_SEMANTICS;
+        // Keep the checked directory open without delete sharing while
+        // opening the child. Do not extend the lifetime of the scan.
+        handle = CreateFile2(path, FILE_LIST_DIRECTORY | SYNCHRONIZE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, OPEN_EXISTING, &args);
+        return handle != INVALID_HANDLE_VALUE &&
+            GetFileInformationByHandleEx(handle, FileIdInfo, &actual, sizeof(actual)) &&
+            expected.VolumeSerialNumber == actual.VolumeSerialNumber &&
+            !memcmp(&expected.FileId, &actual.FileId, sizeof(actual.FileId));
+    }
+};
+#endif
+
+NTSTATUS openChild(const ObjectAttributes& parent, DWORD access, DWORD share, HANDLE& child, bool recorded)
 {
     UnicodeString name;
     memcpy(&name, parent.name, sizeof(name));
@@ -114,11 +139,12 @@ NTSTATUS openChild(const ObjectAttributes& parent, DWORD access, DWORD share, HA
     DWORD length;
     for (;;)
     {
-#ifdef DN2CPP_LEGACY_WINDOWS
-        length = wind_directory_path(parent.root, path, capacity);
-#else
-        length = GetFinalPathNameByHandleW(parent.root, path, capacity, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+#ifndef DN2CPP_LEGACY_WINDOWS
+        if (!recorded)
+            length = GetFinalPathNameByHandleW(parent.root, path, capacity, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+        else
 #endif
+            length = wind_directory_path(parent.root, path, capacity);
         if (!length) return lastFailure();
         if (length >= 32768 || length + count + 2 > 32768) return File_NAME_TOO_LONG;
         if (length + count + 2 <= capacity) break;
@@ -127,6 +153,10 @@ NTSTATUS openChild(const ObjectAttributes& parent, DWORD access, DWORD share, HA
         if (!storage) return File_NO_MEMORY;
         path = storage.get();
     }
+#ifndef DN2CPP_LEGACY_WINDOWS
+    ParentCheck check;
+    if (recorded && !check.matches(parent.root, path)) return File_ACCESS_DENIED;
+#endif
     if (path[length - 1] != L'\\') path[length++] = L'\\';
     wchar_t* leaf = path + length;
     memcpy(leaf, name.buffer, name.length);
@@ -149,11 +179,6 @@ NTSTATUS openChild(const ObjectAttributes& parent, DWORD access, DWORD share, HA
         CloseHandle(opened);
         return error;
     }
-    if (!wind_track_directory(opened, path))
-    {
-        CloseHandle(opened);
-        return File_NO_MEMORY;
-    }
 #else
     FILE_STANDARD_INFO info{};
     BOOL queried = GetFileInformationByHandleEx(opened, FileStandardInfo, &info, sizeof(info));
@@ -164,6 +189,11 @@ NTSTATUS openChild(const ObjectAttributes& parent, DWORD access, DWORD share, HA
         return error;
     }
 #endif
+    if (!wind_track_directory(opened, path))
+    {
+        CloseHandle(opened);
+        return File_NO_MEMORY;
+    }
     child = opened;
     return File_SUCCESS;
 }
@@ -193,7 +223,6 @@ extern "C" intptr_t WINAPI windaot_CreateFileW(void* name, int32_t access, int32
     args.hTemplateFile = reinterpret_cast<HANDLE>(original);
     const wchar_t* path = static_cast<const wchar_t*>(name);
     HANDLE handle = CreateFile2(path, access, share, disposition, &args);
-#ifdef DN2CPP_LEGACY_WINDOWS
     if (handle != INVALID_HANDLE_VALUE && (flags & FILE_FLAG_BACKUP_SEMANTICS))
     {
         DWORD last = GetLastError();
@@ -205,7 +234,6 @@ extern "C" intptr_t WINAPI windaot_CreateFileW(void* name, int32_t access, int32
         }
         SetLastError(last);
     }
-#endif
     return reinterpret_cast<intptr_t>(handle);
 }
 
@@ -228,7 +256,13 @@ extern "C" uint32_t WINAPI windaot_NtCreateFile(void* result, uint32_t access, v
         options != directoryOptions || access != (FILE_LIST_DIRECTORY | SYNCHRONIZE))
         return complete(io, File_NOT_SUPPORTED);
 
-    NTSTATUS status = openChild(parent, access, share, child);
+#ifdef DN2CPP_LEGACY_WINDOWS
+    NTSTATUS status = openChild(parent, access, share, child, true);
+#else
+    NTSTATUS status = openChild(parent, access, share, child, false);
+    if (status == File_ACCESS_DENIED)
+        status = openChild(parent, access, share, child, true);
+#endif
     if (status != File_SUCCESS) return complete(io, status);
     memcpy(result, &child, sizeof(child));
     return complete(io, File_SUCCESS, 1 /* FILE_OPENED */);
