@@ -50,7 +50,7 @@ internal static partial class Program
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
     }
 
-    private static void Chains(bool disabled)
+    private static void Chains(bool disabled, bool packaged = false)
     {
         using var leaf = Read("rsa");
         using var root = Read("root");
@@ -136,8 +136,16 @@ internal static partial class Program
         policy.DisableCertificateDownloads = false;
         ExpectUnsupported(() => chain.Build(leaf), "certificate downloads");
         policy.DisableCertificateDownloads = true;
-        policy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.2"));
-        ExpectUnsupported(() => chain.Build(leaf), "application policy");
+        if (packaged)
+        {
+            policy.CertificatePolicy.Add(new Oid("1.2.3.4", null));
+            ExpectUnsupported(() => chain.Build(leaf), "certificate policy");
+        }
+        else
+        {
+            policy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.2"));
+            ExpectUnsupported(() => chain.Build(leaf), "application policy");
+        }
         chain.ChainPolicy = new X509ChainPolicy();
         ExpectUnsupported(() => chain.Build(leaf), "system trust");
     }

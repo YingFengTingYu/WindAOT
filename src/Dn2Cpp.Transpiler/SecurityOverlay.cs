@@ -146,7 +146,7 @@ internal sealed partial class SecurityOverlay : IDisposable
             $"Incompatible .NET 11 TLS contract at {type.FullName}::{name}({string.Join(", ", parameters)}).");
     }
 
-    private static void PatchChain(ModuleDefinition m, ModuleDefinition adapter)
+    private void PatchChain(ModuleDefinition m, ModuleDefinition adapter)
     {
         var chain = Type(m, X509 + "X509Chain");
         var build = Require(chain, "Build", "System.Boolean", X509 + "X509Certificate2", "System.Boolean");
@@ -160,7 +160,8 @@ internal sealed partial class SecurityOverlay : IDisposable
         Require(Type(m, X509 + "X509ChainElement"), ".ctor", "System.Void",
             X509 + "X509Certificate2", X509 + "X509ChainStatus[]", "System.String");
         Require(Type(m, X509 + "X509ChainElementCollection"), ".ctor", "System.Void", X509 + "X509ChainElement[]");
-        var target = Type(adapter, "WindAOT.Security.ChainPal").Methods.Single(x => x.IsStatic && x.Name == "Build");
+        string entry = _framework.WindowsAppModel == null ? "Build" : "BuildWindowsApp";
+        var target = Type(adapter, "WindAOT.Security.ChainPal").Methods.Single(x => x.IsStatic && x.Name == entry);
         build.Body = new MethodBody(build);
         ILProcessor il = build.Body.GetILProcessor();
         il.Emit(OpCodes.Ldarg_0);

@@ -36,7 +36,7 @@ internal static partial class Program
         _strict = mode is "portable" or "legacy" or "chain" or "legacy-chain";
         bool disabled = mode is "disabled" or "legacy-disabled" or "chain" or "legacy-chain";
         if (mode.StartsWith("legacy", StringComparison.Ordinal) || mode == "reference") Certificates(mode != "reference");
-        Chains(mode is "disabled" or "legacy-disabled" or "stream" or "legacy-stream");
+        Chains(mode is "disabled" or "legacy-disabled" or "stream" or "legacy-stream", packaged: true);
         // Deliberately run the system/disabled chain assertions above and the
         // strict Mbed TLS peer policy below in the same image.
         if (mode is "mixed" or "stream" or "legacy-stream") _strict = true;

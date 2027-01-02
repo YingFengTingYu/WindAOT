@@ -23,7 +23,7 @@ public static unsafe class ChainPal
     [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
     private static extern X509ChainElementCollection Collection(X509ChainElement[] elements);
 
-    internal static void Validate(X509ChainPolicy? p, bool tls)
+    internal static void Validate(X509ChainPolicy? p, bool tls, bool allowApplicationPolicy = false)
     {
         if (p is null || p.TrustMode != X509ChainTrustMode.CustomRootTrust)
             throw new PlatformNotSupportedException("Mbed TLS requires explicit CustomRootTrust. Choose the system provider for OS trust.");
@@ -31,7 +31,8 @@ public static unsafe class ChainPal
             throw new PlatformNotSupportedException("Mbed TLS cannot fulfill the requested revocation check.");
         if (!p.DisableCertificateDownloads)
             throw new PlatformNotSupportedException("Mbed TLS requires DisableCertificateDownloads.");
-        if (p.VerificationFlags != X509VerificationFlags.NoFlag || p.ApplicationPolicy.Count != 0 || p.CertificatePolicy.Count != 0)
+        if (p.VerificationFlags != X509VerificationFlags.NoFlag || p.CertificatePolicy.Count != 0 ||
+            (!allowApplicationPolicy && p.ApplicationPolicy.Count != 0))
             throw new PlatformNotSupportedException("Unsupported certificate policy or verification flags.");
         if (tls && (p.ExtraStore.Count != 0 || !p.VerificationTimeIgnored))
             throw new PlatformNotSupportedException("Mbed TLS handshakes require current time and the issuer chain from the peer.");
@@ -39,7 +40,14 @@ public static unsafe class ChainPal
             throw new PlatformNotSupportedException("The TLS client needs an explicit trust anchor.");
     }
 
-    public static bool Build(X509Chain chain, X509Certificate2 certificate, bool throwOnException)
+    public static bool Build(X509Chain chain, X509Certificate2 certificate, bool throwOnException) =>
+        BuildCore(chain, certificate, throwOnException, null);
+
+    public static bool BuildWindowsApp(X509Chain chain, X509Certificate2 certificate, bool throwOnException) =>
+        BuildCore(chain, certificate, throwOnException, CheckApplicationPolicy);
+
+    private static bool BuildCore(X509Chain chain, X509Certificate2 certificate, bool throwOnException,
+        Func<OidCollection, X509ChainElement[], X509ChainStatusFlags>? checkPolicy)
     {
         lock (SyncRoot(chain))
         {
@@ -59,7 +67,7 @@ public static unsafe class ChainPal
                 throw new PlatformNotSupportedException("Mbed TLS does not provide the OS machine store.");
             chain.Reset();
             X509ChainPolicy policy = chain.ChainPolicy.Clone();
-            Validate(policy, false);
+            Validate(policy, false, checkPolicy != null);
             long instant = (policy.VerificationTimeIgnored ? DateTimeOffset.UtcNow :
                 new DateTimeOffset(policy.VerificationTime)).ToUnixTimeSeconds();
             nint context = Native.wa_chain_create();
@@ -94,11 +102,13 @@ public static unsafe class ChainPal
                         catch { copy.Dispose(); throw; }
                     }
                     if ((flags == 0) != (rc == 0)) throw new CryptographicException("Inconsistent chain status.");
+                    if (policy.ApplicationPolicy.Count != 0)
+                        flags |= checkPolicy!(policy.ApplicationPolicy, items);
                     var collection = Collection(items);
                     var results = Describe(flags);
                     Elements(chain) = collection;
                     Status(chain) = results;
-                    return rc == 0;
+                    return flags == X509ChainStatusFlags.NoError;
                 }
                 catch
                 {
@@ -112,6 +122,48 @@ public static unsafe class ChainPal
             }
             finally { Native.wa_chain_destroy(context); }
         }
+    }
+
+    // Windows CERT_USAGE_MATCH defaults to AND. A restriction on an issuer
+    // also restricts each subordinate certificate on the selected path.
+    // Never remove a native failure or treat ExtraStore as a trust source.
+    private static X509ChainStatusFlags CheckApplicationPolicy(OidCollection requested, X509ChainElement[] path)
+    {
+        const X509ChainStatusFlags mismatch = X509ChainStatusFlags.NotValidForUsage;
+        var writer = new System.Formats.Asn1.AsnWriter(System.Formats.Asn1.AsnEncodingRules.DER);
+        foreach (Oid oid in requested)
+        {
+            try { writer.WriteObjectIdentifier(oid.Value!); }
+            catch (ArgumentException e) { throw new CryptographicException("Invalid application policy OID.", e); }
+            writer.Reset();
+        }
+        bool allowed = true;
+        for (int i = path.Length - 1; i >= 0; i--)
+        {
+            var entry = path[i];
+            var extension = entry.Certificate.Extensions["2.5.29.37"];
+            if (extension != null)
+            {
+                var eku = extension as X509EnhancedKeyUsageExtension ??
+                    new X509EnhancedKeyUsageExtension(extension, extension.Critical);
+                var usages = eku.EnhancedKeyUsages;
+                if (usages.Count == 0) throw new CryptographicException("Empty enhanced key usage.");
+                foreach (Oid wanted in requested)
+                {
+                    bool found = false;
+                    foreach (Oid usage in usages)
+                    {
+                        if (usage.Value == "2.5.29.37.0" || usage.Value == wanted.Value) { found = true; break; }
+                    }
+                    if (!found) { allowed = false; break; }
+                }
+            }
+            if (allowed) continue;
+            var status = mismatch;
+            foreach (var error in entry.ChainElementStatus) status |= error.Status;
+            path[i] = Element(entry.Certificate, Describe(status), entry.Information);
+        }
+        return allowed ? X509ChainStatusFlags.NoError : mismatch;
     }
 
     private static void Add(nint context, int role, X509Certificate2 certificate)

@@ -33,7 +33,8 @@ Linux 的便携密钥实现对应 `CryptoNative_*`。Apple 框架调用 `AppleCr
 
 ## 支持的策略
 
-* `X509Chain` 要求 `CustomRootTrust`、明确的 `NoCheck`、`DisableCertificateDownloads = true`、`NoFlag`，且没有额外的应用策略或证书策略。可用 `ExtraStore` 提供中间证书。只有显式提供的可信自签 CA 可以作为根。检查签名、有效期、CA 和路径约束，保留路径顺序、证书副本和每个元素的状态。支持当前时间及原生时间类型可表示的指定时间，结束时刻按排他边界处理。
+* `X509Chain` 要求 `CustomRootTrust`、明确的 `NoCheck`、`DisableCertificateDownloads = true`、`NoFlag`，且没有额外的证书策略。可用 `ExtraStore` 提供中间证书。只有显式提供的可信自签 CA 可以作为根。检查签名、有效期、CA 和路径约束，保留路径顺序、证书副本和每个元素的状态。支持当前时间及原生时间类型可表示的指定时间，结束时刻按排他边界处理。
+* Windows 打包应用的独立便携链支持 [ApplicationPolicy](../evaluation/WindowsApps/ChainUsage/README.md)。在 Mbed TLS 选出的路径上，从根到叶逐级检查所有请求的用途。缺少所需用途时返回 `false`，保留 `NotValidForUsage` 和其他失败。此策略不负责搜索其他候选路径。其他平台的便携链及便携 TLS 握手仍拒绝额外的应用策略。
 * 客户端必须给出可验证的 ASCII DNS 主机名和上述离线自定义根策略，使用当前时间和对端提供的中间证书。要求 SAN、有效的服务器用途及真实证书链。IP 身份、系统根库、额外下载、用户回调、请求吊销检查及未覆盖的扩展不予放行。
 * 客户端和服务端均须指定 TLS 1.2、TLS 1.3 或两者，要求加密，关闭 `AllowRenegotiation` 和 `AllowTlsResume`。使用库提供的 AES-GCM 套件，TLS 1.2 限 ECDHE。服务端使用带可导出 RSA 或 ECDSA 私钥的 `X509Certificate2`，本轮验证了直接由受信根签发的服务端证书。此路径不支持客户端证书认证、证书选择回调、证书上下文、自定义密码套件或签名策略。协商结果使用 `NegotiatedCipherSuite`，旧密码算法属性和通道绑定会抛出不支持异常。
 * Windows 打包应用显式选用 Mbed TLS 后可在两端设置 `ApplicationProtocols`。双方均提供列表时，服务端按优先顺序选取共同协议，没有交集则握手失败。对端不协商时 `NegotiatedApplicationProtocol` 为默认值。[ALPN](https://www.rfc-editor.org/rfc/rfc7301#section-3) 的协议名按字节传递，每项 1 至 255 字节，含长度前缀的列表最多 65,533 字节，实际握手还受 TLS 记录容量限制。[Mbed TLS 的配置接口](https://mbed-tls.readthedocs.io/projects/api/en/v3.6.4/api/file/ssl_8h/) 使用以 NUL 结尾的字符串，带内嵌零字节的标识符会被明确拒绝。其他平台的便携流仍拒绝非空协议列表。协商协议名不会自动提供 HTTP/2 传输。见[包测试](../evaluation/WindowsApps/Security/README.md)和[独立 TLS 对端](../evaluation/WindowsApps/Network/TlsTcp/README.md)。

@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-if (args is not ([_] or [_, "--offline-lab"]) || Directory.Exists(args[0]))
-    throw new ArgumentException("Supply a new local directory for disposable certificate fixtures and optionally --offline-lab.");
+if (args is not ([_] or [_, "--offline-lab" or "--usage"]) || Directory.Exists(args[0]))
+    throw new ArgumentException("Supply a new local directory for disposable fixtures and optionally --offline-lab or --usage.");
 string output = Directory.CreateDirectory(args[0]).FullName;
 var now = DateTimeOffset.UtcNow;
 // The offline ARM lab's firmware clock can predate the build host. Keep
@@ -12,7 +12,7 @@ var epoch = args.Length == 2 ? new DateTimeOffset(2012, 1, 1, 0, 0, 0, TimeSpan.
 var start = epoch.AddYears(-2);
 var end = now.AddYears(2);
 
-CertificateRequest Request(string cn, AsymmetricAlgorithm key, bool ca, bool server = true)
+CertificateRequest Request(string cn, AsymmetricAlgorithm key, bool ca, bool server = true, string[]? usages = null)
 {
     var req = key is RSA rsa
         ? new CertificateRequest("CN=" + cn, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
@@ -26,8 +26,13 @@ CertificateRequest Request(string cn, AsymmetricAlgorithm key, bool ca, bool ser
         var alt = new SubjectAlternativeNameBuilder();
         alt.AddDnsName("server.example.test");
         req.CertificateExtensions.Add(alt.Build());
-        req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
-            new OidCollection { new Oid(server ? "1.3.6.1.5.5.7.3.1" : "1.3.6.1.5.5.7.3.2") }, false));
+        usages ??= [server ? "1.3.6.1.5.5.7.3.1" : "1.3.6.1.5.5.7.3.2"];
+    }
+    if (usages is { Length: > 0 })
+    {
+        var purposes = new OidCollection();
+        foreach (string id in usages) purposes.Add(new Oid(id, null));
+        req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(purposes, false));
     }
     return req;
 }
@@ -72,11 +77,28 @@ foreach (var (name, key) in new (string, AsymmetricAlgorithm)[] { ("rsa", leafKe
     using var direct = Issue(Request("server.example.test", key, false), root, epoch.AddDays(-4), now.AddMonths(6));
     Write(name + ".der", leaf.RawData);
     Write(name + "-direct.der", direct.RawData);
-    Key(name, key);
+    if (args.Length < 2 || args[1] != "--usage") Key(name, key);
     if (name == "rsa") Damaged("bad-leaf", leaf);
 }
 using var expired = Issue(Request("server.example.test", leafKey, false), root, epoch.AddMonths(-6), epoch.AddDays(-2));
 using var wrong = Issue(Request("server.example.test", leafKey, false, server: false), root, epoch.AddDays(-1), now.AddDays(2));
 Write("expired.der", expired.RawData);
 Write("client-only.der", wrong.RawData);
+if (args.Length == 2 && args[1] == "--usage")
+{
+    const string server = "1.3.6.1.5.5.7.3.1", client = "1.3.6.1.5.5.7.3.2";
+    // Hold the names and keys constant while changing only the issuer EKU.
+    using var limitedRoot = Request("Local Test Trust", rootKey, true, usages: [client]).CreateSelfSigned(start, end);
+    using var limitedCA = Issue(Request("Local Issuer", caKey, true, usages: [client]), root, start, end);
+    Write("client-root.der", limitedRoot.RawData);
+    Write("client-issuer.der", limitedCA.RawData);
+    foreach (var (name, purposes) in new (string, string[])[]
+            { ("both", [server, client]), ("any", ["2.5.29.37.0"]), ("absent", []), ("private", ["1.2.3.4.5"]) })
+    {
+        using var leaf = Issue(Request("server.example.test", leafKey, false, usages: purposes), root, start, end);
+        Write(name + ".der", leaf.RawData);
+    }
+    Console.WriteLine("Generated public DER certificates for application policy tests.");
+    return;
+}
 Console.WriteLine("Generated disposable RSA and EC identities, two roots and an intermediate.");

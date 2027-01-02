@@ -14,15 +14,17 @@ from evidence import image_record, load
 from windows_tools import require
 
 
-def inspect(folder, alpn=False):
+def inspect(folder, alpn=False, usage=False):
     project = load(folder / 'windaot.json')
-    require(project['app'] == 'AppSecurity', 'Wrong probe')
+    require(project['app'] == ('ChainUsage' if usage else 'AppSecurity'), 'Wrong probe')
     row = image_record(folder, False)
     build = folder / ('build-' + row['arch'])
     receipt = load(build / 'package.json')
     policy = project['cryptoPolicy']
     tls = policy['nativeTls']
     chain = policy['chainPal']
+    if usage:
+        require(tls == 'disabled' and chain == 'mbedtls', 'Expected standalone portable chain')
     require(tls in ('disabled', 'mbedtls') and policy['sslStreamPal'] == tls, 'Wrong TLS provider')
     require(chain in ('disabled', 'mbedtls') or (chain == 'framework' and row['model'] == 'uwp'),
             'Wrong chain provider')
@@ -57,12 +59,19 @@ def inspect(folder, alpn=False):
             require('rand_s' in imports.get('msvcr110.dll', []), 'Missing Phone 8.0 CRT entropy')
     with ZipFile(build / receipt['package']) as archive:
         names = {unquote(n).replace('\\', '/'): n for n in archive.namelist()}
-        fixtures = folder / 'runfiles/tls-fixtures'
-        required = {'root.der', 'rsa.der', 'bad-leaf.der', 'expired.der', 'rsa.pk8', 'ec.pk8'}
+        directory = 'usage' if usage else 'tls-fixtures'
+        fixtures = folder / 'runfiles' / directory
+        required = {'root.der', 'rsa.der', 'bad-leaf.der', 'expired.der'}
+        if usage:
+            required.update({'client-root.der', 'issuer.der', 'client-issuer.der', 'rsa-direct.der',
+                             'client-only.der', 'any.der', 'absent.der', 'both.der', 'private.der'})
+            require(all(name.endswith('.der') for name in names if name.startswith('usage/')), 'Expected DER only')
+        else:
+            required.update({'rsa.pk8', 'ec.pk8'})
         require(required <= {p.name for p in fixtures.iterdir()}, 'Missing test fixtures')
         for p in fixtures.iterdir():
-            require(p.read_bytes() == archive.read(names['tls-fixtures/' + p.name]), 'Different package fixtures')
-    return dict(row, cryptoPolicy=policy, ilDiet=project['ilDiet'])
+            require(p.read_bytes() == archive.read(names[directory + '/' + p.name]), 'Different package fixtures')
+    return dict(row, app=project['app'], cryptoPolicy=policy, ilDiet=project['ilDiet'])
 
 
 def control(folder, row, args):
@@ -82,6 +91,8 @@ def control(folder, row, args):
     if enabled and args.alpn:
         mode += '-alpn'
         expected += 10
+    if args.usage:
+        mode, expected = 'portable', 20
     exit_code = 100 + expected if store else 0
     cmd = [sys.executable, '-B', APPS / 'console_host.py', folder, '--argument', mode + ('-proof' if store else '')]
     if store:
@@ -90,9 +101,10 @@ def control(folder, row, args):
     completed = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(completed.stdout.decode(errors='replace'), flush=True)
     completed.check_returncode()
-    summary = re.findall(rb'PASS ([\w-]+) (\d+) security checks', completed.stdout)
+    summary = re.findall(rb'PASS (?:[\w-]+ )?\d+ (?:security|application policy) checks', completed.stdout)
+    label = f'PASS {expected} application policy checks' if args.usage else f'PASS {mode} {expected} security checks'
     if summary or not (store and row['sdk'] == '8.1'):
-        require(summary == [(mode.encode(), str(expected).encode())], 'Wrong control or check count')
+        require(summary == [label.encode()], 'Wrong control or check count')
     row['unpackagedControl'] = {'mode': mode, 'checks': expected, 'exitCode': exit_code}
 
 
@@ -100,11 +112,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('exports', nargs='+', type=Path)
     parser.add_argument('--controls', action='store_true', help='Run trusted x86/x64 PC objects on this host')
-    parser.add_argument('--alpn', action='store_true', help='Include ALPN selection and rejection in TLS controls')
+    probes = parser.add_mutually_exclusive_group()
+    probes.add_argument('--alpn', action='store_true', help='Include ALPN selection and rejection in TLS controls')
+    probes.add_argument('--usage', action='store_true', help='Verify standalone ChainUsage exports instead')
     parser.add_argument('--kits', type=Path)
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
-    records = [inspect(folder, args.alpn) for folder in args.exports]
+    records = [inspect(folder, args.alpn, args.usage) for folder in args.exports]
     if args.controls:
         for folder, row in zip(args.exports, records):
             if row['model'] in ('uwp', 'store') and row['arch'] in ('x86', 'x64'):
