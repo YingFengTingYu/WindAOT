@@ -125,7 +125,7 @@ class WindowsTools:
             if self.phone:
                 dirs = ('', 'abi', 'mincore', 'minwin', 'wrl')
                 self.um = self.root / 'lib' / self.cpu
-                self.link = ['WindowsPhoneCore.lib', 'RuntimeObject.lib', 'PhoneAppModelHost.lib']
+                self.link = ['WindowsPhoneCore.lib', 'RuntimeObject.lib', 'PhoneAppModelHost.lib', 'ws2_32.lib']
             else:
                 dirs = ('shared', 'um', 'winrt')
                 self.um = self.root / 'Lib' / ('win8' if old else 'winv6.3') / 'um' / self.cpu

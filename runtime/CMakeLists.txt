@@ -1341,7 +1341,7 @@ else()
         # set has no import library of its own name, so no pinvoke-libs.txt token
         # can carry it (Compilation.IsRuntimeProvidedPInvokeEntry).
         if(WIND_WINDOWS_MODEL MATCHES "^phone")
-            target_link_libraries(dn2cpp_runtime PUBLIC WindowsPhoneCore RuntimeObject PhoneAppModelHost)
+            target_link_libraries(dn2cpp_runtime PUBLIC WindowsPhoneCore RuntimeObject PhoneAppModelHost ws2_32)
         elseif(WIND_WINDOWS_MODEL STREQUAL "store")
             target_link_libraries(dn2cpp_runtime PUBLIC kernel32 ole32 runtimeobject)
         elseif(WINDOWS_STORE)

@@ -176,10 +176,10 @@ def library_symbols(lib, arch, *, code=False, ordinals=None):
 
 
 def verify(tools, exe, allowlist=None):
-    # XAudio 2.8 uses an ordinal import. Resolve it against the selected
-    # SDK and verify the name/ordinal pair against the app API list below.
+    # Some imports (including Phone Winsock) use ordinals. Resolve only
+    # against the selected target libraries and check the app API list.
     store = tools.model == 'store'
-    info = read_pe(exe, tools.arch, tools.subsystem, tools.model != 'phone80', record_ordinals=tools.modern or store)
+    info = read_pe(exe, tools.arch, tools.subsystem, tools.model != 'phone80', record_ordinals=True)
     imports = {(dll, symbol) for dll, symbols in info['imports'].items() for symbol in symbols}
     libraries = [tools.um / lib for lib in tools.link]
     if tools.modern:
@@ -195,7 +195,8 @@ def verify(tools, exe, allowlist=None):
     ordinals = {}
     pending = imports.copy()
     for lib in libraries:
-        resolve = tools.modern or (store and lib.name.lower() == 'xaudio2.lib')
+        resolve = (tools.modern or (store and lib.name.lower() == 'xaudio2.lib')
+                   or (tools.phone and lib.name.lower() == 'ws2_32.lib'))
         audit = ordinals if resolve and lib.parent == tools.um else None
         # Exhaust the iterator even after the last pending match. A later
         # short import can assign another name to the same DLL and ordinal.
@@ -208,6 +209,7 @@ def verify(tools, exe, allowlist=None):
     numbers = {}
     for dll, name in sorted(imports):
         if name.startswith('#'):
+            require(not tools.phone or dll == 'ws2_32.dll', f'Unaudited Phone ordinal: {dll}!{name}')
             choices = ordinals.get((dll, name), set())
             require(len(choices) == 1, f'Unknown or ambiguous SDK ordinal: {dll}!{name}')
             symbol = next(iter(choices))
@@ -237,10 +239,16 @@ def verify(tools, exe, allowlist=None):
             # Public and restricted entries can name the same DLL. Never
             # merge the two sections. VC11 on Phone 8.0 is an OS component.
             libraries = rules.findall('./PublicAPI/Library')
-            allowed = {(lib.get('Name').lower(), fn.get('Name')) for lib in libraries
-                       for fn in lib.findall('Export')}
-            whole = {lib.get('Name').lower() for lib in libraries if lib.get('AcceptAll') == 'true'}
-            disallowed = {(dll, name) for dll, name in imports if dll not in whole} - allowed
+            allowed, whole = set(), set()
+            for lib in libraries:
+                dll = lib.get('Name').lower()
+                if lib.get('AcceptAll') == 'true' and dll != 'ws2_32.dll':
+                    whole.add(dll)
+                for fn in lib.findall('Export'):
+                    key = dll, fn.get('Name')
+                    if key not in numbers or fn.get('Ordinal') == numbers[key]:
+                        allowed.add(key)
+            disallowed = {(dll, name) for dll, name in named if dll not in whole} - allowed
             # Both Phone 8.x PublicAPI tables and WindowsPhoneCore.lib
             # contain these exports. The same kits' minwin/memoryapi.h
             # explicitly limits them to PC apps. Direct P/Invokes do not
