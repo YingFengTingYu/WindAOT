@@ -40,13 +40,15 @@ internal static partial class CoreIntrinsics
                     && IsDateTimeFormatInfoCalendarDecodedSignature(caller.Signature, caller.Module)))
                 return compilation.UseWindowsDateData ? null : false;
             // Two-digit date parsing uses the selected calendar's OS cutoff.
-            // Invariant.iTwoDigitYearMax is expressed in Gregorian years.
-            if (compilation.UseWindowsDateData && name == "get_Invariant"
+            // Invariant.iTwoDigitYearMax is expressed in Gregorian years. On Unix
+            // the non-invariant managed method returns -1, preserving the calendar's default;
+            // Windows keeps both branches for its optional native locale query.
+            if (name == "get_Invariant"
                 && caller.DeclaringClass.FullName == "System.Globalization.CalendarData"
                 && caller.Name == "GetTwoDigitYearMax" && caller.Signature.Header.RawValue == 0
                 && caller.Signature.ParameterTypes is [{ Class: { FullName: "System.Globalization.CalendarId" } id }]
                 && id.Module == caller.Module && caller.Signature.ReturnType.Primitive == PrimitiveTypeCode.Int32)
-                return null;
+                return compilation.UseWindowsDateData ? null : false;
             if (name == "get_Invariant" && caller.DeclaringClass.FullName == "System.Globalization.CultureData"
                 && (caller.Name is "GetCultureData" or "CreateCultureData" or "GetCalendar" or "DateSeparator" or "get_LongTimes"
                     or "get_ShortTimes" or "get_FirstDayOfWeek" or "get_TimeSeparator"
