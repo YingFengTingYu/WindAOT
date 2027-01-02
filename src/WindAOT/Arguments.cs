@@ -741,6 +741,15 @@ internal sealed class Arguments
             if (!InvariantGlobalization)
                 throw new NotSupportedException("Packaged Windows applications currently require --invariant-globalization true.");
         }
+        if (Profile.System == TargetSystem.Android)
+        {
+            // The Android BCL guards Mono.Android UnsafeAccessors with this trim
+            // switch. Portable assemblies default to SocketsHttpHandler. SDK
+            // captures can select the native handler and must retain its IL.
+            const string handler = FeatureGuardMetadata.AndroidNativeHttpSwitch;
+            FeatureSwitches[handler] = FeatureGuardMetadata.NativeSetting(handler, false,
+                FeatureSwitches, RuntimeProperties);
+        }
         if (Profile.IsApple && Profile.System != TargetSystem.MacOS && !InvariantGlobalization)
         {
             const string hybrid = "System.Globalization.Hybrid";

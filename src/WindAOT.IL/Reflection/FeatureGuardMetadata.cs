@@ -11,6 +11,7 @@ internal static class FeatureGuardMetadata
     internal const string StackTraceSwitch = "System.Diagnostics.StackTrace.IsSupported";
     internal const string ResourceKeysSwitch = "System.Resources.UseSystemResourceKeys";
     internal const string StartupHookSwitch = "System.StartupHookProvider.IsSupported";
+    internal const string AndroidNativeHttpSwitch = "System.Net.Http.UseNativeHttpHandler";
 
     // Only switches backed by a native implementation use this path. Do not
     // turn arbitrary runtime properties into ILLink substitutions.

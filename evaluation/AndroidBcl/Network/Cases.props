@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <Probe Condition="'$(Probe)' == ''">All</Probe>
+    <DefineConstants>$(DefineConstants);NETPROBE_$(Probe)</DefineConstants>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Cases.cs" />
+  </ItemGroup>
+  <Target Name="CheckProbeName" BeforeTargets="CoreCompile">
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(Probe)', '\A(All|Dns|Udp|Tcp|Http|SocketsHttp)\z'))"
+           Text="Choose Probe=All, Dns, Udp, Tcp, Http or SocketsHttp." />
+  </Target>
+</Project>

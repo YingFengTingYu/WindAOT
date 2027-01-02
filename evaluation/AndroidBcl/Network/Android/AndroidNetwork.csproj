@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <ApplicationId>org.windaot.probes.network</ApplicationId>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <PublishAot Condition="'$(Configuration)' == 'Release'">true</PublishAot>
+    <TrimMode>full</TrimMode>
+  </PropertyGroup>
+  <Import Project="../Cases.props" />
+</Project>

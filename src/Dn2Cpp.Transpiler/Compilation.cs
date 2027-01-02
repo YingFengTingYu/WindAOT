@@ -8028,10 +8028,16 @@ internal sealed partial class Compilation
     // ── System.Net.Http transport intercept (DnHttp shim) ─────────────────────────
     private readonly bool _useFrameworkHttp;
 
-    // Select the transport once for the whole image. The auxiliary certificate,
-    // proxy and gRPC overrides only make sense together with the portable send.
-    internal bool ReplacesHttpBody(MethodInfo m) =>
-        !_useFrameworkHttp && CoreIntrinsics.BrHttpShim.Matches(m.DeclaringClass.FullName, m.Name);
+    internal bool ReplacesHttpBody(MethodInfo m)
+    {
+        if (_useFrameworkHttp || !CoreIntrinsics.BrHttpShim.Matches(m.DeclaringClass.FullName, m.Name))
+            return false;
+        // A captured Android app may use AndroidMessageHandler by default and
+        // explicitly construct SocketsHttpHandler in the same image. Only the
+        // latter goes through DnHttp, so keep the native certificate accessors.
+        return !(TargetsAndroid && _featureSwitches.GetValueOrDefault(FeatureGuardMetadata.AndroidNativeHttpSwitch)
+            && CoreIntrinsics.IsInterceptedHttpCertOptionMethod(m.DeclaringClass.FullName, m.Name));
+    }
 
     // The DnHttp shim assembly (DnHttp.DnHttpBackend) is where an intercepted
     // SocketsHttpHandler.Send/SendAsync forwards. It is a CONDITIONAL DEFAULT REFERENCE
