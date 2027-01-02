@@ -47,7 +47,7 @@ NAMED_EXPORTS = {
 BCL = (
     "LegacyStorage", "LegacyCrypto", "LegacyCipher", "LegacyCancellation", "LegacyImports", "LegacyProviders",
     "LegacyProtectedMemory", "LegacyFloatOrder", "LegacyHandles", "LegacyProcesses", "LegacyShell",
-    "LegacyProcessIO", "LegacyRegistry", "LegacyEvents", "LegacyLinks",
+    "LegacyProcessIO", "LegacyRegistry", "LegacyEvents", "LegacyLinks", "LegacyInterfaces", "LegacyUnicast",
     "GenericDispatch", "GenericReflectionCalls",
     "ExceptionEvents", "AtomicCounters", "AsyncWaits", "RegisteredWaits", "BlockingPool",
     "TaskContracts", "NamedMutexHandles", "WindowsPipes", "MappedFiles", "MappedFilePortable",
@@ -312,6 +312,18 @@ def classify(case, system, codes, expected, base):
             if logs == [[b"Symbolic link privilege not held"]] * 2:
                 return "privilege-unavailable"
             if logs == [[b"Symbolic link resolved"]] * 2:
+                return "pass"
+        return "failed"
+    if case in ("LegacyInterfaces", "LegacyUnicast"):
+        stable = case == "LegacyUnicast"
+        logs = [base.with_suffix(f".{mode}.log").read_bytes().splitlines() for mode in (0, 1)]
+        if xp and codes == [77, 77]:
+            prefix = (b"Stable address notification" if stable else b"Network interface reporting") + b" unsupported: "
+            if all(len(lines) == 1 and lines[0].startswith(prefix) and lines[0][len(prefix):] for lines in logs):
+                return "unsupported"
+        if codes == [0, 0] and not (stable and xp):
+            marker = (b"Stable address query completed" if stable else b"Local loopback addresses and counters available")
+            if logs == [[marker]] * 2:
                 return "pass"
         return "failed"
     if case == "SyncFileCancellation" and xp and codes == [77, 77]:

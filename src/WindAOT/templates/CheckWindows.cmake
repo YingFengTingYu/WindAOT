@@ -176,8 +176,9 @@ minimum(bcrypt.dll 6.0 BCryptCloseAlgorithmProvider BCryptCreateHash BCryptDecry
     BCryptGenerateSymmetricKey BCryptGetProperty BCryptHashData BCryptImportKey
     BCryptImportKeyPair BCryptOpenAlgorithmProvider BCryptSetProperty BCryptSignHash BCryptVerifySignature)
 minimum(crypt32.dll 5.2 CryptProtectMemory CryptUnprotectMemory)
-minimum(iphlpapi.dll 5.1 GetAdaptersAddresses GetNetworkParams GetPerAdapterInfo)
-minimum(iphlpapi.dll 6.0 ConvertInterfaceLuidToIndex ConvertInterfaceNameToLuidW)
+minimum(iphlpapi.dll 5.1 GetAdaptersAddresses GetAdaptersInfo GetIfEntry GetIpAddrTable GetNetworkParams GetPerAdapterInfo)
+minimum(iphlpapi.dll 6.0 CancelMibChangeNotify2 ConvertInterfaceLuidToIndex ConvertInterfaceNameToLuidW
+    FreeMibTable GetIfEntry2 NotifyStableUnicastIpAddressTable)
 minimum(kernel32.dll 10.0 GetTempPath2W GetThreadDescription GetUserDefaultGeoName
     QueryInterruptTime QueryInterruptTimePrecise QueryUnbiasedInterruptTimePrecise
     SetThreadDescription VirtualAlloc2)

@@ -106,7 +106,7 @@ internal sealed partial class CppEmitter
 
     // Only redirect recognized framework declarations. The ABI includes
     // x86 stack cleanup as well as the result and all argument widths.
-    private static string? DesktopImportFloor(PInvokeInfo pinv, string ret, string[] ps)
+    private static string? DesktopImportFloor(string assembly, PInvokeInfo pinv, string ret, string[] ps)
     {
         if ((pinv.ImportAttributes & ImportFlags.CallingConventionMask) is not
             (ImportFlags.CallingConventionWinApi or ImportFlags.CallingConventionStdCall))
@@ -142,6 +142,25 @@ internal sealed partial class CppEmitter
                 "RegDeleteTreeW" when ps is ["intptr_t", "void*"] => "0x0600",
                 _ => null
             };
+        // The XP projection covers only the fields consumed by this framework
+        // assembly. It is not an implementation of the full Vista ABI.
+        if (assembly == "System.Net.NetworkInformation" &&
+            pinv.ModuleName.Equals("iphlpapi.dll", StringComparison.OrdinalIgnoreCase))
+        {
+            bool network = pinv.EntryPoint switch
+            {
+                "GetAdaptersAddresses" => ret == "uint32_t" && ps is
+                    ["int32_t", "uint32_t", "intptr_t", "intptr_t", "void*"],
+                "GetPerAdapterInfo" => ret == "uint32_t" && ps is ["uint32_t", "intptr_t", "void*"],
+                "GetIfEntry2" => ret == "uint32_t" && ps is ["void*"],
+                "NotifyStableUnicastIpAddressTable" => ret == "uint32_t" && ps is
+                    ["int32_t", "void*", "void*", "intptr_t", "void*"],
+                "CancelMibChangeNotify2" => ret == "uint32_t" && ps is ["intptr_t"],
+                "FreeMibTable" => ret == "void" && ps is ["intptr_t"],
+                _ => false
+            };
+            if (network) return "0x0600";
+        }
         if (pinv.ModuleName.Equals("iphlpapi.dll", StringComparison.OrdinalIgnoreCase) &&
             pinv.EntryPoint is "ConvertInterfaceNameToLuidW" or "ConvertInterfaceLuidToIndex" &&
             ret == "uint32_t" && ps is ["void*", "void*"])

@@ -156,6 +156,31 @@ and inspects the PE for the two requested exports. The other reference must
 stay unexported. The executable must then find and invoke the selected
 functions and return 100 in both GC modes on the test machine.
 
+### XP network information
+
+`LegacyInterfaces` checks the actual IPv4 loopback address, prefix, interface
+index, APIPA state and byte counters. XP reports IP-bound IPv4 interfaces.
+The adapter uses XP address, mask and configuration records and the nominal
+`dwSpeed`. Its twelve DWORD statistics can wrap at 32 bits. The projection
+is private to the fields consumed by System.Net.NetworkInformation.
+Unbound NDIS devices and a complete Vista interface row are outside its scope.
+An IPv6 binding or inconsistent required metadata fails the query explicitly.
+XP omits per-adapter settings for software loopback. Only a matching
+`GetIfEntry` type permits deriving the two APIPA flags for this interface.
+
+`LegacyUnicast` requests a stable unicast snapshot. XP lacks the registration,
+cancellation and table-release contract. A single instantaneous list would
+give a different guarantee, so the probe expects unsupported (77) on XP.
+Both tests require diagnostics from both GC modes for an unsupported result.
+
+Run the in-memory layout and error tests in each architecture's developer
+shell. For x64 substitute `0x0502` for both version defines.
+
+```powershell
+cl /nologo /W4 /WX /O2 /EHsc /MT /D_WIN32_WINNT=0x0501 /DWINVER=0x0501 evaluation/WindowsLegacy/NetworkLayout.cpp /Fo:"$out/NetworkLayout.obj" /Fe:"$out/NetworkLayout.exe"
+& "$out/NetworkLayout.exe"
+```
+
 ## Verify imports against offline DLLs
 
 For an independent check, supply DLLs from the exact OS build and CPU.

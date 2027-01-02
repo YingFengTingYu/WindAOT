@@ -9640,7 +9640,7 @@ internal sealed partial class CppEmitter
             var (ret, ps) = pinv.NativeSignature(m.Signature);
             string alias = pinv.CppAlias(m.Signature);
             if (_c.IsDesktopFrameworkImport(m, pinv) &&
-                DesktopImportFloor(pinv, ret, ps) is { } floor)
+                DesktopImportFloor(m.Module.AssemblyName, pinv, ret, ps) is { } floor)
             {
                 // The native project can select the baseline after export.
                 // Preserve the SDK import in higher-baseline builds.

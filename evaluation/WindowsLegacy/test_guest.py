@@ -76,6 +76,25 @@ class GuestTests(unittest.TestCase):
         self.logs(denied, denied)
         self.assertEqual(check("win7", [0, 0]), "privilege-unavailable")
 
+    def test_interface_capability_is_not_success(self):
+        def check(case, system, code):
+            return run.classify("Legacy" + case, "version=" + run.SYSTEMS[system], [code, code], 0, self.base)
+
+        stable = "Stable address query completed\n"
+        reason = "Stable address notification unsupported: service unavailable\n"
+        self.logs(reason, stable)
+        self.assertEqual(check("Unicast", "xp", 77), "failed")
+        self.logs(reason, reason)
+        self.assertEqual(check("Unicast", "xp64", 77), "unsupported")
+        self.assertEqual(check("Interfaces", "xp64", 77), "failed")
+        self.assertEqual(check("Unicast", "win7", 77), "failed")
+        self.logs(stable, stable)
+        self.assertEqual(check("Unicast", "xp", 0), "failed")
+        self.assertEqual(check("Unicast", "vista", 0), "pass")
+        message = "Local loopback addresses and counters available\n"
+        self.logs(message, message)
+        self.assertEqual(check("Interfaces", "xp", 0), "pass")
+
     def test_cancellation_requires_both_diagnostics(self):
         partial = "read unsupported: test\n"
         both = partial + "write unsupported: test\n"

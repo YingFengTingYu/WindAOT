@@ -130,6 +130,12 @@ foreach(machine x64 x86)
     expect(links-${machine}.dll ${machine} ${floor} fail "CreateSymbolicLinkW requires Windows 6.0"
         "CreateEventExW requires Windows 6.0")
     expect(links-${machine}.dll ${machine} 6.0 pass "direct 3, delay 0, unverified 0")
+    import_fixture(interfaces iphlpapi.dll GetAdaptersInfo GetIfEntry GetIpAddrTable
+        GetIfEntry2 FreeMibTable CancelMibChangeNotify2 NotifyStableUnicastIpAddressTable)
+    expect(interfaces-${machine}.dll ${machine} ${floor} fail "GetIfEntry2 requires Windows 6.0"
+        "FreeMibTable requires Windows 6.0" "CancelMibChangeNotify2 requires Windows 6.0"
+        "NotifyStableUnicastIpAddressTable requires Windows 6.0")
+    expect(interfaces-${machine}.dll ${machine} 6.0 pass "direct 7, delay 0, unverified 0")
     import_fixture(shell shell32.dll SHGetFolderPathW SHGetKnownFolderPath)
     import_fixture(version version.dll GetFileVersionInfoW GetFileVersionInfoSizeW
         GetFileVersionInfoExW GetFileVersionInfoSizeExW)
