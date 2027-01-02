@@ -14,17 +14,19 @@
 | [ChainPolicyTests](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Security.Cryptography/tests/X509Certificates/ChainPolicyTests.cs) | 2 | 默认策略、验证时间和忽略标志，含原始 `AssertDefaultState` |
 | [ParameterValidationTest](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Net.Security/tests/FunctionalTests/ParameterValidationTest.cs) | 1 | [TestHelper](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Net.Security/tests/FunctionalTests/TestHelper.cs#L90-L107) 在 IPv4 环回的临时端口异步接受并建立连接。上游 [AssertExtensions.Throws](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/Common/tests/TestUtilities/System/AssertExtensions.cs#L91-L99) 同时核对异常类型与 `encryptionPolicy` 参数名 |
 
-## 同一份 IL 的结果
+## UWP 的九个用例
 
-| UWP x64，SDK 10.0.26100.0 | PE 和静态包检查 | CoreCLR | 桌面宿主 |
+| SDK 10.0.26100.0 | PE 和静态包检查 | CoreCLR | 桌面宿主 |
 | --- | --- | --- | --- |
-| [修改前的 mbedTLS](before.json) | 通过 | 9/9 | 8/9，建立异步连接时拒绝绑定，未执行 SslStream 断言 |
-| [默认禁用 TLS](disabled.json) | 通过 | 9/9 | 9/9 |
-| [显式 mbedTLS](mbedtls.json) | 通过 | 9/9 | 9/9 |
+| [x64 修复前的 Mbed TLS](before.json) | 通过 | 9/9 | 8/9，建立异步连接时拒绝绑定，未执行 SslStream 断言 |
+| [x64 默认禁用 TLS](disabled.json) | 通过 | 9/9 | 9/9 |
+| [x64 显式 Mbed TLS](mbedtls.json) | 通过 | 9/9 | 9/9 |
+| [x86 默认禁用 TLS](disabled-x86.json) | 通过 | 9/9 | 9/9 |
+| [x86 显式 Mbed TLS](mbedtls-x86.json) | 通过 | 9/9 | 9/9 |
 
-三份记录来自同九个用例，不能相加。后两行分别核对包策略。该参数错误发生在握手之前，故禁用 TLS 时同样应抛出 `ArgumentException`。这组结果不验证 TLS 握手、信任链构建或完整哈希测试向量。导出时 xUnit 的类型格式化、集合比较及反射辅助代码出现保守警告。入选断言在当前输入下均可执行。
+2027-01-02 重新构建了相同九个用例。后四行使用同一份 IL，旧的失败记录保留原始摘要。重复运行不增加用例数。该参数错误发生在握手之前，故禁用 TLS 时同样应抛出 `ArgumentException`。这组结果不验证 TLS 握手、信任链构建或完整哈希测试向量。导出时 xUnit 的类型格式化、集合比较及反射辅助代码出现保守警告。入选断言在当前输入下均可执行。
 
-[核验脚本](check.py)比较 CoreCLR 输入与导出记录的四份 DLL 摘要，复核 AppX 中的 EXE、清单、PE 和导入表，再运行两个入口。返回码为零且逐条成功文本的顺序、数量和名称全部相符才算通过。脚本只应用于可信的本地构建。
+[核验脚本](check.py)比较 CoreCLR 输入与导出记录的四份 DLL 摘要，复核 AppX 中的 EXE、清单、PE 和导入表，再运行两个入口。脚本单独确认宿主的退出码提示。返回码为零且逐条成功文本的顺序、数量和名称全部相符才算通过。脚本只应用于可信的本地构建。
 
 ## 复现
 
@@ -35,20 +37,20 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $work = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 $tests = 'evaluation/WindowsApps/Official'
-$sdk = "${env:ProgramFiles(x86)}/Windows Kits/10"
 py -3 -B "$tests/stage.py" --work $work
 dotnet build "$work/src/OfficialFacts.csproj" -c Release --source "$work/empty-feed" -o "$work/il"
-foreach ($provider in 'disabled','mbedtls') {
+foreach ($arch in 'x64','x86') {
+  foreach ($provider in 'disabled','mbedtls') {
     $extra = @()
     if ($provider -eq 'mbedtls') { $extra = @('--tls-provider', 'mbedtls') }
-    $export = "$work/$provider"
+    $export = "$work/$provider-$arch"
     dotnet $tool "$work/il/OfficialFacts.dll" --platform windows --windows-model uwp `
-        --windows-sdk 10.0.26100.0 --target x64 --runtime-pack $pack --compact-console `
-        --winmd "$sdk/UnionMetadata/10.0.26100.0/Windows.winmd" `
+        --windows-sdk 10.0.26100.0 --target $arch --runtime-pack $pack `
         --windows-package WindAOT.OfficialFacts @extra -o $export
     py -3 -B "$export/windows/build.py" --diagnostics --jobs 3
     py -3 -B "$tests/check.py" --work $work --export $export `
-        --provider $provider --out "$work/$provider.json"
+        --arch $arch --provider $provider --out "$work/$provider-$arch.json"
+  }
 }
 ```
 
@@ -66,19 +68,16 @@ UWP SDK 的应用分区公开 [CreateThreadpoolIo](https://learn.microsoft.com/e
 dotnet build "$tests/Io/UwpIo.csproj" --artifacts-path "$work/io-obj" -o "$work/io-il" -c Release
 $il = "$work/io-il/UwpIo.dll"
 foreach ($arch in 'x86','x64','arm64','arm32') {
-    $root = $sdk
     $version = '10.0.26100.0'
     $extra = @()
     if ($arch -eq 'arm32') {
-        $root = $armSdk
         $version = '10.0.22621.0'
         $extra = @('--sdk-root', $armSdk, '--sdk-lib-root', $armLib, '--vc-tools', $armVc,
                    '--vclibs', $armVclibs)
     }
     $export = "$work/io-$arch"
     dotnet $tool $il --platform windows --windows-model uwp --windows-sdk $version `
-        --target $arch --runtime-pack $pack --winmd "$root/UnionMetadata/$version/Windows.winmd" `
-        --compact-console --windows-package WindAOT.UwpIo -o $export
+        --target $arch --runtime-pack $pack --windows-package WindAOT.UwpIo -o $export
     py -3 -B "$export/windows/build.py" --diagnostics --jobs 3 @extra
 }
 py -3 -B "$tests/Io/check.py" --il $il --out "$work/io.json" --fault `

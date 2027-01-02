@@ -12,7 +12,7 @@ from evidence import image_record, load
 from windows_tools import digest, require
 
 
-def run(command, log, names):
+def run(command, log, names, *, control=False):
     try:
         proc = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
         output, code = proc.stdout, proc.returncode
@@ -21,6 +21,11 @@ def run(command, log, names):
     log.write_bytes(output)
     lines = output.decode('utf-8', errors='replace').splitlines()
     statuses = [line for line in lines if line.startswith(('PASS ', 'FAIL '))]
+    # The host reports its own checked process exit after the last Fact.
+    # Account for that one line without accepting duplicate or extra statuses.
+    if control and code == 0:
+        require(statuses and statuses[-1] == 'PASS control exit code 0', 'Missing control result')
+        statuses.pop()
     for line in statuses:
         print(line)
     passed = code == 0 and statuses == ['PASS ' + name for name in names]
@@ -32,14 +37,15 @@ def main():
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--export', type=Path, required=True)
     parser.add_argument('--provider', choices=('mbedtls', 'disabled'), required=True)
+    parser.add_argument('--arch', choices=('x86', 'x64'), default='x64')
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     root = args.work.resolve()
     export = args.export.resolve()
     project = load(export / 'windaot.json')
     package = image_record(export, False)
-    require(project['app'] == 'OfficialFacts' and package['model'] == 'uwp' and package['arch'] == 'x64',
-            'Expected the x64 UWP probe')
+    require(project['app'] == 'OfficialFacts' and package['model'] == 'uwp' and package['arch'] == args.arch,
+            f'Expected the {args.arch} UWP probe')
     policy = project['cryptoPolicy']
     require(policy['chainPal'] == policy['sslStreamPal'] == policy['nativeTls'] == args.provider,
             'Unexpected provider policy')
@@ -56,7 +62,7 @@ def main():
                   adapter='selected direct Facts', selected=len(names))
     report['coreclr'] = run(['dotnet', root / 'il/OfficialFacts.dll'], root / 'reference.log', names)
     report['desktopControl'] = run([sys.executable, '-B', HERE.parent / 'console_host.py', export],
-                                   root / (args.provider + '-host.log'), names)
+                                   root / f'{args.provider}-{args.arch}-host.log', names, control=True)
     args.out.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     require(report['coreclr']['passed'] and report['desktopControl']['passed'], 'Missing or failed Fact')
 
