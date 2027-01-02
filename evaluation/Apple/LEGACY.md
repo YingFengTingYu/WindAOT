@@ -291,6 +291,20 @@ Mac arm64 和 iOS 27.2 arm64 模拟器两种 GC 分别通过 14 组和 22 组。
 
 通过时屏幕顶部是 `Exit code 0`，末尾有 `PASS <RID> BCL 230/230 verified`。只看退出码可能漏掉零项或跳过。入口核对本次 XML 的汇总、每项状态和排序后的名称摘要，任何差异均返回非零。再次启动会先把已有的 `Documents/LegacyOfficial.xml` 移至 `Documents/LegacyOfficial.previous.xml`。这些文件位于应用沙箱内。记录设备版本、目标、屏幕结果和实际启动方式。
 
+[本轮官方用例记录](LegacyOfficialResults.json)保留设备包、入口、运行器、原生映像和 XML 摘要。三份未签名设备包的入口和运行器均与 Mac arm64、iPad mini 第六代 arm64 模拟器的托管输入逐字节一致。ARMv7 的 11 个初始化指针均保留 Thumb 位。尚未在旧 iOS 上启动这些新应用。
+
+| 目标 | 最低版本 / SDK | 本轮验证 |
+| --- | --- | --- |
+| macOS arm64 | 14.0 / 27.3 | macOS 27.2，两种 GC 各 230 项通过 |
+| macOS x86_64 | 10.9 / 10.13 | macOS 27.2 Rosetta，两种 GC 各 230 项通过 |
+| macOS i386 | 10.9 / 10.13 | 编译、链接、部署版本与 ABI 检查 |
+| iPad 模拟器 arm64 | 15.0 / 27.3 | iOS 27.2，两种 GC 及无附加环境变量启动各 230 项通过 |
+| iPad 模拟器 x86_64 | 15.0 / 27.3 | iOS 26.5 转译运行，两种 GC 及无附加环境变量启动各 230 项通过 |
+| iOS ARM64、ARMv7 | 7.0 / 9.3 | 编译、链接、ABI 与 IPA 校验，未签名 |
+| iOS ARMv6 | 4.0 / 4.0 | 编译、链接、ABI 与 IPA 校验，未签名 |
+
+x86 系列由相同源码单独构建，保留了独立的输入摘要。各运行目标均与 CoreCLR 的 230 个名称一致，无失败、错误或跳过。两个模拟器还逐字节核对了上一轮 XML。独立检查向同一入口的判定函数送入 10 组异常结果，包括零项、少项、重名替换、错误计数和跳过，均被拒绝。
+
 ## iPad mini 4 真机验证
 
 2027 年 1 月 2 日，在一台 iPad mini 4（`iPad5,1`，iOS 10.0.2，14A456）上分别安装三份开发签名的单切片应用。三份应用都使用 [a9792c1a](https://github.com/YingFengTingYu/WindAOT/commit/a9792c1a18cae317580902992a0cc7217f1d5b80) 的同一份 `net11.0` [BclAbi](../BclAbi/Program.cs) 输入、原始 UIKit 控制台入口、各自的 portable CoreLib 和匹配的基础 PAL。通过 `--apple-native` 加入的本地观察代码从进程主映像读取 CPU 类型和子类型，将日志保存到应用的 Documents 目录。

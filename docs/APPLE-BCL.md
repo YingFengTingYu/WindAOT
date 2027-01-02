@@ -145,6 +145,8 @@ macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS�
 
 精简包另用[不变区域性的 230 项清单](../evaluation/ApplePal/README.md#精简包的官方用例)。在 macOS arm64 的精简 I/O 和密码包上，两种 GC 运行都逐项匹配 CoreCLR。普通移动清单的 20 项日本纪年用例在不变区域性的 CoreCLR 对照中失败，精简清单在编译前单列排除这些类。没有将失败或跳过算作通过。
 
+另将精简清单做成[可从图标启动的旧 iOS 应用](../evaluation/Apple/LEGACY.md#从图标运行官方用例)。[逐目标记录](../evaluation/Apple/LegacyOfficialResults.json)中，Mac 与 iPad 模拟器的 arm64、x86_64 进程均运行了两种 GC，各 230 项全部通过。三份 iOS 设备 IPA 未签名，i386 的 Mac 程序只验证到链接和 ABI。此前 iPad mini 4 的 [BclAbi 真机记录](../evaluation/Apple/LEGACY.md#ipad-mini-4-真机验证)仅覆盖当时的 ABI 测试。
+
 ### 首轮基准与修复
 
 首轮包含 18 个上游测试类、56 个展开后的用例。2027-01-02 的 macOS arm64 CoreCLR 及 WindAOT Release 均为 56 项通过、零错误、零失败、零跳过，两份 xUnit XML 的用例名称和结果逐项一致。覆盖集合、DNS 主机名、套接字句柄及关闭、HTTP 消息调用、认证异常、密码操作清零和元数据、HMAC 属性、时钟、日历、进程退出状态结构、文件事件参数及线程。仅验证命中的 API。例如退出状态结构的测试不启动进程，文件事件参数测试不监听文件。

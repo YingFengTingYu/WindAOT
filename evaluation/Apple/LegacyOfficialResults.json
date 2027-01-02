@@ -1,0 +1,295 @@
+{
+  "verificationDateUtc": "2027-01-02",
+  "launcherCommit": "4d8a62255af2d2c8edaf5bf8e8cc9a96dd5f61e6",
+  "cliInformationalVersion": "0.3.0-preview.2+9a108c869b8006a734b9e1f7943f2b55f455205c",
+  "toolSha256": {
+    "Dn2Cpp.Runtime.dll": "0cc9fc798d46f85ca46ee2a06140cdcae49f20acbce8520e19e8926faec616e3",
+    "Dn2Cpp.Transpiler.dll": "2375b96831f88ef7fa1d264067cea1bd1fd385158efb06b331c1b448b08d9d37",
+    "ILDiet.Core.dll": "91b318292f0e7777682a507dbc2fa2dd06b3e08eabefb8409c49f912e6c671c6",
+    "WindAOT.IL.dll": "399cca08658e4de9f3acb8a286a16a16f7e756646ed21e8c57cbd96bacd937fb",
+    "windaot.dll": "1eb2e70e4e4b965a0fb16f9e72578c000c8eac5d71daaddd459cede0796ae047"
+  },
+  "dotnetRuntime": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "host": "macOS 27.2 arm64, Xcode 27.3, .NET 11.0.1",
+  "scope": "Selected unmodified runtime test sources. Device packages are unsigned. No iOS 10 execution of this suite yet.",
+  "settings": {
+    "invariantGlobalization": true,
+    "xmlResolverNetworking": false,
+    "arguments": [
+      "-parallel",
+      "none",
+      "-xml",
+      "<app container>/LegacyOfficial.xml"
+    ],
+    "deviceEntry": "console",
+    "optimized": false
+  },
+  "control": {
+    "mobileFullGlobalizationPassed": 250,
+    "mobileInvariantPassed": 230,
+    "mobileInvariantFailed": {
+      "JapaneseCalendarAddMonths": 14,
+      "JapaneseCalendarTwoDigitYearMax": 3,
+      "JapaneseCalendarToFourDigitYear": 3
+    },
+    "mobileInvariantFailure": "TypeInitializationException / CultureNotFoundException",
+    "launcherCoreClrXmlSha256": "6f5743df4ba3c3ddafe14939308739c706f3ba52ef5f12f544c0a75dd66d0955",
+    "standaloneCoreClrXmlSha256": "c15a3d4c3e960c222665b249acc781bd1afa86f1f6948cd34f5b5e5eec59fe6e",
+    "standaloneSameNames": true
+  },
+  "sharedProfile": {
+    "count": 230,
+    "namesSha256": "03f0ebd90c6d3aac35ffba775a6f3cd11f5b1a80c13be9f5d4a787305c9d5daf",
+    "types": 23,
+    "excludedTypes": [
+      "System.Globalization.Tests.JapaneseCalendarAddMonths",
+      "System.Globalization.Tests.JapaneseCalendarToFourDigitYear",
+      "System.Globalization.Tests.JapaneseCalendarTwoDigitYearMax",
+      "System.IO.Tests.ErrorEventArgsTests"
+    ],
+    "manifestSha256": "9f6ce50a27e2fa6a967a7f32ebc85ac1a0337379d02e545580d41f82e702e84b",
+    "sourceManifestSha256": "de08275d976b8dde123460c27c86515afc36477063be04b998455d5e90c7ab3d"
+  },
+  "inputs": {
+    "test-types.xml": "5c97b56cfcda37972f3f7d5eb9277c6f624ded8146e7fcd68b952f4051bec141",
+    "upstream/default.rd.xml": "9c89679e98ed7305f35ffa297af87ba4b882fb089792b6a2763cf91214adf69e",
+    "upstream/ILLink.Descriptor.xunit.xml": "86f125fd98557919a7a711948a9f1e5f050d3c9f016e08212a9f9cb94abdc8e4",
+    "launcher/LegacyOfficial.dll": "56148545f6a78426ffebf5a367fcfb2135a67547a41a80ace55efceb36a2ef1d",
+    "launcher/OfficialBclRunner.dll": "cfc6048a697434186bb6c86f0a13aa69af18402da5111a6acec192ee390f38e9",
+    "launcher/xunit.abstractions.dll": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c",
+    "launcher/xunit.assert.dll": "b96b9214f6e1e24013848ce729153c0f0751d9673fdb22fbe1dab3516a0ce0f6",
+    "launcher/xunit.core.dll": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc",
+    "launcher/xunit.execution.dotnet.dll": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b",
+    "launcher/xunit.runner.utility.netcoreapp10.dll": "7434b81cf1dfbd50397c1f3c5f8f32e7e6d008d745b1a4bf5718393ab4e3bbae"
+  },
+  "devicePackages": [
+    {
+      "name": "TestARM64",
+      "rid": "ios-arm64",
+      "cpu": 16777228,
+      "cpuSubtype": 0,
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "invariant": true,
+      "entry": "console",
+      "runnerSha256": "cfc6048a697434186bb6c86f0a13aa69af18402da5111a6acec192ee390f38e9",
+      "applicationId": "org.windaot.tests.official.arm64",
+      "ipaSha256": "e4669c18dd6e72fa721d6f50b4f4ed3849c09e377232306408ad5c46878d5d0a",
+      "assemblySha256": "56148545f6a78426ffebf5a367fcfb2135a67547a41a80ace55efceb36a2ef1d",
+      "imageSha256": "9c3d30052023d3c8e05eadee9af7ea744adc19d03707a0bdc0750fd89697a2c1",
+      "palSha256": {
+        "libSystem.Native.a": "9d56232e099224ebf95c807cbef610ff271a68e89ae5e7eed7fec3cf0d1dcaa0",
+        "libSystem.Security.Cryptography.Native.Apple.a": "b4730719a31dff58582c722775ccf1a22b326093ad3536edb8be4588b35b380a",
+        "libaotminipal.a": "59c43042ca539f98221209bd46a0571cb6cec6bf6b6fc572e066680900febf19"
+      },
+      "linker": "ld-27200",
+      "signed": false,
+      "ran": false
+    },
+    {
+      "name": "TestARMv7",
+      "rid": "ios-arm",
+      "cpu": 12,
+      "cpuSubtype": 9,
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "invariant": true,
+      "entry": "console",
+      "runnerSha256": "cfc6048a697434186bb6c86f0a13aa69af18402da5111a6acec192ee390f38e9",
+      "applicationId": "org.windaot.tests.official.armv7",
+      "ipaSha256": "69afd1a9f385668c8c070b996a5c9f3987ffdf25ac639e106f920b137a672f20",
+      "assemblySha256": "56148545f6a78426ffebf5a367fcfb2135a67547a41a80ace55efceb36a2ef1d",
+      "imageSha256": "689253fbc22cb19d6525e263a7f5319a66ee84a2ff54ad9a21f0037b861b276a",
+      "palSha256": {
+        "libSystem.Native.a": "04b73e844a6546cb66eceea5901f03ff7b8ea879d75f4cc31f6ebe0ef50ff0b7",
+        "libSystem.Security.Cryptography.Native.Apple.a": "409bc0be0366167f66400c8210b675f907ef686f65c88008be2a47d286420cfe",
+        "libaotminipal.a": "176d2da5fcdf79ffbbf392526fa441a0ea25780617984b5c4d0841d4303df79d"
+      },
+      "linker": "ld64-305",
+      "signed": false,
+      "ran": false,
+      "thumbInitializers": 11
+    },
+    {
+      "name": "TestARMv6",
+      "rid": "ios-armv6",
+      "cpu": 12,
+      "cpuSubtype": 6,
+      "minimum": "4.0",
+      "sdk": "4.0",
+      "invariant": true,
+      "entry": "console",
+      "runnerSha256": "cfc6048a697434186bb6c86f0a13aa69af18402da5111a6acec192ee390f38e9",
+      "applicationId": "org.windaot.tests.official.armv6",
+      "ipaSha256": "a2026e8926f6555996be1aa660e4b58a1d9fabc4d0f0f05946c416d2faf58ce8",
+      "assemblySha256": "56148545f6a78426ffebf5a367fcfb2135a67547a41a80ace55efceb36a2ef1d",
+      "imageSha256": "320d324b6701c60866c7c4b5c166c02964d7ff8baa7da124207c0f24bad3c74a",
+      "palSha256": {
+        "libSystem.Native.a": "153ef1ef51183665fd6aeff9e574713f3401bb1150572976301dcbc54de1a18a",
+        "libSystem.Security.Cryptography.Native.Apple.a": "5505a09e7959fbff45be38d22ac9da9cf294f63e0c1471ad92026dc5971e163f",
+        "libaotminipal.a": "5fefdfc5971e3464ac318ad953286bd157be4b8a80ba6c3fb8c4e8b7ba799eef"
+      },
+      "linker": "ld64-305",
+      "signed": false,
+      "ran": false
+    }
+  ],
+  "comparisons": [
+    {
+      "rid": "osx-arm64",
+      "minimum": "14.0",
+      "sdk": "27.3",
+      "arch": "arm64",
+      "ran": true,
+      "assemblySha256": "56148545f6a78426ffebf5a367fcfb2135a67547a41a80ace55efceb36a2ef1d",
+      "imageSha256": "ac07b763fe0fda7c0a896a210e30690c19ddc77a488e747f1e2a5d37054f698e",
+      "palSha256": {
+        "libSystem.Native.a": "3cbf5396185980e9cbbfc54c141924b14438228897aa7ffdcb0f08ab9c2ea457",
+        "libSystem.Security.Cryptography.Native.Apple.a": "5a2bb627e817ec94e7f96f16ccd354a22517217c0cf64aa7ebd5808799be138a",
+        "libaotminipal.a": "8538cda3c12ab96056b45b809ee2c5c066a40239613e354c3b2af9a39c35adc3"
+      },
+      "invariant": true,
+      "runnerSha256": "cfc6048a697434186bb6c86f0a13aa69af18402da5111a6acec192ee390f38e9",
+      "gcModes": [
+        0,
+        1
+      ],
+      "passedPerGc": 230,
+      "sameManagedImagesAsIpa": true,
+      "importCounts": {
+        "libSystem.Native": 91,
+        "libSystem.Security.Cryptography.Native.Apple": 2
+      },
+      "environment": "macOS 27.2",
+      "xmlSha256": {
+        "stop-the-world": "0863c328810ff3f93b61c1c858adafe1dcf1a5f832dd984b77ccbd84e24a4618",
+        "incremental": "440fa7f10389e64ade0cc3a05701c2a92e81ce1edab8072aca0761c881c49a68"
+      }
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "minimum": "15.0",
+      "sdk": "27.3",
+      "arch": "arm64",
+      "ran": true,
+      "assemblySha256": "56148545f6a78426ffebf5a367fcfb2135a67547a41a80ace55efceb36a2ef1d",
+      "imageSha256": "2562e3d3067c0cd11c9314c2ddcd116fcb4a403ce5681d511a3df3252b727710",
+      "palSha256": {
+        "libSystem.Native.a": "f719b8259da322f5836e5b3874e94a20a0c51d28dda564e8db776248645b5cca",
+        "libSystem.Security.Cryptography.Native.Apple.a": "811c858b48bfdea8788ef29b097467ccab7e4a6a0d0f4ab073af51f920fd816a",
+        "libaotminipal.a": "dcdccc81dcd39e1f638e5f3900257b41e1924a740829611e4f8830d9448c55f2"
+      },
+      "invariant": true,
+      "runnerSha256": "cfc6048a697434186bb6c86f0a13aa69af18402da5111a6acec192ee390f38e9",
+      "bundle": "org.windaot.tests.official.sim",
+      "gcModes": [
+        0,
+        1
+      ],
+      "passedPerGc": 230,
+      "plainSummary": true,
+      "previousXml": true,
+      "sameManagedImagesAsIpa": true,
+      "importCounts": {
+        "libSystem.Native": 78,
+        "libSystem.Security.Cryptography.Native.Apple": 2
+      },
+      "environment": "iPad mini (6th generation), iOS 27.2 simulator",
+      "screenSha256": "7ed92f1c6dc54909f527cd1d47111c24cb98b02a5ce664333eb1362e62672c47",
+      "xmlSha256": {
+        "stop-the-world": "8e60868aad4e0fc7f8d53c5d49b21fa9f0d04081c08e6f87bff44ac74c4b8554",
+        "incremental": "528478bd43e59778f499b0b34fc982399d4b3ccb4abd8cb126292c3759ae3b13",
+        "plain": "2f681ba98fbb5aae1d96774c4926d9b60407a7c03af97e5e48551d901ddd6954"
+      }
+    },
+    {
+      "rid": "osx-x64",
+      "minimum": "10.9",
+      "sdk": "10.13",
+      "arch": "x86_64",
+      "ran": true,
+      "assemblySha256": "3413891f00b78fb15faea6a8ada0c84542273e0e8fca41b6fe7f903de83af149",
+      "imageSha256": "ad2eaf5a93286e9993a7439ab7c89f9872415b29766738adc2a3074a23e75f69",
+      "palSha256": {
+        "libSystem.Native.a": "8934f85bdb1655665585be23c48518365255ec536b68a1ad8bd61587825bc954",
+        "libSystem.Security.Cryptography.Native.Apple.a": "0ab41aa707bec02daa0c61e4d3ca7ef46e974766eedeec9455948702b16accba",
+        "libaotminipal.a": "8a48b830e0c9057710d22f6979364e51407ed600941338fd4f94767c6ce44394"
+      },
+      "invariant": true,
+      "runnerSha256": "c268dc36561b471cf9a9e6f7374924d4bc67cdc51f5877303af123d49234b6a1",
+      "gcModes": [
+        0,
+        1
+      ],
+      "passedPerGc": 230,
+      "sameManagedImagesAsIpa": false,
+      "importCounts": {
+        "libSystem.Native": 91,
+        "libSystem.Security.Cryptography.Native.Apple": 2
+      },
+      "environment": "macOS 27.2 Rosetta",
+      "xmlSha256": {
+        "stop-the-world": "f51b0091f62b6f3e2629ca21f400dd7efbcfa2e2bca620c04d9ded85c94e6158",
+        "incremental": "bbf86777643cb21f2f1cd539e177088ff2d09235f57c3dc93b4054785aa7d1c9"
+      }
+    },
+    {
+      "rid": "iossimulator-x64",
+      "minimum": "15.0",
+      "sdk": "27.3",
+      "arch": "x86_64",
+      "ran": true,
+      "assemblySha256": "3413891f00b78fb15faea6a8ada0c84542273e0e8fca41b6fe7f903de83af149",
+      "imageSha256": "93c2a0d2963b37fb18a0c4b203fa56772dadac4a043c8e4194a19ae7c368e810",
+      "palSha256": {
+        "libSystem.Native.a": "7eeab813453926b7da785bb092a98a67ea7f0c00bf74388c9cf8818d265daa0b",
+        "libSystem.Security.Cryptography.Native.Apple.a": "8cd65b0d0406b80bfbf7a646cb05d894b6cb78bdabb0f57f5fd583354745ed4c",
+        "libaotminipal.a": "6fda57cf77e729fafede8f29eab3cf914a9d3281dd1d61f48db4dfc9f0f6fae1"
+      },
+      "invariant": true,
+      "runnerSha256": "c268dc36561b471cf9a9e6f7374924d4bc67cdc51f5877303af123d49234b6a1",
+      "bundle": "org.windaot.tests.official.sim64",
+      "gcModes": [
+        0,
+        1
+      ],
+      "passedPerGc": 230,
+      "plainSummary": true,
+      "previousXml": true,
+      "sameManagedImagesAsIpa": false,
+      "importCounts": {
+        "libSystem.Native": 78,
+        "libSystem.Security.Cryptography.Native.Apple": 2
+      },
+      "environment": "iPad mini (6th generation), iOS 26.5 (x86_64 translated) simulator",
+      "screenSha256": "ee181f7fce41028ac1d6330db852116be2141b0874db19dc5b8509f8a35cf7b9",
+      "xmlSha256": {
+        "stop-the-world": "45db399b93111cd5505b6726295c4d4b2d9de5f45f29787b4003e4352034df77",
+        "incremental": "82610fd6005fa27c847c0a25ebb559839d7beb2a8bb5b5887e913596aec867e7",
+        "plain": "88c8b1fe32cc9b32416fa276a28d260f3df6cc16e4b3cd2ddba111e5743f0179"
+      }
+    },
+    {
+      "rid": "osx-x86",
+      "minimum": "10.9",
+      "sdk": "10.13",
+      "arch": "i386",
+      "ran": false,
+      "assemblySha256": "3413891f00b78fb15faea6a8ada0c84542273e0e8fca41b6fe7f903de83af149",
+      "imageSha256": "e0743ae6e2e40be6e3a65d5db060601308e9dbd5f53b8d6067284a85a11e18c7",
+      "palSha256": {
+        "libSystem.Native.a": "c24d94453fbbeb904012c23f043fcd189218a74db8ae59bee5a284c87d91155b",
+        "libSystem.Security.Cryptography.Native.Apple.a": "d63cf39d29562387f3e9c15f1abf87b5762379f253729c7225e9a02c9b9baf77",
+        "libaotminipal.a": "db2b79c838e5c150d0c69639507f10de492fe88e4652530598e56bae8829e733"
+      },
+      "invariant": true,
+      "runnerSha256": "c268dc36561b471cf9a9e6f7374924d4bc67cdc51f5877303af123d49234b6a1",
+      "sameManagedImagesAsIpa": false,
+      "importCounts": {
+        "libSystem.Native": 91,
+        "libSystem.Security.Cryptography.Native.Apple": 2
+      }
+    }
+  ],
+  "comparisonsNote": "x86 targets use separately staged assemblies from the same source selection. Every executed target required the same case name digest, with zero failed, skipped or errored tests."
+}
