@@ -25,6 +25,8 @@ py -3 -B "$apps/evidence.py" --export $export --activation $out --output "$out/r
 
 停用此身份时先按 `Thumbprint`、`Sha256` 和发布者核实。仅移除本机 TrustedPeople 中该指纹的叶证书、原开发用户个人存储中对应的证书及私钥和上述同指纹的公开文件。移除机器信任需要管理员权限。日常测试保留身份。
 
+当前签名流程还在激活返回的进程上查询 `TokenIsAppContainer`。查询失败或值为 0 时停止测试。回执中的 `tokenIsAppContainer=true` 表明实际读取了该标志。此前仅核实包身份的旧回执不补写该值。
+
 ## 本轮结果
 
 [Windows 11 10.0.26300.0 的八份签名激活记录](signed-pc.json)均验证了包身份、测试输出、`Main=0` 和卸载。八次进程退出码均为 1，`cleanExit=false`。入口和进程结果分开保留，不能据此确认进程正常退出。可对照[窗口生命周期记录](WindowClose.md)。这些是现代 Windows 上的兼容运行，未覆盖原生 8.x 操作系统。

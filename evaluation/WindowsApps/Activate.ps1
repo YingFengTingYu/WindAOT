@@ -87,6 +87,25 @@ interface IActivationManager {
 public static class WindActivation {
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode)]
     static extern int GetPackageFullName(IntPtr process, ref uint size, StringBuilder name);
+    [DllImport("advapi32.dll", SetLastError=true)]
+    static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError=true)]
+    static extern bool GetTokenInformation(IntPtr token, int kind, out uint value, uint size, out uint used);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+    static bool IsAppContainer(IntPtr process) {
+        const uint TokenQuery = 8;
+        const int TokenIsAppContainer = 29;
+        IntPtr token;
+        if(!OpenProcessToken(process, TokenQuery, out token))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        try {
+            uint value, used;
+            if(!GetTokenInformation(token, TokenIsAppContainer, out value, sizeof(uint), out used))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            return used == sizeof(uint) && value == 1;
+        } finally { CloseHandle(token); }
+    }
     public static string Identity(IntPtr process) {
         uint size=1024;
         var name=new StringBuilder((int)size);
@@ -94,7 +113,7 @@ public static class WindActivation {
         if(error!=0) throw new System.ComponentModel.Win32Exception(error);
         return name.ToString();
     }
-    public static System.Diagnostics.Process Launch(string id, string args, out string identity) {
+    public static System.Diagnostics.Process Launch(string id, string args, out string identity, bool requireSandbox) {
         var mgr=(IActivationManager)new ActivationManager();
         uint pid;
         Marshal.ThrowExceptionForHR(mgr.ActivateApplication(id, args, 2, out pid));
@@ -103,6 +122,8 @@ public static class WindActivation {
         var process = System.Diagnostics.Process.GetProcessById(checked((int)pid));
         try {
             identity = Identity(process.Handle);
+            if(requireSandbox && !IsAppContainer(process.Handle))
+                throw new InvalidOperationException("Expected an AppContainer token.");
             return process;
         } catch {
             process.Dispose();
@@ -181,7 +202,8 @@ try {
     if (Test-Path -LiteralPath $result) { throw 'Stale result file.' }
     $started = [DateTime]::UtcNow
     $identity = $null
-    $process = [WindActivation]::Launch($aumid, $Arguments, [ref]$identity)
+    $process = [WindActivation]::Launch($aumid, $Arguments, [ref]$identity, [bool]$TestSign)
+    if ($TestSign) { $run.tokenIsAppContainer = $true }
     $processId = $process.Id
     $run.activated = $true
     $run.activatedUtc = [DateTime]::UtcNow.ToString('o')

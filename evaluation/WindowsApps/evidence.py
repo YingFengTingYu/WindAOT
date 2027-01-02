@@ -174,6 +174,9 @@ def summarize(folders, exports, activations):
                             'Missing signer or cleanup evidence')
                     run.update(signedAppxSha256=event['signedAppxSha256'].lower(),
                                signerSha256=event['signerSha256'].lower(), packageIdentityChecked=True)
+                    if 'tokenIsAppContainer' in event:
+                        require(event['tokenIsAppContainer'] is True, 'Expected a sandboxed process')
+                        run['tokenIsAppContainer'] = True
                 if 'packageRemoved' in event:
                     require(event['packageRemoved'], 'Test registration remained installed')
                     run['packageRemoved'] = True
