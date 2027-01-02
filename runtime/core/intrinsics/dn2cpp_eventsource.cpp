@@ -237,45 +237,57 @@ int32_t ValidateSettings(int32_t s)
     return s;
 }
 
-// ── Per-instance identity supplied by a base ctor ────────────────────────────────
-// `base("MyProvider")` / `base(EventSourceSettings.EtwSelfDescribingEventFormat)` carry
-// identity that is NOT a property of the type, so no type-info stamp can hold it. The
-// records live here, keyed by the instance.
-//
-// INVARIANT: a record holds a STRONG reference to its EventSource, so a provider that
-// supplies ctor identity is never collected. That is the deliberate trade: the table is
-// only ever appended to by such a ctor, providers are singletons in every shape this
-// models (the framework's own are static readonly fields, and dn2cpp folds those away
-// entirely), and the alternative — keying on a raw address the collector may hand to a
-// later object — would answer a *different* provider's name. A program that constructs
-// ctor-named providers in a loop leaks them; one that constructs none allocates nothing
-// here, which is the overwhelmingly common case since [EventSource(Name=…)] is the
-// documented way to name a provider.
+// Live providers have a weak identity registry. Names/settings remain available on
+// a disposed provider while its object is alive; GetSources excludes disposed and
+// collected providers. Pinned table storage roots names, not EventSource instances.
 struct CtorIdentity
 {
-    Dn2CppObject* src;
-    Dn2CppString* name;   // null when the ctor supplied no name
+    intptr_t sourceHandle;
+    Dn2CppString* name;
     int32_t settings;
+    bool disposed;
 };
 
 std::mutex& IdentityMutex() { return dn2cpp_never_destroyed<std::mutex>(); }
-// Pinned (GC-visible, never collected) storage: the `src`/`name` pointers in it must be
-// scanned, and a plain new[] block is not a root on every platform.
-CtorIdentity* g_identities = nullptr;   // guarded by IdentityMutex()
-// Atomic only so the "no ctor-supplied identity anywhere in this program" fast path below
-// can skip the lock without a data race; every mutation still happens under the mutex.
-std::atomic<int32_t> g_identityCount{ 0 };
+CtorIdentity* g_identities = nullptr;  // guarded by IdentityMutex()
+int32_t g_identityCount = 0;
 int32_t g_identityCap = 0;
 
-const CtorIdentity* FindIdentity(Dn2CppObject* src)
+CtorIdentity* FindIdentityLocked(Dn2CppObject* src)
 {
-    if (g_identityCount.load(std::memory_order_acquire) == 0)
-        return nullptr;
-    std::lock_guard<std::mutex> lock(IdentityMutex());
     for (int32_t i = 0; i < g_identityCount; i++)
-        if (g_identities[i].src == src)
+        if (dn2cpp_gchandle_internal_get(g_identities[i].sourceHandle) == src)
             return &g_identities[i];
     return nullptr;
+}
+
+CtorIdentity FindIdentity(Dn2CppObject* src)
+{
+    std::lock_guard<std::mutex> lock(IdentityMutex());
+    const auto* row = FindIdentityLocked(src);
+    return row ? *row : CtorIdentity{};
+}
+
+void SweepDeadIdentitiesLocked()
+{
+    int32_t kept = 0;
+    for (int32_t i = 0; i < g_identityCount; i++)
+    {
+        if (dn2cpp_gchandle_internal_get(g_identities[i].sourceHandle) == nullptr)
+        {
+            dn2cpp_gchandle_internal_free(g_identities[i].sourceHandle);
+            continue;
+        }
+        if (kept != i)
+        {
+            g_identities[kept] = g_identities[i];
+            dn2cpp_gc_write_barrier(&g_identities[kept]);
+        }
+        ++kept;
+    }
+    for (int32_t i = kept; i < g_identityCount; i++)
+        g_identities[i] = CtorIdentity{};
+    g_identityCount = kept;
 }
 
 Dn2CppString* StringOf(const char* utf8)
@@ -315,9 +327,9 @@ Dn2CppString* dn2cpp_eventsource_name(Dn2CppObject* src)
 {
     if (src == nullptr)
         dn2cpp_throw_null_reference();
-    const CtorIdentity* rec = FindIdentity(src);
-    if (rec != nullptr && rec->name != nullptr)
-        return rec->name;
+    const CtorIdentity rec = FindIdentity(src);
+    if (rec.sourceHandle != 0 && rec.name != nullptr)
+        return rec.name;
     return dn2cpp_eventsource_type_name(src->type);
 }
 
@@ -328,10 +340,10 @@ void dn2cpp_eventsource_guid(Dn2CppObject* src, void* out16)
     // A ctor-supplied name replaces the type's, and .NET derives the guid from whichever
     // name won (EventSource(string) forwards to GenerateGuidFromName(name.ToUpper…)), so
     // the explicit [EventSource(Guid=…)] on the type does not apply to such an instance.
-    const CtorIdentity* rec = FindIdentity(src);
-    if (rec != nullptr && rec->name != nullptr)
+    const CtorIdentity rec = FindIdentity(src);
+    if (rec.sourceHandle != 0 && rec.name != nullptr)
     {
-        int32_t len = rec->name->length;
+        int32_t len = rec.name->length;
         // The stamp path takes UTF-8; a managed string is UTF-16. Names are ASCII (the
         // invariant at GuidFromName), so narrow and reuse the one implementation rather
         // than writing a second UTF-16 arm that would have to be kept in step with it.
@@ -342,7 +354,7 @@ void dn2cpp_eventsource_guid(Dn2CppObject* src, void* out16)
         if (len >= (int32_t)sizeof(stack))
             buf = new char[(size_t)len + 1];
         for (int32_t i = 0; i < len; i++)
-            buf[i] = (char)(rec->name->chars[i] & 0xFF);
+            buf[i] = (char)(rec.name->chars[i] & 0xFF);
         buf[len] = '\0';
         GuidFromName(buf, out16);
         if (buf != stack)
@@ -380,30 +392,24 @@ int32_t dn2cpp_eventsource_settings(Dn2CppObject* src)
 {
     if (src == nullptr)
         dn2cpp_throw_null_reference();
-    if (const CtorIdentity* rec = FindIdentity(src))
-        return rec->settings;
+    const CtorIdentity rec = FindIdentity(src);
+    if (rec.sourceHandle != 0)
+        return rec.settings;
     // The parameterless base ctor: ValidateSettings(0).
     return kEtwManifestEventFormat;
 }
 
 void dn2cpp_eventsource_ctor(Dn2CppObject* src, Dn2CppString* name, int32_t settings)
 {
+    if (src == nullptr)
+        dn2cpp_throw_null_reference();
     int32_t validated = ValidateSettings(settings);
-    // Nothing to remember: the type-info stamp already answers the name and the settings
-    // are what the parameterless ctor implies. This is the path every
-    // [EventSource(Name=…)] provider takes, so such a program never touches the table.
-    if (name == nullptr && validated == kEtwManifestEventFormat)
-        return;
     std::lock_guard<std::mutex> lock(IdentityMutex());
-    for (int32_t i = 0; i < g_identityCount; i++)
+    SweepDeadIdentitiesLocked();
+    if (auto* row = FindIdentityLocked(src))
     {
-        if (g_identities[i].src != src)
-            continue;
-        // A derived ctor chain can reach the base twice only through a bug, but if it
-        // does, .NET's last write wins too.
-        g_identities[i].name = name;
-        g_identities[i].settings = validated;
-        dn2cpp_gc_write_barrier(&g_identities[i]);
+        dn2cpp_gc_store_ref(&row->name, name);
+        row->settings = validated;
         return;
     }
     if (g_identityCount == g_identityCap)
@@ -418,11 +424,40 @@ void dn2cpp_eventsource_ctor(Dn2CppObject* src, Dn2CppString* name, int32_t sett
         g_identities = grown;
         g_identityCap = cap;
     }
-    g_identities[g_identityCount].src = src;
-    g_identities[g_identityCount].name = name;
-    g_identities[g_identityCount].settings = validated;
-    dn2cpp_gc_write_barrier(&g_identities[g_identityCount]);
-    g_identityCount++;
+    auto& row = g_identities[g_identityCount++];
+    row.sourceHandle = dn2cpp_gchandle_internal_alloc(src, 0);
+    dn2cpp_gc_store_ref(&row.name, name);
+    row.settings = validated;
+    row.disposed = false;
+}
+
+void dn2cpp_eventsource_dispose(Dn2CppObject* src)
+{
+    if (src == nullptr)
+        dn2cpp_throw_null_reference();
+    std::lock_guard<std::mutex> lock(IdentityMutex());
+    if (auto* row = FindIdentityLocked(src))
+        row->disposed = true;
+}
+
+Dn2CppArrayRef* dn2cpp_eventsource_get_sources(const Dn2CppTypeInfo* arrayType)
+{
+    std::lock_guard<std::mutex> lock(IdentityMutex());
+    SweepDeadIdentitiesLocked();
+    // The snapshot roots each returned target as it is copied. Do not count weak
+    // targets then fetch them a second time without a strong reference in between.
+    auto* scratch = dn2cpp_newarr_ref_t(g_identityCount, arrayType);
+    int32_t count = 0;
+    for (int32_t i = 0; i < g_identityCount; i++)
+        if (!g_identities[i].disposed)
+            if (auto* source = dn2cpp_gchandle_internal_get(g_identities[i].sourceHandle))
+                dn2cpp_gc_store_ref(&scratch->data[count++], source);
+    if (count == g_identityCount)
+        return scratch;
+    auto* result = dn2cpp_newarr_ref_t(count, arrayType);
+    for (int32_t i = 0; i < count; i++)
+        dn2cpp_gc_store_ref(&result->data[i], scratch->data[i]);
+    return result;
 }
 
 // ── CurrentThreadActivityId ──────────────────────────────────────────────────────

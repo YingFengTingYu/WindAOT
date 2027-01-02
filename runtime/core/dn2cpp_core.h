@@ -5525,12 +5525,11 @@ Dn2CppString* dn2cpp_eventsource_name(Dn2CppObject* src);
 void dn2cpp_eventsource_guid(Dn2CppObject* src, void* out16);
 Dn2CppString* dn2cpp_eventsource_tostring(Dn2CppObject* src);
 int32_t dn2cpp_eventsource_settings(Dn2CppObject* src);
-// The base-ctor overloads that carry identity: `name` is null when the overload supplies
-// none, `settings` is the raw EventSourceSettings the overload passes (validated here as
-// .NET's ValidateSettings does). Recording is skipped when neither differs from what the
-// type-info already implies, so a program whose providers all use [EventSource(Name=…)]
-// records nothing at all.
+// Each constructed provider registers its weak object identity and optional name.
+// The registry enumerates live, undisposed instances but does not deliver events.
 void dn2cpp_eventsource_ctor(Dn2CppObject* src, Dn2CppString* name, int32_t settings);
+void dn2cpp_eventsource_dispose(Dn2CppObject* src);
+Dn2CppArrayRef* dn2cpp_eventsource_get_sources(const Dn2CppTypeInfo* arrayType);
 // EventSource.GetName(Type) / GetGuid(Type): the same answers, keyed by the type rather
 // than by an instance, so they never consult the per-instance record (neither does .NET).
 Dn2CppString* dn2cpp_eventsource_type_name(const Dn2CppTypeInfo* ti);

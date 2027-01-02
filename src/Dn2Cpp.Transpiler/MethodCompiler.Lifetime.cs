@@ -20,6 +20,8 @@ internal sealed partial class MethodCompiler
             var self = Pop();
             if (owner == "System.Threading.WaitHandle")
                 Emit($"dn2cpp_waithandle_close((Dn2CppObject*)({self.Expr}));");
+            else if (owner == "System.Diagnostics.Tracing.EventSource")
+                Emit($"dn2cpp_eventsource_dispose((Dn2CppObject*)({self.Expr}));");
             else if (source)
                 Emit($"if ({disposing.Expr}) dn2cpp_cts_dispose((Dn2CppCancelSource*)({self.Expr}));");
             return true;
@@ -43,6 +45,11 @@ internal sealed partial class MethodCompiler
         {
             Emit("else");
             Emit($"    dn2cpp_waithandle_close({receiver});");
+        }
+        else if (owner == "System.Diagnostics.Tracing.EventSource")
+        {
+            Emit("else");
+            Emit($"    dn2cpp_eventsource_dispose({receiver});");
         }
         else if (source)
             Emit($"else if ({flag}) dn2cpp_cts_dispose((Dn2CppCancelSource*){receiver});");

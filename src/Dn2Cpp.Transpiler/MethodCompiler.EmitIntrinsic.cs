@@ -705,6 +705,13 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_eventsource_set_activity_id(&{vtmp}, {prev});");
                 return true;
             }
+            // Enumeration is an identity snapshot, not enabling event observation.
+            case "GetSources" when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0
+                && sig.ReturnType.Class?.Context.TypeArgs is [var provider]:
+                Comp.NoteArrayEnumerableElement(provider);
+                Push(StackKind.Ref, CppTypes.Of(sig.ReturnType),
+                    $"({CppTypes.Of(sig.ReturnType)})dn2cpp_eventsource_get_sources({PreciseArrayTypeInfoExpr(provider)})");
+                return true;
             // THE OBSERVATION SIDE — the members EventListener's own IL calls on this base,
             // and the only unmapped ones that have to say WHY rather than fall through to
             // the generic abort below. Each has an answer that looks obviously right, and
