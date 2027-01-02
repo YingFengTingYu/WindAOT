@@ -1,0 +1,49 @@
+{
+  "assembly": "System.Reflection.Extensions.Tests",
+  "target": "linux-x64",
+  "project": "src/libraries/System.Reflection.Extensions/tests/System.Reflection.Extensions.Tests.csproj",
+  "runner_args": [
+    "-parallel",
+    "none",
+    "-notrait",
+    "category=failing"
+  ],
+  "original_native_passed": 37,
+  "original_native_failed": 8,
+  "reference": {
+    "name": "System.Reflection.Extensions.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "21:01:06",
+    "total": "45",
+    "passed": "45",
+    "failed": "0",
+    "skipped": "0",
+    "time": "0.585",
+    "errors": "0"
+  },
+  "native": {
+    "name": "System.Reflection.Extensions.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "21:59:57",
+    "total": "45",
+    "passed": "45",
+    "failed": "0",
+    "skipped": "0",
+    "time": "0.141",
+    "errors": "0"
+  },
+  "method_multiplicity_status_match": true,
+  "native_exit": 0,
+  "input_sha256": "8e153b7e150ea04c9c7d10ea0115b979061ee843b2ec383ee0d06c951548458c",
+  "candidate_runtime_file_sha256": "b89dd0d8a57031eedb513c50d3f32da582e6090d698e5b51d13b5fa793a84ccb",
+  "baseline_runtime_file_sha256": "2c85da4f18e4350238932ae2e4b0596b936ea1f5eebc4036b9ccf9544a156c9d",
+  "native_elf_sha256": "4bf3d347c47dcbe63ebeedd5c720b136eec2ab2d6869623c28af72764253c113",
+  "change": "Validate typed attribute filters (null and non-Attribute type) and null GetField name. Original suite, unchanged assertions; candidate only.",
+  "other_runner_limitation": "Default parallel runner cannot find ThreadPool.GetMinThreads; produced zero cases, excluded. Official comparison uses identical nonparallel arguments.",
+  "upstream_rdxml_sha256": "9c89679e98ed7305f35ffa297af87ba4b882fb089792b6a2763cf91214adf69e",
+  "testroots_sha256": "2eb7e600532b4f1d36e5c75e96c655e391e81c1b134ea49580db89c87a232e2e"
+}

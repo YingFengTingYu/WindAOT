@@ -1,0 +1,99 @@
+--- reflection-extensions-contract/original.cpp	2027-01-01 21:45:57.871302655 -0800
++++ reflection-extensions-contract/candidate.cpp	2027-01-01 21:45:58.016570562 -0800
+@@ -2579,7 +2579,7 @@
+ {
+     dn2cpp_type_require(t);
+     if (name == nullptr)
+-        return nullptr;
++        dn2cpp_throw_argument_null_param("name");
+     for (const Dn2CppTypeInfo* ti = t->typeInfo; ti != nullptr; ti = dn2cpp_reflection_base(ti))
+     {
+         const auto reflection = ti->reflection();
+@@ -12099,25 +12099,29 @@
+     return dn2cpp_attr_table_to_array(tab, count, filter, member, nullptr);
+ }
+ 
+-// Typed-filter form: the caller always names an attribute type (GetCustomAttribute<T> /
+-// GetCustomAttributes(Type) / IsDefined(Type)). A null attrType here means the named type
+-// is not in the reachable set (its type-info was never emitted, so typeof() folded to a
+-// null token) — which, by tree-shaking, is exactly a type no reflected element carries.
+-// So a null filter matches *nothing* (not everything): the query is well-formed in .NET,
+-// the type simply isn't present on the element. This differs from the no-argument
+-// GetCustomAttributes() forms, where a null filter legitimately means "all".
+-Dn2CppArrayRef* dn2cpp_get_custom_attributes_typed(Dn2CppObject* member, Dn2CppType* attrType, int32_t inherit)
++// Type-taking reflection queries require an actual System.Attribute subtype.
++// The untyped forms still use nullptr internally to select all attributes.
++static const Dn2CppTypeInfo* dn2cpp_require_attribute_filter(Dn2CppType* attrType)
+ {
+     if (attrType == nullptr)
+-        return dn2cpp_newarr_ref(0);
++        dn2cpp_throw_argument_null_param("attributeType");
++    const Dn2CppTypeInfo* filter = dn2cpp_type_require(attrType);
++    for (const Dn2CppTypeInfo* level = filter; level != nullptr; level = level->base)
++        if (level->name != nullptr && std::strcmp(level->name, "System.Attribute") == 0
++            && dn2cpp_type_assembly_eq(dn2cpp_ti_assembly_name(level), "System.Private.CoreLib"))
++            return filter;
++    dn2cpp_throw_argument();
++}
++
++Dn2CppArrayRef* dn2cpp_get_custom_attributes_typed(Dn2CppObject* member, Dn2CppType* attrType, int32_t inherit)
++{
++    dn2cpp_require_attribute_filter(attrType);
+     return dn2cpp_get_custom_attributes(member, attrType, inherit);
+ }
+ 
+ Dn2CppObject* dn2cpp_get_custom_attribute(Dn2CppObject* member, Dn2CppType* attrType, int32_t inherit)
+ {
+-    if (attrType == nullptr)
+-        return nullptr; // named type absent from the reachable set -> no match
+-    const Dn2CppTypeInfo* filter = dn2cpp_type_require(attrType);
++    const Dn2CppTypeInfo* filter = dn2cpp_require_attribute_filter(attrType);
+     int32_t count;
+     Dn2CppMetadataTable<Dn2CppAttrInfo> tab = dn2cpp_member_custom_attrs(member, &count);
+     if (inherit != 0)
+@@ -12130,9 +12134,7 @@
+ 
+ int32_t dn2cpp_is_defined(Dn2CppObject* member, Dn2CppType* attrType, int32_t inherit)
+ {
+-    if (attrType == nullptr)
+-        return 0; // named type absent from the reachable set -> not defined
+-    const Dn2CppTypeInfo* filter = dn2cpp_type_require(attrType);
++    const Dn2CppTypeInfo* filter = dn2cpp_require_attribute_filter(attrType);
+     if (inherit != 0)
+         return dn2cpp_inherited_attributes(member, filter, true).empty() ? 0 : 1;
+     int32_t count;
+@@ -12170,20 +12172,16 @@
+     return dn2cpp_attr_table_to_array(tab, count, filter, nullptr, name);
+ }
+ 
+-// Typed-filter form: same null-attrType semantics as the member form above (a null
+-// filter means the named type isn't in the reachable set -> matches nothing).
++// Typed-filter form validates the attribute type, as for members.
+ Dn2CppArrayRef* dn2cpp_assembly_get_custom_attributes_typed(const char* name, Dn2CppType* attrType)
+ {
+-    if (attrType == nullptr)
+-        return dn2cpp_newarr_ref(0);
++    dn2cpp_require_attribute_filter(attrType);
+     return dn2cpp_assembly_get_custom_attributes(name, attrType);
+ }
+ 
+ Dn2CppObject* dn2cpp_assembly_get_custom_attribute(const char* name, Dn2CppType* attrType)
+ {
+-    if (attrType == nullptr)
+-        return nullptr; // named type absent from the reachable set -> no match
+-    const Dn2CppTypeInfo* filter = dn2cpp_type_require(attrType);
++    const Dn2CppTypeInfo* filter = dn2cpp_require_attribute_filter(attrType);
+     int32_t count;
+     Dn2CppMetadataTable<Dn2CppAttrInfo> tab = dn2cpp_assembly_custom_attrs(name, &count);
+     return dn2cpp_attr_table_to_single(tab, count, filter, nullptr, name);
+@@ -12191,9 +12189,7 @@
+ 
+ int32_t dn2cpp_assembly_is_defined(const char* name, Dn2CppType* attrType)
+ {
+-    if (attrType == nullptr)
+-        return 0;
+-    const Dn2CppTypeInfo* filter = dn2cpp_type_require(attrType);
++    const Dn2CppTypeInfo* filter = dn2cpp_require_attribute_filter(attrType);
+     int32_t count;
+     Dn2CppMetadataTable<Dn2CppAttrInfo> tab = dn2cpp_assembly_custom_attrs(name, &count);
+     for (int32_t i = 0; i < count; i++)
