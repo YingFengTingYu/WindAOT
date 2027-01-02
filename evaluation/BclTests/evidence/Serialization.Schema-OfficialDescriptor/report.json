@@ -1,0 +1,35 @@
+{
+  "target": "linux-x64",
+  "assembly": "System.Runtime.Serialization.Schema.Tests",
+  "reference": {
+    "name": "System.Runtime.Serialization.Schema.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "22:08:31",
+    "total": "114",
+    "passed": "114",
+    "failed": "0",
+    "skipped": "0",
+    "time": "1.022",
+    "errors": "0"
+  },
+  "native": {
+    "name": "System.Runtime.Serialization.Schema.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "23:29:06",
+    "total": "52",
+    "passed": "41",
+    "failed": "11",
+    "skipped": "0",
+    "time": "0.124",
+    "errors": "0"
+  },
+  "native_exit": 1,
+  "elf_sha256": "985baefb39365ea01174cfb13d07141456d312b693258366cd221dd6b80a7c93",
+  "upstream_descriptor_sha256": "c953e355178db8ed3a1965fb5adbaff10d59366cbad23babe90d0a7ffac6fc25",
+  "state": "native_differences",
+  "note": "Official project ILLink descriptor supplied unmodified. Same 52 of reference 114 discovered; pass improves 32 to 41 and fails 20 to 11. Remaining eight DataContractAttribute reflection factories, two XML schema writer errors and one exception contract mismatch. No assertion changes."
+}
