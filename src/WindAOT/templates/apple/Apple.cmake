@@ -194,7 +194,7 @@ if(DN2CPP_GDEXTENSION OR DN2CPP_DOTNET_MODULE OR (DN2CPP_SHARED AND NOT _wind_sh
     message(FATAL_ERROR "Use the application model selected with --apple-output.")
 endif()
 set(DN2CPP_SHARED ${_wind_shared} CACHE BOOL "" FORCE)
-if(_wind_http STREQUAL "framework")
+if(_wind_http STREQUAL "framework" AND NOT DEFINED DN2CPP_USE_CURL)
     # Framework HTTP depends on System.Native and Apple's TLS PAL.
     set(DN2CPP_USE_CURL OFF CACHE BOOL "Optional portable HTTP transport")
 endif()

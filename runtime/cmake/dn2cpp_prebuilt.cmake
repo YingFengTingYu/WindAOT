@@ -95,6 +95,35 @@ if(DN2CPP_EMIT_PREBUILT_KEY)
     file(WRITE "${DN2CPP_EMIT_PREBUILT_KEY}" "${_dn2cpp_key}")
 endif()
 
+# Explicit imports bypass the bundle key. AUTO inherits the imported
+# libraries, but an explicit choice must agree with what was built.
+function(dn2cpp_check_imported_libraries)
+    foreach(library IN ITEMS CURL ZLIB BROTLI ZSTD)
+        set(name DN2CPP_USE_${library})
+        if(_requested_${library} STREQUAL "AUTO")
+            continue()
+        endif()
+        if(DEFINED CACHE{${name}})
+            # Old runtime option() defaults and the Apple framework HTTP
+            # default were cached as booleans without an explicit request.
+            # A new -D replaces the old cache help and is authoritative.
+            get_property(help CACHE ${name} PROPERTY HELPSTRING)
+            if((${name} AND help MATCHES "^Compile and link the vendored ")
+               OR (library STREQUAL "CURL" AND NOT ${name} AND help STREQUAL "Optional portable HTTP transport"))
+                continue()
+            endif()
+        endif()
+        if(library STREQUAL "CURL")
+            set(target dn2cpp::libcurl_static)
+        else()
+            string(TOLOWER "dn2cpp::dn2cpp_${library}" target)
+        endif()
+        if((${name} AND NOT TARGET ${target}) OR (NOT ${name} AND TARGET ${target}))
+            message(FATAL_ERROR "Imported runtime conflicts with ${name}=${${name}}. Build a matching runtime or use ${name}=AUTO.")
+        endif()
+    endforeach()
+endfunction()
+
 # An explicit runtime export bypasses the bundle key and source stamp. The app
 # includes its own copy of these public layouts before the imported headers.
 # Capture what the producer saw, not a path back to its mutable source tree.

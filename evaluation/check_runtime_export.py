@@ -28,8 +28,11 @@ def main():
     flags = [f"-DDN2CPP_USE_{name}=OFF" for name in ("GC", "CURL", "HIGHWAY", "ZLIB", "BROTLI", "ZSTD")]
     flags += ["-DDN2CPP_AOT_ONLY=ON", "-DCMAKE_CXX_STANDARD=11"]
 
-    def configure(name, source, build, *options, error="", warning=""):
-        command = ["cmake", "-S", source / "runtime", "-B", out / build, *flags, *options]
+    def configure(name, source, build, *options, error="", warning="", reuse_cache=False):
+        command = ["cmake", "-S", source / "runtime", "-B", out / build]
+        if not reuse_cache:
+            command.extend(flags)
+        command.extend(options)
         result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
         (out / f"{name}.log").write_bytes(result.stdout)
         log = " ".join(result.stdout.decode(errors="replace").split())
@@ -75,6 +78,32 @@ def main():
         for path, data in zip(files, original):
             path.write_bytes(data)
     check("restored")
+
+    # A cache entry in the application cannot add a library to an already
+    # exported runtime. Reconfiguring with AUTO must inherit the export.
+    libraries = ("ZLIB", "BROTLI", "ZSTD", "CURL")
+    for library, value in zip(libraries, ("ON", "YES", "true", "1")):
+        option = f"DN2CPP_USE_{library}"
+        check(f"{library}-missing", export, f"-D{option}={value}", error=f"conflicts with {option}=ON")
+    check("libraries-auto", export, *(f"-DDN2CPP_USE_{lib}=AUTO" for lib in libraries))
+    check("libraries-default", export, *(f"-UDN2CPP_USE_{lib}" for lib in libraries))
+    configure("libraries-default-again", consumer, "app", reuse_cache=True)
+    old_options = out / "old-options.cmake"
+    old_options.write_text('set(DN2CPP_USE_ZLIB ON CACHE BOOL '
+                           '"Compile and link the vendored zlib for System.IO.Compression" FORCE)\n', encoding="ascii")
+    check("libraries-old-cache", export, "-C", old_options)
+    check("libraries-new-override", export, "-C", old_options, "-DDN2CPP_USE_ZLIB=ON",
+          error="conflicts with DN2CPP_USE_ZLIB=ON")
+    configure("libraries-new-override-again", consumer, "app", reuse_cache=True,
+              error="conflicts with DN2CPP_USE_ZLIB=ON")
+    codecs = ("ZLIB", "BROTLI", "ZSTD")
+    configure("compression-export", runtime.parent, "gc", *(f"-DDN2CPP_USE_{lib}=ON" for lib in codecs))
+    compression = out / "gc/dn2cpp-targets.cmake"
+    check("compression-auto", compression, *(f"-DDN2CPP_USE_{lib}=auto" for lib in codecs))
+    for codec, value in zip(codecs, ("OFF", "no", "FALSE")):
+        check(f"{codec}-unexpected", compression,
+              *(f"-DDN2CPP_USE_{lib}={value if lib == codec else 'ON'}" for lib in codecs),
+              error=f"conflicts with DN2CPP_USE_{codec}=OFF")
 
     # The consumer has no collector sources. Both explicit and discovered
     # imports must work without rebuilding or borrowing the wrong collector.

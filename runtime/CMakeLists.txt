@@ -116,10 +116,13 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_native_assets.cmake")
 
 # ── Options / inputs ──────────────────────────────────────────────────────────
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_gc.cmake")
-option(DN2CPP_USE_ZLIB    "Compile and link the vendored zlib for System.IO.Compression" ON)
-option(DN2CPP_USE_BROTLI  "Compile and link the vendored brotli for System.IO.Compression.Brotli" ON)
-option(DN2CPP_USE_ZSTD    "Compile and link the vendored Zstandard for System.IO.Compression" ON)
-option(DN2CPP_USE_CURL    "Compile and link the vendored libcurl (over vendored Mbed TLS + CA bundle) for HTTP/HTTPS transport" ON)
+# Standalone builds have no application manifest. Build all optional
+# libraries by default unless the embedding project already selected them.
+foreach(_library IN ITEMS CURL ZLIB BROTLI ZSTD)
+    if(NOT DEFINED _requested_${_library})
+        wind_optional_library(${_library} ON)
+    endif()
+endforeach()
 option(DN2CPP_USE_HIGHWAY "Back the portable-SIMD ops with vendored Google Highway (static single-ISA, header-only)" ON)
 option(DN2CPP_AOT_ONLY "Exclude the BPI loader and IL interpreter from the runtime archive" OFF)
 option(DN2CPP_PORTABLE_WIDE "Use limb arithmetic instead of the compiler's __int128 extension" OFF)
@@ -626,6 +629,7 @@ if(DN2CPP_RUNTIME_EXPORT)
         message(FATAL_ERROR "The imported runtime was built without DN2CPP_AOT_ONLY. Rebuild the runtime with that flag.")
     endif()
     if(_dn2cpp_explicit_runtime)
+        dn2cpp_check_imported_libraries()
         dn2cpp_runtime_abi(dn2cpp::dn2cpp_runtime)
     endif()
     # GNU/Windows curl exports a reference to its scoped Winsock alias.
