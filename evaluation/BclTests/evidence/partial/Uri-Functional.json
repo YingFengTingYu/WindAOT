@@ -1,0 +1,90 @@
+{
+  "project": "src/libraries/System.Private.Uri/tests/FunctionalTests/System.Private.Uri.Functional.Tests.csproj",
+  "assembly": "System.Private.Uri.Functional.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_differences",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 4.87,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 14.49,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 33.56,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 138.03,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 2.46,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 244.05,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 1,
+      "elapsed": 22.85,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "582a1ce4e88d6962f0f3b0f5440ded16af700c559514223fd171a8ef604a39f1",
+  "input_path": "official-runtime/artifacts/bin/System.Private.Uri.Functional.Tests/Release/net11.0/publish/System.Private.Uri.Functional.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "f03fcf785518fd0aeb249cfbc566fc4d55b0ed2eda90ca4ad50c81d12e8b2f54",
+  "method_multiplicity_status_match": false,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "counts": {
+    "reference": {
+      "total": 15265,
+      "passed": 15265,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 15227,
+      "passed": 15219,
+      "failed": 8,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "17c845f33844280faa9b271311dd35fc06cd89dbc066d60fb6ff1f6145b739ed",
+      "gzip_sha256": "f9eeea5e0aeafeb98ddef0261acb1af1c075e95e075bef5345fdf18f1fc27003"
+    },
+    "native": {
+      "sha256": "0cd8cbc66ffd987f2bd8a0f37626f9ede2b01338166af77e889a5d0a2698530c",
+      "gzip_sha256": "9ae2e44af580396b6da29e543b3eb821c1f5228d85e62597d8ba4c5386e94a48"
+    }
+  },
+  "scope": "Native 15219 pass, 8 fail in IDN normalization validation, 38 fewer original cases discovered. Raw XML retained locally and hashed; no full pass claimed.",
+  "missing_by_method": {
+    "System.PrivateUri.Tests.UriCreateStringTests.Create_String_Invalid": 2,
+    "System.PrivateUri.Tests.UriCreationOptionsTest.DisableCanonicalization_GetComponentsThrowsForPathAndQuery": 3,
+    "System.PrivateUri.Tests.UriParserTest.CustomParserCanRecoverOnInvalidUri": 6,
+    "System.PrivateUri.Tests.UriMethodTests.IsWellFormedUriString": 23,
+    "System.PrivateUri.Tests.UriTests.TestCheckHostName": 4
+  }
+}

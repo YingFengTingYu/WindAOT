@@ -1,0 +1,84 @@
+{
+  "project": "src/libraries/System.Private.Uri/tests/UnitTests/System.Private.Uri.Unit.Tests.csproj",
+  "assembly": "System.Private.Uri.Unit.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 4.08,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 9.9,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 2.08,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 74.98,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 2.71,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 247.66,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 2.49,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "dda3626519585404673a899598d4cb9cbbabd32a63edd7bdcd6cabfeef396c13",
+  "input_path": "official-runtime/artifacts/bin/System.Private.Uri.Unit.Tests/Release/net11.0/publish/System.Private.Uri.Unit.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "40a696812fd155ab2b33741e7791a2a6647a2280f1d7cac4dd12ae88a744d3e8",
+  "method_multiplicity_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "counts": {
+    "reference": {
+      "total": 19,
+      "passed": 19,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 19,
+      "passed": 19,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "ea765e2bc3cc313cb990f7f5a41637b8324e10e532e5ec550fa57e1f07239179",
+      "gzip_sha256": "f5df58887c4c0d931291d175eac9f6ebef11f0bc0c701cba1f713b46469a3ae8"
+    },
+    "native": {
+      "sha256": "d951a0c98d17f81dc330fe9922504172e4a97df0f43a8225a39332d0a212a726",
+      "gzip_sha256": "f6a8122b5e65b3c1ba6d6d45818f61819612b07ae46fac98218297ad59d95802"
+    }
+  },
+  "scope": "All 19 original unit tests passed in native and CoreCLR with exact case names/status match.",
+  "case_names_status_match": true
+}
