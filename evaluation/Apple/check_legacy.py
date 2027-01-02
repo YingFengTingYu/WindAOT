@@ -127,6 +127,9 @@ def check(opt, root):
             and profile["nativeArchitecture"] == opt.target and profile["machPlatform"] == (1 if mac else 2)
             and profile["sdk"] == name + sdk_version and not profile["simulator"],
             f"Wrong Apple ABI: {profile}")
+    armv7_link = rid == "ios-arm" and not library
+    for name in ("Armv7Init.cpp", "CheckArmv7.cmake"):
+        require((src / "apple" / name).is_file() == armv7_link, f"Unexpected export of {name} for {rid}")
     flags = []
     if opt.libcxx:
         headers = opt.libcxx.resolve(strict=True)
@@ -137,6 +140,8 @@ def check(opt, root):
         flags.append("-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY")
     run("cmake", "-S", src, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_OSX_SYSROOT=" + str(sdk), *flags)
+    rules = (build / "build.ninja").read_text()
+    require(("wind_armv7_check" in rules) == armv7_link, "Unexpected ARMv7 linker check configuration")
     if library:
         run("cmake", "--build", build, "--target", "app", "--parallel", JOBS)
         return check_archive(opt, build, rid, sdk_version, project)
@@ -151,9 +156,21 @@ def check(opt, root):
     arch = run("xcrun", "lipo", "-archs", binary).stdout.strip()
     require(arch == opt.target, f"Unexpected Mach-O architecture: {arch}")
     commands = run("xcrun", "otool", "-l", binary).stdout
+    if armv7_link:
+        probe = build / "native/runtime/armv7-check/wind_armv7_probe"
+        require(probe.is_file(), "IPA build skipped the ARMv7 linker probe")
+        # The section used by the stripped-image check must agree with the
+        # compiler's independent Thumb annotation on the original symbol.
+        objects = list(build.rglob("Armv7Init.cpp.o"))
+        require(len(objects) == 1, "Expected one ARMv7 probe object")
+        symbols = run("xcrun", "nm", "-m", objects[0]).stdout.splitlines()
+        init = next((line for line in symbols if "wind_init" in line), "")
+        section = "__wind_thumb" if "[Thumb]" in init else "__wind_arm"
+        require(f"(__TEXT,{section})" in init, f"Wrong ARMv7 probe instruction set: {init}")
+        require("sectname __wind_thumb" not in commands and "sectname __wind_arm" not in commands
+                and not any(app.rglob(probe.name)), "ARMv7 linker probe leaked into the application")
     imports = run("xcrun", "nm", "-u", binary).stdout.splitlines()
     require("_UIApplicationMain" in imports, "Missing UIKit entry point")
-    rules = (build / "build.ninja").read_text()
     if "-DDN2CPP_PTHREAD_TLS" in rules:
         require("-DUSE_PTHREAD_SPECIFIC" in rules and "sectname __thread" not in commands and
                 all(name in imports for name in ("_pthread_key_create", "_pthread_setspecific",

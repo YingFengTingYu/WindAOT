@@ -56,15 +56,21 @@ dotnet "$producer" verify "$pack"
 
 ## 构建检查
 
-`sysroot` 是本机的 `iPhoneOS9.3.sdk` 绝对路径。若旧 SDK 没有所需的 libc++ 头文件，可以用 `--libcxx` 单独指定。链接仍使用所选 SDK 的库。新版本标头可能警告目标已超出其支持范围，链接成功不能证明运行时兼容性。
+下面复现 [iPad mini 4 验证](#ipad-mini-4-真机验证)用的两套链接配置。`sysroot` 是从 Xcode 7.3.1 取得的 `iPhoneOS9.3.sdk` 绝对路径，`tc` 指向独立的 macOS 10.13 Command Line Tools 目录。两种架构均使用 Apple Clang 21 和 `tc` 中的 libc++ 头文件，系统库来自设备 SDK。仅 ARMv7 显式选择 ld64-305。更换工具链时按实际链接器和 SDK 调整版本参数，并使用新的 CMake 构建目录。
+
+实测使用 CMake 3.31.10 和 Ninja。改用 `-G Xcode` 时，Xcode 27.3 在识别编译器时即拒绝这套旧 SDK 和部署目标，报告的 iOS 部署范围从 15.0 开始。使用它附带的 Clang 仍可通过 Ninja 构建。
 
 ```sh
 export CMAKE_BUILD_PARALLEL_LEVEL=1
-headers="$(xcrun --sdk iphoneos --show-sdk-path)/usr/include/c++/v1"
-for cpu in armv7 arm64; do
-  python3 -B evaluation/Apple/check_legacy.py --tool "$tool" --external "$pack" \
-    --sysroot "$sysroot" --libcxx "$headers" --target "$cpu" --min-os 7.0
-done
+headers="$tc/usr/include/c++/v1"
+check_legacy() {
+  python3 -B evaluation/Apple/check_legacy.py --tool "$tool" "$@"
+}
+(
+  export LDFLAGS="-mlinker-version=305 -fuse-ld=\"$tc/usr/bin/ld\" -Wl,-sdk_version,9.3"
+  check_legacy --external "$pack" --sysroot "$sysroot" --libcxx "$headers" --target armv7 --min-os 7.0
+)
+check_legacy --external "$pack" --sysroot "$sysroot" --libcxx "$headers" --target arm64 --min-os 7.0
 ```
 
 [脚本](check_legacy.py) 从 SDK 元数据读取版本并显式传给 `--apple-sdk`，随后将 `-DCMAKE_OSX_SYSROOT="$sysroot"` 传给 Ninja 生成器。它检查外部包、指针宽度、UIKit 入口、CPU、设备平台、部署版本、实际链接的 SDK、Info.plist 及 IPA 内容。运行结束删除本次导出与编译目录。检查不触发签名、安装或设备启动。
@@ -73,9 +79,6 @@ done
 
 ```sh
 macsdk="$(xcrun --sdk macosx --show-sdk-path)"
-check_legacy() {
-  python3 -B evaluation/Apple/check_legacy.py --tool "$tool" "$@"
-}
 check_legacy --archive-only --external "$work/ios4" --sysroot "$sysroot" \
   --target armv6 --min-os 4.2 --libcxx "$headers"
 check_legacy --archive-only --external "$work/i386" --sysroot "$macsdk" \
@@ -83,6 +86,16 @@ check_legacy --archive-only --external "$work/i386" --sysroot "$macsdk" \
 check_legacy --run-host --external "$work/mac" --sysroot "$macsdk" \
   --target arm64 --min-os 12.0
 ```
+
+### ARMv7 初始化指针
+
+按 [AAPCS32 的代码指针约定](https://github.com/ARM-software/abi-aa/blob/main/aapcs32/aapcs32.rst#L586-L588)，位 0 为 1 表示 Thumb，为 0 表示 ARM。如果链接器丢失了 Thumb 位，dyld 在进入 `main` 前就可能以错误的指令集调用构造函数。CPU、平台、部署版本和签名检查都可能通过。
+
+iOS ARMv7 应用和动态库会先用当前构建配置链接一个[独立构造函数](../../src/WindAOT/templates/apple/Armv7Init.cpp)。[检查脚本](../../src/WindAOT/templates/apple/CheckArmv7.cmake) 按专用代码段定位函数，在 `__mod_init_func` 中核对它的地址和指令集位，允许其他条目使用不同的指令集。探针只用于构建，不执行、不打进应用。静态归档没有最终链接，使用归档的宿主需自行核对其链接器。检查覆盖当前 C++ 配置，不能逐项证明外部库或不同编译选项产生的初始化指针正确。
+
+可以在配置好工程后单独执行 `cmake --build build --target wind_armv7_check --config Release`。若出现 `Invalid ARMv7 initializer pointer`，用上面的 `LDFLAGS` 方式选择兼容的 Apple 链接器，重新配置并构建。工程根据链接结果判断兼容性，不限定链接器或 SDK 版本。仅测试解析逻辑时，在仓库根目录运行 `python3 -B evaluation/Apple/test_armv7.py`，无需历史 SDK。
+
+若 SDK 仅带 `SDKSettings.plist`，工程还会按产品种类和[构建配置](https://cmake.org/cmake/help/v3.20/variable/CMAKE_TRY_COMPILE_CONFIGURATION.html)分别测试 `-platform_version`。在 Ninja Multi-Config 下用不同链接器构建 Debug 和 Release 时，两者独立决定是否传入这个选项。`check_legacy.py` 还用 `nm -m` 将 ARMv7 探针目标文件的 Thumb 标记与代码段交叉核对，并检查探针未进入应用。
 
 ### 在新 Mac 上交叉链接 i386
 
@@ -172,7 +185,27 @@ Apple Clang 21 配合 Command Line Tools 10.13 的 libc++ 头文件通过归档�
 
 - 上述命令通过了 UIKit 应用链接和未签名 IPA 检查。另一次使用 Command Line Tools 10.13 的 libc++ 头文件和相同来源的静态库，保留了部署目标为 4.0 的标准应用。该应用在 [touchHLE 0.3.0](https://github.com/touchHLE/touchHLE/releases/tag/v0.3.0) 中启动后，在静态初始化阶段遇到未解析的 `__stack_chk_guard`。单独提供栈保护的宿主在多线程 GC 初始化中还会遇到 `pthread_main_np` 或 `pthread_setcancelstate`。这三个符号都存在于设备 SDK 的 `libSystem`。
 - 另在本地诊断宿主中使用同一份 `BclAbi.dll`，以生成的 `__managed__Main` 进入托管代码。对最低部署版本 3.0 和 4.0 分别编译宿主，在两种 GC 模式下均得到 `abi ptr=4 long=4 nfloat=4 little=True`、`PASS BCL ABI` 和返回值 0。该宿主自行维护栈保护，注册根区，并使用单线程 BDWGC。测试构建将部分原子操作交给 GNU libatomic，避开模拟器[未实现的独占写指令](https://github.com/touchHLE/touchHLE/blob/8eb3418b3343bc1e3d1a330b55cb1d708a015721/src/cpu/dynarmic_wrapper/lib.cpp#L115-L140)。这些设置只用于独立实验。
-- touchHLE 模拟部分系统接口。测试没有启动 Apple 操作系统，也没有走设备签名、安装和 UIKit 生命周期。没有验证真机执行。
+- touchHLE 模拟部分系统接口。这轮实验没有启动 Apple 操作系统，也没有走设备签名、安装和 UIKit 生命周期。下节单独记录标准 UIKit 应用在 iPad 上的运行结果。
+
+## iPad mini 4 真机验证
+
+2027 年 1 月 2 日，在一台 iPad mini 4（`iPad5,1`，iOS 10.0.2，14A456）上分别安装三份开发签名的单切片应用。三份应用都使用 [a9792c1a](https://github.com/YingFengTingYu/WindAOT/commit/a9792c1a18cae317580902992a0cc7217f1d5b80) 的同一份 `net11.0` [BclAbi](../BclAbi/Program.cs) 输入、原始 UIKit 控制台入口、各自的 portable CoreLib 和匹配的基础 PAL。通过 `--apple-native` 加入的本地观察代码从进程主映像读取 CPU 类型和子类型，将日志保存到应用的 Documents 目录。
+
+| 切片与 RID | CPU / 子类型 | 指针 / C long / NFloat 字节 | 设备 SDK | 最低 iOS | 链接器 | 停顿式 GC | 增量 GC |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ARMv6 `ios-armv6` | 12 / 6 | 4 / 4 / 4 | 4.0 | 4.0 | ld64-305 | 通过 | 通过 |
+| ARMv7 `ios-arm` | 12 / 9 | 4 / 4 / 4 | 9.3 | 7.0 | ld64-305 | 通过 | 通过 |
+| ARM64 `ios-arm64` | 16777228 / 0 | 8 / 8 / 8 | 9.3 | 7.0 | ld-27200 | 通过 | 通过 |
+
+每个切片分别以 `DN2CPP_GC_INCREMENTAL=0` 和 `1` 冷启动，按运行时日志核对实际 GC 模式。六次均输出 `PASS BCL ABI` 和 `[WindAOT] Main returned 0`。全部保留原始断言，覆盖宽度、布局、端序、`UInt128`、`Vector128` 和字符处理。加入链接器检查后在 Mac 上重建三份未签名 IPA，逐项比对解压内容，均与各自送签前的输入一致。
+
+ARMv7 首版使用 Xcode 27.3 自带的 ld-27200。应用能完成签名和安装，但两次启动都在首个初始化函数 `_observe + 4` 收到 `SIGILL`，此时 `CPSR.T=0`。目标文件标记了 12 个 Thumb 初始化函数，链接后对应指针的最低位全部为 0。保留原目标文件和 iPhoneOS 9.3 SDK，仅改用与 Apple LLVM 9.0.0 配套的 ld64-305 重链，12 个指针的最低位均为 1，随后两次冷启动通过。独立 C 程序也能复现，普通 ARM 指令的对照在两套链接器下都正确。详见[检查和重建方法](#armv7-初始化指针)。
+
+用于签名的三个输入均采用 .NET 11.0.1 源码构建的 PAL。ARMv6 使用 `--minimal` 和前述独立 C++ 库，ARMv7 和 ARM64 共用 `--minimal --with-io` 构建的外部包。托管输入 `BclAbi.dll` 的 SHA-256 为 `6a69fae0b46d379292f22fb55e58597199e2c42d7121cb923c27bc9e2adcb07f`。
+
+ARMv7 编译仍有 7 条 `-Watomic-alignment` 性能警告，涉及按 4 字节对齐的 64 位原子操作。上述启动和 ABI 测试没有衡量这些操作的性能。
+
+实测范围限于这台有越狱历史的 ARM64 设备及其 iOS 10.0.2 系统，本次使用普通开发签名安装。表中最低版本均为各应用的部署配置。尚未在原生 ARMv6、ARMv7 处理器或 iOS 4.0、7.0 上实跑，也未做 GC 压力测试。
 
 ## 线程存储
 
@@ -194,12 +227,12 @@ python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
 | CPU 与最低系统 | 编译和归档 | 最终链接 | 实际执行 |
 | --- | --- | --- | --- |
 | ARMv6，iPhone OS 3.0，SDK 4.0 | 通过 | UIKit 应用、未签名 IPA 和原生宿主通过 | touchHLE 独立诊断宿主双 GC 通过，未执行标准应用 |
-| ARMv6，iOS 4.0，SDK 4.0 | 123 个对象通过 | UIKit 应用、未签名 IPA 和原生宿主通过 | touchHLE 独立诊断宿主双 GC 通过，标准 UIKit 应用未进入托管代码 |
+| ARMv6，iOS 4.0，SDK 4.0 | 123 个对象通过 | UIKit 应用、未签名 IPA 和原生宿主通过 | touchHLE 仅诊断宿主通过，标准 UIKit 应用在 [iPad](#ipad-mini-4-真机验证) 上双 GC 通过 |
 | ARMv6，iOS 4.2 | 123 个对象通过，无未解析的原子辅助函数 | SDK 9.3 缺少 ARMv6 系统库，完整应用未链接 | 未运行 |
 | i386，macOS 10.9 | 124 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、八个 CLI 通过 | Mojave 10.14.6 模拟环境，两种 GC 均通过 |
 | x64，macOS 10.9 | 136 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、三个 CLI 通过 | Mojave 10.14.6 模拟环境和 macOS 27.2 Rosetta，两种 GC 均通过 |
-| ARMv7，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
-| ARM64，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
+| ARMv7，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | [iPad，iOS 10.0.2](#ipad-mini-4-真机验证)，ld64-305 重链后双 GC 通过 |
+| ARM64，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | [iPad，iOS 10.0.2](#ipad-mini-4-真机验证)，双 GC 通过 |
 | ARM64，macOS 12.0 | 169 个对象通过 | 仅用导出的 `.a` 和 `.rsp` 链接通过 | macOS 27.2 上原生宿主，两种 GC 均通过 |
 
 还用 `--minimal --with-io` 重建了五种 PAL，包含系统架构查询、环境变量、字符串格式化和目录查询。macOS i386、x64、ARM64 和 iOS ARMv7、ARM64 逐个通过 `-force_load` 全成员链接和 `-Wl,-fatal_warnings` 检查。核对后两者的导入表，均未引用 `fork`、`execve`、`openat`、`mkdirat` 或 `unlinkat`。两种 iOS 架构另用该包完成了 `BclAbi` 的应用链接和未签名 IPA 检查。macOS ARM64 以部署版本 12.0 生成的 `BclAbi` 在主机的两种 GC 下均返回 0。

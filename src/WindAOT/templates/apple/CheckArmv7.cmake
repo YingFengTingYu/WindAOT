@@ -1,0 +1,51 @@
+# An ARMv7 image can pass all CPU and deployment checks but crash in dyld
+# before main if ld drops the Thumb bit from a constructor's code pointer.
+if(NOT xcrun)
+    set(xcrun xcrun)
+endif()
+execute_process(COMMAND "${xcrun}" otool -l "${image}"
+    OUTPUT_VARIABLE layout COMMAND_ERROR_IS_FATAL ANY)
+set(ws "[ \t\n]+")
+set(hex "0x[0-9A-Fa-f]+")
+if(NOT layout MATCHES "sectname (__wind_thumb|__wind_arm)${ws}segname __TEXT${ws}addr (${hex})")
+    message(FATAL_ERROR "Missing ARMv7 initializer code in ${image}.")
+endif()
+set(mode "${CMAKE_MATCH_1}")
+set(address "${CMAKE_MATCH_2}")
+set(expected "${address}")
+if(mode STREQUAL "__wind_thumb")
+    math(EXPR expected "${address} | 1" OUTPUT_FORMAT HEXADECIMAL)
+endif()
+
+# Locate the table by section name, independent of the linker's choice of
+# segment. Other initializers may use a different instruction set.
+if(NOT layout MATCHES "sectname __mod_init_func${ws}segname [^ \t\n]+${ws}addr ${hex}${ws}size (${hex})${ws}offset ([0-9]+)")
+    message(FATAL_ERROR "Missing ARMv7 initializer table in ${image}.")
+endif()
+math(EXPR size "${CMAKE_MATCH_1}")
+set(offset "${CMAKE_MATCH_2}")
+math(EXPR remainder "${size} % 4")
+math(EXPR end "${offset} + ${size}")
+file(SIZE "${image}" length)
+if(NOT size OR remainder OR end GREATER length)
+    message(FATAL_ERROR "Invalid ARMv7 initializer table in ${image}.")
+endif()
+file(READ "${image}" table OFFSET ${offset} LIMIT ${size} HEX)
+string(REGEX MATCHALL "........" pointers "${table}")
+set(found OFF)
+foreach(word IN LISTS pointers)
+    # iOS ARMv7 pointers are little-endian 32-bit words.
+    string(REGEX REPLACE "(..)(..)(..)(..)" "0x\\4\\3\\2\\1" pointer "${word}")
+    math(EXPR code "${pointer} & ~1")
+    if(code EQUAL address)
+        if(NOT pointer EQUAL expected)
+            message(FATAL_ERROR "Invalid ARMv7 initializer pointer ${pointer}, expected ${expected} for ${mode}. "
+                "The linker did not preserve the ARM/Thumb instruction set bit. "
+                "Select a compatible Apple linker with -fuse-ld in LDFLAGS and configure a fresh build directory.")
+        endif()
+        set(found ON)
+    endif()
+endforeach()
+if(NOT found)
+    message(FATAL_ERROR "Missing ARMv7 initializer for ${address} in ${image}.")
+endif()

@@ -37,6 +37,11 @@ internal sealed partial class AppleExport
         Copy("Apple.cmake");
         Copy("AppleTarget.cmake");
         Copy("CheckMachO.cmake");
+        if (profile.Apple is { MachPlatform: 2, NativeArchitecture: "armv7" } && Product != "static")
+        {
+            Copy("Armv7Init.cpp");
+            Copy("CheckArmv7.cmake");
+        }
         if (!Library && Entry != "sdk")
         {
             if (Entry == "console")

@@ -63,7 +63,7 @@ cmake --build artifacts/build --target app --parallel 2
 | 32 位目标 | 指针宽度、结构体布局、原生调用约定和系统接口 |
 | 大端目标 | 静态初始化数据、窄整数取址、序列化和字节顺序 |
 | macOS | ARM64、x64 的可执行文件、应用包、静态库与动态库 |
-| iOS | ARM64 设备和 ARM64、x64 模拟器，支持应用包、设备 IPA 与原生库 |
+| iOS | ARM64 设备和 ARM64、x64 模拟器，支持应用包、设备 IPA 与原生库。历史 SDK 另有 [ARMv6、ARMv7 与 ARM64 真机验证](evaluation/Apple/LEGACY.md#ipad-mini-4-真机验证) |
 | Mac Catalyst | ARM64、x64，支持普通程序集与 `net11.0-maccatalyst` 原项目 |
 | tvOS | ARM64 设备和 ARM64、x64 模拟器，支持普通程序集与 `net11.0-tvos` 原项目 |
 | visionOS | ARM64 设备与模拟器，使用 UIKit 宿主和各自的原生 PAL |

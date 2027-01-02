@@ -210,6 +210,30 @@ endif()
 
 include("${_wind_root}/apple/AppleTarget.cmake")
 
+# Plist-only SDKs need an explicit SDK version with recent ld. Check the
+# C++ driver for this product and configuration: old ld64 rejects the flag.
+function(_wind_apple_link_version config)
+    include(CheckLinkerFlag)
+    set(CMAKE_TRY_COMPILE_CONFIGURATION "${config}")
+    string(TOUPPER "${config}" _key)
+    # CheckLinkerFlag links an executable even for a dylib export.
+    if(_wind_shared)
+        set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS}")
+        set(CMAKE_EXE_LINKER_FLAGS_${_key} "${CMAKE_SHARED_LINKER_FLAGS_${_key}}")
+    endif()
+    list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES CMAKE_CONFIGURATION_TYPES "CMAKE_EXE_LINKER_FLAGS_${_key}")
+    set(_version "LINKER:-platform_version,${_wind_machPlatform},${_wind_minOS},${_wind_sdk_version}")
+    set(_options ${_wind_linker_selection} "${_version}")
+    unset(_wind_has_platform_version CACHE)
+    check_linker_flag(CXX "${_options}" _wind_has_platform_version)
+    if(_wind_has_platform_version)
+        if(CMAKE_CONFIGURATION_TYPES)
+            set(_version "$<$<CONFIG:${config}>:${_version}>")
+        endif()
+        add_link_options("${_version}")
+    endif()
+endfunction()
+
 macro(wind_apple_validate)
     if(NOT APPLE OR NOT CMAKE_SYSTEM_NAME STREQUAL _wind_cmakeSystem OR
        NOT CMAKE_OSX_ARCHITECTURES STREQUAL _wind_nativeArchitecture OR
@@ -255,6 +279,10 @@ macro(wind_apple_validate)
     if(NOT _wind_apple_abi)
         message(FATAL_ERROR "Compiler target does not match ${_wind_sdk} and ${_wind_nativeArchitecture}.")
     endif()
+    # Both link probes must honor app-specific linker selection without
+    # inheriting the app entry point or symbol export list.
+    separate_arguments(_wind_linker_selection NATIVE_COMMAND "${DN2CPP_APP_LINK_FLAGS}")
+    list(FILTER _wind_linker_selection INCLUDE REGEX "^(-fuse-ld=|--ld-path=|-mlinker-version=|(-Wl,)?-ld_(classic|new)$)")
     if(NOT EXISTS "${_wind_sdk_path}/SDKSettings.json" AND CMAKE_C_COMPILER_ID MATCHES "Clang$")
         # Clang no longer reads SDKSettings.plist. Without the checked
         # version it may emit "sdk n/a" even for a versioned SDK symlink.
@@ -264,16 +292,13 @@ macro(wind_apple_validate)
             add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:SHELL:-Xclang -target-sdk-version=${_wind_sdk_version}>")
         endif()
         unset(_wind_frontend_options)
-        # Modern Clang also passes the deployment version in the SDK slot
-        # of -platform_version for plist-only SDKs. Old ld64 uses separate
-        # version flags, so probe the selected linker before overriding it.
         if(NOT WINDAOT_APPLE_STATIC AND NOT CMAKE_TRY_COMPILE_TARGET_TYPE STREQUAL "STATIC_LIBRARY")
-            include(CheckLinkerFlag)
-            set(_wind_link_version "LINKER:-platform_version,${_wind_machPlatform},${_wind_minOS},${_wind_sdk_version}")
-            unset(_wind_has_platform_version CACHE)
-            check_linker_flag(C "${_wind_link_version}" _wind_has_platform_version)
-            if(_wind_has_platform_version)
-                add_link_options("${_wind_link_version}")
+            if(CMAKE_CONFIGURATION_TYPES)
+                foreach(_config IN LISTS CMAKE_CONFIGURATION_TYPES)
+                    _wind_apple_link_version("${_config}")
+                endforeach()
+            else()
+                _wind_apple_link_version("${CMAKE_BUILD_TYPE}")
             endif()
         endif()
     endif()
