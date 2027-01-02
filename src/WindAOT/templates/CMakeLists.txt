@@ -213,7 +213,10 @@ endif()
 set(DN2CPP_APP_NAME program CACHE STRING "" FORCE)
 set(DN2CPP_AOT_ONLY ON CACHE BOOL "" FORCE)
 # The emitted IL and the native runtime must use the same globalization policy.
-set(DN2CPP_INVARIANT_GLOBALIZATION @INVARIANT_GLOBALIZATION@ CACHE BOOL "" FORCE)
+wind_export_bool(DN2CPP_INVARIANT_GLOBALIZATION @INVARIANT_GLOBALIZATION@
+    "Re-export with --invariant-globalization and configure a fresh build directory.")
+wind_export_bool(DN2CPP_PREDEFINED_CULTURES_ONLY @PREDEFINED_CULTURES_ONLY@
+    "Re-export with --predefined-cultures-only and configure a fresh build directory.")
 set(DN2CPP_CRYPTO_BACKEND "@CRYPTO_BACKEND@" CACHE STRING "Linux optional crypto provider")
 set(DN2CPP_TLS_PROVIDER "@TLS_PROVIDER@" CACHE STRING "X509Chain and SslStream provider")
 string(TOUPPER "${DN2CPP_TLS_PROVIDER}" _configured_tls)
@@ -225,7 +228,6 @@ string(TOUPPER "${DN2CPP_CRYPTO_BACKEND}" _configured_crypto)
 if(NOT _configured_crypto STREQUAL "@CRYPTO_BACKEND@")
     message(FATAL_ERROR "Crypto backend conflicts with the exported managed provider. Re-export with --crypto-backend and configure a fresh build directory.")
 endif()
-set(DN2CPP_PREDEFINED_CULTURES_ONLY @PREDEFINED_CULTURES_ONLY@ CACHE BOOL "" FORCE)
 set(_custom_main "@CUSTOM_NATIVE_MAIN@")
 if(_custom_main)
     if(NOT WIN32 OR WINDOWS_STORE OR WIND_WINDOWS_MODEL OR NOT _arch STREQUAL "x64")
@@ -250,13 +252,13 @@ if(WINDOWS_STORE AND NOT WIND_WINDOWS_MODEL)
     endif()
     set(DN2CPP_SHARED ON CACHE BOOL "" FORCE)
 endif()
-set(DN2CPP_USE_GC ON CACHE BOOL "" FORCE)
+wind_export_bool(DN2CPP_USE_GC ON "WindAOT applications require garbage collection. Select the source tree with DN2CPP_GC_BACKEND.")
 if(ANDROID AND _android_library AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/AndroidSdk.cmake")
     include("${CMAKE_CURRENT_SOURCE_DIR}/AndroidSdk.cmake")
 endif()
 # Watch additions and deletions as well as changes when re-exporting an app.
-# Keep automatic decisions out of the boolean cache. Otherwise a component
-# needed once would be pinned ON forever by option() in the runtime.
+# Keep automatic decisions out of the cache so unused libraries can be
+# trimmed again after removing a native dependency.
 file(GLOB _unused_file CONFIGURE_DEPENDS "${DN2CPP_APP_DIR}/generated-unused-libraries.txt")
 file(GLOB _native_assets_file CONFIGURE_DEPENDS "${DN2CPP_APP_DIR}/native-assets.txt")
 if(_native_assets_file)
@@ -273,29 +275,20 @@ if(NOT _custom_main AND NOT DN2CPP_RUNTIME_EXPORT AND NOT DN2CPP_SHARED
         file(STRINGS "${_unused_file}" _unused_libraries)
     endif()
 endif()
-# Keep AUTO even when starting with a native host or link input, so removing
-# it can restore trimming. Normal variables under CMP0077 leave explicit
-# options untouched. Windows packages use a system HTTP transport.
+# Windows packages use a system HTTP transport.
 foreach(_library IN ITEMS CURL ZLIB BROTLI ZSTD)
-    if(NOT DEFINED DN2CPP_USE_${_library})
-        set(DN2CPP_USE_${_library} AUTO CACHE STRING "Build ${_library} when required by this app")
-        set_property(CACHE DN2CPP_USE_${_library} PROPERTY STRINGS AUTO ON OFF)
-    endif()
-    if("${DN2CPP_USE_${_library}}" STREQUAL "AUTO")
-        if(_library IN_LIST _unused_libraries OR
-           (_library STREQUAL "CURL" AND (WINDOWS_STORE OR WIND_WINDOWS_MODEL)))
-            set(DN2CPP_USE_${_library} OFF)
-        else()
-            set(DN2CPP_USE_${_library} ON)
-        endif()
+    if(_library IN_LIST _unused_libraries OR
+       (_library STREQUAL "CURL" AND (WINDOWS_STORE OR WIND_WINDOWS_MODEL)))
+        wind_optional_library(${_library} OFF)
+    else()
+        wind_optional_library(${_library} ON)
     endif()
 endforeach()
 if(_platform STREQUAL "windows" AND NOT WIND_WINDOWS_MODEL AND NOT WINDOWS_STORE
    AND WINDAOT_MIN_OS AND WINDAOT_MIN_OS VERSION_LESS "6.0" AND NOT DN2CPP_RUNTIME_EXPORT)
     # Native hosts and extra link inputs can disable component trimming.
     # The vendored curl requires Vista even when no HTTP call reaches it.
-    get_property(_curl_option CACHE DN2CPP_USE_CURL PROPERTY VALUE)
-    if(_curl_option STREQUAL "AUTO" AND NOT @PORTABLE_HTTP@)
+    if(_requested_CURL STREQUAL "AUTO" AND NOT @PORTABLE_HTTP@)
         set(DN2CPP_USE_CURL OFF)
     elseif(DN2CPP_USE_CURL)
         message(FATAL_ERROR "The bundled libcurl requires Windows Vista or later. For XP use the default desktop HTTP transport without --portable-http, or disable unused curl with -DDN2CPP_USE_CURL=OFF.")

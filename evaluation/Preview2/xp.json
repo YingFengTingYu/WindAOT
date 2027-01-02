@@ -1,0 +1,450 @@
+{
+  "dateUtc": "2027-01-02",
+  "generator": "0.3.0-preview.2+298e012ca5f8534ae88a92aa9ed557d19b5acec2",
+  "workingTreeBuild": true,
+  "toolSha256": "c828d2a34f5c42a363841f36c2272662861c8ffed0fcec06fdab196c078ca94f",
+  "managedToolSha256": "1f22fb0a9c0d6b101b4609f9403d803ea17f10c9a325f5630575fc4a961583d7",
+  "guestRunnerSha256": "726e9bccf431e73c6050e1289e2b7dad3851151eb6a906a3848906096e181ef3",
+  "gcBackend": "unity",
+  "gcIncrementalOrder": [
+    0,
+    1
+  ],
+  "host": [
+    10,
+    0,
+    26300
+  ],
+  "targets": {
+    "x86": {
+      "version": "version=5.1.2600 sp=3 arch=0",
+      "versionApi": "RtlGetVersion",
+      "minOs": "5.1",
+      "msvc": "14.16.27023",
+      "sdk": "10.0.26100.0",
+      "packManifestSha256": "c823d8d75b718a4c065c00a67da9d9a08be16ce194ed9abde26a16518c6bc4f8",
+      "coreLibSha256": "95489e9c55f04abd0a59929d1da669644ebde86bb58920b6c39d20e9a7a8566d",
+      "cases": {
+        "LegacyImports": {
+          "sha256": "e6f019acaf2ded2d339dcc6eaa34f8ae9eee6afc3faeab5d991185553c89721f",
+          "pe": "WindAOT PE x86, OS 5.1, subsystem 5.1, requested 5.1, direct 145, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            172,
+            125
+          ]
+        },
+        "LegacyProviders": {
+          "sha256": "016666014e819b6c0e7802ee270a6a09b4b30e82d01aa817770a8c9f1447d431",
+          "pe": "WindAOT PE x86, OS 5.1, subsystem 5.1, requested 5.1, direct 140, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            188,
+            140
+          ]
+        },
+        "LegacyFloatOrder": {
+          "sha256": "e9e077ab8c0c944168e9373651df7f42fce8bcf72a9a8e92bac15ed55bd4caf4",
+          "pe": "WindAOT PE x86, OS 5.1, subsystem 5.1, requested 5.1, direct 140, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            156,
+            125
+          ]
+        },
+        "LegacyCrypto": {
+          "sha256": "1ec53458d8687e5116fef1873052df0a3799ee76f186bfa983971e9fbeba56d3",
+          "pe": "WindAOT PE x86, OS 5.1, subsystem 5.1, requested 5.1, direct 144, delay 0, unverified 1",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            172,
+            140
+          ]
+        },
+        "LegacyCipher": {
+          "sha256": "ac7b005a0bed57ec2c1538fcd4cf5f40b3ce4761f33f2afadfe92938de66ac37",
+          "pe": "WindAOT PE x86, OS 5.1, subsystem 5.1, requested 5.1, direct 150, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            171,
+            141
+          ]
+        },
+        "WindowsDateData": {
+          "sha256": "02e7196a3dbe4cca82604110b2c79673eacf5fdb702f6b70dfe4987059f4e1c9",
+          "pe": "WindAOT PE x86, OS 5.1, subsystem 5.1, requested 5.1, direct 145, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            156,
+            125
+          ]
+        },
+        "LegacyCancellation": {
+          "sha256": "7d17fd946920e7ecd5a674dbc93ab1d5a12ab76b9c06781a519697d2f94fd24d",
+          "pe": "WindAOT PE x86, OS 5.1, subsystem 5.1, requested 5.1, direct 206, delay 0, unverified 18",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            422,
+            359
+          ]
+        },
+        "TaskWaitAllArray": {
+          "sha256": "e8535824adbbcf8df356771e29b37f6e04b9f47909fb8fbfb483bc107934b439",
+          "pe": "WindAOT PE x86, OS 5.1, subsystem 5.1, requested 5.1, direct 140, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            203,
+            156
+          ]
+        },
+        "ThreadLocalValues": {
+          "sha256": "c92b243aaac7efd8574e180e013cfe7bcbfb7ca7638ea209fbed24f809844bd1",
+          "pe": "WindAOT PE x86, OS 5.1, subsystem 5.1, requested 5.1, direct 140, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            203,
+            156
+          ]
+        },
+        "ArchiveFiles": {
+          "sha256": "987d36ff528220cf4eb12cc7c17207007cc8e827ba0597bfd8d6e546697b0ff0",
+          "pe": "WindAOT PE x86, OS 5.1, subsystem 5.1, requested 5.1, direct 167, delay 0, unverified 3",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            469,
+            250
+          ]
+        },
+        "HttpLoopback": {
+          "sha256": "e5ce8039f5255fe052814cc9894556641ec674591e8a3ef53416fba935201b5c",
+          "pe": "WindAOT PE x86, OS 5.1, subsystem 5.1, requested 5.1, direct 232, delay 0, unverified 18",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            281,
+            156
+          ]
+        },
+        "UnmanagedCallbackReachability": {
+          "sha256": "50b090f40f3db5c3502509f5f0d7b4d9e47adf243831c47378aa91dc7a1fe0cd",
+          "pe": "WindAOT PE x86, OS 5.1, subsystem 5.1, requested 5.1, direct 140, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            156,
+            125
+          ]
+        }
+      }
+    },
+    "x64": {
+      "version": "version=5.2.3790 sp=2 arch=9",
+      "versionApi": "RtlGetVersion",
+      "minOs": "5.2",
+      "msvc": "14.16.27023",
+      "sdk": "10.0.26100.0",
+      "packManifestSha256": "c823d8d75b718a4c065c00a67da9d9a08be16ce194ed9abde26a16518c6bc4f8",
+      "coreLibSha256": "a2c49b54b6f3d0e2fa924a45fb0541630f7c0320074d928d324a2b319ea4c03b",
+      "cases": {
+        "LegacyImports": {
+          "sha256": "c18f41ed8a3ceb90122ea2891936277a346f2f18ecf1da458a722bf5a199a03f",
+          "pe": "WindAOT PE x64, OS 5.2, subsystem 5.2, requested 5.2, direct 148, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            15,
+            0
+          ]
+        },
+        "LegacyProviders": {
+          "sha256": "f0ce710dac37f955ba411f7cfb6d0a4b236aabeca92ce1d7c6007da4a634a27a",
+          "pe": "WindAOT PE x64, OS 5.2, subsystem 5.2, requested 5.2, direct 143, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            140,
+            0
+          ]
+        },
+        "LegacyFloatOrder": {
+          "sha256": "8809cc31ae237f68b762c79d70576885c5c5d858da60ae47e28ee4a86aa3d7b3",
+          "pe": "WindAOT PE x64, OS 5.2, subsystem 5.2, requested 5.2, direct 143, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            16,
+            15
+          ]
+        },
+        "LegacyCrypto": {
+          "sha256": "bca63e1a88f81de1f121c2f524c2ef17b93d97229d1c9b2a557956aa0abeb9dd",
+          "pe": "WindAOT PE x64, OS 5.2, subsystem 5.2, requested 5.2, direct 147, delay 0, unverified 1",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            32,
+            15
+          ]
+        },
+        "LegacyCipher": {
+          "sha256": "27c69b34bf65758ec641768eda32e7e4f99df4d9df84a1017a46197aa47bec9c",
+          "pe": "WindAOT PE x64, OS 5.2, subsystem 5.2, requested 5.2, direct 153, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            31,
+            16
+          ]
+        },
+        "WindowsDateData": {
+          "sha256": "2940232986f8d01fd91fde64a969105ad9184cd717663b465251320203f92095",
+          "pe": "WindAOT PE x64, OS 5.2, subsystem 5.2, requested 5.2, direct 148, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            16,
+            16
+          ]
+        },
+        "LegacyCancellation": {
+          "sha256": "70dfc6d5e36136e643f54080d6596e8e79cd151fbbb056809cb40f28edf6bad3",
+          "pe": "WindAOT PE x64, OS 5.2, subsystem 5.2, requested 5.2, direct 209, delay 0, unverified 18",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            375,
+            344
+          ]
+        },
+        "TaskWaitAllArray": {
+          "sha256": "18c96b52f204802e52e0440c82162fc9edb208b32d0d859ecc6cd7e236c69c22",
+          "pe": "WindAOT PE x64, OS 5.2, subsystem 5.2, requested 5.2, direct 143, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            172,
+            156
+          ]
+        },
+        "ThreadLocalValues": {
+          "sha256": "151f93debd83c1cd0a0aced093514193b4d05dca1c75de81bbf95b018f088ca6",
+          "pe": "WindAOT PE x64, OS 5.2, subsystem 5.2, requested 5.2, direct 143, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            140,
+            141
+          ]
+        },
+        "ArchiveFiles": {
+          "sha256": "ec6647362abdda4f2b58ca188fc3e5f5c22a985a1b297f0a25e476b5067816a1",
+          "pe": "WindAOT PE x64, OS 5.2, subsystem 5.2, requested 5.2, direct 170, delay 0, unverified 3",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            172,
+            125
+          ]
+        },
+        "HttpLoopback": {
+          "sha256": "74bbd2d67800a1ac306fe61338cd84ea5a163bbaff73c88309889d405756f603",
+          "pe": "WindAOT PE x64, OS 5.2, subsystem 5.2, requested 5.2, direct 235, delay 0, unverified 18",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            188,
+            16
+          ]
+        },
+        "UnmanagedCallbackReachability": {
+          "sha256": "4fbf313976b7bb21c148cee5e7f6fa6704d7ef30d18507805f5023269b3cccda",
+          "pe": "WindAOT PE x64, OS 5.2, subsystem 5.2, requested 5.2, direct 143, delay 0, unverified 0",
+          "hostExit": [
+            0,
+            0
+          ],
+          "guestStatus": "pass",
+          "guestExit": [
+            0,
+            0
+          ],
+          "guestMs": [
+            15,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

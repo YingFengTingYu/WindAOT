@@ -6,14 +6,20 @@
 
 | 目标与用途 | 命令行 | 托管行为 |
 | --- | --- | --- |
-| 已验证的平台包 | 省略两个选项，或 `--tls-provider system` | 原版框架与该目标的平台实现，仍需要目标原生依赖 |
+| 已验证的平台包，包括 Apple 系列 | 省略两个选项，或 `--tls-provider system` | 原版框架与该目标的平台实现，仍需要目标原生依赖。打包的 Windows 应用见下文 |
 | Linux，独立动态 OpenSSL PAL | `--crypto-backend openssl --tls-provider openssl` | 原版 OpenSSL 链处理器和流实现，保留上游版本检查 |
-| Windows、具备加密 PAL 的 Android | `--tls-provider mbedtls` | 平台证书对象和密钥，实现链与流的 Mbed TLS PAL |
+| Windows 桌面、具备加密 PAL 的 Android | `--tls-provider mbedtls` | 平台证书对象和密钥，实现链与流的 Mbed TLS PAL |
 | Linux，显式便携实现 | `--crypto-backend portable --tls-provider mbedtls` | 便携密钥接口和 Mbed TLS PAL。当前只完成静态分派检查 |
 | Linux，已有便携加密调用 | 只写 `--crypto-backend portable` | 保留已有独立 curl 传输，未选择托管链和 TLS，调用明确失败 |
 | 禁用 | `--tls-provider disabled` | 拒绝托管链与认证，禁止内置 curl 使用 HTTPS，含重定向。Linux 还可用 `--crypto-backend disabled` 禁用该组密码调用 |
 
-MSBuild 属性为 `WindAOTCryptoBackend` 和 `WindAOTTlsProvider`。选择后重新导出到新目录。目标不匹配、未审核的依赖及与导出不同的 CMake 值会中止处理。独立第三方网络库由各自的使用方配置。
+MSBuild 属性为 `WindAOTCryptoBackend` 和 `WindAOTTlsProvider`。`--crypto-backend system` 等同于 `auto`，`mbedtls` 等同于 Linux 的 `portable`。切换后端时重新导出到新目录。目标不匹配、未审核的依赖及与导出不同的 CMake 值会中止处理。独立第三方网络库由各自的使用方配置。
+
+`--portable-http` 或 `WindAOTPortableHttp=true` 只选择便携 HTTP 传输。`false` 和省略该属性都保留目标原有的选择。随附的 curl 可以在 Windows 桌面（Vista 起）、Apple、Android 和 Linux 使用 Mbed TLS 处理 HTTPS。选择动态 OpenSSL 或禁用 TLS 时，curl 只支持明文 HTTP，也拒绝跳转到 HTTPS。打包的 Windows 应用固定使用 `--tls-provider disabled`，各自的 HTTP 宿主单独处理网络请求。
+
+Linux 的便携密钥实现对应 `CryptoNative_*`。Apple 框架调用 `AppleCryptoNative_*`，Windows 和 Android 也使用各自的平台密钥接口。Apple 可以选择便携 HTTP，托管证书链和流目前只接受 `system` 或 `disabled`。例如在 macOS 上可同时使用 `--portable-http --tls-provider system`。
+
+直接构建 [dn2cpp 运行库](../runtime/cmake/dn2cpp_security.cmake) 时，在新的 CMake 构建目录中，`DN2CPP_CRYPTO_BACKEND` 的 `AUTO`、`OPENSSL`、`PORTABLE`、`DISABLED` 分别默认配对 `DN2CPP_TLS_PROVIDER` 的 `SYSTEM`、`OPENSSL`、`UNAVAILABLE`、`DISABLED`。打包的 Windows 目标只接受 `AUTO` 和 `DISABLED` 这一对。`UNAVAILABLE` 表示未选择托管链和流，仅供原生构建使用。只要便携密钥、托管适配器或 curl HTTPS 其中之一需要 Mbed TLS，构建就会包含同一份随附库。只为 curl 的 HTTPS 编译内嵌 CA 证书包。
 
 检查报告 `summary.json` 和每个目标的 `windaot.json` 都记录解析结果，包含未传选项时的默认值。`cryptoBackend` 记录原生加密配置，`cryptoPolicy.provider` 记录密钥和密码运算的提供方。`chainPal` 与 `sslStreamPal` 记录证书链和流的托管分派，`nativeTls` 对应生成工程中的 `DN2CPP_TLS_PROVIDER`。例如系统默认值为 `auto`、`platform`、`framework`、`framework`、`system`。这些字段描述构建选择，实际部署仍需验证原生依赖和目标设备行为。
 
@@ -49,3 +55,11 @@ Windows x64 使用 MSVC Release。开启和关闭 ILDiet 时均通过下表的 W
 每组 112 项包含 24 项成功互传、64 项客户端证书拒绝、8 项服务端因自身证书用途不符拒绝握手、16 项截断拒绝。同步和异步都使用分片传输及跨记录负载。Android shell 测试为避免 Windows adb 的文本转换，仅在测试管道上对密文做可逆十六进制编码。Windows 禁用模式另验证了 4 项链和认证拒绝，以及本机 HTTP 直连、跳转和自定义策略。Android ARM32/ARM64 已检查导出和依赖，未验证设备运行。Linux 新适配仅核对转译和分派，旧实验结果单独保留。
 
 [复现步骤与测试代码](../evaluation/PortableTLS/Managed/README.md) 使用临时测试证书，不安装任何系统信任根。
+
+在仓库根目录可运行以下配置检查，无需目标 SDK 或测试证书。它们分别检查托管分派、原生配置矩阵和 MSBuild 实际传给驱动的参数。原生配置测试模拟目标标记，不代表在目标设备上完成了 TLS 握手。
+
+```powershell
+dotnet run --project evaluation/RuntimePacks -c Release -- --crypto
+cmake -P evaluation/PortableTLS/Managed/check_providers.cmake
+pwsh -File evaluation/DeploymentBuild/Check.ps1 -Out artifacts/tls-msbuild
+```

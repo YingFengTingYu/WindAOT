@@ -13,7 +13,8 @@ param(
     [string] $Linker,
     [ValidateSet('MT','MD')][string] $RuntimeLibrary,
     [string] $UcrtLibraryDirectory,
-    [string[]] $UnoptimizedSource
+    [string[]] $UnoptimizedSource,
+    [ValidateSet('unity','upstream')][string] $GcBackend
 )
 $ErrorActionPreference = 'Stop'
 $requestedSdk = $requestedTools = $null
@@ -52,7 +53,8 @@ if ($RuntimeExport) { $RuntimeExport = (Resolve-Path -LiteralPath $RuntimeExport
 # MSVC, vcvars and the SDK call 32-bit ARM "arm", WindAOT calls it "arm32".
 $vcArch = if ($Arch -eq 'arm32') { 'arm' } else { $Arch }
 $customCompiler = $CCompiler -or $CxxCompiler -or $env:CC -or $env:CXX
-if ($env:VSCMD_ARG_TGT_ARCH -ne $vcArch -or
+$shellArch = if ($env:VSCMD_ARG_TGT_ARCH -eq 'amd64') { 'x64' } else { $env:VSCMD_ARG_TGT_ARCH }
+if ($shellArch -ne $vcArch -or
     (!$customCompiler -and !(Get-Command cl.exe -ErrorAction SilentlyContinue))) {
     $finder = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $components = @('Microsoft.VisualStudio.Component.VC.Tools.x86.x64')
@@ -68,9 +70,17 @@ if ($env:VSCMD_ARG_TGT_ARCH -ne $vcArch -or
         throw 'Use a v143 x64-to-ARM developer shell with an ARM32 Windows SDK such as 10.0.22621.0, or install the VS 2022 C++ ARM tools.'
     }
     if (!$vs) { throw "Install the Visual Studio C++ build tools for $Arch and CMake tools for Windows." }
-    if ($env:PATH.Length -gt 7000) { $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$PSHOME" }
+    # vcvars may exceed cmd's environment limit. Keep tools supplied by
+    # the caller reachable after the developer shell has initialized.
+    $originalPath = $env:PATH
+    $shortenPath = $originalPath.Length -gt 7000
+    if ($shortenPath) { $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$PSHOME" }
     $target = if ($Arch -eq 'x64') { 'amd64' } else { $vcArch }
-    & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch $target -HostArch amd64 -SkipAutomaticLocation
+    try {
+        & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch $target -HostArch amd64 -SkipAutomaticLocation
+    } finally {
+        if ($shortenPath) { $env:PATH += ";$originalPath" }
+    }
 }
 # The v145 static STL imports GetSystemTimePreciseAsFileTime (Windows 8).
 # Prefer the v143 downlevel implementation for a Windows 7 desktop export.
@@ -96,12 +106,16 @@ if ($requestedTools) {
         if (!(Test-Path -LiteralPath $finder)) {
             $finder = [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFilesX86'), 'Microsoft Visual Studio\Installer\vswhere.exe')
         }
+        $preferredRoot = $null
         $candidates = @(
             if ($requestedTools -in 'v141','v143') {
                 $variable = 'WINDAOT_' + $requestedTools.ToUpperInvariant() + '_ROOT'
                 $root = [Environment]::GetEnvironmentVariable($variable)
                 if (!$root) { $root = [Environment]::GetEnvironmentVariable($variable, 'User') }
-                if ($root) { Get-Item -LiteralPath $root -ErrorAction SilentlyContinue }
+                if ($root) {
+                    $preferredRoot = Get-Item -LiteralPath $root -ErrorAction SilentlyContinue
+                    $preferredRoot
+                }
             }
             if (Test-Path -LiteralPath $finder) {
                 & $finder -all -products '*' -property installationPath |
@@ -112,7 +126,8 @@ if ($requestedTools) {
             Where-Object { $_.Name -match $versionPattern -and
                 (Test-Path -LiteralPath "$($_.FullName)\bin\Hostx64\$vcArch\cl.exe") -and
                 (Test-Path -LiteralPath "$($_.FullName)\lib\$vcArch\libcpmt.lib") } |
-            Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+            Sort-Object { $null -ne $preferredRoot -and $_.FullName -eq $preferredRoot.FullName }, { [version]$_.Name } -Descending |
+            Select-Object -First 1
         if ($chosen) {
             $vc = $chosen.FullName
             $env:VCToolsVersion = $chosen.Name
@@ -140,15 +155,19 @@ if ($Arch -eq 'arm32') {
     }
 }
 if ($needSdk) {
-    $kits = "${env:ProgramFiles(x86)}\Windows Kits\10"
-    $sdk = Get-ChildItem "$kits\bin" -Directory -Filter '10.*' |
-        Where-Object {
-            (!$requestedSdk -or $_.Name -eq $requestedSdk) -and
-            (Test-Path -LiteralPath "$($_.FullName)\x64\rc.exe") -and
-            (Test-Path -LiteralPath "$kits\Lib\$($_.Name)\ucrt\$vcArch\libucrt.lib") -and
-            (Test-Path -LiteralPath "$kits\Lib\$($_.Name)\um\$vcArch\kernel32.lib")
-        } |
-        Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
+    $sdk = $null
+    foreach ($kits in @($env:WindowsSdkDir, "${env:ProgramFiles(x86)}\Windows Kits\10")) {
+        if (!$kits) { continue }
+        $sdk = Get-ChildItem -LiteralPath "$kits\bin" -Directory -Filter '10.*' -ErrorAction SilentlyContinue |
+            Where-Object {
+                (!$requestedSdk -or $_.Name -eq $requestedSdk) -and
+                (Test-Path -LiteralPath "$($_.FullName)\x64\rc.exe") -and
+                (Test-Path -LiteralPath "$kits\Lib\$($_.Name)\ucrt\$vcArch\libucrt.lib") -and
+                (Test-Path -LiteralPath "$kits\Lib\$($_.Name)\um\$vcArch\kernel32.lib")
+            } |
+            Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
+        if ($sdk) { break }
+    }
     if (!$sdk) { throw "Install a Windows SDK $requestedSdk with $vcArch libraries." }
     $env:WindowsSDKVersion = "$sdk\"
     $env:WindowsSdkDir = "$kits\"
@@ -176,6 +195,7 @@ foreach ($tool in $requiredTools) {
     if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Missing $tool in the developer shell." }
 }
 $extra = @()
+if ($GcBackend) { $extra += "-DDN2CPP_GC_BACKEND:STRING=$($GcBackend.ToLowerInvariant())" }
 if ($PSBoundParameters.ContainsKey('UnoptimizedSource')) {
     $extra += "-DWINDAOT_MSVC_UNOPTIMIZED_SOURCES:STRING=$($UnoptimizedSource -join ';')"
 }

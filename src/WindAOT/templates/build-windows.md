@@ -12,7 +12,7 @@ pwsh -NoProfile -File .\Build.ps1 -Jobs 2
 
 普通桌面程序在 x86 和 x64 上默认面向 Windows 7（6.1），ARM32 默认 6.2，ARM64 默认 10.0。使用 `--min-os` 重新导出可调整版本，例如 `--target x86 --min-os 5.1` 或 `--target x64 --min-os 5.2`。XP 还需要兼容的编译器、运行库和系统 API。脚本和 CMake 会检查导出时选择的版本。
 
-XP x86 以 SP3 为基线，XP Professional x64 以 SP2 为基线。Vista 用 `--min-os 6.0`。这些目标默认优先选择 v141，显式选择 `--windows-toolset v141_xp` 时，Ninja 使用 v141 编译器系列，SDK 与 UCRT 分别选择。此选项不安装组件，也不隐式切换到 Windows 7.1A SDK。可将 `WINDAOT_V141_ROOT` 指向包含 `bin`、`include` 和 `lib` 的 MSVC 版本目录。
+XP x86 以 SP3 为基线，XP Professional x64 以 SP2 为基线。XP 请使用默认的桌面 HTTP 传输，`--portable-http` 所用的 curl 要求 Vista 或更高版本。Vista 用 `--min-os 6.0`。这些目标默认优先选择 v141，显式选择 `--windows-toolset v141_xp` 时，Ninja 使用 v141 编译器系列，SDK 与 UCRT 分别选择。此选项不安装组件，也不隐式切换到 Windows 7.1A SDK。可将 `WINDAOT_V141_ROOT` 指向包含 `bin`、`include` 和 `lib` 的 MSVC 版本目录。
 
 例如，使用 MSVC 14.16、`--windows-sdk 10.0.26100.0` 的头文件及 UM 库和 SDK 10.0.17763 的静态 UCRT。下面的目录应包含 `x86\libucrt.lib` 或 `x64\libucrt.lib`。新版静态 UCRT 可能直接导入 XP 没有的函数。
 
@@ -34,6 +34,8 @@ MSVC 19.16 在优化个别大型方法时可能长时间停留在同一源文件
 此选项只接受当前桌面应用参与编译的生成文件名。它对选中的文件使用 `/Od` 并停用预编译头，其他源文件和运行时保留原编译选项。CMake 对应变量为 `WINDAOT_MSVC_UNOPTIMIZED_SOURCES`，多个文件用分号分隔。重新导出后文件编号可能变化，请重新核对。传入 `-UnoptimizedSource @()` 可清空同一构建目录中的设置。
 
 Windows 7 的 x86 和 x64 工程未指定工具集时，如果当前环境为 v145，脚本优先选用已安装的 v143。v145 的静态标准库可能直接导入 Windows 8 才提供的 `GetSystemTimePreciseAsFileTime`。可将 `WINDAOT_V143_ROOT` 指向独立安装的版本目录（包含 `bin`、`include`、`lib`，如 `VC\Tools\MSVC\14.44.35207`）。切换工具集时请使用新的构建目录。显式指定的 `--windows-toolset` 优先。
+
+若需要切换工具集，脚本优先搜索适用的 `WINDAOT_V141_ROOT` 或 `WINDAOT_V143_ROOT`。需要另找 SDK 时，先查开发者环境的 `WindowsSdkDir`，再查标准安装目录。可通过 `-GcBackend unity`（默认）或 `-GcBackend upstream`（开发对照）为新构建选择 GC 源码。此参数与运行时的增量回收开关 `DN2CPP_GC_INCREMENTAL=0/1` 分开。
 
 默认使用 Release。显式传入 `-Configuration Debug` 可调试原生代码。
 发布构建使用 `-Symbols keep` 或 `-Symbols separate` 都会让 MSVC 生成独立的 PDB。

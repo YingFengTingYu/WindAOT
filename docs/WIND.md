@@ -1,5 +1,10 @@
 # WindAOT 0.3 使用说明
 
+本文对应 **0.3.0 Preview 2 分支源码**，尚未发布。已发布的自举包请按[对应版本随包的说明](../README.md#已发布的自举工具包)使用。源码新增的目标、模板和参数需要配套的转换器。
+
+- [参数速查](OPTIONS.md)列出命令行、MSBuild 和原生构建选项。
+- [平台支持与实测矩阵](PLATFORMS.md)按目标区分原生执行、模拟器运行和编译链接。[Preview 2 回归记录](../evaluation/Preview2/README.md)单列本轮验证范围。
+
 WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，目的仅为适配更老的平台。
 本版本从 [上游提交 564fa476](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d) 开始移植。
 转换工具在进程内调用 ILDiet。原生编译阶段使用 CMake、C/C++ 编译器与链接器。应用本身不需要安装 .NET。
@@ -8,10 +13,15 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，目�
 
 ## Windows x64 快速试用
 
-托管版转换工具需要 .NET 11 运行时。独立原生版使用随工具提供的框架 IL。从源码构建工具时需安装相应 SDK。编译原生程序需要 Visual Studio 的 C++ 桌面开发组件、Windows SDK、CMake 3.20 以上和 Ninja。以下命令使用 PowerShell 7，在源码根目录运行。
+托管版转换工具需要 .NET 11 运行时。独立原生版使用随工具提供的框架 IL。从源码构建工具需要 .NET 11 SDK。编译原生程序需要 Visual Studio 的 C++ 桌面开发组件、Windows SDK、CMake 3.20 以上和 Ninja。以下命令使用 PowerShell 7.2 以上和 Python 3.11 以上，在源码根目录运行。
+
+示例先准备锁定的 `win-x64` 目标包。`--download` 允许补齐缓存中缺少的包，离线时可去掉。已有完整目标包时跳过第一行，把 `$packs` 指向包含 `windaot-runtime.json` 的目录。示例应用 [Portability](../evaluation/Portability/Portability.csproj) 的项目目标为 `net10.0`，离线构建时还要准备对应引用包。
 
 ```powershell
-dotnet publish src/WindAOT -c Release -o artifacts/tool
+python -B tools/Bcl/pack.py create --target win-x64 --download artifacts/bcl/packages --out artifacts/example-bcl
+$packs = (Resolve-Path artifacts/example-bcl).ProviderPath
+dotnet publish src/WindAOT -c Release -o artifacts/tool "-p:WindAOTBclBundle=$packs"
+python -B tools/Bcl/pack.py verify artifacts/tool/packs
 dotnet build evaluation/Portability -c Release -o artifacts/example
 $tool = (Resolve-Path artifacts/tool/windaot.exe).Path
 $il = (Resolve-Path artifacts/example/Portability.dll).Path
@@ -52,13 +62,15 @@ Windows 7 的 x86 和 x64 构建建议安装 MSVC v143。生成的 [Build.ps1](.
 
 导出时可用 `--min-os` 或 MSBuild 的 `WindAOTMinOS` 选择适用于该架构的版本，例如 `--target x64 --min-os 5.2` 或 `--target arm32 --min-os 6.3`。生成的工程固定该版本，修改时需要重新导出。编译器、CRT、依赖库和实际使用的系统 API 也须兼容目标系统。PE 检查不能证实旧系统可启动。UWP、Store 和 Phone 使用各自的应用模型规则。
 
-XP 与 Vista（`--min-os 6.0`）建议使用 MSVC 14.16 和适合目标系统的静态 UCRT。`--windows-toolset v141_xp` 只适用于桌面 x86 和 x64。生成的 Ninja 工程使用 v141 编译器系列，SDK、链接器和 CRT 可分别指定。详见[桌面构建选项](../src/WindAOT/templates/build-windows.md)与[旧版 Windows 验证步骤](../evaluation/WindowsLegacy/README.md)。
+XP 与 Vista 建议使用 MSVC 14.16 和适合目标系统的静态 UCRT。XP 按位宽使用上表的 5.1 或 5.2，Vista 使用 `--min-os 6.0`。`--windows-toolset v141_xp` 只适用于桌面 x86 和 x64。生成的 Ninja 工程使用 v141 编译器系列，SDK、链接器和 CRT 可分别指定。详见[桌面构建选项](../src/WindAOT/templates/build-windows.md)与[旧版 Windows 验证步骤](../evaluation/WindowsLegacy/README.md)。
 
 桌面适配只覆盖运行时和目标 BCL 的相应调用。应用自己的 `DllImport`、插件、引擎和第三方 DLL 仍需自行检查系统 API。XP 上可取消的管道操作请使用 `PipeOptions.Asynchronous`。同步管道的可取消读写、扩展进程属性和缺少系统提供程序的加密操作会明确报错。不要依赖 XP 上的通用 CNG 支持。
 
 ### 选择目标 BCL
 
-主线默认使用工具旁的 `packs/`，也可用 `--runtime-pack` 或 `WindAOTRuntimePack` 指定锁定目录。`--external-runtime-pack` 或 `WindAOTExternalRuntimePack` 显式选用带自有清单的外部实现。这两种选择互斥。`-r` 不能替换 CoreLib 或为缺件的外部包补库。安装和封装步骤见[目标 BCL](../tools/Bcl/README.md)。
+当前源码的[目标版本锁](../src/WindAOT/Targets/net11.0.lock.json)固定 .NET 11.0.1。工具优先使用旁边的 `packs/`，也可用 `--runtime-pack` 或 `WindAOTRuntimePack` 指定锁定目录。`--external-runtime-pack` 或 `WindAOTExternalRuntimePack` 显式选用带自有清单的外部实现。这两种选择互斥。`-r` 不能替换 CoreLib 或为缺件的外部包补库。安装和封装步骤见[目标 BCL](../tools/Bcl/README.md)。
+
+只有当工具旁没有 `packs/` 且未传入上述目录时，薄工具才尝试使用带目标 RID 标记的 `framework/` 或 NuGet 缓存中匹配版本锁的官方包。转换器不会自动下载缺包。快速试用生成的单目标包只含 `win-x64`。运行后面的跨架构示例时，请另备包含所需 RID 的完整包并显式传入。
 
 同一应用可面向多个系统和架构，但每次转换先确定唯一目标。应用请求低于基线且允许重定向时，工具打印请求版本和实际版本。精确请求不匹配或版本过高时会失败。`windaot.json` 与 `--check --report` 的 `summary.json` 在 `runtimePack` 中记录实际实现版本、RID、来源、契约和摘要。编译器会在 ILDiet 前后核对 CoreLib 版本，并在导出时检查原生库。
 
@@ -92,7 +104,7 @@ Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文�
 
 目标项目的 `StackTraceSupport` 和 `UseSystemResourceKeys` 通过入口程序集旁的 `.runtimeconfig.json` 或 SDK 捕获传入。对应键为 `System.Diagnostics.StackTrace.IsSupported` 和 `System.Resources.UseSystemResourceKeys`，默认分别为 `true` 和 `false`。显式 `--feature` 与目标配置冲突会中止导出。只有目标运行时配置会写入 `AppContext`。
 
-开启栈跟踪时，可达的栈捕获构造函数会让转译器在托管方法中记录调用帧。使用 `DiagnosticMethodInfo.Create` 可以获取定义名称。此信息不提供源码行号或可调用的 `MethodBase`。关闭栈跟踪后，WindAOT 停止捕获托管帧，空栈显示不可用提示。启用资源键时，WindAOT 根据目标框架程序集内嵌的 `ILLink.Substitutions.xml` 去掉指定的资源并处理 `System.SR` 的布尔替换，原生异常也按键和参数构造消息。应用自己嵌入的资源仍可读。
+开启栈跟踪时，可达的栈捕获构造函数会让转译器在托管方法中记录调用帧。使用 `DiagnosticMethodInfo.Create` 可以获取定义名称，不能据此获得可调用的 `MethodBase`。默认不嵌入源码行号。显式传入 `--stack-trace-line-numbers` 后可从匹配的应用 portable PDB 嵌入路径和行号，分发前请检查路径信息。关闭栈跟踪后，WindAOT 停止捕获托管帧，空栈显示不可用提示。启用资源键时，WindAOT 根据目标框架程序集内嵌的 `ILLink.Substitutions.xml` 去掉指定的资源并处理 `System.SR` 的布尔替换，原生异常也按键和参数构造消息。应用自己嵌入的资源仍可读。
 
 `--compact-typeof` 默认关闭。启用后，代码中直接使用 `typeof(T)` 的类型也可以用紧凑格式保存反射表。该选项不改变保留的类型或方法。显式指定的格式、`NoCompressMetadata` 特性和运行库自有类型沿用原先的规则。反射查询频繁的程序应先比较两次导出的体积和耗时，尤其要测量大表中的随机访问。导出清单和静态报告中的 `compactTypeof` 会记录该设置。
 
@@ -137,7 +149,7 @@ dotnet publish src/WindAOT -c Release -r win-x64 -p:PublishAot=true -p:DebugType
 
 Windows 目标保留 `System.Net.Sockets` 和 `System.Net.NameResolution` 的框架 IL。系统调用走 Winsock，重叠 I/O 复用现有的 Windows 完成回调。异步解析返回尚未完成的任务时，调度器会跟踪该任务直到它结束。
 
-Windows 和 Linux 的 `auto`、`x64`、`arm64` 导出默认使用原版 `SocketsHttpHandler`。Windows x86 也使用这条路径。连接池、`ConnectCallback`、流筛选、代理和客户端证书配置由框架处理。Linux 上完整传输可能需要匹配的 NativeAOT 平台库，详见下文。支持这些配置的 IL 不代表已经验证所有代理、证书和协议组合。
+在默认加密配置下，Windows 桌面、Apple 和 Linux x64、ARM64 导出使用原版 `SocketsHttpHandler`。连接池、`ConnectCallback`、流筛选、代理和客户端证书配置由框架处理。Linux 上完整传输可能需要匹配的 NativeAOT 平台库，详见下文。Linux 选择 `--crypto-backend portable` 或 `disabled` 时使用便携 HTTP 传输。打包的 Windows 应用使用各自的宿主。证书链、流式 TLS 和 HTTPS 的选择与限制见[后端说明](MANAGED-TLS.md)。
 
 Linux 的 `x86`、`arm32`、`ppc64`、`ppc64le` 和[实验目标](LINUX-ARCHITECTURE-MATRIX.md)导出默认保留 DnHttp。需要兼容旧平台的通用导出也可以显式传 `--portable-http`。此模式使用随附的 libcurl，不能使用托管连接回调或明文流筛选器。指定这些回调时会抛出 `PlatformNotSupportedException`，避免将本地 IPC 请求发往 URI 中的主机。可从 `windaot.json` 或检查报告的 `httpTransport` 字段确认所选路径。
 
@@ -187,7 +199,7 @@ Linux 导出工程按实际直接调用决定是否使用 NativeAOT 静态库。
 
 Linux 的命名区域日期数据可选用同一目录中的 `libSystem.Globalization.Native.a`。CMake 会用目标链接器检查导出程序需要的符号，只有检查通过才为该应用启用日历接口。目标仍需安装兼容的 ICU。未找到匹配静态库时，CMake 会说明回退原因。此回退仅适用于编译器保护的 CoreLib 日期路径，应用显式声明的直接调用仍需满足链接要求。
 
-显式指定 `-DDN2CPP_RUNTIME_EXPORT=/path/to/dn2cpp-targets.cmake` 可以在多个工程间复用同一次构建的运行库。新导出记录目标系统、处理器、指针宽度、字节序，以及 `dn2cpp_core.h`、`dn2cpp_metadata.h` 和 `dn2cpp_cpu_features.h` 的摘要。CMake 配置阶段拒绝已知不匹配的组合，支持迁移源目录和切换 LF/CRLF。旧导出缺少构建时记录时，CMake 会检查能找到的头文件并给出警告。更新运行库后请同时重建静态库和导出文件。配置检查无法确认手工替换的二进制与记录一致。
+显式指定 `-DDN2CPP_RUNTIME_EXPORT=/path/to/dn2cpp-targets.cmake` 可以在多个工程间复用同一次构建的运行库。新导出记录目标系统、处理器、指针宽度、字节序，以及 `dn2cpp_core.h`、`dn2cpp_metadata.h`、`dn2cpp_cpu_features.h` 和 `dn2cpp_thread_local.h` 的摘要。Linux 还会核对 libc。请保持 GC、全球化、加密和原生库选项与预编译运行库一致，详见[原生构建参数](OPTIONS.md#原生构建与部署)。CMake 配置阶段拒绝已知不匹配的组合，支持迁移源目录和切换 LF/CRLF。旧导出缺少构建时 ABI 记录时，CMake 会检查能找到的头文件并给出警告。更新运行库后请同时重建静态库和导出文件。配置检查无法确认手工替换的二进制与记录一致。
 
 可运行 `python evaluation/check_runtime_export.py --out <新目录>` 验证导入检查。该测试只配置构建目录，实际链接与运行由各平台的回归用例覆盖。
 
@@ -225,10 +237,13 @@ python3 evaluation/stage_selfhost_release.py \
 
 ### Linux 交叉编译与运行
 
-在 Linux x64 主机准备 .NET 11 SDK、Python、CMake、Ninja、GNU 交叉编译器、目标库、`readelf` 和 QEMU 用户模式程序。[交叉测试脚本](../evaluation/check_linux_targets.py) 使用主机上的 WindAOT 生成指定目标的 C++11 工程，再用对应的编译器生成 ELF 并在 QEMU 中运行。下例使用 Debian 或 Ubuntu 交叉工具链常见的目录结构。
+Linux 默认使用 glibc。可显式指定 `--linux-libc glibc`、`musl` 或 `bionic`，对应 MSBuild 属性 `WindAOTLinuxLibc`。三个 ABI 使用独立的目标包、工具链和运行库。`--min-os` 在 Linux 上只适用于 glibc，用于检查 ELF 直接依赖的符号版本上限。[x64 glibc 2.14.1 验证](../evaluation/LinuxGlibc214/README.md)中仅 `Runtime112629` 完整重建，其他用例使用既有二进制复测。未验证 2.14.0，不支持 2.12。
+
+在 Linux x64 主机准备 .NET 11 SDK、Python、CMake、Ninja、GNU 交叉编译器、目标库、`readelf` 和 QEMU 用户模式程序。[glibc 交叉测试脚本](../evaluation/check_linux_targets.py) 使用主机上的 WindAOT 生成指定目标的 C++11 工程，再用对应的编译器生成 ELF 并在 QEMU 中运行。下例使用上文发布的 Linux 原生编译器和 Debian 或 Ubuntu 交叉工具链常见的目录结构。请把 `/path/to/packs` 换成含 `linux-arm` 的[锁定目标包](../tools/Bcl/README.md)目录。
 
 ```sh
-python3 evaluation/check_linux_targets.py --tool ./artifacts/tool/windaot \
+python3 evaluation/check_linux_targets.py --tool ./artifacts/native-host/windaot \
+  --runtime-pack /path/to/packs \
   --out ./artifacts/check-arm32 --target arm32 --jobs 2 \
   --toolchain-file evaluation/linux-gnu.cmake \
   --emulator qemu-arm --sysroot /usr/arm-linux-gnueabihf --cpu cortex-a9
@@ -246,6 +261,8 @@ python3 evaluation/check_linux_targets.py --tool ./artifacts/tool/windaot \
 
 更多架构、工具链前缀和复用同一份程序集的命令见 [Linux 架构与运行验证](LINUX-ARCHITECTURE-MATRIX.md)。`--inputs` 指向包含各测试 `input` 目录的旧输出根目录。`--export-only` 仅导出和校验工程，省略编译和执行。
 
+选用 `--cases Endian BrotliIo` 可检查原生布局和窄整数取址，并让 CoreCLR 与目标程序互相解码 Brotli 帧。它们不在默认用例中。[历史 glibc 回执](../evaluation/LinuxBclRegression/summary-final.json)使用另一组四项探针，19 个目标在 `f002ff3` 完成，RISC-V 64 在 `9888b37` 单独重跑。合计通过 80 项，不能据此推断任一提交都已在全部目标通过。
+
 每个目标使用新的 `--out` 目录。默认检查结构体布局、进程架构、UTF-8、字符串比较器、文件加载异常、流的异步读写和回环套接字，每个程序运行三次。除平台信息按目标修正外，输出均与主机 CoreCLR 对照。脚本在同一目标内复用首次编译的运行库，记录输入哈希、ELF 头、动态依赖和输出摘要到 `targets.json`。QEMU 用户模式共用宿主内核，硬件和特定版本内核的行为还需实机验证。
 
 `StringComparers` 验证默认字符串比较器的类型与单例身份、接口调用以及字典和集合的 `ReadOnlySpan<char>` 查找。大端目标需要特别检查奇数长度的 UTF-16 键。部分小端 CoreLib 会在发布时折叠末尾单字符的字节序分支，转换器在对应的拼接位置恢复目标端的字符顺序。
@@ -254,7 +271,7 @@ python3 evaluation/check_linux_targets.py --tool ./artifacts/tool/windaot \
 
 ### Linux musl（实验目标）
 
-默认 `--platform linux` 仍然使用 glibc，只有显式设置 `--linux-libc musl` 才选择不同的 libc ABI。目标包按 RID 分开：`linux-musl-x64`、`linux-musl-arm64`、`linux-musl-arm`、`linux-musl-x86`、`linux-musl-riscv32`、`linux-musl-riscv64`、`linux-musl-s390x`、`linux-musl-ppc32`（大端 ILP32）、`linux-musl-ppc64`（ELFv2）、`linux-musl-ppc64le`、`linux-musl-loongarch64`、`linux-musl-armv5`、`linux-musl-armv6`（soft-float）、`linux-musl-mips64`、`linux-musl-mips64le`（N64 hard-float）、`linux-musl-mips32`、`linux-musl-mips32le`（O32 hard-float）、`linux-musl-sh4`（小端、双精度硬件浮点）。其中 ARM32 对应 ARMv7 hard-float；ARMv5/v6 对应 soft-float。MSBuild 使用 `WindAOTLinuxLibc=musl`。
+用 `--linux-libc musl` 或 `WindAOTLinuxLibc=musl` 选择 musl。目标包按 RID 分开，支持 `linux-musl-x64`、`linux-musl-arm64`、`linux-musl-arm`、`linux-musl-x86`、`linux-musl-riscv32`、`linux-musl-riscv64`、`linux-musl-s390x`、`linux-musl-ppc32`（大端 ILP32）、`linux-musl-ppc64`（ELFv2）、`linux-musl-ppc64le`、`linux-musl-loongarch64`、`linux-musl-armv5`、`linux-musl-armv6`、`linux-musl-mips64`、`linux-musl-mips64le`（N64 hard-float）、`linux-musl-mips32`、`linux-musl-mips32le`（O32 hard-float）、`linux-musl-sh4`（小端、双精度硬件浮点）。ARM32 对应 ARMv7 hard-float，ARMv5/v6 对应 soft-float。
 
 先根据[源码 BCL 构建](../tools/Bcl/CoreLib/README.md)和[目标包验证](../evaluation/LinuxMusl/README.md)准备目标匹配的实现包；可打进工具的 `packs/`，也可以用 `--runtime-pack` 指定。以下是 x64 的动态链接工程示例：
 
@@ -274,6 +291,28 @@ cmake --build artifacts/musl-build --target app --parallel 2
 十八个目标均实际通过 RuntimePlatform、BclAbi、Portability、LinuxFileTime64、UnixLibrary（90/90，每项至少两次），各目标还验证了 Unity GC 两种模式。x64 额外验证命名区域文化、默认加密、Portable/Mbed TLS 和实际 TLS1.2/1.3 握手。ARM64/ARM32/x64 有锁定的官方 musl PAL，其余目标使用源码 CoreLib 与内置 PAL（只承诺已验证的 invariant 子集）。x86、ARM32/v5/v6、MIPS32 大小端、RISC-V32、PPC32 和 SH4 使用真正的 Linux guest kernel 验证，避免 QEMU 用户模式的独立 musl 栈查询问题。PPC32 使用 Bootlin e300c3 常规硬浮点依赖闭包，应用以 `-mcpu=750` 构建，在实际 QEMU PowerMac 750 Linux 内核下完成测试；不涵盖所有 PPC CPU 变体。SH4 仅验证小端 SH7751R/R2D+ 64 MiB guest，仍为实验目标。
 
 RISC-V32 需要包含上游修复 [a9ad73295cc1](https://kernel.googlesource.com/pub/scm/linux/kernel/git/kpsingh/linux/+/a9ad73295cc1e3af0253eee7d08943b2419444c4) 的 Linux syscall wrapper。实际验证的 Linux 6.6.93 缺少该修复，独立原生 C `pwrite` 会丢失64位文件偏移的高32位；同一原生程序及五个原托管程序在含修复的未修改 Linux 6.12.60 guest 全通过。这是 RV32 内核 ABI 的要求，并不是给所有 Linux 目标设置统一最低内核版本；不能仅凭内核版本字符串推断是否含该修复。具体工具链、BCL 哈希、ELF 及运行验证证据见[Linux musl 矩阵](../evaluation/LinuxMusl/README.md)。
+
+[musl 1.2.0 专项验证](../evaluation/LinuxMusl/legacy120/expanded/README.md)另有 16 个目标的 80 项运行结果。该批使用独立的编译器版本和运行库基线。
+
+### Linux Bionic（实验目标）
+
+用 `--linux-libc bionic` 或 `WindAOTLinuxLibc=bionic` 生成 Linux 命令行程序。可选 `x64`、`arm64`、`x86`、`arm32`，对应 `linux-bionic-x64`、`linux-bionic-arm64`、`linux-bionic-x86`、`linux-bionic-arm`。ARM32 采用 ARMv7 softfp。要生成含 Activity 的 APK，请使用 [Android 导出入口](ANDROID.md)。
+
+下面使用 NDK 的 LLVM 工具链，`WINDAOT_BIONIC_API` 默认且最低为 28。设置 `ANDROID_NDK_ROOT` 和包含对应 RID 的 `/path/to/packs` 后，在 Linux 上构建。
+
+```sh
+windaot App.dll --platform linux --target arm64 --linux-libc bionic \
+  --runtime-pack /path/to/packs --invariant-globalization true \
+  --crypto-backend portable -o artifacts/bionic-cpp
+export WINDAOT_TARGET=arm64
+export WINDAOT_BIONIC_LLVM="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64"
+cmake -S artifacts/bionic-cpp -B artifacts/bionic-build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/artifacts/bionic-cpp/LinuxBionicToolchain.cmake"
+cmake --build artifacts/bionic-build --target app --parallel 2
+```
+
+NDK 的链接桩无法提供完整运行环境。运行时还需目标 Bionic 加载器和共享库。选择 AOSP 内嵌加载器时另见[工具链说明](../src/WindAOT/templates/build-linux-bionic.md)。[四 ABI 运行记录](../evaluation/LinuxBionic/README.md)中 x64 使用 AOSP 主机 CRT，其他三种架构在 QEMU 中运行设备用户态。核心与加密探针共通过 24/24。另行启用托管 TLS 后，正向测试通过 96/96。上例只选择便携加密，启用托管链和流需另加 `--tls-provider mbedtls`。
 
 ### 进程内裁剪
 
@@ -319,7 +358,7 @@ WindAOT 接受 [.NET 标准全球化配置](https://learn.microsoft.com/en-us/do
 </PropertyGroup>
 ```
 
-发布目录内的 `WindAOT.targets` 提供显式导出目标。正常 `Build` 不触发转换。目录中存在 `windaot.dll` 时通过 .NET 启动工具，否则直接运行独立原生程序。`WindAOTTarget` 可指定与 `--target` 相同的 CPU，桌面目标省略时固定为 x64。下例从源码根目录运行，使用前面发布的工具。
+发布目录内的 `WindAOT.targets` 提供显式导出目标。正常 `Build` 不触发转换。目录中存在 `windaot.dll` 时通过 .NET 启动工具，否则直接运行独立原生程序。`WindAOTTarget` 可指定与 `--target` 相同的 CPU，Windows 和 Linux 默认 x64，Apple 按平台与主机选择。下例从源码根目录运行，使用前面发布的工具。
 
 ```powershell
 $targets = (Resolve-Path artifacts/tool/WindAOT.targets).Path
@@ -372,32 +411,41 @@ $check = @{ Tool = 'artifacts/tool/windaot.dll'; Cases = $cases; Jobs = 2 }
 
 | 目标 | 转换主机 | 原生构建 |
 | --- | --- | --- |
-| Windows x64、x86、ARM64 | Windows | `--target x64`、`x86` 或 `arm64`，可由 `Build.ps1` 直接读取目标 |
-| Linux x64、x86、ARM32、ARM64、PPC64、PPC64LE | Linux 或 WSL | 运行 `./windaot` 或 `dotnet windaot.dll`，选择目标并指定 CMake 工具链 |
-| Linux 实验目标 | Linux 或 WSL | `armv5`、`armv6`、`ppc32`、`mips32`、`mips32le`、`mips64`、`mips64le`、`riscv32`、`riscv64`、`s390x`、`loongarch64`、`sparc64`，见[测试矩阵](LINUX-ARCHITECTURE-MATRIX.md) |
+| Windows 桌面 | Windows | `--target x64`、`x86`、`arm64` 或实验性 `arm32`，由 `Build.ps1` 读取目标。各 CPU 的默认最低版本见[桌面导出](#转换自己的应用) |
+| Windows 应用包 | Windows | `--windows-model uwp`、`store`、`phone81`、`phone80` 分别选择 SDK、CRT 和打包工具，详见[应用包与设备限制](../evaluation/WindowsApps/README.md#已验证范围) |
+| Linux glibc x64、x86、ARM32、ARM64、PPC64、PPC64LE | Linux 或 WSL | 运行 `./windaot` 或 `dotnet windaot.dll`，选择目标并指定 CMake 工具链 |
+| Linux glibc 实验目标 | Linux 或 WSL | `armv5`、`armv6`、`ppc32`、`mips32`、`mips32le`、`mips64`、`mips64le`、`riscv32`、`riscv64`、`s390x`、`loongarch32`、`loongarch64`、`sh4`、`sparc64`，见[测试矩阵](LINUX-ARCHITECTURE-MATRIX.md) |
+| Linux musl、Bionic 实验目标 | Linux 或 WSL | 分别使用 `--linux-libc musl` 和 `--linux-libc bionic`，可选 CPU 见[平台矩阵](PLATFORMS.md#linux) |
 | macOS ARM64、x64 | Mac 可直接生成 Xcode 工程 | `--platform macos --target arm64` 或 `x64`，用 macOS SDK 和 Apple Clang 构建 |
 | iOS ARM64、模拟器 ARM64 和 x64 | Mac 可直接生成 Xcode 工程 | `--platform ios --abi device` 或 `--abi simulator`，分别使用 iPhoneOS 和 iPhoneSimulator SDK |
 | Mac Catalyst ARM64、x64 | Mac 可直接生成 Xcode 工程 | `--platform maccatalyst --target arm64` 或 `x64`，使用 macOS SDK 的 `iosmac` 变体 |
 | tvOS ARM64、模拟器 ARM64 和 x64 | Mac 可直接生成 Xcode 工程 | `--platform tvos --abi device` 或 `--abi simulator`，分别使用 AppleTVOS 和 AppleTVSimulator SDK |
 | visionOS ARM64、模拟器 ARM64 | Mac 可直接生成 Xcode 工程 | `--platform visionos --abi device` 或 `--abi simulator`，使用 XROS 或 XRSimulator SDK 与对应 PAL |
 | watchOS armv7k、arm64_32、arm64 及模拟器 | Mac 上使用匹配的 Apple 工具链 | `--platform watchos --abi watchos-arm64_32` 选择 AArch64 ILP32，其他组合见[各架构验证表](../evaluation/Apple/EXPANDED.md#原生探针矩阵) |
+| 历史 macOS 与 iOS 实验 | Mac 上使用历史 SDK 和匹配的 PAL | [macOS i386、iOS ARMv6 与 ARMv7](../evaluation/Apple/LEGACY.md) 需按 CPU 选择 SDK、链接器和最低版本 |
 | Android armeabi-v7a、arm64-v8a、x86、x86_64 | Windows 或 Linux | [使用目标实现包导出 Gradle 工程](ANDROID.md)，由 NDK 分 ABI 构建 |
-| Android 历史 ABI 实验 | Windows 或 Linux | r16b 可另选 `armeabi`、`mips`、`mips64`，需要私有实现包，见 [APK 验收范围](../evaluation/AndroidHistorical/Gradle/APK.md) |
+| Android 历史 ABI 实验 | Windows 或 Linux | r16b 可另选 `armeabi`、`mips`、`mips64`，需要含目标实现的锁定包和不变全球化，见 [APK 验收范围](../evaluation/AndroidHistorical/Gradle/APK.md) |
+| Android RISC-V 实验 | Windows 或 Linux | 显式传入 `--abi riscv64`，使用 API 35 工具链和不变全球化，见[用户态验证范围](../evaluation/AndroidRiscv64/README.md#verified-scope) |
 
-在 Windows x64 主机编译 ARM64 时，请安装 Visual Studio 的 MSVC ARM64/ARM64EC 组件和对应的 Windows SDK 库。每种架构使用独立构建目录。显式目标与 `-Arch` 冲突时脚本会在配置之前报错。`auto` 对 Windows 和 Linux 选择 x64，对 Apple 通常选择 ARM64。Intel Mac 上的 macOS 和模拟器默认 x64。跨架构时针对同一托管程序集重新导出目标工程。
+`auto` 对 Windows 和 Linux 选择 x64，对 Apple 通常选择 ARM64。Intel Mac 上的 macOS、Mac Catalyst 和支持 x64 的模拟器默认 x64。Apple 的设备与模拟器即使 CPU 相同也要分别导出。历史 SDK 的 ARMv6、ARMv7、ARM64 三份单切片 iOS 应用在[同一台 iPad mini 4（iOS 10.0.2）](../evaluation/Apple/LEGACY.md#ipad-mini-4-真机验证)上运行。现代设备的 IPA 检查与模拟器执行范围见[Apple 矩阵](PLATFORMS.md#apple)。
+
+在 Windows x64 主机编译 ARM64 时，请安装 Visual Studio 的 MSVC ARM64/ARM64EC 组件和对应的 Windows SDK 库。每种架构使用独立构建目录。显式目标与 `-Arch` 冲突时脚本会在配置之前报错。将下例的 `D:/packs` 换成包含 `win-arm64`、`win-x64` 和 `win-x86` 的完整锁定包目录。
 
 ```powershell
-& $tool $il --target arm64 -o artifacts/arm-project
+$windowsPacks = (Resolve-Path D:/packs).ProviderPath
+& $tool $il --target arm64 --runtime-pack $windowsPacks -o artifacts/arm-project
 pwsh -NoProfile -File artifacts/arm-project/Build.ps1 -Jobs 2
 ```
 
-[架构回归](../evaluation/CheckWindowsTargets.ps1) 只导出一次 `RuntimePlatform`，然后分别构建各架构并核对 PE 头。在 Windows x64 上会实际执行 x64、x86 程序，ARM64 只报告链接结果。可用 `-NoILDiet` 对照原始程序集。
+[架构回归](../evaluation/CheckWindowsTargets.ps1) 默认编译一次 `RuntimePlatform`，复用同一份 IL，按目标分别导出、核对 CoreLib 摘要、构建并检查 PE 头。在 Windows x64 上会实际执行 x64、x86 程序，ARM64 只报告链接结果。可用 `-NoILDiet` 对照原始程序集。
 
 ```powershell
-./evaluation/CheckWindowsTargets.ps1 -Tool $tool -Out artifacts/windows-targets -Jobs 2
+./evaluation/CheckWindowsTargets.ps1 -Tool $tool -RuntimePack $windowsPacks -Out artifacts/windows-targets -Jobs 2
 ```
 
-进程的 CPU 和指针宽度由目标 C++ 编译器决定。系统架构取自操作系统。Windows x64 上运行的 x86 程序会得到 `ProcessArchitecture=X86`、`OSArchitecture=X64` 和 `RuntimeIdentifier=win-x86`。大端 PPC64 在 .NET 11 的 `Architecture` 中没有对应成员。WindAOT 对该进程返回未映射值 `-1`，运行时标识使用 `linux-ppc64`。小端 PPC64LE 使用标准枚举成员 `Ppc64le`。
+ARM32 使用[单独的构建检查](../evaluation/WindowsArm32/README.md#reproduce-the-build)，需要 `win-arm`、v143 的 x64 到 ARM 工具以及包含 `um/arm` 和 `ucrt/arm` 的 SDK。Windows 10 ARM32 build 15035 的 QEMU 桌面运行与 Windows RT 8.1 的入口前阻断分别记录，不能据此推断 ARM32 应用包已激活。
+
+进程的 CPU 和指针宽度由目标 C++ 编译器决定。系统架构取自操作系统。Windows x64 上运行的 x86 程序会得到 `ProcessArchitecture=X86`、`OSArchitecture=X64` 和 `RuntimeIdentifier=win-x86`。大端 PPC64 在 .NET 11 的 `Architecture` 中没有对应成员。WindAOT 对该进程返回未映射值 `-1`，glibc 运行时标识为 `linux-ppc64`。小端 PPC64LE 使用标准枚举成员 `Ppc64le`。
 
 上表是 CLI 可选择的架构。没有运行证据的目标仍需验证。不要把 Windows 主机的框架实现直接用于 Linux。
 显式指定目标时 CMake 会检查指针宽度、CPU 和字节序。Windows MSVC 以其可用的最低标准模式编译。严格 C++11 验收采用 GCC 的 `-std=c++11 -pedantic-errors`。
@@ -874,5 +922,5 @@ Windows x64 对照使用 [ConsoleAppFramework.NativeAotTests](https://github.com
 
 ## 与 0.2 系列的关系
 
-这个入口优先覆盖可执行程序集，原生工程包含独立的 C++ 运行库和第三方依赖。旧系列的指定方法入口、导出库、WASI 等用法保留在 [legacy 分支](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。
+当前入口以可执行程序集为主，也可按平台导出 Windows x64 DLL、Apple 原生库和 Android 共享库，见[平台专用选项](OPTIONS.md#平台专用选项)。原生工程包含独立的 C++ 运行库和第三方依赖。仓库保留上游 dn2cpp 的 Emscripten / WebAssembly 构建逻辑。旧系列的指定方法入口、导出库、WASI 等用法保留在 [legacy 分支](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。
 两套工程的生成结果、内存布局和命令行并不完全相同。迁移时从同一份托管输入重新转换，保留旧成品供对照。

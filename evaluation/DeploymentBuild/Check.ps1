@@ -59,6 +59,17 @@ Test-Arguments windows @($output, '-p:WindAOTPlatform=windows', '-p:WindAOTTarge
     '-o', $path, '--platform', 'windows', '--target', 'x86', '--min-os', '6.1')
 Test-Arguments linux @($output, '-p:WindAOTPlatform=linux', '-p:WindAOTTarget=ppc64', '-p:WindAOTMinOS=2.17') @(
     '-o', $path, '--platform', 'linux', '--target', 'ppc64', '--min-os', '2.17')
+Test-Arguments linuxCrypto @($output, '-p:WindAOTPlatform=linux', '-p:WindAOTTarget=arm64', '-p:WindAOTCryptoBackend=portable', '-p:WindAOTTlsProvider=MbedTLS') @(
+    '-o', $path, '--platform', 'linux', '--crypto-backend', 'portable', '--tls-provider', 'MbedTLS', '--target', 'arm64')
+Test-Arguments windowsTls @($output, '-p:WindAOTPlatform=windows', '-p:WindAOTTarget=x86', '-p:WindAOTTlsProvider=mbedtls', '-p:WindAOTPortableHttp=false') @(
+    '-o', $path, '--platform', 'windows', '--tls-provider', 'mbedtls', '--target', 'x86')
+Test-Arguments appleHttp @($output, '-p:WindAOTPlatform=macos', '-p:WindAOTPortableHttp=True') @(
+    '-o', $path, '--platform', 'macos', '--portable-http')
+Test-Arguments androidTls @($gradle, '-p:WindAOTTlsProvider=disabled', '-p:WindAOTPortableHttp=true') @(
+    '--android-project', "$path/.", '--platform', 'android', '--tls-provider', 'disabled', '--portable-http')
+Test-Arguments badHttp @($output, '-p:WindAOTPortableHttp=yes') -Diagnostic 'WindAOTPortableHttp to true or false'
+Test-Arguments badTls @($output, '-p:WindAOTTlsProvider=portable') -Diagnostic 'WindAOTTlsProvider to system'
+Test-Arguments badCrypto @($output, '-p:WindAOTCryptoBackend=auto --check') -Diagnostic 'WindAOTCryptoBackend to auto'
 Test-Arguments single @($output, '-p:WindAOTPlatform=android', '-p:WindAOTAbi=x86', "-p:WindAOTRuntimePack=$path/") @(
     '-o', $path, '--platform', 'android', '--abi', 'x86', '--runtime-pack', "$path/.")
 Test-Arguments defaults @($gradle) @('--android-project', "$path/.", '--platform', 'android')
@@ -104,4 +115,4 @@ foreach ($case in @{
 }.GetEnumerator()) {
     Test-Arguments $case.Key @($gradle, $window, $permission, "-p:SecondPermission=$($case.Value)") -Diagnostic 'Use android.permission.NAME'
 }
-Write-Output 'PASS desktop, Android, Gradle, window permissions, path quoting and argument validation'
+Write-Output 'PASS desktop, Android, Gradle, window permissions, HTTP, TLS, crypto, path quoting and argument validation'

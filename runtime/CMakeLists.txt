@@ -115,15 +115,14 @@ include(CheckLinkerFlag)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_native_assets.cmake")
 
 # ── Options / inputs ──────────────────────────────────────────────────────────
-option(DN2CPP_USE_GC      "Compile and link the vendored Boehm-Demers-Weiser GC" ON)
-set(DN2CPP_GC_BACKEND     "unity" CACHE STRING "GC source tree: unity (Unity fork) | upstream (bdwgc 8.2.8, development-only)")
-if(NOT DN2CPP_GC_BACKEND STREQUAL "unity" AND NOT DN2CPP_GC_BACKEND STREQUAL "upstream")
-    message(FATAL_ERROR "DN2CPP_GC_BACKEND=${DN2CPP_GC_BACKEND} is not a valid GC source tree; use unity or upstream")
-endif()
-option(DN2CPP_USE_ZLIB    "Compile and link the vendored zlib for System.IO.Compression" ON)
-option(DN2CPP_USE_BROTLI  "Compile and link the vendored brotli for System.IO.Compression.Brotli" ON)
-option(DN2CPP_USE_ZSTD    "Compile and link the vendored Zstandard for System.IO.Compression" ON)
-option(DN2CPP_USE_CURL    "Compile and link the vendored libcurl (over vendored Mbed TLS + CA bundle) for HTTP/HTTPS transport" ON)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_gc.cmake")
+# Standalone builds have no application manifest. Build all optional
+# libraries by default unless the embedding project already selected them.
+foreach(_library IN ITEMS CURL ZLIB BROTLI ZSTD)
+    if(NOT DEFINED _requested_${_library})
+        wind_optional_library(${_library} ON)
+    endif()
+endforeach()
 option(DN2CPP_USE_HIGHWAY "Back the portable-SIMD ops with vendored Google Highway (static single-ISA, header-only)" ON)
 option(DN2CPP_AOT_ONLY "Exclude the BPI loader and IL interpreter from the runtime archive" OFF)
 option(DN2CPP_PORTABLE_WIDE "Use limb arithmetic instead of the compiler's __int128 extension" OFF)
@@ -153,44 +152,13 @@ option(DN2CPP_WASM_SIMD   "Compile the wasm runtime and app with SIMD (-msimd128
 option(DN2CPP_GODOT       "Build the Godot GDExtension runtime library"           OFF)
 option(DN2CPP_GDEXTENSION "Build the app (DN2CPP_APP_DIR) as a shared library"    OFF)
 option(DN2CPP_SHARED      "Build the app (DN2CPP_APP_DIR) as a plain shared library (no Godot runtime; exports the [UnmanagedCallersOnly] entry points)" OFF)
-option(DN2CPP_GC_INCREMENTAL_DEFAULT "Default the .NET-module app to incremental GC" ON)
 set(DN2CPP_APP_DIR        ""    CACHE PATH     "Transpiler output dir to build into a final binary")
 set(DN2CPP_APP_NAME       "app" CACHE STRING   "Name of the app target (and of the output file in every lane but DN2CPP_GDEXTENSION)")
 set(DN2CPP_APP_LINK_FLAGS ""    CACHE STRING   "Extra link flags for the app (e.g. -L<dir>)")
 set(DN2CPP_RUNTIME_EXPORT ""    CACHE FILEPATH "Prebuilt dn2cpp-targets.cmake to import the runtime from")
 set(DN2CPP_OPENSSL_PAL    ""    CACHE FILEPATH "Optional Linux target System.Security.Cryptography.Native.OpenSsl static archive")
-# Explicit alternative crypto policies are experimental Linux configurations.
-# AUTO preserves the original provider-selection behavior and build outputs.
-set(DN2CPP_CRYPTO_BACKEND "AUTO" CACHE STRING "Linux crypto provider: AUTO, OPENSSL, PORTABLE or DISABLED")
-set_property(CACHE DN2CPP_CRYPTO_BACKEND PROPERTY STRINGS AUTO OPENSSL PORTABLE DISABLED)
-string(TOUPPER "${DN2CPP_CRYPTO_BACKEND}" DN2CPP_CRYPTO_BACKEND)
-if(NOT DN2CPP_CRYPTO_BACKEND MATCHES "^(AUTO|OPENSSL|PORTABLE|DISABLED)$")
-    message(FATAL_ERROR "Unknown DN2CPP_CRYPTO_BACKEND: ${DN2CPP_CRYPTO_BACKEND}")
-endif()
-set(DN2CPP_TLS_PROVIDER "SYSTEM" CACHE STRING "Managed certificate-chain and TLS provider")
-set_property(CACHE DN2CPP_TLS_PROVIDER PROPERTY STRINGS SYSTEM OPENSSL MBEDTLS DISABLED UNAVAILABLE)
-string(TOUPPER "${DN2CPP_TLS_PROVIDER}" DN2CPP_TLS_PROVIDER)
-if(NOT DN2CPP_TLS_PROVIDER MATCHES "^(SYSTEM|OPENSSL|MBEDTLS|DISABLED|UNAVAILABLE)$")
-    message(FATAL_ERROR "Unknown DN2CPP_TLS_PROVIDER: ${DN2CPP_TLS_PROVIDER}")
-endif()
-if(DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
-    if(NOT ((CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
-            OR ((WIN32 OR ANDROID) AND DN2CPP_CRYPTO_BACKEND STREQUAL "AUTO")))
-        message(FATAL_ERROR "The Mbed TLS adapter needs Linux PORTABLE or Windows/Android system keys.")
-    endif()
-elseif(DN2CPP_TLS_PROVIDER STREQUAL "OPENSSL" AND NOT DN2CPP_CRYPTO_BACKEND STREQUAL "OPENSSL")
-    message(FATAL_ERROR "The OpenSSL TLS provider needs the real OpenSSL crypto PAL.")
-elseif(DN2CPP_TLS_PROVIDER STREQUAL "UNAVAILABLE" AND NOT DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
-    message(FATAL_ERROR "The unselected managed TLS route is restricted to portable primitive builds.")
-endif()
-if(NOT DN2CPP_CRYPTO_BACKEND STREQUAL "AUTO")
-    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        message(FATAL_ERROR "Explicit DN2CPP_CRYPTO_BACKEND is currently supported only on Linux.")
-    endif()
-    if(DN2CPP_OPENSSL_PAL)
-        message(FATAL_ERROR "Explicit crypto backend cannot be mixed with DN2CPP_OPENSSL_PAL (static AUTO provider).")
-    endif()
-endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_security.cmake")
+dn2cpp_configure_security()
 if(DN2CPP_CRYPTO_BACKEND STREQUAL "OPENSSL" AND WINDAOT_LOCKED_LINUX_PAL)
     string(LENGTH "${WINDAOT_OPENSSL_PAL_SHA256}" _pal_digest_length)
     if(NOT _pal_digest_length EQUAL 64 OR NOT WINDAOT_OPENSSL_PAL_SHA256 MATCHES "^[a-f0-9]+$")
@@ -612,6 +580,7 @@ if(DN2CPP_RUNTIME_EXPORT)
     # Per-app configure: pull in dn2cpp::dn2cpp_runtime / _godot (with their
     # INTERFACE include dirs, compile defs and link deps) built once elsewhere.
     include("${DN2CPP_RUNTIME_EXPORT}")
+    dn2cpp_check_gc_import()
     if(_desktop_variant)
         get_property(_desktop_import TARGET dn2cpp::dn2cpp_runtime PROPERTY DN2CPP_WINDOWS_DESKTOP)
         if((_desktop_import OR _dn2cpp_win32_dll_tls) AND NOT _desktop_import STREQUAL _desktop_variant)
@@ -660,6 +629,7 @@ if(DN2CPP_RUNTIME_EXPORT)
         message(FATAL_ERROR "The imported runtime was built without DN2CPP_AOT_ONLY. Rebuild the runtime with that flag.")
     endif()
     if(_dn2cpp_explicit_runtime)
+        dn2cpp_check_imported_libraries()
         dn2cpp_runtime_abi(dn2cpp::dn2cpp_runtime)
     endif()
     # GNU/Windows curl exports a reference to its scoped Winsock alias.
@@ -704,140 +674,8 @@ else()
 
     set(_rt_export_targets dn2cpp_runtime)
 
-    # Vendored bdw-gc amalgamation, compiled as C and warning-suppressed (third-party
-    # source). Thread-aware with compiler builtin atomics, matching BDWGC_CFLAGS.
     if(DN2CPP_USE_GC)
-        if(DN2CPP_GC_BACKEND STREQUAL "upstream")
-            set(_dn2cpp_gc_root "${DN2CPP_ROOT}/third_party/bdwgc-upstream")
-        else()
-            set(_dn2cpp_gc_root "${DN2CPP_ROOT}/third_party/bdwgc")
-        endif()
-        add_library(dn2cpp_gc STATIC "${_dn2cpp_gc_root}/extra/gc.c")
-        if(CMAKE_SYSTEM_NAME STREQUAL "watchOS")
-            # watchOS excludes the Mach thread state/suspend interfaces. Use
-            # the collector's pthread stop protocol, including for simulators.
-            if(NOT DN2CPP_GC_BACKEND STREQUAL "unity")
-                message(FATAL_ERROR "watchOS requires the bundled Unity collector")
-            endif()
-            target_compile_definitions(dn2cpp_gc PUBLIC GC_WIND_WATCHOS
-                PRIVATE SIG_SUSPEND=SIGUSR1 SIG_THR_RESTART=SIGUSR2 GC_EXPLICIT_SIGNALS_UNBLOCK)
-        endif()
-        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "musl")
-            # Older collector ports infer main-image DATASTART from __environ,
-            # which in musl resides in libc rather than the executable's crt0.
-            # Use the collector's normal ELF data-start search, including its
-            # existing GC_no_dls path for WindAOT's explicit image roots.
-            target_compile_definitions(dn2cpp_gc PRIVATE GC_WIND_MUSL)
-        endif()
-        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "bionic")
-            # This is a Bionic libc ABI, even when the application's OS is
-            # Linux and __ANDROID__ is intentionally absent. Reuse the
-            # collector's Bionic pthread, data-start and loader handling;
-            # do not enable Android/JNI in generated application code.
-            target_compile_definitions(dn2cpp_gc PUBLIC HOST_ANDROID=1)
-        endif()
-        # Both collectors keep SPARC register-window flushing and stack
-        # clearing in a separate assembly file. Probe the collector compiler
-        # so that auto exports also work with an alias for the target CPU.
-        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            include(CheckCSourceCompiles)
-            check_c_source_compiles("#if !defined(__sparc__) && !defined(sparc)\n#error not SPARC\n#endif\nint main(void){return 0;}" DN2CPP_GC_SPARC)
-            if(DN2CPP_GC_SPARC)
-                enable_language(ASM)
-                target_sources(dn2cpp_gc PRIVATE "${_dn2cpp_gc_root}/sparc_mach_dep.S")
-            endif()
-        endif()
-        if(EMSCRIPTEN)
-            # No GC_THREADS — the wasm build is single-threaded; upstream's
-            # EMSCRIPTEN arm #errors under it, the Unity fork's does not, but
-            # neither backend needs it here. GC_DISABLE_INCREMENTAL — there is no
-            # mprotect-based dirty-bit VDB on wasm, a belt to the runtime's own
-            # force-off of incremental mode. _GNU_SOURCE — emscripten's unistd.h
-            # hides the sbrk() declaration behind it, and os_dep.c's EMSCRIPTEN arm
-            # calls sbrk() unconditionally, so without it the gc lib fails to build.
-            # Propagate the collector's exact incremental setting to the store helpers.
-            target_compile_definitions(dn2cpp_gc
-                PUBLIC GC_DISABLE_INCREMENTAL
-                PRIVATE GC_BUILTIN_ATOMIC NO_EXECUTE_PERMISSION _GNU_SOURCE)
-        else()
-            target_compile_definitions(dn2cpp_gc PRIVATE GC_THREADS GC_BUILTIN_ATOMIC NO_EXECUTE_PERMISSION)
-        endif()
-        if(WIND_WINDOWS_MODEL AND NOT WIND_WINDOWS_MODEL STREQUAL "uwp")
-            if(NOT DN2CPP_GC_BACKEND STREQUAL "unity")
-                message(FATAL_ERROR "8.x packages require the cooperative Win32 collector in the bundled GC.")
-            endif()
-            # Only the main image and registered stacks are scanned. No
-            # unloading DLL mappings or SEH recovery during marking (clang
-            # cannot compile a Windows ARM32 __try block).
-            target_compile_definitions(dn2cpp_gc PUBLIC GC_WIND_COOPERATIVE GC_DISABLE_INCREMENTAL GC_NO_THREAD_REDIRECTS
-                PRIVATE GC_NO_THREADS_DISCOVERY NO_WRAP_MARK_SOME)
-        endif()
-        if(DN2CPP_GC_BACKEND STREQUAL "upstream")
-            # The fork forces MANUAL_VDB unconditionally in its private gcconfig.h;
-            # upstream defaults it off, so it must be told explicitly here or
-            # GC_enable_incremental picks page-protection VDB instead, and the
-            # emitted write barriers (GC_end_stubborn_change) stop being the
-            # dirty-bit source the two backends otherwise share.
-            target_compile_definitions(dn2cpp_gc PRIVATE MANUAL_VDB)
-        elseif(NOT EMSCRIPTEN)
-            # Small objects come from per-thread free lists. PUBLIC because the
-            # collector then also counts a thread's requests, and the runtime must not.
-            # USE_SPIN_LOCK keeps the allocator lock, which threads still share for
-            # refills, from becoming a pthread mutex.
-            target_compile_definitions(dn2cpp_gc PUBLIC THREAD_LOCAL_ALLOC PRIVATE USE_SPIN_LOCK)
-            if(_dn2cpp_win32_dll_tls)
-                # Select the collector's existing TlsAlloc backend as well.
-                target_compile_definitions(dn2cpp_gc PRIVATE USE_WIN32_SPECIFIC)
-            endif()
-            if(CMAKE_SYSTEM_NAME STREQUAL "Windows" AND NOT WINDOWS_STORE AND NOT WIND_WINDOWS_MODEL)
-                # Enable the measured size classes only in desktop Unity builds.
-                # gc_tiny_fl.h also checks the compiler target and block size.
-                target_compile_definitions(dn2cpp_gc PUBLIC DN2CPP_GC_MEDIUM_LISTS)
-            endif()
-            if(ANDROID)
-                # r16b's unified link.h declares link_map and r_debug at every API.
-                if(ANDROID_PLATFORM_LEVEL LESS 21)
-                    target_compile_definitions(dn2cpp_gc PRIVATE GC_DONT_DEFINE_LINK_MAP)
-                    if(CMAKE_ANDROID_ARCH_ABI MATCHES "^armeabi")
-                        # The runtime unmasks these signals before GC_INIT instead.
-                        target_compile_definitions(dn2cpp_gc PRIVATE NO_SIGNALS_UNBLOCK_IN_MAIN)
-                    endif()
-                endif()
-                if(CMAKE_ANDROID_ARCH_ABI STREQUAL "mips64")
-                    # r16b's MIPS64 Bionic setjmp and unified jmp_buf disagree.
-                    # Let the compiler spill the actual callee-saved registers.
-                    target_compile_definitions(dn2cpp_gc PRIVATE HAVE_BUILTIN_UNWIND_INIT)
-                endif()
-            endif()
-            if(APPLE AND NOT DN2CPP_HAS_APPLE_THREAD_LOCAL)
-                target_compile_definitions(dn2cpp_gc PRIVATE USE_PTHREAD_SPECIFIC)
-            elseif(NOT WIN32)
-                # Modern Apple and Android would get a pthread key instead, whose destructor
-                # outlives an unloaded library. Windows compilers select their own kind.
-                target_compile_definitions(dn2cpp_gc PRIVATE USE_COMPILER_TLS)
-            endif()
-        endif()
-        if(WIN32)
-            # gc_config_macros.h auto-defines GC_DLL (-> GC_API = __declspec(dllimport)
-            # at every include site, gc.c's own included as well) whenever _DLL is
-            # defined and GC_NOT_DLL/GC_DLL are not. _DLL is a CRT-model macro, not a
-            # statement about *this* library: MSVC's dynamic CRT defines it whether or
-            # not what is being built is a DLL. The MSVC arm at the top of this file
-            # pins the static CRT, so nothing defines _DLL and the auto-define does
-            # not fire — but GC_NOT_DLL stays, unconditionally, because the correctness
-            # of a static link must not ride on a CRT choice made elsewhere in the file.
-            # Whenever the auto-define does fire, every consumer (dn2cpp_runtime, and
-            # the app's generated*.cpp, which both include <gc.h>) emits an __imp_GC_*
-            # dllimport reference instead of a plain static-link one, and the final link
-            # fails with dozens of LNK2019s even though dn2cpp_gc.lib is right there on
-            # the command line — a failure that names the CRT nowhere. GC_NOT_DLL is
-            # bdwgc's documented opt-out for exactly this static-linking case, and this
-            # library is statically linked into every target here on either CRT; PUBLIC
-            # so it reaches every consumer's own <gc.h> include, not just this TU's.
-            target_compile_definitions(dn2cpp_gc PUBLIC GC_NOT_DLL)
-        endif()
-        _dn2cpp_compile_options_silent(dn2cpp_gc)
-        target_include_directories(dn2cpp_gc PUBLIC "${_dn2cpp_gc_root}/include")
+        dn2cpp_add_gc()
         list(APPEND _rt_export_targets dn2cpp_gc)
     endif()
 
@@ -938,7 +776,7 @@ else()
     # protocol, TLS from the vendored backend, and — the point of the "no external
     # dependency" design — nothing whatsoever linked in from the host.
     set(DN2CPP_CA_BUNDLE_SRC "")
-    if(DN2CPP_USE_CURL OR DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE" OR DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
+    if((DN2CPP_USE_CURL AND _dn2cpp_curl_tls) OR DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE" OR DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
         # ── Vendored Mbed TLS: curl's TLS backend and optional crypto PAL ─────────────────────────────
         # One static library out of library/*.c — upstream's three-archive split
         # (mbedcrypto/mbedx509/mbedtls) is a strict dependency chain that all lands in
@@ -973,12 +811,11 @@ else()
         endif()
         target_include_directories(dn2cpp_mbedtls PUBLIC "${DN2CPP_ROOT}/third_party/mbedtls/include")
         if(DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
-            include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_security.cmake")
             dn2cpp_add_security_pal(dn2cpp_mbedtls)
         endif()
         list(APPEND _rt_export_targets dn2cpp_mbedtls)
     endif()
-    if(DN2CPP_USE_CURL)
+    if(DN2CPP_USE_CURL AND _dn2cpp_curl_tls)
         # ── Handing that library to curl's find_package(MbedTLS MODULE REQUIRED) ──
         # curl's CMake/FindMbedTLS.cmake skips every search when the four input variables
         # are already defined, then defines the imported target CURL::mbedtls only
@@ -1020,7 +857,8 @@ else()
         # mbedtls_des_crypt_ecb (that is the whole question the probe asks; it gates curl's
         # NTLM core, nothing else).
         set(HAVE_MBEDTLS_DES_CRYPT_ECB 1 CACHE INTERNAL "vendored mbedTLS has MBEDTLS_DES_C")
-
+    endif()
+    if(DN2CPP_USE_CURL)
         # ── Vendored nghttp2: curl's HTTP/2 framing layer ─────────────────────
         # Hand-globbed like zlib/brotli/Mbed TLS rather than driven through its own
         # CMakeLists, and for the same reason as Mbed TLS: nghttp2's own build exists to
@@ -1124,18 +962,10 @@ else()
         set(CURL_DISABLE_INSTALL ON  CACHE BOOL   "" FORCE)
         # HTTP_ONLY disables every protocol handler except http — and https is NOT one of
         # the ones it disables: lib/protocol.c gates the https handler on USE_SSL alone.
-        # So "HTTP only" and "TLS on" are orthogonal here, and both are wanted.
+        # HTTP protocol selection and HTTPS support are independent.
         set(HTTP_ONLY            ON  CACHE BOOL   "" FORCE)
-        if(DN2CPP_CRYPTO_BACKEND MATCHES "^(OPENSSL|DISABLED)$" OR DN2CPP_TLS_PROVIDER STREQUAL "DISABLED")
-            # The vendored curl transport cannot switch to OpenSSL lazily.
-            # Keep plain HTTP available, refuse its HTTPS (including redirects).
-            # The default framework HTTP transport uses the selected PAL.
-            set(CURL_ENABLE_SSL  OFF CACHE BOOL "" FORCE)
-            set(CURL_USE_MBEDTLS OFF CACHE BOOL "" FORCE)
-        else()
-            set(CURL_ENABLE_SSL  ON  CACHE BOOL "" FORCE)
-            set(CURL_USE_MBEDTLS ON  CACHE BOOL "" FORCE)
-        endif()
+        set(CURL_ENABLE_SSL  ${_dn2cpp_curl_tls} CACHE BOOL "" FORCE)
+        set(CURL_USE_MBEDTLS ${_dn2cpp_curl_tls} CACHE BOOL "" FORCE)
         # CURL_USE_OPENSSL is forced OFF rather than left to its default, because its
         # default is not OFF: curl computes _openssl_default as "ON unless some other
         # backend is already selected", so turning CURL_ENABLE_SSL on without this line
@@ -1200,7 +1030,8 @@ else()
         # alias too); export it in the same set as dn2cpp_runtime so the per-app
         # configure imports it with the runtime rather than reconfiguring curl.
         list(APPEND _rt_export_targets libcurl_static)
-
+    endif()
+    if(DN2CPP_USE_CURL AND _dn2cpp_curl_tls)
         # ── CA trust anchors, compiled in ─────────────────────────────────────
         # Mbed TLS has no platform-trust-store integration (curl's mbedTLS backend
         # implements no native_ca_store arm), so without anchors of our own EVERY
@@ -1321,7 +1152,7 @@ else()
         "${DN2CPP_ROOT}/runtime/core/dn2cpp_marshal.cpp"
         ${DN2CPP_INTRINSIC_SRCS}
         ${DN2CPP_PLATFORM_SRCS}
-        # The embedded CA bundle (empty unless DN2CPP_USE_CURL — see the arm above).
+        # The embedded CA bundle (empty unless curl has HTTPS).
         # It rides in this archive rather than in one of its own so static-archive
         # semantics apply unchanged: the ~180 KB of anchors is pulled in only because
         # dn2cpp_http2_stream.cpp's object references the symbol.
@@ -1342,9 +1173,6 @@ else()
     endif()
 
     if(DN2CPP_JAVA_MARSHAL)
-        if(NOT DN2CPP_USE_GC)
-            message(FATAL_ERROR "Java reference tracking requires the GC.")
-        endif()
         target_sources(dn2cpp_runtime PRIVATE "${DN2CPP_ROOT}/runtime/core/dn2cpp_java_marshal.cpp")
         target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_JAVA_MARSHAL)
     endif()
@@ -1396,9 +1224,16 @@ else()
         "${DN2CPP_ROOT}/runtime/core"
         "${DN2CPP_ROOT}/third_party")
     target_link_libraries(dn2cpp_runtime PUBLIC ${_dn2cpp_threads} ${DN2CPP_ATOMIC_LIBS})
+    # NativeLibrary, P/Invoke and optional ICU probes use the target loader
+    # even when no crypto or globalization PAL is linked. Export this
+    # dependency to native hosts as well. Some libc versions provide it
+    # directly, in which case the toolchain can leave CMAKE_DL_LIBS empty.
+    if((CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID) AND CMAKE_DL_LIBS)
+        target_link_libraries(dn2cpp_runtime PUBLIC ${CMAKE_DL_LIBS})
+    endif()
     # Legacy glibc provides POSIX shared memory in librt; newer glibc and musl
     # may provide it directly in libc. Do not impose librt on Bionic.
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT DN2CPP_LINUX_LIBC STREQUAL "bionic")
         find_library(DN2CPP_POSIX_RT_LIBRARY rt)
         if(DN2CPP_POSIX_RT_LIBRARY)
             target_link_libraries(dn2cpp_runtime PUBLIC "${DN2CPP_POSIX_RT_LIBRARY}")
@@ -1411,9 +1246,10 @@ else()
         set_property(TARGET dn2cpp_runtime PROPERTY DN2CPP_WINDOWS_DESKTOP "${_desktop_variant}")
         set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES DN2CPP_WINDOWS_DESKTOP)
     endif()
-    if(DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
+    if(DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS" OR DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
         target_link_libraries(dn2cpp_runtime PUBLIC dn2cpp_mbedtls)
-    elseif(DN2CPP_TLS_PROVIDER STREQUAL "DISABLED")
+    endif()
+    if(DN2CPP_TLS_PROVIDER STREQUAL "DISABLED")
         target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_TLS_DISABLED=1)
     endif()
     set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES DN2CPP_CRYPTO_BACKEND)
@@ -1426,9 +1262,7 @@ else()
             set_property(TARGET dn2cpp_runtime PROPERTY WINDAOT_OPENSSL_PAL_SHA256 "${WINDAOT_OPENSSL_PAL_SHA256}")
             set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES WINDAOT_OPENSSL_PAL_SHA256)
         endif()
-        target_link_libraries(dn2cpp_runtime PUBLIC ${CMAKE_DL_LIBS})
     elseif(DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
-        target_link_libraries(dn2cpp_runtime PUBLIC dn2cpp_mbedtls)
         # This portable subset owns its handles. No fallback to a second provider.
         set(_portable_sources
             "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp"
@@ -1519,12 +1353,6 @@ else()
     if(DN2CPP_USE_GC)
         # PUBLIC so the app's generated*.cpp inherit the GC define + gc.h include too.
         target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_USE_BOEHM_GC)
-        # GC_THREADS only off wasm: the wasm build is single-threaded (and the
-        # upstream tree's EMSCRIPTEN arm #errors under it), so it must not reach
-        # any consumer's <gc.h> on the wasm axis.
-        if(NOT EMSCRIPTEN)
-            target_compile_definitions(dn2cpp_runtime PUBLIC GC_THREADS)
-        endif()
         target_link_libraries(dn2cpp_runtime PUBLIC dn2cpp_gc)
     endif()
     # PUBLIC on both: the guards are inline functions in dn2cpp_core.h, so the

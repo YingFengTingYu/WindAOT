@@ -1,3 +1,65 @@
+# Match CryptoPolicy.TlsRoute for standalone runtime builds as well as
+# WindAOT exports. Exports have already pinned both cache entries to the IL.
+function(dn2cpp_configure_security)
+    # CMake 3.20 may clear a parent's normal variable while creating or
+    # typing a cache entry. Read both selections before their cache writes.
+    if(NOT DEFINED DN2CPP_CRYPTO_BACKEND)
+        set(DN2CPP_CRYPTO_BACKEND AUTO)
+    endif()
+    string(TOUPPER "${DN2CPP_CRYPTO_BACKEND}" backend)
+    set(DN2CPP_CRYPTO_BACKEND "${backend}" CACHE STRING "Linux crypto provider: AUTO, OPENSSL, PORTABLE or DISABLED")
+    set_property(CACHE DN2CPP_CRYPTO_BACKEND PROPERTY STRINGS AUTO OPENSSL PORTABLE DISABLED)
+    if(NOT backend MATCHES "^(AUTO|OPENSSL|PORTABLE|DISABLED)$")
+        message(FATAL_ERROR "Unknown DN2CPP_CRYPTO_BACKEND: ${backend}")
+    endif()
+    if(NOT backend STREQUAL "AUTO")
+        if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            message(FATAL_ERROR "Explicit DN2CPP_CRYPTO_BACKEND is currently supported only on Linux.")
+        endif()
+        if(DN2CPP_OPENSSL_PAL)
+            message(FATAL_ERROR "Explicit crypto backend cannot be mixed with DN2CPP_OPENSSL_PAL (static AUTO provider).")
+        endif()
+    endif()
+
+    # First allowed value is the default. Portable primitives alone do not
+    # opt into managed TLS. Their independent curl transport still has HTTPS.
+    if(backend STREQUAL "AUTO")
+        if(WINDOWS_STORE OR WIND_WINDOWS_MODEL)
+            set(providers DISABLED)
+        elseif(WIN32 OR ANDROID)
+            set(providers SYSTEM MBEDTLS DISABLED)
+        else()
+            set(providers SYSTEM DISABLED)
+        endif()
+    elseif(backend STREQUAL "OPENSSL")
+        set(providers OPENSSL DISABLED)
+    elseif(backend STREQUAL "PORTABLE")
+        set(providers UNAVAILABLE MBEDTLS DISABLED)
+    else()
+        set(providers DISABLED)
+    endif()
+    if(NOT DEFINED DN2CPP_TLS_PROVIDER)
+        list(GET providers 0 DN2CPP_TLS_PROVIDER)
+    endif()
+    string(TOUPPER "${DN2CPP_TLS_PROVIDER}" tls)
+    set(DN2CPP_TLS_PROVIDER "${tls}" CACHE STRING "Managed certificate-chain and TLS provider")
+    set_property(CACHE DN2CPP_TLS_PROVIDER PROPERTY STRINGS ${providers})
+    if(NOT tls IN_LIST providers)
+        list(JOIN providers ", " choices)
+        message(FATAL_ERROR "Unsupported DN2CPP_TLS_PROVIDER=${tls} with DN2CPP_CRYPTO_BACKEND=${backend} on ${CMAKE_SYSTEM_NAME}. Choose ${choices}.")
+    endif()
+
+    # The vendored curl transport cannot switch to the dynamic OpenSSL PAL.
+    # Keep plain HTTP for that case and for explicitly disabled TLS.
+    if(tls STREQUAL "DISABLED" OR backend STREQUAL "OPENSSL")
+        set(_dn2cpp_curl_tls OFF PARENT_SCOPE)
+    else()
+        set(_dn2cpp_curl_tls ON PARENT_SCOPE)
+    endif()
+    set(DN2CPP_CRYPTO_BACKEND "${backend}" PARENT_SCOPE)
+    set(DN2CPP_TLS_PROVIDER "${tls}" PARENT_SCOPE)
+endfunction()
+
 # One vendored Mbed TLS configuration for the managed PAL, curl and any
 # platform-specific key adapter using the same archive. The standalone test
 # target calls the same function so the threading and clock ABI cannot drift.

@@ -31,7 +31,7 @@ internal static class CryptoPolicy
     internal static ManagedCryptoRoute TlsRoute(this CryptoProvider provider, string platform, string? choice)
     {
         if (platform != "linux" && provider != CryptoProvider.Platform)
-            throw new ArgumentException("--crypto-backend selects an alternate primitive provider only for a Linux target. Use --tls-provider for X509Chain and SslStream.");
+            throw new ArgumentException($"Alternate --crypto-backend providers require a Linux target. Use auto or system for {platform}.");
         return (provider, choice?.ToLowerInvariant()) switch
         {
             (_, "disabled") or (CryptoProvider.Disabled, null) => ManagedCryptoRoute.Disabled,
@@ -42,7 +42,12 @@ internal static class CryptoPolicy
             // Existing portable primitive builds did not opt into a managed TLS PAL.
             (CryptoProvider.MbedTls, null) => ManagedCryptoRoute.Unavailable,
             _ => throw new ArgumentException($"Unsupported --tls-provider '{choice}' for {platform} with --crypto-backend {provider.NativeBackend()}. " +
-                "On Linux choose --crypto-backend openssl or portable for the corresponding TLS provider.")
+                (platform switch
+                {
+                    "linux" => "Use auto with system, openssl with openssl, portable with mbedtls, or disable TLS.",
+                    "windows" or "android" => "Use system, mbedtls or disabled.",
+                    _ => "Use system or disabled. --portable-http selects only the HTTP transport."
+                }))
         };
     }
 

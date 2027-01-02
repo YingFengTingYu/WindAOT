@@ -13,6 +13,14 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=L
 cmake --build build
 ```
 
+The helper defaults to the NDK Clang drivers, LLVM utilities, sysroot and LLD.
+On a Windows host use the NDK's `windows-x86_64` directory. To select compatible
+alternatives in a fresh build, pass `CMAKE_C_COMPILER`, `CMAKE_CXX_COMPILER`,
+`CMAKE_ASM_COMPILER`, `CMAKE_SYSROOT` or individual tools such as
+`CMAKE_READELF`. Select a linker through `LDFLAGS` (`-fuse-ld=` or
+`--ld-path=`) or `CMAKE_LINKER_TYPE` on CMake 3.29+. The helper supplies
+the target triple with `WINDAOT_BIONIC_API` (default 28, minimum 28).
+
 Use the matching Bionic dynamic loader and runtime libraries on the execution
 system. The NDK supplies link-time stubs, not a complete runnable Bionic rootfs.
 The compiler and ELF checks reject another libc. `--min-os` is a glibc symbol

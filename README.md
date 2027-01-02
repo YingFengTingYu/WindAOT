@@ -1,25 +1,23 @@
 # WindAOT
 
+**当前分支为 0.3.0 Preview 2 源码，尚未发布。** 可按[源码试用步骤](#从源码试用)构建，或查阅[平台支持与实测矩阵](docs/PLATFORMS.md)和[本轮回归记录](evaluation/Preview2/README.md)。[已发布的自举工具包](#已发布的自举工具包)对应早期版本。
+
 WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发。**本项目的目的仅是适配更老的平台**，让可达的 .NET IL 能在使用 C++11 工具链、32 位指针或大端字节序的目标上编译运行。
 
 转换器、IL 裁剪器和原生运行库来自 dn2cpp。移植起点为 [上游提交 564fa476](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d)。感谢 Takuma Komatsu 和上游贡献者。请保留 [MIT 许可证](LICENSE) 和随附的第三方许可。
 
-## 从源码选择目标 BCL
+## 选择目标
 
-源码版使用[统一目标包](tools/Bcl/README.md)。默认基线为 .NET 11.0.1。把完整的 `packs/` 随工具安装，或传 `--runtime-pack` 选择受控目录。独立维护的微软原包或自建实现可使用 `--external-runtime-pack` 和自己的清单。每个目标独立导出。Windows 和 Linux 默认 x64，Apple 默认 ARM64，Intel Mac 上的 macOS 和模拟器默认 x64。以下已发布工具包的说明仍适用于各自的版本。
+| 平台 | 源码入口与验证范围 |
+| --- | --- |
+| [Windows](docs/PLATFORMS.md#windows) | Win32 桌面 x86、x64 默认以 Windows 7 为下限，另有 XP SP3 x86、XP Professional x64 SP2 和 Vista 的实测记录。ARM、UWP、Store 与 Phone 分别验证。 |
+| [Linux](docs/PLATFORMS.md#linux) | 默认 glibc。历史记录覆盖 20 个 glibc 目标、18 个 musl 目标和 4 个 Bionic 目标。后两种 libc 为实验选项。 |
+| [Apple](docs/PLATFORMS.md#apple) | macOS、iOS、Mac Catalyst、tvOS、visionOS 和 watchOS。分别列出 Mac、模拟器、真机和仅完成链接打包的目标。 |
+| [Android](docs/PLATFORMS.md#android) | 默认四种 ABI。另有 NDK r16b 七 ABI 和 `riscv64` 实验，分别记录 APK 安装与用户态测试。 |
 
-证书链和流式 TLS 默认使用目标系统实现。需要选择其他后端时，请先核对[支持的策略和平台实测范围](docs/MANAGED-TLS.md)。
+源码版使用[统一目标包](tools/Bcl/README.md)，默认基线为 .NET 11.0.1。把完整的 `packs/` 随工具安装，或传 `--runtime-pack` 选择受控目录。独立维护的微软原包或自建实现可使用 `--external-runtime-pack` 和自己的清单。同一份应用 IL 可复用，每个目标独立导出。Windows 和 Linux 默认 x64，Apple 默认 ARM64，Intel Mac 上的 macOS、Mac Catalyst 和支持 x64 的模拟器默认 x64。
 
-## 使用自举工具包
-
-从 [GitHub Releases](https://github.com/YingFengTingYu/WindAOT/releases) 选择与运行编译器的主机匹配的 `selfhost` 包，下载同一版本的 `SHA256SUMS`。包中的编译器由 WindAOT 自身生成。转换随包示例时无需安装 .NET。要从 C# 源码构建自己的托管项目，仍需要相应的 .NET SDK。
-
-| 主机 | 文件名后缀 | 使用说明 |
-| --- | --- | --- |
-| Windows x64 | `-win-x64-selfhost.zip` | [PowerShell、MSVC 和 MSBuild](evaluation/TOOL.md) |
-| Linux x64 | `-linux-x64-selfhost.tar.gz` | [命令行与 CMake](evaluation/TOOL-linux.md) |
-
-在 Windows 上用 `Get-FileHash -Algorithm SHA256`，在 Linux 上用 `sha256sum`，核对归档与清单中对应文件的哈希。将归档解压到空目录，保留转换器读取的 `framework/` 及其他随包文件。上表列出的是运行编译器的主机。生成应用时，可用 `--target` 选择目标架构，编译 C++ 时还需相应平台的工具链。
+在 [CLI、MSBuild 与原生构建参数表](docs/OPTIONS.md)中可查各平台的配置入口和默认值。证书链、流式 TLS 和 HTTP 传输有各自的后端选择。部署前请核对[支持的策略和平台实测范围](docs/MANAGED-TLS.md)。
 
 ## 从源码试用
 
@@ -53,23 +51,20 @@ cmake --build artifacts/build --target app --parallel 2
 
 首次试用请选用新的输出目录。转换工具在宿主机运行，生成的原生程序不依赖目标机安装 .NET。部署时请保留整个输出目录，包括资源和许可证。
 
-在 Mac 上可从[Apple 构建指南](docs/APPLE.md)开始。普通 `net11.0` 应用直接使用 DLL，macOS、iOS、Mac Catalyst 和 tvOS 也支持通过原项目的 .NET 11 工作负载接入 AppKit 或 UIKit。visionOS 和 watchOS 使用普通 DLL 与原生宿主。两种入口均支持 WindAOT portable BCL、CMake 和 Xcode。该功能尚未发布。
+在 Mac 上可从 [Apple 构建指南](docs/APPLE.md)开始。普通 `net11.0` 应用直接使用 DLL，macOS、iOS、Mac Catalyst 和 tvOS 也支持通过原项目的 .NET 11 工作负载接入 AppKit 或 UIKit。visionOS 和 watchOS 使用普通 DLL 与原生宿主。Android 的 APK、AAR 和窗口宿主入口见 [Android 构建指南](docs/ANDROID.md)。
 
-## 适配范围
+## 已发布的自举工具包
 
-| 方向 | 关注点 |
-| --- | --- |
-| 较早的 C++ 工具链 | C++11 语法、无原生 128 位整数时的算术、可移植的浮点格式化 |
-| 32 位目标 | 指针宽度、结构体布局、原生调用约定和系统接口 |
-| 大端目标 | 静态初始化数据、窄整数取址、序列化和字节顺序 |
-| macOS | ARM64、x64 的可执行文件、应用包、静态库与动态库 |
-| iOS | ARM64 设备和 ARM64、x64 模拟器，支持应用包、设备 IPA 与原生库。历史 SDK 另有 [ARMv6、ARMv7 与 ARM64 真机验证](evaluation/Apple/LEGACY.md#ipad-mini-4-真机验证) |
-| Mac Catalyst | ARM64、x64，支持普通程序集与 `net11.0-maccatalyst` 原项目 |
-| tvOS | ARM64 设备和 ARM64、x64 模拟器，支持普通程序集与 `net11.0-tvos` 原项目 |
-| visionOS | ARM64 设备与模拟器，使用 UIKit 宿主和各自的原生 PAL |
-| watchOS | arm64、arm64_32（AArch64 ILP32）、历史 armv7k 设备，按 SDK 选择 ARM64、x64 或历史 i386 模拟器 |
-| Android | 默认四种 ABI，r16b 可选七种。主线另有[实验性 riscv64](evaluation/AndroidRiscv64/README.md)，要求单独的 .NET 11 实现包与 API 35 工具链 |
-| Linux musl（实验） | `--linux-libc musl`，x64、ARM64、ARM32、x86、RISC-V64、s390x、PPC64（ELFv2）、PPC64LE、LoongArch64、ARMv5/ARMv6 soft-float、MIPS64 N64 大小端、MIPS32 O32 大小端的五项核心运行测试已全部通过；需匹配的 musl 工具链与目标 BCL |
+以下步骤适用于已发布的版本，请以对应版本随包的说明为准。从 [GitHub Releases](https://github.com/YingFengTingYu/WindAOT/releases) 选择与运行编译器的主机匹配的 `selfhost` 包，下载同一版本的 `SHA256SUMS`。包中的编译器由 WindAOT 自身生成。转换随包示例时无需安装 .NET。要从 C# 源码构建自己的托管项目，仍需要相应的 .NET SDK。
+
+| 主机 | 文件名后缀 | 使用说明 |
+| --- | --- | --- |
+| Windows x64 | `-win-x64-selfhost.zip` | [PowerShell、MSVC 和 MSBuild](evaluation/TOOL.md) |
+| Linux x64 | `-linux-x64-selfhost.tar.gz` | [命令行与 CMake](evaluation/TOOL-linux.md) |
+
+在 Windows 上用 `Get-FileHash -Algorithm SHA256`，在 Linux 上用 `sha256sum`，核对归档与清单中对应文件的哈希。将归档解压到空目录，保留转换器读取的 `framework/` 及其他随包文件。上表列出的是运行编译器的主机。生成应用时，可用 `--target` 选择目标架构，编译 C++ 时还需相应平台的工具链。
+
+## 构建与回归
 
 程序按入口分析可达方法，尽量沿用微软框架的原始 IL。动态反射、运行时构造的泛型、系统接口和平台相关 ABI 仍有覆盖限制。`--check` 通过后还需要实际构建和运行。MSVC 使用其可用的最低标准模式，严格 C++11 兼容性另用 GCC 验证。
 

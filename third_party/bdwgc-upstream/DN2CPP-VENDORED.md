@@ -3,10 +3,11 @@
 This tree is the **pre-fork upstream bdw-gc snapshot**, kept as a
 development-only alternate GC backend. The production backend is the Unity
 fork in `third_party/bdwgc/` (see its `DN2CPP-VENDORED.md`); this tree is
-selected instead with the CMake option `-DDN2CPP_GC_BACKEND=upstream`, is not
-shipped in the CLI package, and exists for local behavioral comparison against
-plain upstream and for fallback verification when a fork-origin bug is
-suspected.
+included alongside the Unity fork in the CLI's native source package.
+Select `-DDN2CPP_GC_BACKEND=upstream` in the runtime or generated CMake
+project for behavioral comparisons. watchOS and Windows 8.x packages
+require the Unity fork's thread suspension support. An imported runtime
+must match the requested collector.
 
 ## Version
 
@@ -24,6 +25,9 @@ suspected.
   !defined(__clang__)` arm implementing the `GC_BUILTIN_ATOMIC` subset with
   `_Interlocked*` intrinsics: real MSVC (`cl.exe`) has no `__atomic_*` /
   `__GCC_ATOMIC_*` builtins, which the GNU/Clang arm below it relies on.
+  The adapter follows the bundled Unity fork's WindAOT changes, using
+  32-bit operations on Win32 and 64-bit operations on Win64 so that a
+  read-modify-write touches exactly one collector word.
 - `include/private/gcconfig.h` falls back to `__SIZEOF_POINTER__` for
   LoongArch compilers that do not supply `_LOONGARCH_SZPTR`.
 - Android RISC-V uses the existing Bionic data segment discovery in
