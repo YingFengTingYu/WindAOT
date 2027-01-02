@@ -1,0 +1,108 @@
+{
+  "project": "src/libraries/System.Private.Xml.Linq/tests/misc/System.Xml.Linq.Misc.Tests.csproj",
+  "assembly": "System.Xml.Linq.Misc.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 6.7,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 13.73,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 4.55,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 122.39,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 1,
+      "elapsed": 1.58,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "configure-shared-runtime-1": {
+      "exit": 1,
+      "elapsed": 0.73,
+      "log": "configure-shared-runtime-1.log"
+    },
+    "configure-shared-runtime-2": {
+      "exit": 1,
+      "elapsed": 0.47,
+      "log": "configure-shared-runtime-2.log"
+    },
+    "configure-shared-runtime-3": {
+      "exit": 1,
+      "elapsed": 0.52,
+      "log": "configure-shared-runtime-3.log"
+    },
+    "configure-shared-runtime-4": {
+      "exit": 1,
+      "elapsed": 0.47,
+      "log": "configure-shared-runtime-4.log"
+    },
+    "configure": {
+      "exit": 0,
+      "elapsed": 26.22,
+      "log": "configure.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 922.87,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.02,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 7.94,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "3341a33cd68d8f0ea4f1b6a77fef41a8a4dccbc26ebe80a3fc67977119b7e5f5",
+  "input_path": "official-runtime/artifacts/bin/System.Xml.Linq.Misc.Tests/Release/net11.0/publish/System.Xml.Linq.Misc.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "ea3729cb66ff4430fddd4d8474dee43e783c2337596ed1ebf52ef7d6779eae87",
+  "method_multiplicity_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "counts": {
+    "reference": {
+      "total": 487,
+      "passed": 487,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 487,
+      "passed": 487,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "41fbf0ad1399c2146a380d3d8a54a3aa822d05bbf728c17286f5cee7462be245",
+      "gzip_sha256": "456f8432d925eec1b4c2cf9d5d6323f6577877dcf068368d653918dfd51debd6"
+    },
+    "native": {
+      "sha256": "69b212f2a32fd84b08e332084be092827830ab7a0085895fe3f48afaf07e29e6",
+      "gzip_sha256": "133f2e0fe55b329fcba365ce4c159de4c65221f61f0ba8013bac973bf866db2d"
+    }
+  },
+  "scope": "All 487 original XML LINQ Misc cases passed in native and CoreCLR with matching method/status multiplicity."
+}
