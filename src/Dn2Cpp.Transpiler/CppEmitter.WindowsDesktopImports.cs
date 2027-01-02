@@ -147,6 +147,13 @@ internal sealed partial class CppEmitter
             return pinv.EntryPoint switch
             {
                 "BCryptKeyDerivation" => "0x0602",
+                // Other overloads use CNG pseudo-handles, public keys or
+                // provider-specific padding. They cannot enter the XP
+                // hash or symmetric-key adapters above. Keep their real
+                // signatures and require the OS provider only on use.
+                "BCryptCreateHash" or "BCryptSetProperty" or "BCryptEncrypt" or "BCryptDecrypt" or
+                "BCryptSecretAgreement" or "BCryptDeriveKey" or "BCryptDestroySecret"
+                    when assembly == "System.Security.Cryptography" => "0x0600",
                 "BCryptExportKey" or
                 "BCryptFinalizeKeyPair" or "BCryptGenerateKeyPair" or "BCryptGenerateSymmetricKey" or
                 "BCryptImportKeyPair" or "BCryptSignHash" or

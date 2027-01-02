@@ -56,7 +56,8 @@ Only x86 and x64 have downlevel reference systems in scope.
    imports can bind eagerly to `kernel32.dll`, `ntdll.dll`, `ole32.dll`,
    `BCrypt.dll`, `ws2_32.dll`, `advapi32.dll`, `iphlpapi.dll` and `secur32.dll`.
    Check entry-specific rules for the CRT, address waits, calendar data and
-   `BCryptHash`. A managed provider guard cannot protect a retained eager import.
+   `BCryptHash`, `BCryptEncapsulate` and `BCryptDecapsulate`. A managed
+   provider guard cannot protect a retained eager import.
 3. For each [DesktopImportFloor](../../../src/Dn2Cpp.Transpiler/CppEmitter.WindowsDesktopImports.cs)
    match, check the target `_WIN32_WINNT`, convention, result and parameters
    against the generated native ABI. The desktop targets here use `0x0501`
@@ -106,10 +107,14 @@ after loading SspiCli and still reports failure if the retry fails.
 
 * `DnsResolverPal.Windows.cs` calls `DnsQueryEx` even for its synchronous
   method. The build 22000 test concerns completion timing. The separate
-  `Dns` fallback above does not supply this API.
+  `Dns` fallback above does not supply this API. The desktop adapter
+  preserves the DNS import's assembly-directory and System32 search
+  path, then reports an unavailable native operation explicitly.
 * `HttpListener.Start` enters HTTP API v2 setup without requiring a prior
   `IsSupported` check. The WebSocket component checks for its DLL before
   creating handles. A partial provider would require individual checks.
+  `LegacyHttpApi` exercises the v2 session via the timeout manager
+  without reserving URLs or accepting traffic.
 * Below 6.1 the SSPI adapter probes SspiCli then Secur32. Check the three
   exceptions in the table by target. `SetCredentialsAttributesW` is absent
   on XP x86, while the two identity helpers are absent on XP and Vista.

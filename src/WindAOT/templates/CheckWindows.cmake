@@ -171,11 +171,16 @@ minimum(api-ms-win-core-version-l1-2-3.dll 10.0 GetSystemTimeAdjustmentPrecise)
 minimum(bcrypt.dll 10.0 BCryptHash)
 minimum(bcrypt.dll 6.2 BCryptKeyDerivation)
 minimum(bcrypt.dll 6.0 BCryptCloseAlgorithmProvider BCryptCreateHash BCryptDecrypt
-    BCryptDestroyHash BCryptDestroyKey BCryptDuplicateHash BCryptEncrypt BCryptExportKey
+    BCryptDeriveKey BCryptDestroyHash BCryptDestroyKey BCryptDestroySecret BCryptDuplicateHash BCryptEncrypt BCryptExportKey
     BCryptFinalizeKeyPair BCryptFinishHash BCryptGenRandom BCryptGenerateKeyPair
     BCryptGenerateSymmetricKey BCryptGetProperty BCryptHashData BCryptImportKey
-    BCryptImportKeyPair BCryptOpenAlgorithmProvider BCryptSetProperty BCryptSignHash BCryptVerifySignature)
+    BCryptImportKeyPair BCryptOpenAlgorithmProvider BCryptSecretAgreement BCryptSetProperty BCryptSignHash BCryptVerifySignature)
 minimum(crypt32.dll 5.2 CryptProtectMemory CryptUnprotectMemory)
+minimum(crypt32.dll 6.0 CryptImportPublicKeyInfoEx2)
+minimum(dnsapi.dll 6.2 DnsCancelQuery DnsQueryEx)
+minimum(httpapi.dll 6.0 HttpAddUrlToUrlGroup HttpCancelHttpRequest HttpCloseRequestQueue
+    HttpCloseServerSession HttpCloseUrlGroup HttpCreateRequestQueue HttpCreateServerSession
+    HttpCreateUrlGroup HttpRemoveUrlFromUrlGroup HttpSetUrlGroupProperty)
 minimum(iphlpapi.dll 5.1 GetAdaptersAddresses GetAdaptersInfo GetIfEntry GetIpAddrTable GetNetworkParams GetPerAdapterInfo)
 minimum(iphlpapi.dll 6.0 CancelMibChangeNotify2 ConvertInterfaceLuidToIndex ConvertInterfaceNameToLuidW
     FreeMibTable GetIfEntry2 NotifyStableUnicastIpAddressTable)
@@ -248,6 +253,10 @@ minimum(kernel32.dll 6.2 AddDllDirectory CreateFile2 GetCurrentThreadStackLimits
     GetOverlappedResultEx GetProcessInformation GetSystemTimePreciseAsFileTime RemoveDllDirectory
     SetDefaultDllDirectories SetProcessInformation)
 minimum(kernel32.dll 6.3 DiscardVirtualMemory)
+minimum(ncrypt.dll 6.0 NCryptCreatePersistedKey NCryptDecrypt NCryptDeleteKey NCryptDeriveKey
+    NCryptEncrypt NCryptExportKey NCryptFinalizeKey NCryptFreeObject NCryptGetProperty
+    NCryptImportKey NCryptOpenKey NCryptOpenStorageProvider NCryptSecretAgreement
+    NCryptSetProperty NCryptSignHash NCryptVerifySignature)
 minimum(ntdll.dll 5.1 RtlInitUnicodeString RtlNtStatusToDosError)
 minimum(ole32.dll 5.1 CoCreateGuid CoInitializeEx CoTaskMemAlloc CoTaskMemFree CoTaskMemRealloc CoUninitialize
     CoWaitForMultipleHandles)

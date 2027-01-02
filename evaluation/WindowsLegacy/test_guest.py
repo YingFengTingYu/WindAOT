@@ -95,6 +95,32 @@ class GuestTests(unittest.TestCase):
         self.logs(message, message)
         self.assertEqual(check("Interfaces", "xp", 0), "pass")
 
+    def test_missing_provider_does_not_hide_baseline_failures(self):
+        def check(case, system, code):
+            return run.classify("Legacy" + case, "version=" + run.SYSTEMS[system], [code, code], 0, self.base)
+
+        detail = "DNS record queries unsupported: DnsQueryEx\n"
+        both = "Localhost resolved\n" + detail
+        self.logs(both, detail)
+        self.assertEqual(check("DnsRecords", "win7", 77), "failed")
+        self.logs(both, both)
+        self.assertEqual(check("DnsRecords", "win7", 77), "unsupported")
+        self.assertEqual(check("DnsRecords", "win8", 77), "failed")
+        cng = "Portable SHA-256 completed\nCNG signature provider unsupported: NCrypt\n"
+        self.logs(cng, cng)
+        self.assertEqual(check("Cng", "xp64", 77), "unsupported")
+        self.assertEqual(check("Cng", "vista", 77), "failed")
+        success = "Portable SHA-256 completed\nCNG signature round trip passed\n"
+        self.logs(success, success)
+        self.assertEqual(check("Cng", "vista", 0), "pass")
+        self.assertEqual(check("Cng", "xp", 0), "failed")
+        missing = "HTTP Server API v2 unsupported: session support missing\n"
+        self.logs(missing, missing)
+        self.assertEqual(check("HttpApi", "xp", 77), "unsupported")
+        self.assertEqual(check("HttpApi", "vista", 77), "failed")
+        self.logs(missing, "HTTP Server API v2 unsupported: \n")
+        self.assertEqual(check("HttpApi", "xp", 77), "failed")
+
     def test_cancellation_requires_both_diagnostics(self):
         partial = "read unsupported: test\n"
         both = partial + "write unsupported: test\n"

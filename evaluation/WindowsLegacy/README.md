@@ -156,6 +156,24 @@ and inspects the PE for the two requested exports. The other reference must
 stay unexported. The executable must then find and invoke the selected
 functions and return 100 in both GC modes on the test machine.
 
+### Provider boundaries
+
+* `LegacyCng` hashes a message and signs and verifies it with a transient
+  ECDsaCng key. XP can compute the SHA-256 digest but lacks the native
+  key storage provider. The signature operation reports unsupported (77).
+* `LegacyDnsRecords` first resolves localhost through the ordinary DNS API.
+  It then requests an IPv4 address record with the .NET 11 resolver.
+  XP through Windows 7 lack DnsQueryEx. A list of IP addresses cannot supply
+  the record metadata. The second call reports unsupported (77).
+* `LegacyHttpApi` reads HttpListener.TimeoutManager to initialize the HTTP
+  Server API v2 session without adding any URL or starting the listener.
+  This operation reports unsupported (77) on XP. HTTP client requests
+  and socket-based loopback servers have separate coverage.
+
+Both GC modes must produce the expected prerequisite output and a reason
+for every unsupported operation. Keep the provider-dependent cases separate
+from the portable hash, cipher, local resolution and network tests.
+
 ### XP network information
 
 `LegacyInterfaces` checks the actual IPv4 loopback address, prefix, interface

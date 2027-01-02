@@ -48,6 +48,7 @@ BCL = (
     "LegacyStorage", "LegacyCrypto", "LegacyCipher", "LegacyCancellation", "LegacyImports", "LegacyProviders",
     "LegacyProtectedMemory", "LegacyFloatOrder", "LegacyHandles", "LegacyProcesses", "LegacyShell",
     "LegacyProcessIO", "LegacyRegistry", "LegacyEvents", "LegacyLinks", "LegacyInterfaces", "LegacyUnicast",
+    "LegacyCng", "LegacyDnsRecords", "LegacyHttpApi",
     "GenericDispatch", "GenericReflectionCalls",
     "ExceptionEvents", "AtomicCounters", "AsyncWaits", "RegisteredWaits", "BlockingPool",
     "TaskContracts", "NamedMutexHandles", "WindowsPipes", "MappedFiles", "MappedFilePortable",
@@ -303,6 +304,32 @@ def classify(case, system, codes, expected, base):
     if case == "Exceptions" and codes == [42, 42]:
         return "server-gc-prerequisite"
     xp = system.startswith(("version=5.1.", "version=5.2."))
+    before_8 = xp or system.startswith(("version=6.0.", "version=6.1."))
+    providers = {
+        "LegacyCng": (xp, [b"Portable SHA-256 completed"], b"CNG signature provider", b"CNG signature round trip passed"),
+        "LegacyDnsRecords": (before_8, [b"Localhost resolved"], b"DNS record queries", b"Localhost DNS record returned"),
+        "LegacyHttpApi": (xp, [], b"HTTP Server API v2", b"HTTP Server API v2 session opened"),
+        "LegacyUnicast": (xp, [], b"Stable address notification", b"Stable address query completed"),
+        # XP can report an IPv4-only snapshot. An incompatible interface
+        # configuration must produce the specific unsupported diagnostic.
+        "LegacyInterfaces": (xp and codes == [77, 77], [], b"Network interface reporting",
+                             b"Local loopback addresses and counters available"),
+    }
+    if case in providers:
+        absent, prerequisites, feature, success = providers[case]
+        prefix = feature + b" unsupported: "
+        if codes != ([77, 77] if absent else [0, 0]):
+            return "failed"
+        for mode in (0, 1):
+            lines = base.with_suffix(f".{mode}.log").read_bytes().splitlines()
+            if not lines or lines[:-1] != prerequisites:
+                return "failed"
+            if absent:
+                if not lines[-1].startswith(prefix) or not lines[-1][len(prefix):].strip():
+                    return "failed"
+            elif lines[-1] != success:
+                return "failed"
+        return "unsupported" if absent else "pass"
     if case == "LegacyLinks":
         logs = [base.with_suffix(f".{mode}.log").read_bytes().splitlines() for mode in (0, 1)]
         if xp:
@@ -312,18 +339,6 @@ def classify(case, system, codes, expected, base):
             if logs == [[b"Symbolic link privilege not held"]] * 2:
                 return "privilege-unavailable"
             if logs == [[b"Symbolic link resolved"]] * 2:
-                return "pass"
-        return "failed"
-    if case in ("LegacyInterfaces", "LegacyUnicast"):
-        stable = case == "LegacyUnicast"
-        logs = [base.with_suffix(f".{mode}.log").read_bytes().splitlines() for mode in (0, 1)]
-        if xp and codes == [77, 77]:
-            prefix = (b"Stable address notification" if stable else b"Network interface reporting") + b" unsupported: "
-            if all(len(lines) == 1 and lines[0].startswith(prefix) and lines[0][len(prefix):] for lines in logs):
-                return "unsupported"
-        if codes == [0, 0] and not (stable and xp):
-            marker = (b"Stable address query completed" if stable else b"Local loopback addresses and counters available")
-            if logs == [[marker]] * 2:
                 return "pass"
         return "failed"
     if case == "SyncFileCancellation" and xp and codes == [77, 77]:

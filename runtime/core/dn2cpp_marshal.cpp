@@ -1521,6 +1521,21 @@ static void* resolve_pinvoke_import(const char* moduleName, const char* entryPoi
         }
     }
 #endif
+#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0602
+    const char* optional = !handle && searchPathHasValue && !spelling
+        ? dn2cpp_desktop::missing_provider(assemblyName, moduleName, entryPoint, searchPathValue) : nullptr;
+    if (optional)
+    {
+        handle = dn2cpp_native_library_load_name(moduleName, 0, searchPathHasValue, searchPathValue);
+        if (!handle)
+        {
+            DWORD error = ::GetLastError();
+            if (error == ERROR_MOD_NOT_FOUND || error == ERROR_FILE_NOT_FOUND)
+                dn2cpp_throw_platform_not_supported(optional);
+            dn2cpp_throw_dll_not_found(moduleName);
+        }
+    }
+#endif
     if (handle == nullptr)
         handle = dn2cpp_native_library_load_name(moduleName, 1,
             searchPathHasValue, searchPathValue);
@@ -1533,6 +1548,13 @@ static void* resolve_pinvoke_import(const char* moduleName, const char* entryPoi
 #endif
     };
     void* symbol = lookup_import(lookup, entryPoint, spelling);
+#if !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0602
+    if (!symbol && optional)
+    {
+        ::FreeLibrary(static_cast<HMODULE>(handle));
+        dn2cpp_throw_platform_not_supported(optional);
+    }
+#endif
 #else
     (void)spelling;
     void* symbol = ::dlsym(handle, entryPoint);
