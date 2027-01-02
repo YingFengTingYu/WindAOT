@@ -40,7 +40,7 @@ internal sealed partial class MethodCompiler
         // signed types' Log2 raises ArgumentOutOfRangeException on a negative
         // input, matching int.Log2/long.Log2 (BitOperations.Log2 never routes
         // here — its declaring type doesn't match above).
-        if (name is "TrailingZeroCount" or "LeadingZeroCount" or "Log2" or "PopCount"
+        if (name is "TrailingZeroCount" or "LeadingZeroCount" or "Log2" or "Log10" or "PopCount"
                 && sig.ParameterTypes.Length == 1)
         {
             EmitBitCountOp(name, Pop(), width, retCt, retKind,
@@ -136,11 +136,21 @@ internal sealed partial class MethodCompiler
         string narrowed = width switch { 8 => "(uint8_t)", 16 => "(uint16_t)", _ => "" };
         string t = NewTemp(uct);
         Emit($"{t} = ({uct}){narrowed}({v.Expr});");
-        if (name == "Log2" && signedLog2Throws)
+        if (name is "Log2" or "Log10" && signedLog2Throws)
         {
             string sct = width switch { null => "intptr_t", 8 => "int8_t", 16 => "int16_t", 64 => "int64_t", _ => "int32_t" };
             string snarrow = width switch { 8 => "(uint8_t)", 16 => "(uint16_t)", _ => "" };
             Emit($"if (({sct}){snarrow}{t} < 0) dn2cpp_throw_argument_out_of_range_param(DN2CPP_SR_NEED_NON_NEG_NUM, \"value\");");
+        }
+        // Integer Log10 returns floor(log10(value)), including zero -> 0.
+        // Avoid floating-point rounding at powers of ten and at UInt64.MaxValue.
+        if (name == "Log10")
+        {
+            string count = NewTemp("int32_t");
+            Emit($"{count} = 0;");
+            Emit($"while ({t} >= 10) {{ {t} /= 10; ++{count}; }}");
+            Push(retKind, retCt, $"({retCt}){count}");
+            return;
         }
         string expr = BitCountExpression(name, t, width);
         Push(retKind, retCt, $"({retCt})({expr})");

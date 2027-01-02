@@ -573,7 +573,7 @@ internal sealed partial class MethodCompiler
 
     /// <summary>Whether an array of <paramref name="t"/> supports Join and Concat.</summary>
     private static bool CanJoinArray(TypeDesc t) =>
-        IsUnsignedSubword(t) || t is { Kind: TypeKind.Class, Class.IsEnum: true } || ArrayJoinHelper(t) is not null;
+        IsUnsignedSubword(t) || t is { Kind: TypeKind.Class, Class.IsEnum: true } || HasStructJoinFormatter(t) || ArrayJoinHelper(t) is not null;
 
     private static bool IsUnsignedSubword(TypeDesc t) =>
         t is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Byte or PrimitiveTypeCode.UInt16 };
@@ -631,6 +631,23 @@ internal sealed partial class MethodCompiler
             Emit($"{arrT} = ({arrCt})({arrExpr});");
             var (data, stride) = ArrayDataStride(t, arrT);
             return $"dn2cpp_string_join_enum_n({sep}, {data}, {stride}, {count ?? arrT + "->length"}, {eti})";
+        }
+        if (HasStructJoinFormatter(t))
+        {
+            string arrCt = CppTypes.ArrayCppType(t);
+            string arr = NewTemp(arrCt);
+            string sb = NewTemp("Dn2CppStringBuilder*");
+            string i = NewTemp("int32_t");
+            string cur = NewTemp(CppTypes.Of(t));
+            Emit($"{arr} = ({arrCt})({arrExpr});");
+            Emit($"{sb} = dn2cpp_sb_new();");
+            Emit($"for ({i} = 0; {i} < {count ?? arr + "->length"}; ++{i}) {{");
+            if (sepStr is not null)
+                Emit($"    if ({i} != 0) dn2cpp_sb_append_str({sb}, {sepStr});");
+            Emit($"    {cur} = {ArrayElemLoad(t, arr, i)};");
+            Emit($"    dn2cpp_sb_append_str({sb}, {FormatElement(t, cur)});");
+            Emit("}");
+            return $"dn2cpp_sb_tostring({sb})";
         }
         if (ArrayJoinHelper(t) is not { } helper)
             return null;
@@ -874,8 +891,13 @@ internal sealed partial class MethodCompiler
 
     /// <summary>Whether <see cref="FormatElement"/> formats an element of
     /// <paramref name="elem"/>.</summary>
+    private static bool HasStructJoinFormatter(TypeDesc elem) =>
+        elem is { Kind: TypeKind.Class, Class: { IsValueType: true, IsEnum: false, IsByRefLike: false } c }
+        && Compilation.EffectiveToString(c) is not null;
+
     private static bool CanFormatElement(TypeDesc elem) =>
-        elem is { Kind: TypeKind.Class, Class.IsEnum: true } || ScalarFormat(elem, "$") is not null;
+        elem is { Kind: TypeKind.Class, Class.IsEnum: true } ||
+        HasStructJoinFormatter(elem) || ScalarFormat(elem, "$") is not null;
 
     /// <summary>The runtime call that formats the enumerated element in the temp
     /// <paramref name="cur"/> as its ToString does: an enum boxed under its own type-info,
@@ -885,6 +907,12 @@ internal sealed partial class MethodCompiler
     {
         if (!elem.IsString && CppTypes.KindOf(elem) == StackKind.Ref)
             _c.ReachBoxedToStringDispatch();
+        if (HasStructJoinFormatter(elem) && elem.Class is { } cls
+            && Compilation.EffectiveToString(cls) is { } formatter)
+        {
+            EnsureOwnOverrideCctorBefore(cls, formatter);
+            return $"{DirectCallSym(formatter)}({ArgsWithRgctx("&" + cur, formatter)})";
+        }
         if (elem is not { Kind: TypeKind.Class, Class.IsEnum: true })
             return ScalarFormat(elem, cur)
                 ?? throw new InvalidOperationException($"{elem} elements are not formattable");
