@@ -1,0 +1,192 @@
+{
+  "project": "src/libraries/System.Runtime/tests/System.Resources.Reader.Tests/System.Resources.Reader.Tests.csproj",
+  "assembly": "System.Resources.Reader.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_differences",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 10.45,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 15.66,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.89,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 138.89,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 1.28,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 484.65,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.04,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.43,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "45abaec18b3a51f0f02a44c6991fc334de637b1ca85d29008e3e379edbe67d8b",
+  "input_path": "official-runtime/artifacts/bin/System.Resources.Reader.Tests/Release/net11.0/publish/System.Resources.Reader.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.Resources.Reader.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "23:48:09",
+      "total": "25",
+      "passed": "25",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.452",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.ExceptionforResourceReaderDispose01": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_EOF": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_incorrect_magic_number": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.ReadResource1": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_opening_opened_resources": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Corrupted_resources1": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.ReadV1Resources": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Corrupted_resources": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Enumarator_Current_Dispose": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Enumerator_Reset": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Enumerator_Key": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Read_resources_withobject": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Enumerator_Value": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.ReadResource": {
+        "Pass": 10
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Enumarator_Entry": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.ExceptionforResourceReaderNull": {
+        "Pass": 1
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "driveinfo-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": null
+  },
+  "elf_sha256": "12d6d3e5e5bb25cb579566f43f22e45e06d9c5f0105a32cca2f12a4528b295e1",
+  "native": {
+    "assembly": {
+      "name": "System.Resources.Reader.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "23:58:35",
+      "total": "25",
+      "passed": "24",
+      "failed": "0",
+      "skipped": "1",
+      "time": "0.176",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.ExceptionforResourceReaderDispose01": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_EOF": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_incorrect_magic_number": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.ReadResource1": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_opening_opened_resources": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Corrupted_resources1": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.ReadV1Resources": {
+        "Skip": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Corrupted_resources": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Enumarator_Current_Dispose": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Enumerator_Reset": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Enumerator_Key": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Read_resources_withobject": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Enumerator_Value": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.ReadResource": {
+        "Pass": 10
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.Exception_Enumarator_Entry": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceReaderTests.ExceptionforResourceReaderNull": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": false,
+  "note": "Original suite: 24 pass, one skipped due to official IsNotBuiltWithAggressiveTrimming condition; 25 managed reference pass. Not counted as exact full match."
+}
