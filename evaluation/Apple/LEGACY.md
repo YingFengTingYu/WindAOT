@@ -166,10 +166,12 @@ Apple Clang 21 配合 Command Line Tools 10.13 的 libc++ 头文件通过归档�
 
 [构建脚本](build_armv6_cxx.py) 从 SDK 本身读取版本，检查两份系统库的 ARMv6 切片，并且只写入新的输出路径。生成的静态库只包含这个探针所需的部分实现，其他程序可能需要补充源文件。它不随工具或运行时包分发。修改最低系统版本时，须同步调整 PAL、C++ 和应用的部署目标并重新检查 SDK 中的 API。
 
+在同一个 SDK 中也验证了 iPhone OS 3.0 部署目标。将上述 `build_pal`、`build_armv6_cxx.py` 和 `check_legacy` 的 `--min-os` 一同改为 `3.0`，PAL 目录与静态库使用新路径。保留原始 SDK 路径，最终镜像的 `LC_VERSION_MIN_IPHONEOS` 应分别报告版本 3.0 和 SDK 4.0。该组合使用 `crt1.o`，4.0 组合使用 `crt1.3.1.o`。
+
 ### 运行边界
 
-- 上述命令通过了 UIKit 应用链接和未签名 IPA 检查。另一次使用 Command Line Tools 10.13 的 libc++ 头文件和相同来源的静态库，保留了标准应用。该应用在 [touchHLE 0.3.0](https://github.com/touchHLE/touchHLE/releases/tag/v0.3.0) 中启动后，在静态初始化阶段遇到未解析的 `__stack_chk_guard`。单独提供栈保护的宿主在多线程 GC 初始化中还会遇到 `pthread_main_np` 或 `pthread_setcancelstate`。这三个符号都存在于设备 SDK 的 `libSystem`。
-- 另在本地诊断宿主中使用同一份 `BclAbi.dll`，以生成的 `__managed__Main` 进入托管代码。宿主在两种 GC 模式下均得到 `abi ptr=4 long=4 nfloat=4 little=True`、`PASS BCL ABI` 和返回值 0。该宿主自行维护栈保护，注册根区，并使用单线程 BDWGC。测试构建将部分原子操作交给 GNU libatomic，避开模拟器[未实现的独占写指令](https://github.com/touchHLE/touchHLE/blob/8eb3418b3343bc1e3d1a330b55cb1d708a015721/src/cpu/dynarmic_wrapper/lib.cpp#L115-L140)。这些设置只用于独立实验。
+- 上述命令通过了 UIKit 应用链接和未签名 IPA 检查。另一次使用 Command Line Tools 10.13 的 libc++ 头文件和相同来源的静态库，保留了部署目标为 4.0 的标准应用。该应用在 [touchHLE 0.3.0](https://github.com/touchHLE/touchHLE/releases/tag/v0.3.0) 中启动后，在静态初始化阶段遇到未解析的 `__stack_chk_guard`。单独提供栈保护的宿主在多线程 GC 初始化中还会遇到 `pthread_main_np` 或 `pthread_setcancelstate`。这三个符号都存在于设备 SDK 的 `libSystem`。
+- 另在本地诊断宿主中使用同一份 `BclAbi.dll`，以生成的 `__managed__Main` 进入托管代码。对最低部署版本 3.0 和 4.0 分别编译宿主，在两种 GC 模式下均得到 `abi ptr=4 long=4 nfloat=4 little=True`、`PASS BCL ABI` 和返回值 0。该宿主自行维护栈保护，注册根区，并使用单线程 BDWGC。测试构建将部分原子操作交给 GNU libatomic，避开模拟器[未实现的独占写指令](https://github.com/touchHLE/touchHLE/blob/8eb3418b3343bc1e3d1a330b55cb1d708a015721/src/cpu/dynarmic_wrapper/lib.cpp#L115-L140)。这些设置只用于独立实验。
 - touchHLE 模拟部分系统接口。测试没有启动 Apple 操作系统，也没有走设备签名、安装和 UIKit 生命周期。没有验证真机执行。
 
 ## 线程存储
@@ -191,13 +193,14 @@ python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
 
 | CPU 与最低系统 | 编译和归档 | 最终链接 | 实际执行 |
 | --- | --- | --- | --- |
+| ARMv6，iPhone OS 3.0，SDK 4.0 | 通过 | UIKit 应用、未签名 IPA 和原生宿主通过 | touchHLE 独立诊断宿主双 GC 通过，未执行标准应用 |
 | ARMv6，iOS 4.0，SDK 4.0 | 123 个对象通过 | UIKit 应用、未签名 IPA 和原生宿主通过 | touchHLE 独立诊断宿主双 GC 通过，标准 UIKit 应用未进入托管代码 |
 | ARMv6，iOS 4.2 | 123 个对象通过，无未解析的原子辅助函数 | SDK 9.3 缺少 ARMv6 系统库，完整应用未链接 | 未运行 |
 | i386，macOS 10.9 | 124 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、八个 CLI 通过 | Mojave 10.14.6 模拟环境，两种 GC 均通过 |
 | x64，macOS 10.9 | 136 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、三个 CLI 通过 | Mojave 10.14.6 模拟环境和 macOS 27.2 Rosetta，两种 GC 均通过 |
 | ARMv7，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
 | ARM64，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
-| ARM64，macOS 12.0 | 124 个对象通过 | 仅用导出的 `.a` 和 `.rsp` 链接通过 | macOS 27.2 上原生宿主，两种 GC 均通过 |
+| ARM64，macOS 12.0 | 169 个对象通过 | 仅用导出的 `.a` 和 `.rsp` 链接通过 | macOS 27.2 上原生宿主，两种 GC 均通过 |
 
 还用 `--minimal --with-io` 重建了五种 PAL，包含系统架构查询、环境变量、字符串格式化和目录查询。macOS i386、x64、ARM64 和 iOS ARMv7、ARM64 逐个通过 `-force_load` 全成员链接和 `-Wl,-fatal_warnings` 检查。核对后两者的导入表，均未引用 `fork`、`execve`、`openat`、`mkdirat` 或 `unlinkat`。两种 iOS 架构另用该包完成了 `BclAbi` 的应用链接和未签名 IPA 检查。macOS ARM64 以部署版本 12.0 生成的 `BclAbi` 在主机的两种 GC 下均返回 0。
 
