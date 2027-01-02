@@ -1,0 +1,1 @@
+Linux x64 CoreCLR versus WindAOT exact outputs; each of four signed/unsigned I4/U4 input and return combinations exercised twice, including high-bit results. Main 7841921dd4102f0fb71569c0427a863ea4e9fb92. No claim of other explicit widths.
