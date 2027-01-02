@@ -36,6 +36,7 @@
 // repeated here — see platform/windows/dn2cpp_pal_windows.cpp's header comment.
 #include <windows.h>
 #include "platform/windows/dn2cpp_desktop_library.h"
+#include "platform/windows/dn2cpp_xp_memory.h"
 #include <objbase.h> // CoTaskMemFree
 #include <io.h>     // _setmode / _fileno — put stdout/stderr in binary mode at init
 #include <fcntl.h>  // _O_BINARY
@@ -1503,6 +1504,11 @@ static void* resolve_pinvoke_import(const char* moduleName, const char* entryPoi
         if (!std::strcmp(assemblyName, "System.Private.CoreLib") && !std::strcmp(moduleName, "kernel32.dll"))
             if (void* calendar = dn2cpp_win_calendar_import(entryPoint))
                 return calendar;
+#ifdef DN2CPP_WIN32_XP
+        if (!std::strcmp(assemblyName, "System.Private.CoreLib") && !std::strcmp(moduleName, "crypt32.dll"))
+            if (void* memory = dn2cpp_xp::memory_import(entryPoint))
+                return memory;
+#endif
         if (!std::strcmp(moduleName, "sspicli.dll") &&
             (!std::strcmp(assemblyName, "System.Net.Security") ||
              !std::strcmp(assemblyName, "System.Security.Principal.Windows")))

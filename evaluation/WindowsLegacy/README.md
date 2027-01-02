@@ -46,6 +46,15 @@ It checks the length before opening a view and reads the final byte after
 closing it. `LegacyProviders` round-trips a public X.500 name and checks
 System32-only lookup of Crypt32, Secur32, WinHTTP, User32 and Shell32
 exports against .NET 11.
+`LegacyProtectedMemory` appends, edits, copies and clears a `SecureString`
+with public sample text across multiple protection blocks. It compares the
+unmarshalled result with the expected text and checks the original copy.
+On XP x86 SP3, CoreLib's same-process calls use the system
+[RtlEncryptMemory](https://learn.microsoft.com/en-us/windows/win32/api/ntsecapi/nf-ntsecapi-rtlencryptmemory)
+and [RtlDecryptMemory](https://learn.microsoft.com/en-us/windows/win32/api/ntsecapi/nf-ntsecapi-rtldecryptmemory)
+functions when Crypt32 lacks the corresponding exports. The adapter keeps
+the 16-byte block constraint and rejects other protection scopes. XP
+Professional x64 SP2 provides the Crypt32 exports.
 Each run uses a fresh runtime per globalization setting, shared only within
 that build. `results.json` records managed build, export, configuration, native
 compile, link, PE audit, executable hash and host exits independently.
@@ -109,7 +118,13 @@ does not authenticate, send traffic or imply support for a TLS version.
 
 ```powershell
 cl /nologo /EHsc /O1 /MT /D_WIN32_WINNT=0x0501 /DWINVER=0x0501 evaluation/WindowsLegacy/ProviderBindings.cpp /Fo:"$out/ProviderBindings.obj" /Fe:"$out/ProviderBindings.exe" /link /subsystem:console,5.01
+cl /nologo /EHsc /O1 /MT /D_WIN32_WINNT=0x0501 /DWINVER=0x0501 evaluation/WindowsLegacy/ProtectedMemory.cpp /Fo:"$out/ProtectedMemory.obj" /Fe:"$out/ProtectedMemory.exe" /link /subsystem:console,5.01
 ```
+
+`ProtectedMemory.exe` additionally checks that the legacy operation changes
+the bytes and restores them on decryption, rejects an 8-byte input and an
+unsupported scope, and selects the native export when present. Neither
+probe reads user data.
 
 ## Run on a guest
 
