@@ -17,6 +17,9 @@ to --sysroot <prefix>/usr/<triplet>. A quick export-only check needs neither:
 
 To compare another target or GC against identical IL, pass --inputs ./sparc
 and the same --cases (or a subset) with a fresh --out directory.
+
+Use --cases Endian BrotliIo to check native layout and exchange Brotli frames
+between CoreCLR and the target in both directions.
 """
 import argparse
 import json
@@ -34,7 +37,8 @@ from check_linux import ROOT, check_archive, check_run, digest, require, run
 
 CASES = ("UnalignedVariants", "BitCastContracts", "RuntimePlatform", "Utf8Words", "StringComparers", "HashSeeds", "LoadMessages",
          "StreamApm", "AsyncFiles", "RuntimeAsyncAwaiters", "UnixSockets", "UnixLinks", "FileWatch")
-OPTIONAL_CASES = ("ArchiveFiles", "CancellationEvents", "SocketEvents", "Accessors", "Portability", "LinuxFileTime64", "BclAbi")
+OPTIONAL_CASES = ("ArchiveFiles", "CancellationEvents", "SocketEvents", "Accessors", "Portability",
+                  "LinuxFileTime64", "BclAbi", "Endian", "BrotliIo")
 
 
 # ELF width, byte order, e_machine, .NET Architecture display name, RID suffix.
@@ -83,6 +87,10 @@ def expected_output(name, target, reference):
         require(reference == b"abi ptr=8 long=8 nfloat=8 little=True\nPASS BCL ABI\n", "Unexpected CoreCLR ABI")
         size = bits // 8
         return f"abi ptr={size} long={size} nfloat={size} little={order == 'little'}\nPASS BCL ABI\n".encode()
+    if name == "Endian":
+        # Only the memory-order banner changes. All layout checks must still pass.
+        require(reference.startswith(b"memory LE\n"), "Unexpected CoreCLR byte order")
+        return reference if order == "little" else reference.replace(b"memory LE\n", b"memory BE\n", 1)
     if name == "Portability":
         # Only the packed pointer and first byte of the two integer fields vary.
         # Keep RVA data, generic dispatch, collections, motion and wide arithmetic exact.
@@ -264,6 +272,31 @@ def prepare_input(inputs, name, directory):
     return input_files(dest)
 
 
+def run_case(directory, name, stage, command, expected=None):
+    if name != "BrotliIo":
+        return check_run(directory, stage, command, expected)
+
+    # Different encoders can produce different valid streams. Compare the
+    # bytes after decoding each stream with the other implementation.
+    data = bytes(range(256)) * 257 + b"WindAOT"
+    source = directory / "plain.bin"
+    frame = directory / (stage + ".br")
+    if stage == "CoreCLR":
+        source.write_bytes(data)
+    size = check_run(directory, stage + "-encode", [*command, "encode", source, frame, "6"])
+    require(int(size) == frame.stat().st_size, f"Incorrect Brotli frame size for {stage}")
+
+    def decode(label, reader, compressed):
+        output = directory / (label + ".bin")
+        result = check_run(directory, label, [*reader, "decode", compressed, output, str(len(data))], expected)
+        require(int(result) == len(data) and output.read_bytes() == data, f"Brotli mismatch for {label}")
+        return result
+
+    if stage != "CoreCLR":
+        decode(stage + "-to-CoreCLR", ["dotnet", directory / "input/BrotliIo.dll"], frame)
+    return decode(stage, command, directory / "CoreCLR.br")
+
+
 def probe(options, name, runtime):
     print("Checking", options.target, name, flush=True)
     directory = options.out / name
@@ -271,7 +304,7 @@ def probe(options, name, runtime):
     app = directory / "input" / (name + ".dll")
     files = prepare_input(options.inputs, name, directory)
     before = files[app.name]
-    reference = check_run(directory, "CoreCLR", ["dotnet", app])
+    reference = run_case(directory, name, "CoreCLR", ["dotnet", app])
     expected = expected_output(name, options.target, reference)
     (directory / "expected.out").write_bytes(expected)
     project = directory / "project"
@@ -352,7 +385,7 @@ def probe(options, name, runtime):
     if options.target in ("armv5", "armv6", "arm32") and name == "RuntimePlatform":
         check_arm_mismatch(directory, image, options.target, readelf)
     for i in range(options.repeat):
-        check_run(directory, f"WindAOT-{i}", [*emulator, image], expected)
+        run_case(directory, name, f"WindAOT-{i}", [*emulator, image], expected)
     if name == "Portability":
         info["gcModes"] = check_gc_modes(directory, [*emulator, image], expected)
     if name == "ArchiveFiles":
