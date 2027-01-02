@@ -35,14 +35,18 @@ def hosts(opt, root, sdk, sdk_version):
     print(f"PASS {opt.target}, iOS {opt.min_os}, SDK {sdk_version}, both entry objects only")
 
 
-def check_archive(opt, build, rid, sdk_version):
-    library = build / "bin/libWindowsNativeLibrary.a"
+def check_archive(opt, build, rid, sdk_version, project):
+    library = build / "bin" / f"lib{project.name}.a"
     require(run("xcrun", "lipo", "-archs", library).stdout.strip() == opt.target, "Wrong archive CPU")
     exports = set(run("xcrun", "nm", "-gjU", library).stdout.splitlines())
     require({"_Visit", "_VisitCount", "_Echo", "_GC_init", "_SystemNative_CreateAutoreleasePool",
              "_SystemNative_GetCryptographicallySecureRandomBytes"} <= exports, "Incomplete archive")
     imports = set(run("xcrun", "nm", "-uj", library).stdout.splitlines()) - exports
     require("_SystemNative_UninitializeTerminal" not in imports, "Unresolved terminal dependency")
+    if rid == "ios-armv6":
+        require("_VerifyArmv6Atomics" in exports, "Missing ARMv6 atomic checks")
+        helpers = sorted(name for name in imports if name.startswith("___atomic_"))
+        require(not helpers, f"Unresolved atomic helpers on early iOS: {helpers}")
     if "_SecRandomCopyBytes" in imports:
         require("-framework Security" in library.with_suffix(".rsp").read_text().splitlines(),
                 "Missing framework for the legacy random provider")
@@ -105,10 +109,12 @@ def check(opt, root):
     if opt.hosts_only:
         return hosts(opt, root, sdk, sdk_version)
     managed, src, build = root / "managed", root / "project", root / "build"
-    project = "WindowsNativeLibrary" if library else "BclAbi"
-    run("dotnet", "build", HERE.parent / project, "-c", "Release", "-o", managed,
+    project = HERE.parent / ("WindowsNativeLibrary" if library else "BclAbi")
+    if library and opt.target == "armv6":
+        project = HERE / "Armv6Atomics"
+    run("dotnet", "build", project, "-c", "Release", "-o", managed,
         "-m:1", "-nr:false", "--artifacts-path", root / "msbuild", "-p:NuGetAudit=false")
-    run(opt.tool.resolve(strict=True), managed / (project + ".dll"), "--platform", "macos" if mac else "ios",
+    run(opt.tool.resolve(strict=True), managed / (project.name + ".dll"), "--platform", "macos" if mac else "ios",
         "--target", opt.target, "--abi", "macos" if mac else "device", "--apple-sdk", sdk_version,
         "--apple-output", "static" if library else "app",
         "--min-os", opt.min_os, "--external-runtime-pack", opt.external.resolve(strict=True),
@@ -133,7 +139,7 @@ def check(opt, root):
         "-DCMAKE_OSX_SYSROOT=" + str(sdk), *flags)
     if library:
         run("cmake", "--build", build, "--target", "app", "--parallel", JOBS)
-        return check_archive(opt, build, rid, sdk_version)
+        return check_archive(opt, build, rid, sdk_version, project)
     run("cmake", "--build", build, "--target", "ipa", "--parallel", JOBS)
     app = build / "bin/BclAbi.app"
     plist = plistlib.loads((app / "Info.plist").read_bytes())

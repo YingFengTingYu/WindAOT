@@ -126,6 +126,12 @@ python3 -B evaluation/Apple/check_legacy.py --hosts-only --sysroot "$sysroot" \
 
 UIKit 控制台把两个阻塞读取器和托管入口分配给独立的 `NSThread`，通过主线程更新界面。部署版本早于 iOS 4 时直接把控制器的视图挂载到窗口上。使用 iPhoneOS 9.3 SDK 并启用 `-Werror=unguarded-availability`，ARMv6 的 iOS 2.0、3.1、4.2 两种入口均通过目标文件检查。基础 PAL 需要 `posix_memalign`，最低 iOS 3.0。添加 `--with-io` 还需要 iOS 3.2 引入的 pthread 接口及可链接的 SDK。该 SDK 缺少 ARMv6 链接库。
 
+## ARMv6 的 64 位原子操作
+
+Darwin ARMv6 的 64 位字段可能只按 4 字节对齐。对这些地址使用 Clang 的 64 位原子内建函数，会引入早期 iOS 缺少的 `__atomic_*` 辅助函数。该目标的 `Interlocked` 和 `Volatile` 共用[同一把 pthread 锁](../../runtime/core/intrinsics/dn2cpp_apple_armv6_atomics.inc)，在锁内复制 8 字节对象表示。指针和 32 位操作保持原有实现。
+
+`--archive-only --target armv6` 在原有宿主用例之外加入 [Armv6Atomics](Armv6Atomics/Probe.cs)，检查导出和归档中残留的原子依赖。运行时断言覆盖整数回绕、交换、位运算、负零与 NaN 载荷。独立原生宿主调用 WindAOT 生成的 `Check` 方法，在 [touchHLE 0.3.0](https://github.com/touchHLE/touchHLE/releases/tag/v0.3.0) 下对 4 字节对齐的三个字段执行通过。该宿主使用 [common-3.0.sdk](https://github.com/touchHLE/common-3.0-sdk) 链接 ARMv6 指令集的独立测试程序，最低版本为 iPhone OS 3.0。这项测试未经过完整应用的初始化和导出包装，也未运行 Apple 系统或真机。
+
 ## 线程存储
 
 [Clang 的 Darwin 目标](https://github.com/llvm/llvm-project/blob/main/clang/lib/Basic/Targets/OSTargets.h) 按系统、架构和设备类型分别决定是否支持原生线程局部变量。CMake 使用实际选定的 CPU、部署版本和 SDK 编译、链接一个 `thread_local` 探针。支持时沿用编译器提供的存储。缺少支持时，自带 GC 选择 pthread 接口，运行时与生成的标量 `[ThreadStatic]` 共用[每个映像一个 pthread 键的实现](../../runtime/core/dn2cpp_thread_local.h)。
@@ -145,7 +151,7 @@ python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
 
 | CPU 与最低系统 | 编译和归档 | 最终链接 | 实际执行 |
 | --- | --- | --- | --- |
-| ARMv6，iOS 4.2 | 123 个对象通过 | 未链接，SDK 没有对应的系统库，还需要兼容的原子操作实现 | 未运行 |
+| ARMv6，iOS 4.2 | 123 个对象通过，无未解析的原子辅助函数 | SDK 9.3 缺少 ARMv6 系统库，完整应用未链接 | 未运行 |
 | i386，macOS 10.9 | 124 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、八个 CLI 通过 | Mojave 10.14.6 模拟环境，两种 GC 均通过 |
 | x64，macOS 10.9 | 136 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、三个 CLI 通过 | Mojave 10.14.6 模拟环境和 macOS 27.2 Rosetta，两种 GC 均通过 |
 | ARMv7，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
