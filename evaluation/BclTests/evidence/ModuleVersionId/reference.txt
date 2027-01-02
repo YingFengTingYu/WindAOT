@@ -1,0 +1,9 @@
+type-module:2cc19f29-ecf4-4d10-8cbf-5f574acfd3a3:299FC12CF4EC104D8CBF5F574ACFD3A3
+assembly-module:2cc19f29-ecf4-4d10-8cbf-5f574acfd3a3:299FC12CF4EC104D8CBF5F574ACFD3A3
+entry-module:2cc19f29-ecf4-4d10-8cbf-5f574acfd3a3:299FC12CF4EC104D8CBF5F574ACFD3A3
+module-extensions:True:True
+module-reflect:True
+core-nonempty:True
+linq-nonempty:True
+distinct:True
+null:NullReferenceException

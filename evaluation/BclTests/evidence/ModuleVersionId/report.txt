@@ -1,0 +1,8 @@
+Production commit: 6cd3760b2b59909114ae928458401f4c9625ee89
+Target: linux-x64, CoreCLR reference vs WindAOT native C++11 Release.
+9/9 observations byte-for-byte identical, including original app assembly Guid
+and byte order, Assembly.ManifestModule, entry assembly, ModuleExtensions,
+reflection property invocation, two linked BCL modules, distinction, and null receiver.
+The module GUID values are real metadata, not synthesized.
+Older native image registry and the ILDiet-generated intermediate are not reused.
+No original tests or compiler behavior were modified to force results.
