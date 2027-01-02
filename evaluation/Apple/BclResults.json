@@ -1,0 +1,1204 @@
+{
+  "verificationDateUtc": "2027-01-02",
+  "machine": {
+    "cpu": "arm64",
+    "macOS": "27.2",
+    "xcode": "27.3",
+    "dotnetSdk": "11.0.101",
+    "dotnetRuntime": "11.0.1"
+  },
+  "gitTrees": {
+    "src": "afe873a9073947b025782fce6b41a56268a199b6",
+    "runtime": "fbe3ebd87b3b0020212d091a74979a4757bb04a6",
+    "internal": "98e602d766aa5349529f65f7c2701af4ae58f79a",
+    "tools/Bcl/Apple": "df6494853c7bfff0985f31875c27ca629e0d3d95",
+    "evaluation/ApplePal": "bfa229b3fed01533feb1dd24805566b682e692b1"
+  },
+  "additionalGitTrees": {
+    "eedc6f23:tools/Bcl/Apple": "7573f6eb236b94fa45b05aa408a595b61024dc0b",
+    "54c2335b:evaluation/Apple": "2b7e05fd82b6df7dd1dca788145782d6c59fb68c",
+    "c385ca11:evaluation/ApplePal": "ce8ff122151dc775f946cd34d058f15d190be842"
+  },
+  "applePal": {
+    "inputSha256": "bc51381092dc51f738a3847aeaebb668a930c3fedc4ca57c79eb4f474f1d894d",
+    "configuration": "Release",
+    "generator": "Ninja",
+    "system": "omitted TLS provider, platform keys, framework chain and TLS 1.2 HTTPS",
+    "mbedtls": "explicit, platform keys, offline custom CA and TLS 1.2 + 1.3 HTTPS",
+    "devices": "unsigned IPA and Mach-O checks, no execution inferred",
+    "x64": "translated on Apple Silicon"
+  },
+  "msbuild": {
+    "rid": "osx-arm64",
+    "minimum": "14.0",
+    "sdk": "27.3",
+    "imageSha256": "6d0291fa999462bb311f9bb43941e5682b576dfb28bb421ae8a155a147e1944b",
+    "inputSha256": "0f6a43c74ef775ff4fefa9c672179c640fcfac642d2d2cadde19bbf41b4cd9d0",
+    "cryptoPolicy": {
+      "provider": "platform",
+      "chainPal": "mbedtls",
+      "sslStreamPal": "mbedtls",
+      "nativeTls": "mbedtls"
+    },
+    "gcModes": [
+      0,
+      1
+    ],
+    "ran": true
+  },
+  "upstream": {
+    "revision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "suiteSha256": "de08275d976b8dde123460c27c86515afc36477063be04b998455d5e90c7ab3d",
+    "runnerPackage": "xUnit 2.9.3, candidate compatible version",
+    "scope": "desktop process or simctl spawn, matched to CoreCLR per case, two collectors, zero failures or skips",
+    "desktop": {
+      "count": 252,
+      "namesSha256": "a0f6e28368eac5ae1bf553b1b0de98a8bed3925c82508d8ef4fe7be1240d5c12",
+      "inputSha256": "ef266d96b83ea9128b3cf8c561d814d9b51ab2a131c2aa26ece78b0afe160e69",
+      "outsideTargetFrameworks": []
+    },
+    "mobile": {
+      "count": 250,
+      "namesSha256": "71bc9fe4f60955ad51f05dae95b4eb3ae21dd73c2740c360d1780fafdfca9f72",
+      "inputSha256": "1676c436b3d3b38ea15fb162594de4c1992e3eb5ae24013f55d77d33b7bbd5ed",
+      "outsideTargetFrameworks": [
+        "System.IO.Tests.ErrorEventArgsTests"
+      ]
+    }
+  },
+  "mbedtlsWire": {
+    "inputSha256": "499dd4762a3a3f6d3825c68daaaee8256ed29f7d31e403b671832638f60b2d8b",
+    "fixturesSha256": "d57aeb49c8a0bba1878d07b6b5e5717c8f53aa7f61d7c33f898392aba392f467",
+    "scope": "desktop process or simctl spawn, one run per target including expected failures",
+    "checksPerRun": {
+      "chain": 27,
+      "policy": 27,
+      "keys": 4,
+      "tls12": 56,
+      "tls13Native": 20,
+      "tls13StockClient": 16,
+      "tls13NodeServer": 16
+    }
+  },
+  "targets": [
+    {
+      "rid": "osx-arm64",
+      "machPlatform": 1,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "14.0",
+      "bcl": "source",
+      "coreLibSha256": "EB11B8DE74DEF762889490A0C6984348494366449B5589AC800F0A4E18355410",
+      "swiftCryptoImports": 25,
+      "cpuType": "0x0100000c",
+      "cpuSubtype": 0,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "f4ba4646a39f5d88cbd4051abd39ba3f7b84eda3ef5b9d1d5760f94213c01dcf",
+        "mbedtls": "677b0414a8ce119c7e8805d7483eb455d9acc03c56c8dc882858caf06c713385"
+      },
+      "ran": true,
+      "execution": "desktop",
+      "osVersion": "27.2.0",
+      "architecture": "Arm64",
+      "gcModes": [
+        0,
+        1
+      ],
+      "ipv6": "passed",
+      "unixSockets": "stream",
+      "mbedtlsWatcherRunsPerGc": 3,
+      "upstream": {
+        "suite": "desktop",
+        "passedPerGc": 252,
+        "imageSha256": "2c0628170cd660fd7d2ef1256209baf95f59952ecfb70a5a01bfb30cbaa83c87"
+      },
+      "mbedtlsWire": {
+        "imageSha256": "cf870bbdeb8d29e00ac44fdb5155e8587eb5d01fc74a3db58172ab37a7c67d68",
+        "managed": 58,
+        "tls12": 56,
+        "tls13": 52
+      },
+      "palImports": {
+        "assemblies": 181,
+        "declared": 419,
+        "matched": 419,
+        "generatedReferences": {
+          "system": 302,
+          "mbedtls": 247
+        }
+      }
+    },
+    {
+      "rid": "osx-x64",
+      "machPlatform": 1,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "14.0",
+      "bcl": "source",
+      "coreLibSha256": "1B3FA7B3FBCEAEFC6123AE520C12C7559C6A8B523D0C90C10744BCD752D6F64B",
+      "swiftCryptoImports": 25,
+      "cpuType": "0x01000007",
+      "cpuSubtype": 3,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "b0802a2c91189e72400425843b1d3665a080fee51ef009f7b55937968b7d83c5",
+        "mbedtls": "7ede6753c6d08777b6daad5ce37fec75350141438fa892e74f80f4d5b5eacafe"
+      },
+      "ran": true,
+      "execution": "desktop",
+      "osVersion": "27.2.0",
+      "architecture": "X64",
+      "gcModes": [
+        0,
+        1
+      ],
+      "ipv6": "passed",
+      "unixSockets": "stream",
+      "mbedtlsWatcherRunsPerGc": 1,
+      "upstream": {
+        "suite": "desktop",
+        "passedPerGc": 252,
+        "imageSha256": "9dfd3dd2eed349d0fe8e96caee1e275a7ae7d3cf0fb76353344a767319b37360"
+      },
+      "palImports": {
+        "assemblies": 181,
+        "declared": 419,
+        "matched": 419,
+        "generatedReferences": {
+          "system": 302,
+          "mbedtls": 247
+        }
+      }
+    },
+    {
+      "rid": "maccatalyst-arm64",
+      "machPlatform": 6,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "17.0",
+      "bcl": "source",
+      "coreLibSha256": "B35F5867D151C7C816B3165A4EC119334AD740BC891FB4FF95459674CED7B443",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x0100000c",
+      "cpuSubtype": 0,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "72771bc342d26352debac5a62b875f28f57b895500ec2070d5daf2bfeaf79bbc",
+        "mbedtls": "b577f5bcef30f47645207d444f6e5cce326d54b030f2c9d4690af34efd2df14a"
+      },
+      "ran": true,
+      "execution": "desktop",
+      "osVersion": "27.2.0",
+      "architecture": "Arm64",
+      "gcModes": [
+        0,
+        1
+      ],
+      "ipv6": "passed",
+      "unixSockets": "stream",
+      "mbedtlsWatcherRunsPerGc": 3,
+      "upstream": {
+        "suite": "desktop",
+        "passedPerGc": 252,
+        "imageSha256": "80a35096765f9a4293647b1ffb6b8fd433c0aefa05bda25ac9c3346d32bdd566"
+      },
+      "mbedtlsWire": {
+        "imageSha256": "55ce352fd856a7eddcd0a62dc3a9d1606304ff120e1354fd0787b3c896521f55",
+        "managed": 58,
+        "tls12": 56,
+        "tls13": 52
+      },
+      "palImports": {
+        "assemblies": 181,
+        "declared": 402,
+        "matched": 402,
+        "generatedReferences": {
+          "system": 281,
+          "mbedtls": 234
+        }
+      }
+    },
+    {
+      "rid": "maccatalyst-x64",
+      "machPlatform": 6,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "17.0",
+      "bcl": "source",
+      "coreLibSha256": "CA05873A5C23B9AD7DEAF6DFE40306C3F565135C7A26ADA8E60BBF422F12D53D",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x01000007",
+      "cpuSubtype": 3,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "ea22c72b35cbe3fd381cff3ad811d256336a0099240c637892300b217ffe9f02",
+        "mbedtls": "f4429e877e9af2ad575c68e6aa65a6bdb91677fc5035cc24ff3f29ea023dc7dc"
+      },
+      "ran": true,
+      "execution": "desktop",
+      "osVersion": "27.2.0",
+      "architecture": "X64",
+      "gcModes": [
+        0,
+        1
+      ],
+      "ipv6": "passed",
+      "unixSockets": "stream",
+      "mbedtlsWatcherRunsPerGc": 1,
+      "upstream": {
+        "suite": "desktop",
+        "passedPerGc": 252,
+        "imageSha256": "7c447c950535b70802dba4ef7cb9cace7e52861b3708898d4a2032b5eeccc25a"
+      },
+      "palImports": {
+        "assemblies": 181,
+        "declared": 402,
+        "matched": 402,
+        "generatedReferences": {
+          "system": 281,
+          "mbedtls": 234
+        }
+      }
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "machPlatform": 7,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "15.0",
+      "bcl": "source",
+      "coreLibSha256": "AEB7310D65537EA18EAA1E9326A76E6203866CA0C8876FB2B2951BDAE40A90CC",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x0100000c",
+      "cpuSubtype": 0,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "4f70e9cd5e8d07c8407f2508ddd1025b7652c8063075aa7d1b23d4ab29de265d",
+        "mbedtls": "7edd04019c66b326eef22fe754d4e18ea92d9df58f985471228c72c9b3bd0d48"
+      },
+      "ran": true,
+      "execution": "installed-simulator",
+      "osVersion": "27.2.0",
+      "architecture": "Arm64",
+      "gcModes": [
+        0,
+        1
+      ],
+      "ipv6": "passed",
+      "unixSockets": "unavailable",
+      "upstream": {
+        "suite": "mobile",
+        "passedPerGc": 250,
+        "imageSha256": "ad246f15e9416cc2e92a4834236ae5b476eece920bb21ec9784a52eebdad0b82"
+      },
+      "mbedtlsWire": {
+        "imageSha256": "c019e1e472f9ec2f6e643a3d6908ab9a2beb58a02358bb1835c3f5b0688392cb",
+        "managed": 58,
+        "tls12": 56,
+        "tls13": 52
+      },
+      "palImports": {
+        "assemblies": 181,
+        "declared": 397,
+        "matched": 397,
+        "generatedReferences": {
+          "system": 275,
+          "mbedtls": 228
+        }
+      }
+    },
+    {
+      "rid": "iossimulator-x64",
+      "machPlatform": 7,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "15.0",
+      "bcl": "source",
+      "coreLibSha256": "4D1FFE9CEF1A5604F88503FE4BEE25A9118200338510E45BB293A829ABF9EF51",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x01000007",
+      "cpuSubtype": 3,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "03aed920212b9d95c74e55e347f0033835c1a0ea3599b97a6d46c5ccd9ef6698",
+        "mbedtls": "68121dd6a2a77beb0ae0d64250cb0062b2004e027e56272a71d885d02aa138c6"
+      },
+      "ran": true,
+      "execution": "installed-simulator",
+      "osVersion": "26.5.0",
+      "architecture": "X64",
+      "gcModes": [
+        0,
+        1
+      ],
+      "ipv6": "passed",
+      "unixSockets": "unavailable",
+      "upstream": {
+        "suite": "mobile",
+        "passedPerGc": 250,
+        "imageSha256": "d9f64085f02614bec106c7c6891affe4e0f408536513edc0961af60727046b51"
+      },
+      "palImports": {
+        "assemblies": 181,
+        "declared": 397,
+        "matched": 397,
+        "generatedReferences": {
+          "system": 275,
+          "mbedtls": 228
+        }
+      }
+    },
+    {
+      "rid": "tvossimulator-arm64",
+      "machPlatform": 8,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "15.0",
+      "bcl": "source",
+      "coreLibSha256": "C58E77222F96CF1CE4193211BFF818FE7DDAC118F61893D7B78CFDBF8B5D5D72",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x0100000c",
+      "cpuSubtype": 0,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "07ce700cd762c4034156d3e751916f590311979ea13dd0f530af1fc2e3bf0a17",
+        "mbedtls": "51c6692f96b832d979545c03638364afa062e65630c43ffdc59d856a54bbaa3f"
+      },
+      "ran": true,
+      "execution": "installed-simulator",
+      "osVersion": "27.2.0",
+      "architecture": "Arm64",
+      "gcModes": [
+        0,
+        1
+      ],
+      "ipv6": "passed",
+      "unixSockets": "unavailable",
+      "upstream": {
+        "suite": "mobile",
+        "passedPerGc": 250,
+        "imageSha256": "0019afd8ddcad38cd966a30b08445e613bebb876e927cfe928f5f5c61edbe56c"
+      },
+      "mbedtlsWire": {
+        "imageSha256": "2398bb256dfdfebcdc175edd6f743008f9fbd9205a25683e636dfc7f752f4fd7",
+        "managed": 58,
+        "tls12": 56,
+        "tls13": 52
+      },
+      "palImports": {
+        "assemblies": 181,
+        "declared": 375,
+        "matched": 375,
+        "generatedReferences": {
+          "system": 258,
+          "mbedtls": 211
+        }
+      }
+    },
+    {
+      "rid": "tvossimulator-x64",
+      "machPlatform": 8,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "15.0",
+      "bcl": "source",
+      "coreLibSha256": "3328E12E9A53ECE7CB006B133BD2FCD04CB8A65E90AB616477DAFB80C940ACB1",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x01000007",
+      "cpuSubtype": 3,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "6b646930fd2fa20513e4e26f446c4a75a1b23ef6e25a93ead3d3f548ca2124c3",
+        "mbedtls": "e12d023686d8910cc3b921cc46778d484ca9f97484c8bc06af2de9aafdae6013"
+      },
+      "ran": true,
+      "execution": "installed-simulator",
+      "osVersion": "26.5.0",
+      "architecture": "X64",
+      "gcModes": [
+        0,
+        1
+      ],
+      "ipv6": "passed",
+      "unixSockets": "unavailable",
+      "upstream": {
+        "suite": "mobile",
+        "passedPerGc": 250,
+        "imageSha256": "16fae08770ceee43a82e40dcfda8a24cd7972eaa65baafbc5daac57a2ce4ad34"
+      },
+      "palImports": {
+        "assemblies": 181,
+        "declared": 375,
+        "matched": 375,
+        "generatedReferences": {
+          "system": 258,
+          "mbedtls": 211
+        }
+      }
+    },
+    {
+      "rid": "watchossimulator-arm64",
+      "machPlatform": 9,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "9.0",
+      "bcl": "external",
+      "coreLibSha256": "C866DA3CB257B1B8E577C707DF07C49004AB9E2D401A703BFCB7AE3182A05BD6",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x0100000c",
+      "cpuSubtype": 0,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "a226e7d8603c7e9c46ed2f78595a0fe26812569494021e1a48ab6231436d0528",
+        "mbedtls": "1594255d77e526ed8c1c6da455571f489c404a3c14ba7ba57773c7d7aaace089"
+      },
+      "ran": true,
+      "execution": "installed-simulator",
+      "osVersion": "27.3.0",
+      "architecture": "Arm64",
+      "gcModes": [
+        0,
+        1
+      ],
+      "ipv6": "passed",
+      "unixSockets": "stream",
+      "upstream": {
+        "suite": "mobile",
+        "passedPerGc": 250,
+        "imageSha256": "1e60158efebbb8f6712d2dfb1cdcf9acc4f4e119d1c6f6cf13094fbaf48e02bd"
+      },
+      "mbedtlsWire": {
+        "imageSha256": "e254d0bc65a25d0e8435985e401036560932ab95f16f03d3962786a02c42ab5c",
+        "managed": 58,
+        "tls12": 56,
+        "tls13": 52
+      },
+      "palImports": {
+        "assemblies": 181,
+        "declared": 375,
+        "matched": 375,
+        "generatedReferences": {
+          "system": 258,
+          "mbedtls": 211
+        }
+      }
+    },
+    {
+      "rid": "watchossimulator-x64",
+      "machPlatform": 9,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "9.0",
+      "bcl": "external",
+      "coreLibSha256": "29072DC66C78BF18BCC23E820EDFD58ECEB7D8742F7F5194DD5898A33D2B3280",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x01000007",
+      "cpuSubtype": 3,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "f38572c812df00005d06814409b5e8421878ebc65c233363c7fb5d1da52735df",
+        "mbedtls": "c9b2a7ab5aeacad4afa57cc533f27fd8c4da79268e802f06d6cc729030a2b153"
+      },
+      "ran": true,
+      "execution": "installed-simulator",
+      "osVersion": "26.5.0",
+      "architecture": "X64",
+      "gcModes": [
+        0,
+        1
+      ],
+      "ipv6": "passed",
+      "unixSockets": "stream",
+      "upstream": {
+        "suite": "mobile",
+        "passedPerGc": 250,
+        "imageSha256": "dc09d50e8aca27ab335b15fa808b16deccf91b9c0b1572f539aef26628ec5de9"
+      },
+      "palImports": {
+        "assemblies": 181,
+        "declared": 375,
+        "matched": 375,
+        "generatedReferences": {
+          "system": 258,
+          "mbedtls": 211
+        }
+      }
+    },
+    {
+      "rid": "visionossimulator-arm64",
+      "machPlatform": 12,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "1.0",
+      "bcl": "external",
+      "coreLibSha256": "9BEC81E457B20BE383E60F83D16F307F0CED6318F2C9DEE8EBF429B1A485A96D",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x0100000c",
+      "cpuSubtype": 0,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "131863298d41ba8422716afca06fcb10ecc8cb2d10fa32755d42de34dae62de8",
+        "mbedtls": "024fc62b243367b75ed2ed9f77a4f1d64b6d678c4952ae73c1dba8304f9e3cfc"
+      },
+      "ran": true,
+      "execution": "installed-simulator",
+      "osVersion": "27.3.0",
+      "architecture": "Arm64",
+      "gcModes": [
+        0,
+        1
+      ],
+      "ipv6": "passed",
+      "unixSockets": "stream",
+      "upstream": {
+        "suite": "mobile",
+        "passedPerGc": 250,
+        "imageSha256": "aa05988f2d8737b65054c1c2ec3100bf0ffbc2013ba74fb240393ea19ee33b07"
+      },
+      "mbedtlsWire": {
+        "imageSha256": "5947a722deb2a0653ba9d4553bf9addde899f68d8f20f4dd02bb468825afa53a",
+        "managed": 58,
+        "tls12": 56,
+        "tls13": 52
+      },
+      "palImports": {
+        "assemblies": 181,
+        "declared": 397,
+        "matched": 396,
+        "generatedReferences": {
+          "system": 275,
+          "mbedtls": 228
+        }
+      }
+    },
+    {
+      "rid": "ios-arm64",
+      "machPlatform": 2,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "15.0",
+      "bcl": "source",
+      "coreLibSha256": "F8CFC9EB3382D5F5B2E925542576ABF69C4EAFD13B8DC2D6FE82416AE0D86CBE",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x0100000c",
+      "cpuSubtype": 0,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "8279d15e6fd7cdf4197356eb5e03f845f5e67099575557f4a097f13858e52c02",
+        "mbedtls": "f3b73de87fa9ea906a2770c2647402aa5ddd9d1b61bb234abc6c9a8295addbd8"
+      },
+      "ipaSha256": {
+        "system": "455e958065de4ac4334413e409f5c38388e42684f54b8edb81216b39fdb8c482",
+        "mbedtls": "6a0363ad9d1e38d3b92cad84471b1c01e6516f649c25a9233f7e50af2a5b46c0"
+      },
+      "ran": false,
+      "palImports": {
+        "assemblies": 181,
+        "declared": 397,
+        "matched": 397,
+        "generatedReferences": {
+          "system": 275,
+          "mbedtls": 228
+        }
+      }
+    },
+    {
+      "rid": "tvos-arm64",
+      "machPlatform": 3,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "15.0",
+      "bcl": "source",
+      "coreLibSha256": "A334C64E8B0CB0641273245D35E8534DD32248B08F66DA30052DF62D1DAFCBBF",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x0100000c",
+      "cpuSubtype": 0,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "39363d88daab1fd2360191735ce11600c61adb249e680f355e6fbe5f16ad5962",
+        "mbedtls": "1a5e875b37b58b2dc17ec7a9e733d3b23a9f040d1d937458b4a590a3d28edee1"
+      },
+      "ipaSha256": {
+        "system": "4cb7e808a5643e52cc86104cfaf900489eae0f06ebf28929fc237c4a97f0892e",
+        "mbedtls": "d55d5ad5c5fc1773be59ff479311a8d73c41b17c66b1f3f77c7ae8a8002b19bf"
+      },
+      "ran": false,
+      "palImports": {
+        "assemblies": 181,
+        "declared": 375,
+        "matched": 375,
+        "generatedReferences": {
+          "system": 258,
+          "mbedtls": 211
+        }
+      }
+    },
+    {
+      "rid": "watchos-arm64_32",
+      "machPlatform": 4,
+      "bits": 32,
+      "sdk": "27.3",
+      "minimum": "9.0",
+      "bcl": "external",
+      "coreLibSha256": "76A96BB74485F9458C3F0BD7842EE9153CB51ACE9C4B780C8EF6638E4407867B",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x0200000c",
+      "cpuSubtype": 1,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "20c1bdd52e0a9beb8d6fd9414dc62f3b656f15ee66cca95354f433573c0ae5e6",
+        "mbedtls": "4fddfa8281d493f353acddaf796d9ed03cc0120bfdd0c6a5ca7b84bcf78aa0f0"
+      },
+      "ipaSha256": {
+        "system": "99b70333cee6ba1f0c27d270c8efe43b385a30dfcc16ae9f68fc5b59e9ac66e6",
+        "mbedtls": "dd8420d10ef1197cb8804d2dc8fbc212ca6c4acc35a8ae4cc5ce65861e22007e"
+      },
+      "ran": false,
+      "palImports": {
+        "assemblies": 181,
+        "declared": 375,
+        "matched": 375,
+        "generatedReferences": {
+          "system": 258,
+          "mbedtls": 211
+        }
+      }
+    },
+    {
+      "rid": "watchos-arm64",
+      "machPlatform": 4,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "26.0",
+      "bcl": "external",
+      "coreLibSha256": "8C71803F6D1D8730964B1128A446593AC7067A5C46B018629D54D5EC3C52F166",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x0100000c",
+      "cpuSubtype": 0,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "4f79bec575e0909ccb28d14ab28fbfaad6b69899a08f197bad8506af5aa8f8c0",
+        "mbedtls": "2ca693bd43c3cd50fdd3d16f0804d5deeb7b5c40b360aba848480cb95f6976ba"
+      },
+      "ipaSha256": {
+        "system": "552e68927fbaeb77820fd7fcc0604a0858b76631a0f77b1189a4a20e91a08791",
+        "mbedtls": "b1dacbee6843831a10c855a97a069809e80950e91a1e92bcb9599fbd6e72cf85"
+      },
+      "ran": false,
+      "palImports": {
+        "assemblies": 181,
+        "declared": 375,
+        "matched": 375,
+        "generatedReferences": {
+          "system": 258,
+          "mbedtls": 211
+        }
+      }
+    },
+    {
+      "rid": "visionos-arm64",
+      "machPlatform": 11,
+      "bits": 64,
+      "sdk": "27.3",
+      "minimum": "1.0",
+      "bcl": "external",
+      "coreLibSha256": "8A75B09F0B88401154095D71E8598E615C084426D348C7FC6B8A068F9ADE2F14",
+      "swiftCryptoImports": 26,
+      "cpuType": "0x0100000c",
+      "cpuSubtype": 0,
+      "compiledAndLinked": [
+        "system",
+        "mbedtls"
+      ],
+      "imageSha256": {
+        "system": "665ab604a01e64e684d3f0e7a8d84e8386f5fff3019fea185b7dd973907f1a2e",
+        "mbedtls": "9685f15178d7a1a8a87c1ae3b67b58655e527c6479e60f5f170f55753ed20c37"
+      },
+      "ipaSha256": {
+        "system": "2bb6003b80acef2183815e57a2067e3819c0d2624a850220d32dfd3972802ba0",
+        "mbedtls": "4a52d3e43ddd213edee5eb75c3174b11ecf373e8cbadbff7763a0469fcd8ee50"
+      },
+      "ran": false,
+      "palImports": {
+        "assemblies": 181,
+        "declared": 397,
+        "matched": 396,
+        "generatedReferences": {
+          "system": 275,
+          "mbedtls": 228
+        }
+      }
+    }
+  ],
+  "protocols": {
+    "suiteSha256": "ef449de2eb0ee2b41c6fccbc0ebc2bb7188d3937f066ec55e77abe72cccd9428",
+    "namesSha256": "c3c345b454a3c30b8ed6e1752e1b3e688bcf09b86b41f03f7b4c4a9f62146efd",
+    "scope": "separate run, five cases repeated from upstream, twenty-six SslApplicationProtocol cases",
+    "cases": [
+      {
+        "rid": "osx-arm64",
+        "gcModes": [
+          0,
+          1
+        ],
+        "inputSha256": "f6efa9086ed1d8815a75067ef8a7154bb0d6116c956059924fe7804f7f8c4f49",
+        "imageSha256": "71f39bc805d3ba9f3fa29c3b90c14179034dafef943109804f9d7c341d162728",
+        "passedPerGc": 31
+      },
+      {
+        "rid": "osx-arm64",
+        "gcModes": [
+          0,
+          1
+        ],
+        "inputSha256": "3bb96fd10440dbb1037baea6f19d29833f21e1199767ce682531bfb9cef063f3",
+        "imageSha256": "f14bdac51ea776f72cf48de105111f3d9dc2a8b21f3db173926e6c00feb44ed0",
+        "passedPerGc": 31
+      },
+      {
+        "rid": "visionossimulator-arm64",
+        "gcModes": [
+          0,
+          1
+        ],
+        "inputSha256": "b2fcced783a7fdcf95b1600f921d6c94a11e9dd73d4dbc849bd2794fe5239ae8",
+        "imageSha256": "454b1e7427d8c4350b42998a3a674e3dad1b8c362ac6db26d96a0e9ca9ce6b89",
+        "passedPerGc": 31
+      }
+    ]
+  },
+  "physicalIos": {
+    "deviceClass": "iPhone",
+    "architecture": "arm64",
+    "ios": "27.2",
+    "probeRemoved": true,
+    "probes": [
+      {
+        "provider": "mbedtls",
+        "imageSha256": "b12d91878f7003ca9922a8281a527798989687955e25e3f815407c116381734e",
+        "minimum": "15.0",
+        "sdk": "27.3",
+        "signature": "development verified",
+        "ran": true,
+        "gcModes": [
+          0,
+          1
+        ],
+        "mainReturns": [
+          0,
+          0
+        ],
+        "ipv6": "passed",
+        "unixSockets": "unavailable"
+      },
+      {
+        "provider": "system",
+        "imageSha256": "1136fdc158a45d95100d29add8071019d3cc9c6829b6d9e6a37c95324138604c",
+        "minimum": "15.0",
+        "sdk": "27.3",
+        "signature": "development verified",
+        "ran": true,
+        "gcModes": [
+          0,
+          1
+        ],
+        "mainReturns": [
+          0,
+          0
+        ],
+        "ipv6": "passed",
+        "unixSockets": "unavailable"
+      }
+    ]
+  },
+  "rebuiltPal": [
+    {
+      "rid": "osx-arm64",
+      "declared": 419,
+      "matched": 419,
+      "forceLoadLinked": true,
+      "minimum": "12.0.0",
+      "gssArchiveSha256": "5b3fad7eaef790132b1c265728cf9ead0851eda398740b92bb136b7dbf0a70c6",
+      "unavailableAttributeQuery": "matched vendor",
+      "vendorGssArchiveSha256": "ec4f19cb16f754f1cf9536614721d3975b4194a4126d21e999bb9b4cb97420d5"
+    },
+    {
+      "rid": "osx-x64",
+      "declared": 419,
+      "matched": 419,
+      "forceLoadLinked": true,
+      "minimum": "12.0.0",
+      "gssArchiveSha256": "30a55ea30f941d4a59844506306bc0c31f4b4f689778223a9f0039dbef9c4d51",
+      "unavailableAttributeQuery": "matched vendor",
+      "vendorGssArchiveSha256": "eb82dc93fe48fd59a60cfb27bbe7f865d8a72b702fd23c2cbef417653219c474"
+    },
+    {
+      "rid": "maccatalyst-arm64",
+      "declared": 402,
+      "matched": 402,
+      "forceLoadLinked": true,
+      "minimum": "14.0.0",
+      "gssArchiveSha256": "4b2968408ef30fa68d57cc1f4e858fe9726f1b21a5165d9e4ff9c16f0fa35a4c",
+      "unavailableAttributeQuery": "matched vendor",
+      "vendorGssArchiveSha256": "5f5490169720c39b2468275225dd74318fa38a868b2d3fb220bbb50260ab7b6e"
+    },
+    {
+      "rid": "maccatalyst-x64",
+      "declared": 402,
+      "matched": 402,
+      "forceLoadLinked": true,
+      "minimum": "13.1.0",
+      "gssArchiveSha256": "91193ff8df56d0efd87febb04e6db93122eb724fbe30dade19943d7c195061e3",
+      "unavailableAttributeQuery": "matched vendor",
+      "vendorGssArchiveSha256": "f0ba37ad02ed6d0769eddadf7034d326ac887c8b32ffa84b039d9a54e520700f"
+    },
+    {
+      "rid": "visionos-arm64",
+      "declared": 397,
+      "matched": 397,
+      "forceLoadLinked": true,
+      "minimum": "1.0.0",
+      "gssArchiveSha256": "9f51d463c92c0ee8a8d20ac78750a29eb6a923e393ebe44b91332dd45eb55baf",
+      "unavailableAttributeQuery": "linked"
+    },
+    {
+      "rid": "visionossimulator-arm64",
+      "declared": 397,
+      "matched": 397,
+      "forceLoadLinked": true,
+      "minimum": "1.0.0",
+      "gssArchiveSha256": "9a16f4a3fba3b6395a36d0327c33758ac1bab426b78e6a06d29a8798dcb5cd74",
+      "unavailableAttributeQuery": "linked"
+    },
+    {
+      "rid": "ios-arm64",
+      "declared": 397,
+      "matched": 397,
+      "forceLoadLinked": true,
+      "minimum": "15.0.0",
+      "gssArchiveSha256": "3db3a25e87857d81451c75bf1997cf2784d03fa36e3743f61a8476d16bf369eb",
+      "unavailableAttributeQuery": "linked"
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "declared": 397,
+      "matched": 397,
+      "forceLoadLinked": true,
+      "minimum": "15.0.0",
+      "gssArchiveSha256": "3c8853aa4d742f3afc3a3a321ee85dcd3fca6c5d8588ccc8cd92d20307bbb551",
+      "unavailableAttributeQuery": "linked"
+    },
+    {
+      "rid": "iossimulator-x64",
+      "declared": 397,
+      "matched": 397,
+      "forceLoadLinked": true,
+      "minimum": "15.0.0",
+      "gssArchiveSha256": "03169631ac2660388956bf1880a2e6d0b2dcf08427b2a373527514294ceae2bf",
+      "unavailableAttributeQuery": "linked"
+    },
+    {
+      "rid": "tvossimulator-arm64",
+      "declared": 375,
+      "matched": 375,
+      "forceLoadLinked": true,
+      "minimum": "15.0.0",
+      "gssArchiveSha256": null
+    },
+    {
+      "rid": "watchos-arm64_32",
+      "declared": 375,
+      "matched": 375,
+      "forceLoadLinked": true,
+      "minimum": "9.0.0",
+      "gssArchiveSha256": null
+    }
+  ],
+  "lowerDeployments": [
+    {
+      "rid": "osx-arm64",
+      "minimum": "12.0",
+      "sdk": "27.3",
+      "host": "macOS 27.2",
+      "gcModes": [
+        0,
+        1
+      ],
+      "imageSha256": {
+        "system": "a6584f33cc05c6a3a0d5f6c1bb4c5ca41ada267d15578946a926740988124ca1",
+        "mbedtls": "da6194019c146c5574a611d57e81f297231aff4657137cb3636ddab34984b015"
+      }
+    },
+    {
+      "rid": "osx-x64",
+      "minimum": "12.0",
+      "sdk": "27.3",
+      "host": "macOS 27.2",
+      "gcModes": [
+        0,
+        1
+      ],
+      "imageSha256": {
+        "system": "0b20cfe77c8c63309d2903dd674ab054dfaadaf2b879e337a28a1ec2f05686cf",
+        "mbedtls": "dc43ee160c44679cc6df27aaa757b1d235b24dee0dcfa8cb7dc9e79e7ef1318e"
+      }
+    },
+    {
+      "rid": "maccatalyst-arm64",
+      "minimum": "14.0",
+      "sdk": "27.3",
+      "host": "macOS 27.2",
+      "gcModes": [
+        0,
+        1
+      ],
+      "imageSha256": {
+        "system": "c7822533969e27d4778b317640aebf121c1dbae49b83ec613f3a09b4ed3059a9",
+        "mbedtls": "3c70b7190102b653958226d2612f77eac47ead253f28499d6f4ab70419870cd3"
+      }
+    },
+    {
+      "rid": "maccatalyst-x64",
+      "minimum": "13.1",
+      "sdk": "27.3",
+      "host": "macOS 27.2",
+      "gcModes": [
+        0,
+        1
+      ],
+      "imageSha256": {
+        "system": "0d630a33e3fe7ce1aa09266f4375f8e072a8903b9d4d8ba68a983d4008ecc3a1",
+        "mbedtls": "feb38ca0603c0e86266492d9ccebec8a9de4c381fe31376d265c41b33109a65a"
+      }
+    }
+  ],
+  "legacy": [
+    {
+      "rid": "osx-x86",
+      "minimum": "10.9",
+      "sdk": "MacOSX10.13.sdk",
+      "cpu": "i386",
+      "target": "i386-apple-macos10.9",
+      "systemNativeSha256": "7030a24cd072224301835ee9d014f64f3a19741d0c2347f2b783d724aae60146",
+      "ioProbeSha256": "55db73fd74bbe48e991685f2f81404cd35fbd7f5187d1c0bce649dc45aebee81",
+      "ioProbeRan": false,
+      "managedMbedTlsRejected": true,
+      "linkedStandaloneMbedTls": true,
+      "pthreadTls": false
+    },
+    {
+      "rid": "osx-x64",
+      "minimum": "10.9",
+      "sdk": "MacOSX10.13.sdk",
+      "cpu": "x86_64",
+      "target": "x86_64-apple-macos10.9",
+      "systemNativeSha256": "446532ddf57468712a36f9cb4f8c66c1beacc12e70eb0516299bc9756b0c3bb2",
+      "ioProbeSha256": "519e037238321426e5f55a4a2b4351d17a0ce145676509f55dded36526f8cc0a",
+      "ioProbeRan": true,
+      "managedMbedTlsRejected": true,
+      "linkedStandaloneMbedTls": true,
+      "pthreadTls": false
+    },
+    {
+      "rid": "ios-arm",
+      "minimum": "7.0",
+      "sdk": "iPhoneOS9.3.sdk",
+      "cpu": "armv7",
+      "target": "armv7-apple-ios7.0",
+      "systemNativeSha256": "32b0852b87a153440ee3eec480921e512ebd127901c0d1d4be4263385a844021",
+      "ioProbeSha256": "99ae8dbd00954a5514c0e1f950aea9304e79d6316aee1efc59ef317f1dabe323",
+      "ioProbeRan": false,
+      "managedMbedTlsRejected": true,
+      "linkedStandaloneMbedTls": true,
+      "pthreadTls": true
+    },
+    {
+      "rid": "ios-arm64",
+      "minimum": "7.0",
+      "sdk": "iPhoneOS9.3.sdk",
+      "cpu": "arm64",
+      "target": "arm64-apple-ios7.0",
+      "systemNativeSha256": "f49610f6e89854c139f3f34d9bdbb408be7db2ac754e37c1e37c46928489ab3b",
+      "ioProbeSha256": "ac02fa2b1855484b58aa4c3122bfee00e8c10a3ff21fff5af8dd774b7fdf95cd",
+      "ioProbeRan": false,
+      "managedMbedTlsRejected": true,
+      "linkedStandaloneMbedTls": true,
+      "pthreadTls": true
+    },
+    {
+      "rid": "tvos-arm64",
+      "minimum": "9.0",
+      "sdk": "AppleTVOS9.2.sdk",
+      "cpu": "arm64",
+      "target": "arm64-apple-tvos9.0",
+      "systemNativeSha256": "a04d7a2f09fbbb68188b789ef5259225ac5a6f73446b85a012e6aaff482bb322",
+      "ioProbeSha256": "63eef80f778c4e5a83670ba2a59fec64fb0eaad164f6b5e0acb596c8c8417c4d",
+      "ioProbeRan": false,
+      "managedMbedTlsRejected": true,
+      "linkedStandaloneMbedTls": true,
+      "pthreadTls": false
+    },
+    {
+      "rid": "tvossimulator-x64",
+      "minimum": "9.0",
+      "sdk": "AppleTVSimulator9.2.sdk",
+      "cpu": "x86_64",
+      "target": "x86_64-apple-tvos9.0-simulator",
+      "systemNativeSha256": "c9720d7c27800fb12703f5ef67b09f83a04cb56ff50bc130be40f29a4bf7fb00",
+      "ioProbeSha256": "2d4a77fcc75cc7f25b5fda87cecc3d8ee6f8fe18a6197caf254eb4e853278db7",
+      "ioProbeRan": false,
+      "managedMbedTlsRejected": true,
+      "linkedStandaloneMbedTls": true,
+      "pthreadTls": false
+    },
+    {
+      "rid": "watchos-armv7k",
+      "minimum": "2.0",
+      "sdk": "WatchOS2.2.sdk",
+      "cpu": "armv7k",
+      "target": "armv7k-apple-watchos2.0",
+      "systemNativeSha256": "4d08546cca406e2b938ccc94abe0fe400dd0100219db13a26e5350fbb5dff036",
+      "ioProbeSha256": "efff25468356376592d2ebe95f092405e6ad05009f8548d774cc98421baec92b",
+      "ioProbeRan": false,
+      "managedMbedTlsRejected": true,
+      "linkedStandaloneMbedTls": true,
+      "pthreadTls": false
+    },
+    {
+      "rid": "watchossimulator-x86",
+      "minimum": "2.0",
+      "sdk": "WatchSimulator2.2.sdk",
+      "cpu": "i386",
+      "target": "i386-apple-watchos2.0-simulator",
+      "systemNativeSha256": "4eedff0c027fc5c1c634c1620fdc063f026af085fbaf4f77a3e71fbece830618",
+      "ioProbeSha256": "abcd248dc7059011c0065b9f7decd60768e8ec7d07fc2b1b37b013d46bd0bce2",
+      "ioProbeRan": false,
+      "managedMbedTlsRejected": true,
+      "linkedStandaloneMbedTls": true,
+      "pthreadTls": true
+    },
+    {
+      "rid": "ios-armv6",
+      "minimum": "4.0",
+      "sdk": "iPhoneOS4.0.sdk",
+      "cpu": "armv6",
+      "target": "armv6-apple-ios4.0",
+      "systemNativeSha256": "95d6f562a951752a3072af1a31812f1eb7100e1b3ca4d726dc1eb016e66dabda",
+      "ioProbeSha256": "51f7b57597c8cfc74ed3e007a4f2a592805b2548e56201d2fb1bc28b2d3d44cd",
+      "ioProbeRan": false,
+      "managedMbedTlsRejected": true,
+      "linkedStandaloneMbedTls": true,
+      "pthreadTls": true
+    }
+  ],
+  "curl": [
+    {
+      "rid": "osx-arm64",
+      "minimum": "14.0",
+      "managedTls": "system",
+      "imageSha256": "0fc1648fa7eadeba47d7e1c93367174611fdc8b8109553c303696d49475698dd",
+      "gcModes": [
+        0,
+        1
+      ],
+      "http11PerGc": 14,
+      "http2PerGc": 14
+    },
+    {
+      "rid": "osx-arm64",
+      "minimum": "14.0",
+      "managedTls": "mbedtls",
+      "imageSha256": "64fcd12fd7dfd8b242b827abb9fff750551ace4df911c3b7e23fcb0189faa3bd",
+      "gcModes": [
+        0,
+        1
+      ],
+      "http11PerGc": 14,
+      "http2PerGc": 14
+    },
+    {
+      "rid": "osx-x64",
+      "minimum": "10.9",
+      "managedTls": "system",
+      "imageSha256": "0824c5159572c1477d8d1b3987567158f0e27e9831b4450955a379119298dcb0",
+      "gcModes": [
+        0,
+        1
+      ],
+      "http11PerGc": 14,
+      "http2PerGc": 14
+    }
+  ],
+  "frameworkHttp2": [
+    {
+      "rid": "osx-arm64",
+      "managedTls": "system",
+      "imageSha256": "e04c0e0842f1ff06c359f6dc58d0fe74d29386a83d8b34b930a3995e14e68f6b",
+      "gcModes": [
+        0,
+        1
+      ],
+      "h2c": "passed",
+      "httpsCasesPerGc": 14,
+      "https": "TLS 1.2 default, TLS 1.3 Network.framework, both include certificate rejections"
+    },
+    {
+      "rid": "osx-arm64",
+      "managedTls": "mbedtls",
+      "imageSha256": "d5d3f654dc8b49ee642fb0176446d3580070b8c484818b000304021e59e99b77",
+      "gcModes": [
+        0,
+        1
+      ],
+      "h2c": "passed",
+      "httpsCasesPerGc": 2,
+      "https": "ALPN rejected before completing handshake"
+    }
+  ]
+}

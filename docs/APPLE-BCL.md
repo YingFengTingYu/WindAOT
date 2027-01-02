@@ -22,6 +22,25 @@
 | [反射](#反射与裁剪) | 特性、委托、闭合泛型、按引用写回、异常和两种发现策略 | AOT 依赖保留的元数据与可达实例化 |  | 任意动态泛型组合 |
 | [Legacy](#精简-io-pal) | 10.9 目标的 x64 程序在 Rosetta 运行。旧收包路径在当前 Mac 和 iPad 模拟器实跑 | 精简包可选 CommonCrypto，没有完整全球化、GSS 或证书 PAL | 需要匹配的 SDK、C++ 库和链接器 | 三种旧 iOS 未签名应用均待真机验证 |
 
+## 完整包的验证范围
+
+[本轮逐目标记录](../evaluation/Apple/BclResults.json)使用 SDK 27.3。主矩阵对应 `7c976556` 的运行时和 ApplePal 输入，另列重建包、MSBuild 和真机的摘要。旧 SDK 的后续补充见[单独记录](../evaluation/Apple/LegacyBclResults.json)。同一平台既有签名实跑也有未签名产物时分别计数。
+
+| 目标 | 主矩阵最低版本 | 运行环境 | 每种 GC 的官方用例数 |
+| --- | --- | --- | ---: |
+| macOS arm64、x64 | 14.0 | macOS 27.2，x64 经 Rosetta | 每个 252 |
+| Mac Catalyst arm64、x64 | 17.0 | macOS 27.2，x64 经 Rosetta | 每个 252 |
+| iOS 和 tvOS 模拟器，各 arm64、x64 | 15.0 | arm64 为 27.2，x64 为 26.5 | 每个 250 |
+| watchOS 模拟器 arm64、x64 | 9.0 | arm64 为 27.3，x64 为 26.5 | 每个 250 |
+| visionOS 模拟器 arm64 | 1.0 | visionOS 27.3 | 250 |
+| iOS、tvOS 设备 arm64 | 15.0 | 主矩阵检查未签名 IPA。另有 [iPhone 签名实跑](#iphone-真机) | 未执行 |
+| watchOS 设备 arm64_32、arm64 | 9.0、26.0 | 未签名 IPA、扩展和 ABI | 未执行 |
+| visionOS 设备 arm64 | 1.0 | 未签名 IPA 和 ABI | 未执行 |
+
+16 个目标分别使用系统 TLS 和可选 Mbed TLS，32 份产物均完成编译、链接和目标检查。11 个可运行目标的应用各用两种 GC 运行两个后端，合计 44 次。模拟器内的 ApplePal 按应用安装运行，官方用例另以原生进程运行。11 个目标的 IPv6 回环全部通过。Unix 域流在桌面、watchOS 和 visionOS 模拟器可用，iOS 和 tvOS 模拟器按目标框架契约拒绝。
+
+另以重建的完整 PAL 验证较低部署版本。macOS arm64、x64 设为 12.0，Mac Catalyst arm64 设为 14.0，x64 设为 13.1。两个后端和两种 GC 合计 16 次通过。实际主机均为 macOS 27.2，不能据此认定已在这些最低版本上运行。
+
 ## 自带 BCL 的静态导入
 
 [清点工具](../evaluation/RuntimePacks/AppleImports.cs)按 RID 解析实际使用的共享层和 CoreLib，读取 181 个程序集的 P/Invoke 元数据。它按库名和入口去重，核对对应静态库中各 Mach-O 成员定义的符号。结果如下，分子为匹配项，分母为声明项。横线表示该平台的程序集没有相应声明。
@@ -58,7 +77,7 @@ dotnet artifacts/pack-audit/RuntimePacks.dll --apple-imports "$PACK" > artifacts
 | 选用 Mbed TLS | `--tls-provider mbedtls` 或 `WindAOTTlsProvider=mbedtls`，六个 Apple 平台共用 DnSecurity 和同一份原生库 | 要求完整 Apple 加密 PAL。支持离线显式 CA、证书链检查、DNS SAN、TLS 1.2 和 1.3。系统信任、吊销、用户回调、客户端认证、ALPN 等超出范围的策略会被拒绝 |
 | 平台证书与密钥 | `--crypto-backend auto`，保留 Apple 证书对象、系统密码运算及钥匙串 | Mbed TLS 服务端需能导出所用的 RSA 或 ECDSA 私钥。不可导出密钥不能走这条路径 |
 | 禁用托管链与流 | `--tls-provider disabled` 拒绝链构建和认证，内置 curl 仅支持明文 HTTP | 应用自行使用的原生网络库有独立配置 |
-| 精简历史 PAL | [系统随机数和 RandomNumberGenerator](#精简包的安全随机数) | 不带 Apple 加密归档的最小包显式选择托管 Mbed TLS 时导出失败。独立的原生 Mbed TLS 测试不能验证托管 TLS |
+| 精简历史 PAL | [系统随机数和 RandomNumberGenerator](#精简包的安全随机数)，可选 [CommonCrypto](#精简包的-commoncrypto) | 无证书导入接口的精简包显式选择托管 Mbed TLS 时导出失败。独立的原生 Mbed TLS 测试不能验证托管 TLS |
 
 选择后端后应重新导出。检查 `windaot.json` 中的 `cryptoBackend=auto`、`cryptoPolicy.provider=platform`，以及 `chainPal`、`sslStreamPal`、`nativeTls` 三项。按 [完整策略契约](MANAGED-TLS.md#支持的策略) 配置应用。需要系统根库或吊销检查时请使用能执行原有策略的系统后端。
 
@@ -85,7 +104,7 @@ macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS�
 
 ### HTTPS 应用回环
 
-[ApplePal 应用](../evaluation/ApplePal/README.md#在应用内验证-mbed-tls)使用 `SocketsHttpHandler`、`HttpClient` 和 `SslStream`。macOS arm64 的 CLI 和 MSBuild 导出、iOS 27.2 arm64 模拟器安装应用都在两种 GC 下完成了显式 CA 签发、证书链、SNI、TLS 1.2 和 1.3 的 HTTPS 请求。macOS arm64 另在两种 GC 下通过默认系统 TLS 1.2、自签证书默认拒绝和显式信任。该检查限于本机 HTTP/1.1 回环，不覆盖外部 DNS、代理、HTTP/2、HTTP/3 和公网信任。
+[ApplePal 应用](../evaluation/ApplePal/README.md#在应用内验证-mbed-tls)使用 `SocketsHttpHandler`、`HttpClient` 和 `SslStream`。完整包的 11 个可运行目标在两种 GC 下均通过系统 TLS 1.2、自签身份默认拒绝和显式信任对照。Mbed TLS 版本验证显式 CA、证书链、SNI、TLS 1.2 和 1.3。macOS arm64 另有 MSBuild 导出实跑。该检查限于本机 HTTP/1.1 回环，不覆盖外部 DNS、代理、HTTP/2、HTTP/3 和公网信任。
 
 ### iPhone 真机
 
@@ -118,11 +137,11 @@ macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS�
 
 [固定清单及复跑方法](../evaluation/ApplePal/README.md#官方用例对照)目前覆盖桌面 27 类、252 项用例以及移动目标 26 类、250 项用例。使用固定 .NET 源码的原始测试、SingleFileTestRunner 和试点的 xUnit 2.9.3 依赖，未还原完整 Arcade 构建环境。清单记录源文件和展开后测试名称的 SHA-256。执行时没有过滤单个测试或放宽断言。
 
-第二轮加入 9 个完整源文件，增加 196 项。其中文件名模式匹配 130 项、StreamWriter 刷新 5 项、DelegatingHandler 14 项、日本纪年加月 14 项、不变文化日历 2 项、等待句柄扩展 3 项、ReflectionTypeLoadException 2 项、算法名及 OID 22 项、带密钥哈希对象 4 项。macOS arm64 的 Release 程序在每种 GC 下通过 252 项，iOS 27.2、tvOS 27.2 arm64 模拟器进程在每种 GC 下各通过 250 项。六份原生 XML 与相同输入的 CoreCLR 基准逐项一致，均为零错误、零失败、零跳过。这些计数不代表全部 API 通过。另两份未纳入清单的 HTTP 内容测试依赖上游共享 HttpClientHandler 测试工具，在独立运行器中无法单独编译。
+第二轮加入 9 个完整源文件，增加 196 项。其中文件名模式匹配 130 项、StreamWriter 刷新 5 项、DelegatingHandler 14 项、日本纪年加月 14 项、不变文化日历 2 项、等待句柄扩展 3 项、ReflectionTypeLoadException 2 项、算法名及 OID 22 项、带密钥哈希对象 4 项。主矩阵中四个桌面目标每种 GC 各通过 252 项，七个模拟器目标每种 GC 各通过 250 项。22 份原生 XML 与各自输入的 CoreCLR 基准逐项一致，均为零错误、零失败、零跳过。合计 5,516 次执行，跨平台和 GC 重复的用例按执行次数计算。这些计数不代表全部 API 通过。另两份未纳入清单的 HTTP 内容测试依赖上游共享 HttpClientHandler 测试工具，在独立运行器中无法单独编译。
 
 用 `check_official.py --both-gcs` 可以复现双轮对照。脚本在同一目标上顺序执行，逐轮核实进程报告的收集器和 XML 中的每个用例。清单项数按一轮计算，多个目标和收集器复用了相同的用例。
 
-另用 [协议标识独立清单](../evaluation/ApplePal/README.md#协议标识的官方用例)对照 `SslApplicationProtocol` 的 26 项协议标识及 5 项复用的试点用例。macOS arm64 的 CoreCLR、原生全停顿和增量 GC 均通过 31 项，零错误、失败或跳过。四个同名的相等性测试各自计数，所需次数和完整名称列表摘要均固定。此组检查协议值的行为，不计作 TLS 握手。
+另用 [协议标识独立清单](../evaluation/ApplePal/README.md#协议标识的官方用例)对照 `SslApplicationProtocol` 的 26 项协议标识及 5 项复用的试点用例。macOS arm64 与 visionOS 27.3 arm64 模拟器原生进程在两种 GC 下均通过 31 项，与 macOS CoreCLR 逐项一致，零错误、失败或跳过。四个同名的相等性测试各自计数，所需次数和完整名称列表摘要均固定。此组检查协议值的行为，不计作 TLS 握手。
 
 ### 首轮基准与修复
 

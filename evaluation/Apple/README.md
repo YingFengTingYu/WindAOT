@@ -1,5 +1,7 @@
 # Apple 后端验证
 
+运行时和 BCL 的最新范围见 [Apple 能力矩阵](../../docs/APPLE-BCL.md)、[完整包验证记录](BclResults.json)及[旧 iOS 托管 BCL 测试](LEGACY.md#旧-ios-的托管-bcl-测试)。旧版目标的实机记录与本轮未签名构建分别列出。
+
 Mac Catalyst、tvOS、visionOS 与 watchOS 的 [13 个目标、原生宿主、Flipside 和复现步骤](EXPANDED.md)单独列出。下表保留既有的 macOS 和 iOS 记录。
 
 环境为 Apple Silicon、macOS 27.2、Xcode 27.3（27C47）、macOS 和 iOS SDK 27.3、.NET SDK 11.0.101 和 CMake 3.31.10。应用使用 C++11 和 WindAOT 自带 GC。下列记录区分 IL 分析、原生编译、最终链接及实际执行。使用 27.3 SDK 的 iOS 设备构建仅做本地未签名检查。历史 SDK 的[真机验证](LEGACY.md#ipad-mini-4-真机验证)另列。
