@@ -18,7 +18,7 @@ NUMERIC = ("FloatBoundaries", "FloatingFormats", "FloatingSpanFormats")
 REFLECTION = ("TypeSerializable", "TypeGenericVirtual")
 APP_CONTEXT = ("AppContextActivitySwitch", "AppContextRuntimeProperties")
 RUNTIME_CONTRACTS = ("TaskWaitAllArray", "UnmanagedCallbackReachability", "InheritedStreamMemberRef")
-COMPARE = (*NUMERIC, *REFLECTION, *APP_CONTEXT, *RUNTIME_CONTRACTS)
+COMPARE = (*NUMERIC, *REFLECTION, *APP_CONTEXT, *RUNTIME_CONTRACTS, "LegacyProviders")
 SMOKE = dict((p.split("/")[-1], p) for p in (
     "FrameworkStrings/Baseline", "Exceptions/Exceptions", "UnitTests/UnitTests",
     "Reflection/Reflection", "DynamicGenerics/DynamicGenerics",
@@ -35,7 +35,7 @@ NAMED_EXPORTS = {
                                       {"ReferencedAssembly2Method"}),
 }
 BCL = (
-    "LegacyStorage", "LegacyCrypto", "LegacyCipher", "LegacyCancellation", "LegacyImports",
+    "LegacyStorage", "LegacyCrypto", "LegacyCipher", "LegacyCancellation", "LegacyImports", "LegacyProviders",
     "GenericDispatch", "GenericReflectionCalls",
     "ExceptionEvents", "AtomicCounters", "AsyncWaits", "RegisteredWaits", "BlockingPool",
     "TaskContracts", "NamedMutexHandles", "WindowsPipes", "MappedFiles", "MappedFilePortable",

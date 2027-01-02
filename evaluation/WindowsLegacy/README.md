@@ -37,6 +37,12 @@ linked executable. All three probes require the full .NET 11 transcript.
 `LegacyImports` checks that
 application P/Invokes with the same entry point as a framework import
 remain bound to the requested module, even when XP lacks that entry point.
+On a sparse-capable volume, `LegacyStorage` checks both an unaligned view
+across the 4 GiB boundary and growth of a 17-byte file by a writable mapping.
+It checks the length before opening a view and reads the final byte after
+closing it. `LegacyProviders` round-trips a public X.500 name and checks
+System32-only lookup of Crypt32, Secur32, WinHTTP, User32 and Shell32
+exports against .NET 11.
 Each run uses a fresh runtime per globalization setting, shared only within
 that build. `results.json` records managed build, export, configuration, native
 compile, link, PE audit, executable hash and host exits independently.
@@ -90,6 +96,17 @@ produce a nonzero exit. An incomplete update or an API set with no file can
 leave a reference unresolved. The check covers the supplied images' static
 dependencies. Loading by name at runtime and actual OS behavior still need
 separate tests.
+
+To check late-bound framework SSPI names, compile the standalone probe
+in the x86 developer shell. Use 0x0502 and 5.02 for x64. Run the resulting
+executable on each test OS. The probe compares addresses with the exports
+of the system DLLs. It requires the 14 common entries, reports three
+version-dependent entries individually and verifies a missing name. It
+does not authenticate, send traffic or imply support for a TLS version.
+
+```powershell
+cl /nologo /EHsc /O1 /MT /D_WIN32_WINNT=0x0501 /DWINVER=0x0501 evaluation/WindowsLegacy/ProviderBindings.cpp /Fo:"$out/ProviderBindings.obj" /Fe:"$out/ProviderBindings.exe" /link /subsystem:console,5.01
+```
 
 ## Run on a guest
 

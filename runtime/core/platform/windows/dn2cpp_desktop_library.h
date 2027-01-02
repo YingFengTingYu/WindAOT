@@ -47,11 +47,30 @@ inline HMODULE load_library(LPCWSTR name, HANDLE file, DWORD flags)
 {
     HMODULE module = ::LoadLibraryExW(name, file, flags);
     if (!module && ::GetLastError() == ERROR_INVALID_PARAMETER && name && !file &&
-        flags == LOAD_LIBRARY_SEARCH_SYSTEM32 &&
-        (!_wcsicmp(name, L"ws2_32.dll") || !_wcsicmp(name, L"kernel32.dll") ||
-         !_wcsicmp(name, L"advapi32.dll") || !_wcsicmp(name, L"ntdll.dll")))
-        module = system_library(name);
+        flags == LOAD_LIBRARY_SEARCH_SYSTEM32)
+    {
+        static const wchar_t* const known[] = {
+            L"ws2_32.dll", L"kernel32.dll", L"advapi32.dll", L"ntdll.dll",
+            L"crypt32.dll", L"secur32.dll", L"sspicli.dll", L"bcrypt.dll",
+            L"ncrypt.dll", L"winhttp.dll", L"user32.dll", L"shell32.dll"
+        };
+        for (auto dll : known)
+            if (!_wcsicmp(name, dll)) return system_library(dll);
+    }
     return module;
 }
+
+#if _WIN32_WINNT < 0x0601
+// The desktop framework names the newer client DLL. Older systems
+// export the SSPI and LSA entry points directly from Secur32 instead.
+inline FARPROC sspi_address(const char* name)
+{
+    static HMODULE client = system_library(L"sspicli.dll");
+    if (client)
+        if (auto symbol = ::GetProcAddress(client, name)) return symbol;
+    static HMODULE legacy = system_library(L"secur32.dll");
+    return legacy ? ::GetProcAddress(legacy, name) : nullptr;
+}
+#endif
 }
 #endif

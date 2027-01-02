@@ -1496,12 +1496,22 @@ static void* resolve_pinvoke_import(const char* moduleName, const char* entryPoi
             return symbol;
 #endif
 #if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0601
-    // Restrict the NLS adapters to the framework's exact System32 imports.
+    // Restrict the adapters to the framework's exact System32 imports.
     // An application resolver and NativeLibrary.GetExport keep native semantics.
-    if (!handle && searchPathHasValue && searchPathValue == 0x800 && !spelling &&
-        !std::strcmp(assemblyName, "System.Private.CoreLib") && !std::strcmp(moduleName, "kernel32.dll"))
-        if (void* calendar = dn2cpp_win_calendar_import(entryPoint))
-            return calendar;
+    if (!handle && searchPathHasValue && searchPathValue == 0x800 && !spelling)
+    {
+        if (!std::strcmp(assemblyName, "System.Private.CoreLib") && !std::strcmp(moduleName, "kernel32.dll"))
+            if (void* calendar = dn2cpp_win_calendar_import(entryPoint))
+                return calendar;
+        if (!std::strcmp(moduleName, "sspicli.dll") &&
+            (!std::strcmp(assemblyName, "System.Net.Security") ||
+             !std::strcmp(assemblyName, "System.Security.Principal.Windows")))
+        {
+            if (auto symbol = dn2cpp_desktop::sspi_address(entryPoint))
+                return reinterpret_cast<void*>(symbol);
+            dn2cpp_throw_platform_not_supported("The requested SSPI or LSA function is unavailable on this Windows version");
+        }
+    }
 #endif
     if (handle == nullptr)
         handle = dn2cpp_native_library_load_name(moduleName, 1,
