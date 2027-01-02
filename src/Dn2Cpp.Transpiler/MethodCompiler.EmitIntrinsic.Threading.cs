@@ -11,7 +11,7 @@ internal sealed partial class MethodCompiler
         && sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }, { } mode]
         && (mode.Class?.FullName ?? mode.ExternalName) == "System.Threading.EventResetMode";
 
-    private static bool IsLinuxNamedEventConstructor(MethodSignature<TypeDesc> sig)
+    private static bool IsUnixNamedEventConstructor(MethodSignature<TypeDesc> sig)
     {
         var ps = sig.ParameterTypes;
         if (!sig.Header.IsInstance || sig.GenericParameterCount != 0 || !sig.ReturnType.IsVoid
@@ -21,15 +21,15 @@ internal sealed partial class MethodCompiler
             || ps[2].Primitive != PrimitiveTypeCode.String)
             return false;
         bool options = ps.Length >= 4 && (ps[3].Class?.FullName ?? ps[3].ExternalName) == "System.Threading.NamedWaitHandleOptions";
-        return ps.Length == 3 || (ps.Length == 4 && (options || ps[3].Kind == TypeKind.ByRef))
-            || (ps.Length == 5 && options && ps[4].Kind == TypeKind.ByRef);
+        bool created = ps[^1] is { Kind: TypeKind.ByRef, Element.Primitive: PrimitiveTypeCode.Boolean };
+        return ps.Length == 3 || (ps.Length == 4 && (options || created)) || (ps.Length == 5 && options && created);
     }
 
-    // Linux CoreLib accepts a null name, rejects all non-null names, and sets
+    // Unix CoreLib accepts a null name, rejects all non-null names, and sets
     // createdNew only after successful allocation. The options struct is unused.
-    private bool TryEmitLinuxNamedEventConstructor(MethodSignature<TypeDesc> sig, bool newobj)
+    private bool TryEmitUnixNamedEventConstructor(MethodSignature<TypeDesc> sig, bool newobj)
     {
-        if (!Comp.TargetsLinux || !IsLinuxNamedEventConstructor(sig)) return false;
+        if (!Comp.UsesUnixWaitSubsystem || !IsUnixNamedEventConstructor(sig)) return false;
         var ps = sig.ParameterTypes;
         var args = new StackEntry[ps.Length];
         for (int i = ps.Length - 1; i >= 0; --i) args[i] = Pop();
@@ -53,6 +53,34 @@ internal sealed partial class MethodCompiler
             Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_event_new_linux_named({initial}, {mode}, {named}, {created})");
         else
             Emit($"dn2cpp_event_init_linux_named((Dn2CppObject*)({receiver!.Expr}), {initial}, {mode}, {named}, {created});");
+        return true;
+    }
+
+    // EventWaitHandle.Unix.cs rejects every OpenExistingWorker call, including
+    // TryOpenExisting and null names. Evaluate all arguments and leave out slots alone.
+    private bool TryEmitUnixEventOpen(MethodSignature<TypeDesc> sig, bool tryOpen)
+    {
+        var ps = sig.ParameterTypes;
+        int count = ps.Length - (tryOpen ? 1 : 0);
+        if (sig.Header.IsInstance || sig.GenericParameterCount != 0 || count is not (1 or 2)
+            || !ps[0].IsString || count == 2 &&
+                (ps[1].Class?.FullName ?? ps[1].ExternalName) != "System.Threading.NamedWaitHandleOptions")
+            return false;
+        var result = sig.ReturnType;
+        if (tryOpen)
+        {
+            if (result.Primitive != PrimitiveTypeCode.Boolean || ps[^1] is not { Kind: TypeKind.ByRef, Element: { } handle })
+                return false;
+            result = handle;
+        }
+        if ((result.Class?.FullName ?? result.ExternalName) != "System.Threading.EventWaitHandle") return false;
+
+        var args = new StackEntry[ps.Length];
+        for (int i = args.Length - 1; i >= 0; i--) args[i] = Pop();
+        foreach (var arg in args) Emit($"(void)({arg.Expr});");
+        Emit("dn2cpp_throw_sr0(&dn2cpp_platform_not_supported_exception_type, DN2CPP_SR_NAMED_SYNC_PRIMITIVES);");
+        if (tryOpen) Push(StackKind.I4, "int32_t", "0");
+        else Push(StackKind.Ref, "Dn2CppObject*", "nullptr");
         return true;
     }
 
@@ -481,8 +509,10 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_thread_set_name({Cast(th, "Dn2CppThread*")}, {Cast(n, "Dn2CppString*")});");
                 return true;
             }
-            case ("System.Threading.EventWaitHandle", ".ctor") when Comp.TargetsLinux && IsLinuxNamedEventConstructor(sig):
-                return TryEmitLinuxNamedEventConstructor(sig, false);
+            case ("System.Threading.EventWaitHandle", "OpenExisting" or "TryOpenExisting") when Comp.UsesUnixWaitSubsystem:
+                return TryEmitUnixEventOpen(sig, name == "TryOpenExisting");
+            case ("System.Threading.EventWaitHandle", ".ctor") when Comp.UsesUnixWaitSubsystem && IsUnixNamedEventConstructor(sig):
+                return TryEmitUnixNamedEventConstructor(sig, false);
             case ("System.Threading.EventWaitHandle", ".ctor") when IsUnnamedEventConstructor(sig):
             {
                 var mode = Pop();

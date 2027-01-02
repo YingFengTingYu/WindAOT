@@ -108,3 +108,16 @@ Mac Catalyst arm64 运行 56 项通过。iOS 27.2 arm64 模拟器进程运行同
 | 旧系统与公共代码 | macOS 10.9 部署、10.13 SDK 的 i386 和 x86_64 用精简 I/O PAL 链接编码与异常测试，后者在 Rosetta 上两种 GC 均通过。Windows x64、Linux x64 和 Android arm64 的相同 IL 在官方包上完成 C++ 导出，核对保留原有 File 路径，未在这三个系统运行 |
 
 未申请额外文件权限，未验证跨应用容器、iCloud 或文件提供器。旧 SDK 的精简包需要 `--with-io`。
+
+## 线程、事件和同步
+
+Unix 的 `EventWaitHandle` 带名称构造重载在 Apple 目标上曾无法导出。现复用 Linux 与 Apple 共有的等待实现。名称为 null 时建立本地事件，成功后才填写 `createdNew`。先校验复位模式，再拒绝包括空串在内的非空引用名称。两种 `OpenExisting` 和两种 `TryOpenExisting` 与 CoreLib 的 Unix 实现一致，求值实参后抛出平台不支持异常，保留传入的输出槽。
+
+| 环境 | 结果 |
+| --- | --- |
+| macOS arm64 | [构造重载](../evaluation/BclTests/LinuxNamedEventOverloads) 的 10 组输出、四种打开方法、ThreadIds、ThreadLocalValues、UnixWaitHandles 的本地检查均与 CoreCLR 一致 |
+| macOS arm64 和 x64 | [同步用例](../evaluation/ApplePal/Synchronization.cs) 验证派生事件、自动与手动复位、WaitAny、WaitAll、输出槽、SemaphoreSlim、Monitor、ThreadLocal。arm64 两种 GC 各启动 30 次通过，x64 关闭 ILDiet 在 Rosetta 下通过 |
+| watchOS 27.3 arm64 模拟器 | 安装应用中上述同步用例与线程优先级、GC 栈根检查在两种 GC 下均通过 |
+| macOS arm64 命名互斥锁 | 使用 [UnixWaitHandles](../evaluation/UnixWaitHandles) 和 [named_waits](../evaluation/check_linux.py) 在两种 GC 下检查 WindAOT 与 CoreCLR 互换持有者和竞争者的全部四种组合，竞争超时、递归打开和释放后复用均通过。未验证沙箱间共享 |
+
+公共路径另与分支起点 `71c73705` 构建的独立工具比较。固定同一份应用 IL、官方包和内置依赖 DLL 后，Windows x64 的 LegacyEvents、Linux x64 的 LinuxNamedEventOverloads 以及 Windows x64、Linux x64、Android arm64 的文件编码程序，均产生逐字节相同的 `generated` 目录。Windows 桌面把 Linux 专项程序的带选项重载当成不支持的构造，两版均拒绝导出。上述对照未在其他操作系统运行。

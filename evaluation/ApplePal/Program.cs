@@ -257,6 +257,7 @@ internal static partial class Program
             Platform();
             ConsoleCapabilities();
             Runtime();
+            Synchronization();
             Files();
             FileContents();
             if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsMacCatalyst())

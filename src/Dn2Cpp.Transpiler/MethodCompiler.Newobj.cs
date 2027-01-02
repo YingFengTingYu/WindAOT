@@ -1404,7 +1404,7 @@ internal sealed partial class MethodCompiler
             return;
         if (NewobjTypeName(handle) == "System.Threading.EventWaitHandle"
             && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition
-            && TryEmitLinuxNamedEventConstructor(DecodeCtorSignature(handle), true))
+            && TryEmitUnixNamedEventConstructor(DecodeCtorSignature(handle), true))
             return;
         if (NewobjTypeName(handle) == "System.Threading.EventWaitHandle"
             && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition
