@@ -9637,11 +9637,26 @@ internal sealed partial class CppEmitter
         // InOrderTreeWalk via an ldftn of an external method). Output is byte-identical —
         // same last-write-wins dedupe, then the Ordinal-ascending OrderBy below.
         var decls = new Dictionary<string, string>(StringComparer.Ordinal);
+        bool hasSwiftCrypto = false;
         foreach (var m in _c.PInvokeCalls)
         {
             var pinv = m.PInvoke!;
             var (ret, ps) = pinv.NativeSignature(m.Signature);
             string alias = pinv.CppAlias(m.Signature);
+            if (_c.TargetsApple && IsApplePrimitiveImport(m, pinv))
+            {
+                if (IsSwiftCryptoImport(m, pinv))
+                {
+                    hasSwiftCrypto = true;
+                    decls[alias] = EmitAppleSwiftCryptoImport(m, pinv, alias, ret, ps);
+                    continue;
+                }
+                if (AppleHmacCompletion(m, pinv, alias, ret, ps) is { } hmac)
+                {
+                    decls[alias] = hmac;
+                    continue;
+                }
+            }
             if (_c.IsDesktopFrameworkImport(m, pinv) &&
                 DesktopImportFloor(m.Module.AssemblyName, pinv, ret, ps) is { } floor)
             {
@@ -9669,6 +9684,7 @@ internal sealed partial class CppEmitter
                     : EmitPInvokeDecl(pinv, alias, ret, ps);
         }
         sb.AppendLine("// ---- P/Invoke native entry points ----");
+        if (hasSwiftCrypto) sb.AppendLine(AppleSwiftCryptoPreamble);
         foreach (var kv in decls.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             sb.AppendLine(kv.Value);
         sb.AppendLine();

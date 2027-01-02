@@ -61,4 +61,17 @@ macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS�
 
 iOS 模拟器首次导出在 xUnit 的控制台颜色设置处停止。现在根据 .NET 11 签名程序集中的 `NSLogStream` 识别移动控制台，保留标准输出与错误输出，颜色、清屏、按键等交给目标 `ConsolePal` 处理。重定向查询和 `KeyAvailable` 与目标包内联的返回值一致，均为 false。Mac Catalyst arm64 原生应用在两种 GC 下验证了查询、预期的平台异常及直接和委托两种调用。
 
-Mac Catalyst arm64 运行 56 项通过。iOS 27.2 arm64 模拟器进程运行同一份桌面用例时，54 项通过，`ErrorEventArgs_ctor`、`ErrorEventArgs_ctor_Null` 两项抛出 `PlatformNotSupportedException`。锁定版本的 `System.IO.FileSystem.Watcher` 在移动端提供不支持该平台的占位程序集，上游测试工程仅面向含 macOS 和 Mac Catalyst 在内的桌面目标。按项目适用范围重新生成 54 项清单后，iOS 模拟器与 CoreCLR 的结果完全一致。桌面集合在 iOS 上的两项失败不计作通过。
+Mac Catalyst arm64 运行 56 项通过。iOS 27.2 arm64 模拟器进程运行同一份桌面用例时，54 项通过，`ErrorEventArgs_ctor`、`ErrorEventArgs_ctor_Null` 两项抛出 `PlatformNotSupportedException`。锁定版本的 `System.IO.FileSystem.Watcher` 在移动端提供不支持该平台的占位程序集，上游测试工程仅面向含 macOS 和 Mac Catalyst 在内的桌面目标。按项目适用范围重新生成 54 项清单后，iOS 27.2、tvOS 27.2、watchOS 27.3、visionOS 27.3 的 arm64 模拟器进程与 CoreCLR 的结果完全一致。桌面集合在 iOS 上的两项失败不计作通过。
+
+## 平台密码运算
+
+锁定的 .NET 11 Apple 加密归档同时包含 C 和 Swift 入口。旧代码把 Swift 的可抛错函数当作普通 C 函数，macOS arm64 的 AES-GCM 和 ChaCha20-Poly1305 加密均触发进程异常，AES 密钥包装也失败。现依据框架程序集、模块、调用约定标记和参数形状选择 Swift 声明，使用 Clang 的 [Swift 调用约定和错误参数](https://clang.llvm.org/docs/AttributeReference.html#swift-error-result) 传递上下文和错误。解密错误由系统分类，原版托管代码清空目标并报告异常。密钥包装与加密只检查是否出错。两条路径均释放原生错误对象。另将 HMAC 快照和结束操作对齐到 `pal_hmac.h` 的双参数 ABI。上述处理仅用于框架的 Apple 密码导入，未实现任意用户 Swift P/Invoke。
+
+| 能力 | 本轮结果 | 限制 |
+| --- | --- | --- |
+| SHA-256、HMAC-SHA256、PBKDF2、HKDF | 已知答案、摘要和 HMAC 的快照、克隆与重置通过。短目标写入失败且不消耗状态 | 不由此推断其他算法或任意大小均通过 |
+| AES-GCM、ChaCha20-Poly1305 | 已知答案、空载荷、附加数据、标签和附加数据错误、清空失败输出和恢复通过 | Apple GCM 的标签限 16 字节。该包 `AesCcm.IsSupported` 为 false，创建实例抛出平台不支持异常 |
+| AES-KW、KWP、CBC、ECB、CFB8、CFB128 | macOS arm64 的 [AesProbe](../evaluation/PortableTLS/Aes) 中 `kw`、`classic`、`chacha` 与 CoreCLR 输出一致 | 通用 `gcm` 用例后半使用 12 字节标签，两端均拒绝。通用 `ccm` 依赖可用的 CCM，两端均在能力断言处失败。ApplePal 另测上述约束 |
+| RSA、ECDSA、ECDH | macOS arm64 的 [PublicKeyProbe](../evaluation/PortableTLS/PublicKey) 40 项、[EcProbe](../evaluation/PortableTLS/Ec) 36 项均与 CoreCLR 一致。两端轮换生成和消费临时身份，RSA 与 EC 每方向各通过三项 | 仅软件密钥。未测 Secure Enclave、应用组授权或不可导出钥匙串项 |
+
+初轮独立密码程序在 macOS arm64（含关闭 ILDiet）、macOS x64（Rosetta）、Mac Catalyst arm64、iOS 和 watchOS arm64 模拟器进程上都通过了四组检查。watchOS arm64_32 完成链接，未在手表上运行。完整的 [ApplePal 密码回归](../evaluation/ApplePal/Primitives.cs) 加入了克隆、错误附加数据、恢复和平台限制检查。各次应用运行结果另列。

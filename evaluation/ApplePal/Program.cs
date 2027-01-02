@@ -80,8 +80,10 @@ internal static partial class Program
         Unsupported(() => Console.BackgroundColor = ConsoleColor.Black, "set background");
         Unsupported(Console.ResetColor, "reset color");
         Unsupported(Console.Clear, "clear console");
+#pragma warning disable CA1416 // Exercise the unsupported Windows-only properties on Apple.
         Unsupported(() => _ = Console.CapsLock, "caps lock");
         Unsupported(() => _ = Console.NumberLock, "number lock");
+#pragma warning restore CA1416
         Unsupported(() => _ = Console.ReadKey(true), "read key");
         Console.WriteLine("PASS Apple mobile console capabilities");
     }
@@ -254,6 +256,7 @@ internal static partial class Program
             Runtime();
             Files();
             Cultures();
+            Primitives();
             Transport(args.Contains("--mbedtls"));
             Console.WriteLine("PASS Apple PAL");
             return 0;
