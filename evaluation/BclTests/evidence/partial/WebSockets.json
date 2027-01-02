@@ -1,0 +1,111 @@
+{
+  "project": "src/libraries/System.Net.WebSockets/tests/System.Net.WebSockets.Tests.csproj",
+  "assembly": "System.Net.WebSockets.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_differences",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 8.82,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 12.89,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 1,
+      "elapsed": 24.48,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 95.14,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 1,
+      "elapsed": 2.27,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "configure-shared-runtime-1": {
+      "exit": 1,
+      "elapsed": 0.42,
+      "log": "configure-shared-runtime-1.log"
+    },
+    "configure-shared-runtime-2": {
+      "exit": 1,
+      "elapsed": 0.47,
+      "log": "configure-shared-runtime-2.log"
+    },
+    "configure-shared-runtime-3": {
+      "exit": 1,
+      "elapsed": 0.52,
+      "log": "configure-shared-runtime-3.log"
+    },
+    "configure-shared-runtime-4": {
+      "exit": 1,
+      "elapsed": 0.38,
+      "log": "configure-shared-runtime-4.log"
+    },
+    "configure": {
+      "exit": 0,
+      "elapsed": 21.71,
+      "log": "configure.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 431.76,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 1,
+      "elapsed": 14.19,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "b28a201bf393c0bd0cf98a9c27abdfaa9f70e472f2b284b5966dc067e0df63d1",
+  "input_path": "official-runtime/artifacts/bin/System.Net.WebSockets.Tests/Release/net11.0/publish/System.Net.WebSockets.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "1eab516a935edd115019c9a35928ef58763637c369bb69bf4e8da4110cdbb423",
+  "method_multiplicity_status_match": false,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "scope": "Native 324 pass, 6 external DNS failures identical to CoreCLR. 286 tests missing on native discovery from two classes inheriting StreamConformanceTests. Full suite not passed; follow-up may target only local inherited cases without rerunning external-network tests.",
+  "counts": {
+    "reference": {
+      "total": 616,
+      "passed": 610,
+      "failed": 6,
+      "skipped": 0
+    },
+    "native": {
+      "total": 330,
+      "passed": 324,
+      "failed": 6,
+      "skipped": 0
+    }
+  },
+  "missing_by_method_and_status": 286,
+  "extra_by_method_and_status": 0,
+  "external_failure_identity_match": true,
+  "xml": {
+    "reference": {
+      "sha256": "c2a55e2fde254eea2b6155150dad191a7fd5bc392e23054fed7434085c066e81",
+      "gzip_sha256": "a065faf31f39e1f324bc207543bdc2b4184f036cbe1dae961c6743ae0407adc3"
+    },
+    "native": {
+      "sha256": "ce6e9dc790ea639559cac4fe78e8933e9c1692506f269352cbc8dee2d1c65ad2",
+      "gzip_sha256": "439160174dc04a830747b55daf46523336c3096567ab5068de3f6ba218821595"
+    }
+  }
+}
