@@ -49,8 +49,23 @@ On a sparse-capable volume, `LegacyStorage` checks both an unaligned view
 across the 4 GiB boundary and growth of a 17-byte file by a writable mapping.
 It checks the length before opening a view and reads the final byte after
 closing it. `LegacyProviders` round-trips a public X.500 name and checks
-System32-only lookup of Crypt32, Secur32, WinHTTP, User32 and Shell32
-exports against .NET 11.
+System32-only lookup of Crypt32, Secur32, WinHTTP, User32, Shell32,
+Version, Mswsock, OleAut32, Httpapi, Dnsapi and XoleHlp exports against
+.NET 11. The fallback uses absolute paths for recognized system modules
+on Windows versions that reject the System32 search flag.
+
+`LegacyShell` checks the Windows, profile, desktop and app data paths,
+reads a real version resource from Kernel32, and checks an empty file.
+For CoreLib's exact System32 lookup on XP the adapter maps filesystem
+known folders to their CSIDLs and uses
+[SHGetFolderPathW](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetfolderpathw)
+with its MAX_PATH limit. Virtual folders have no directory. For
+System.Diagnostics.FileVersionInfo, the localized size and combined
+version queries use the file's original resource through
+[GetFileVersionInfoW](https://learn.microsoft.com/en-us/windows/win32/api/winver/nf-winver-getfileversioninfow).
+The adapters prefer the newer exports when present. Application-defined
+imports, explicit library resolvers and NativeLibrary.GetExport retain
+their existing behavior.
 The [Win32 audit tools](Audit/README.md) cover the framework metadata,
 archive members and reference export tables beyond the linked probes.
 

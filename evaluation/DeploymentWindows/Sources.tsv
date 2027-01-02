@@ -415,7 +415,13 @@ ole32.dll	CoTaskMemFree	5.1	https://learn.microsoft.com/en-us/windows/win32/api/
 ole32.dll	CoTaskMemRealloc	5.1	https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cotaskmemrealloc
 ole32.dll	CoUninitialize	5.1	https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-couninitialize
 ole32.dll	CoWaitForMultipleHandles	5.1	https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cowaitformultiplehandles
+shell32.dll	SHGetFolderPathW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetfolderpathw
+shell32.dll	SHGetKnownFolderPath	6.0	https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetknownfolderpath
 user32.dll	MessageBoxA	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messageboxa
+version.dll	GetFileVersionInfoExW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winver/nf-winver-getfileversioninfoexw
+version.dll	GetFileVersionInfoSizeExW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winver/nf-winver-getfileversioninfosizeexw
+version.dll	GetFileVersionInfoSizeW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winver/nf-winver-getfileversioninfosizew
+version.dll	GetFileVersionInfoW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winver/nf-winver-getfileversioninfow
 ws2_32.dll	FreeAddrInfoExW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-freeaddrinfoexw
 ws2_32.dll	FreeAddrInfoW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-freeaddrinfow
 ws2_32.dll	GetAddrInfoExCancel	6.2	https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfoexcancel

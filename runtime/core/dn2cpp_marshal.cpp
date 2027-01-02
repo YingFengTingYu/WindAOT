@@ -1505,6 +1505,8 @@ static void* resolve_pinvoke_import(const char* moduleName, const char* entryPoi
             if (void* calendar = dn2cpp_win_calendar_import(entryPoint))
                 return calendar;
 #ifdef DN2CPP_WIN32_XP
+        if (void* symbol = dn2cpp_xp::shell_import(assemblyName, moduleName, entryPoint))
+            return symbol;
         if (!std::strcmp(assemblyName, "System.Private.CoreLib") && !std::strcmp(moduleName, "crypt32.dll"))
             if (void* memory = dn2cpp_xp::memory_import(entryPoint))
                 return memory;

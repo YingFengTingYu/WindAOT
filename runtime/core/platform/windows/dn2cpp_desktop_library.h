@@ -53,7 +53,9 @@ inline HMODULE load_library(LPCWSTR name, HANDLE file, DWORD flags)
         static const wchar_t* const known[] = {
             L"ws2_32.dll", L"kernel32.dll", L"advapi32.dll", L"ntdll.dll",
             L"crypt32.dll", L"secur32.dll", L"sspicli.dll", L"bcrypt.dll",
-            L"ncrypt.dll", L"winhttp.dll", L"user32.dll", L"shell32.dll"
+            L"ncrypt.dll", L"winhttp.dll", L"user32.dll", L"shell32.dll",
+            L"version.dll", L"mswsock.dll", L"oleaut32.dll", L"httpapi.dll",
+            L"normaliz.dll", L"websocket.dll", L"dnsapi.dll", L"xolehlp.dll"
         };
         for (auto dll : known)
             if (!_wcsicmp(name, dll)) return system_library(dll);

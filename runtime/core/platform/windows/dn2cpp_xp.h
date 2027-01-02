@@ -9,6 +9,7 @@
 
 namespace dn2cpp_xp
 {
+void* shell_import(const char* assembly, const char* module, const char* entry);
 using StartIo = BOOL (*)(void*);
 BOOL issue_io(HANDLE file, OVERLAPPED* operation, StartIo start, void* parameters);
 template<class Start> BOOL issue_io(HANDLE file, OVERLAPPED* operation, Start start)

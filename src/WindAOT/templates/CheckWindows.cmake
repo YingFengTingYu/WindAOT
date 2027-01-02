@@ -250,7 +250,11 @@ minimum(ntdll.dll 5.1 RtlInitUnicodeString RtlNtStatusToDosError)
 minimum(ole32.dll 5.1 CoCreateGuid CoInitializeEx CoTaskMemAlloc CoTaskMemFree CoTaskMemRealloc CoUninitialize
     CoWaitForMultipleHandles)
 minimum(ole32.dll 6.1 CoGetApartmentType)
+minimum(shell32.dll 5.1 SHGetFolderPathW)
+minimum(shell32.dll 6.0 SHGetKnownFolderPath)
 minimum(user32.dll 5.1 MessageBoxA)
+minimum(version.dll 5.1 GetFileVersionInfoSizeW GetFileVersionInfoW)
+minimum(version.dll 6.0 GetFileVersionInfoExW GetFileVersionInfoSizeExW)
 # These are PE export floors. XP SP3 x86 and XP SP2 x64 have the
 # synchronous W exports but no GetAddrInfoExW entry in Ws2_32.dll.
 minimum(ws2_32.dll 5.1 FreeAddrInfoW GetAddrInfoW GetNameInfoW WSAConnect WSAEventSelect
