@@ -36,6 +36,17 @@ extern "C" int32_t WINAPI dn2cpp_win_K32EnumProcesses(void* ids, int32_t bytes, 
     return FALSE;
 }
 
+// CoreLib reads the current working set through the K32 name added in
+// Windows 7. Psapi exposes the same counters and byte count on XP/Vista.
+extern "C" int32_t WINAPI dn2cpp_win_K32GetProcessMemoryInfo(intptr_t process, void* counters, uint32_t size)
+{
+    using Query = BOOL (WINAPI*)(HANDLE, void*, DWORD);
+    DN2CPP_LOCAL_STATIC(auto, query, psapi<Query>("GetProcessMemoryInfo"));
+    if (query) return query(reinterpret_cast<HANDLE>(process), counters, size);
+    ::SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
 extern "C" int32_t WINAPI dn2cpp_win_QueryUnbiasedInterruptTime(void* time)
 {
     using Query = BOOL (WINAPI*)(void*);

@@ -151,8 +151,9 @@ expect(legacy.exe x64 5.2 fail "direct kernel32.dll!CreateMutexExW requires Wind
     "direct kernel32.dll!EnumCalendarInfoExEx requires Windows 6.0"
     "direct kernel32.dll!CreateThreadpoolWork requires Windows 6.0")
 expect(legacy.exe x64 6.0 fail "direct kernel32.dll!ResolveLocaleName requires Windows 6.1"
+    "direct kernel32.dll!K32GetProcessMemoryInfo requires Windows 6.1"
     "direct ole32.dll!CoGetApartmentType requires Windows 6.1")
-expect(legacy.exe x64 6.1 pass "direct 11, delay 0, unverified 0")
+expect(legacy.exe x64 6.1 pass "direct 12, delay 0, unverified 0")
 
 link_probe(xp XP_IMPORTS /NODEFAULTLIB /ENTRY:main /OSVERSION:5.2
     kernel32.lib ole32.lib advapi32.lib ws2_32.lib)

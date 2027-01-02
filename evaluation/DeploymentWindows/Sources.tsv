@@ -285,6 +285,7 @@ kernel32.dll	IsValidCodePage	5.1	https://learn.microsoft.com/en-us/windows/win32
 kernel32.dll	IsValidLocale	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-isvalidlocale
 kernel32.dll	IsWow64Process	5.1	https://learn.microsoft.com/en-us/windows/win32/api/wow64apiset/nf-wow64apiset-iswow64process
 kernel32.dll	K32EnumProcesses	6.1	https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-enumprocesses
+kernel32.dll	K32GetProcessMemoryInfo	6.1	https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo
 kernel32.dll	LCIDToLocaleName	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-lcidtolocalename
 kernel32.dll	LCMapStringEx	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-lcmapstringex
 kernel32.dll	LCMapStringW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-lcmapstringw

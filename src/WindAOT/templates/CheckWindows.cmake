@@ -237,7 +237,7 @@ minimum(kernel32.dll 6.0 AcquireSRWLockExclusive CancelIoEx CancelSynchronousIo 
     WaitForThreadpoolTimerCallbacks WaitForThreadpoolWaitCallbacks WaitForThreadpoolWorkCallbacks
     WakeAllConditionVariable WakeConditionVariable)
 minimum(kernel32.dll 6.1 GetCurrentProcessorNumberEx GetEnabledXStateFeatures
-    GetLogicalProcessorInformationEx K32EnumProcesses QueryUnbiasedInterruptTime ResolveLocaleName
+    GetLogicalProcessorInformationEx K32EnumProcesses K32GetProcessMemoryInfo QueryUnbiasedInterruptTime ResolveLocaleName
     SetThreadErrorMode TryAcquireSRWLockExclusive TryAcquireSRWLockShared)
 minimum(kernel32.dll 6.2 AddDllDirectory CreateFile2 GetCurrentThreadStackLimits
     GetOverlappedResultEx GetProcessInformation GetSystemTimePreciseAsFileTime RemoveDllDirectory

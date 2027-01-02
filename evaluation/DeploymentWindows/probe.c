@@ -8,6 +8,9 @@
 #endif
 #include <windows.h>
 #include <bcrypt.h>
+#ifdef LEGACY_IMPORTS
+#include <psapi.h>
+#endif
 
 #ifdef PRIVATE_IMPORTS
 __declspec(dllimport) void ByOrdinal(void);
@@ -36,6 +39,7 @@ int main(void)
     target = (FARPROC)CoGetApartmentType;
     target = (FARPROC)CreateThreadpoolWork;
     target = (FARPROC)GetLogicalProcessorInformation;
+    target = (FARPROC)K32GetProcessMemoryInfo;
 #elif defined(XP_IMPORTS)
     FARPROC volatile target = (FARPROC)GetAddrInfoW;
     target = (FARPROC)FreeAddrInfoW;

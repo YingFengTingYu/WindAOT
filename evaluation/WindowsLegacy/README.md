@@ -51,6 +51,9 @@ It checks the length before opening a view and reads the final byte after
 closing it. `LegacyProviders` round-trips a public X.500 name and checks
 System32-only lookup of Crypt32, Secur32, WinHTTP, User32 and Shell32
 exports against .NET 11.
+`LegacyHandles` checks that `Environment.WorkingSet` reports a positive,
+page-aligned size. The XP and Vista targets use the original Psapi entry
+point. A direct Kernel32 import of the K32 name requires Windows 7.
 `LegacyProtectedMemory` appends, edits, copies and clears a `SecureString`
 with public sample text across multiple protection blocks. It compares the
 unmarshalled result with the expected text and checks the original copy.

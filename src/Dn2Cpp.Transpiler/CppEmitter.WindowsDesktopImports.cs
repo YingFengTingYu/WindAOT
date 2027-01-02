@@ -141,6 +141,7 @@ internal sealed partial class CppEmitter
             return "0x0602";
         if (pinv.EntryPoint == "SetThreadErrorMode" && ret == "int32_t" && ps is ["uint32_t", "void*"] ||
             pinv.EntryPoint == "K32EnumProcesses" && ret == "int32_t" && ps is ["void*", "int32_t", "void*"] ||
+            pinv.EntryPoint == "K32GetProcessMemoryInfo" && ret == "int32_t" && ps is ["intptr_t", "void*", "uint32_t"] ||
             pinv.EntryPoint == "QueryUnbiasedInterruptTime" && ret == "int32_t" && ps is ["void*"] ||
             pinv.EntryPoint == "FindFirstFileExW" && ret == "intptr_t" &&
             ps is ["void*", "uint32_t", "void*", "uint32_t", "intptr_t", "int32_t"])
