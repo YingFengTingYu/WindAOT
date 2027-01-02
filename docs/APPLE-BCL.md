@@ -21,6 +21,32 @@
 | [反射](#反射与裁剪) | 特性、委托、闭合泛型、按引用写回、异常和两种发现策略 | AOT 依赖保留的元数据与可达实例化 |  | 任意动态泛型组合 |
 | [Legacy](#精简-io-pal) | macOS 10.9 目标的 x64 产物在当前 Mac 的 Rosetta 上抽测 | 精简包没有完整全球化、GSS 和 Apple 加密 PAL | 需要匹配的 SDK、C++ 库和链接器。历史切片只按实际检查范围记录 | 本轮未在历史系统上启动应用 |
 
+## 自带 BCL 的静态导入
+
+[清点工具](../evaluation/RuntimePacks/AppleImports.cs)按 RID 解析实际使用的共享层和 CoreLib，读取 181 个程序集的 P/Invoke 元数据。它按库名和入口去重，核对对应静态库中各 Mach-O 成员定义的符号。结果如下，分子为匹配项，分母为声明项。横线表示该平台的程序集没有相应声明。
+
+| .NET 11.0.1 的包与架构 | System.Native | 全球化 | Net.Security | Apple 密码 |
+| --- | ---: | ---: | ---: | ---: |
+| macOS arm64、x64，锁定的微软 PAL | 229/229 | 37/37 | 22/22 | 131/131 |
+| Mac Catalyst arm64、x64，微软 PAL | 209/209 | 55/55 | 22/22 | 116/116 |
+| iOS arm64 和两种模拟器，微软 PAL | 204/204 | 55/55 | 22/22 | 116/116 |
+| tvOS arm64 和两种模拟器，微软 PAL | 204/204 | 55/55 | — | 116/116 |
+| watchOS arm64、arm64_32 和两种 64 位模拟器，自建完整包 | 204/204 | 55/55 | — | 116/116 |
+| visionOS arm64 设备和模拟器，原有自建完整包 | 204/204 | 55/55 | 21/22 | 116/116 |
+
+原有 macOS 12 和 Mac Catalyst 13.1 / 14 自建完整包也只有 21/22 个 GSS 导入可匹配。缺少的是 `NetSecurityNative_GetNameAttribute`，声明来自 System.Net.Security。它用于查询 GSS 名称属性，独立于证书链与 TLS。只含托管程序集的 RID 须另外提供对应的归档。
+
+[精简 I/O 包](#精简-io-pal)只检查 System.Native 时，macOS 10.9 匹配 226/229，缺少 `MkDirAt`、`OpenAt`、`UnlinkAt`。iOS 7、tvOS 9、watchOS 2 设备各有 191/204，缺 13 项接口枚举和网络统计。后两者的 Intel 模拟器各有 204/204。iOS 4 ARMv6 只有 132/204，未提供 Socket。上述精简包均没有独立全球化、GSS 或 Apple 密码归档。
+
+复测时传入一个源码包或外部包的根目录。报告包含包和归档摘要、最低版本、缺失入口及其声明程序集。
+
+```sh
+dotnet build evaluation/RuntimePacks -c Release -m:1 -o artifacts/pack-audit
+dotnet artifacts/pack-audit/RuntimePacks.dll --apple-imports "$PACK" > artifacts/apple-imports.json
+```
+
+计数不包括 Apple 系统框架、压缩库或 minipal 的内部依赖。裁剪和内建实现会移除一部分声明，生成器也会为运行时额外引入入口。针对实际应用需继续检查导出目录中的 `generated/apple-pal-imports.txt`，并通过[导出时校验](../src/WindAOT/Targets/AppleRuntimePack.cs)、链接和运行。符号存在不能说明 ABI、系统权限或调用语义符合预期。
+
 ## 证书、密钥与 TLS
 
 | 能力 | 实现 | 限制 |

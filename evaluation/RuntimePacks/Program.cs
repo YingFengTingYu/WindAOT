@@ -122,6 +122,12 @@ if (args is ["--apple", var appleRoot])
     return;
 }
 
+if (args is ["--apple-imports", var importRoot])
+{
+    AppleImports.Report(Path.GetFullPath(importRoot));
+    return;
+}
+
 if (args is ["--apple-objects"])
 {
     // Exercise LC_BUILD_VERSION and legacy LC_VERSION_MIN_* records with actual compiler output.
