@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants Condition="'$(MappingTarget)' == 'App' or '$(MappingTarget)' == 'Phone'">$(DefineConstants);PACKAGED</DefineConstants>
+    <DefineConstants Condition="'$(MappingTarget)' == 'Phone'">$(DefineConstants);PHONE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MappingTarget)' == 'App' or '$(MappingTarget)' == 'Phone'">
+    <ProjectReference Include="../../../src/WindAOT.Windows/WindAOT.Windows.csproj" />
+  </ItemGroup>
+</Project>

@@ -3,7 +3,7 @@
 // Mirrors platform/posix/dn2cpp_mmap_posix.cpp's contract (see the struct comments in
 // dn2cpp_core.h), except where Windows .NET itself differs from Unix .NET, and uses
 // Win32 + Microsoft CRT calls instead of POSIX mmap:
-// CreateFromFile opens the file via the CRT (`_open`, tracked as the same int32_t
+// CreateFromFile opens the file via the CRT (`_wsopen_s`, tracked as the same int32_t
 // fd the cross-platform Dn2CppMappedFile carries) and sizes it via `_filelengthi64`/
 // `_chsize_s`; CreateViewAccessor maps a (allocation-granularity-aligned) range via
 // CreateFileMapping + MapViewOfFile; Flush maps to FlushViewOfFile; Dispose maps to
@@ -28,23 +28,12 @@
 
 #include <windows.h>
 
-#include <string>   // managed path strings as NUL-terminated UTF-8 std::string
-#include <cerrno>   // EACCES from _sopen_s
+#include <string>
+#include <cerrno>
 #include <fcntl.h>  // _O_RDONLY / _O_RDWR / _O_CREAT / _O_BINARY
-#include <io.h>     // _sopen_s / _close / _chsize_s / _filelengthi64 / _get_osfhandle
+#include <io.h>     // _wsopen_s / _close / _chsize_s / _filelengthi64 / _get_osfhandle
 #include <share.h>  // _SH_DENYNO
 #include <sys/stat.h> // _S_IREAD / _S_IWRITE
-
-// A managed path string as a NUL-terminated UTF-8 std::string (file-local; mirrors
-// the helper in dn2cpp_system_io.cpp / the POSIX mmap file).
-static std::string dn2cpp_mmap_path_utf8(Dn2CppString* p)
-{
-    if (p == nullptr) dn2cpp_throw_argument_null_param("path");
-    int32_t n = dn2cpp_string_to_utf8(p, nullptr, 0);
-    std::string s(static_cast<size_t>(n), '\0');
-    if (n > 0) dn2cpp_string_to_utf8(p, &s[0], n);
-    return s;
-}
 
 // Win32's MapViewOfFile requires the mapping offset to be a multiple of the
 // system's allocation granularity (typically 64 KiB — coarser than its 4 KiB page
@@ -83,13 +72,23 @@ Dn2CppMappedFile* dn2cpp_mmap_create_from_file(Dn2CppString* path, Dn2CppString*
         dn2cpp_throw_of(&dn2cpp_not_supported_exception_type);
 
     path = dn2cpp_path_get_full_path(path);
-    std::string p = dn2cpp_mmap_path_utf8(path);
+    // Preserve UTF-16 code units even when the CRT uses a legacy code page.
+    const std::wstring p(path->chars, path->chars + path->length);
     auto* f = dn2cpp_mmap_file_new();
-    int oflag = _O_BINARY | ((access == 1) ? _O_RDONLY : _O_RDWR);
-    if (fileMode == 4) oflag |= _O_CREAT; // OpenOrCreate
-    bool existed = ::_access(p.c_str(), 0) == 0;
+    const int oflag = _O_BINARY | ((access == 1) ? _O_RDONLY : _O_RDWR);
     int fd = -1;
-    errno_t opened = ::_sopen_s(&fd, p.c_str(), oflag, _SH_DENYNO, _S_IREAD | _S_IWRITE);
+    auto openFile = [&](int flags) {
+        return ::_wsopen_s(&fd, p.c_str(), oflag | flags, _SH_DENYNO, _S_IREAD | _S_IWRITE);
+    };
+    bool created = false;
+    errno_t opened = openFile(0);
+    if (fileMode == 4 && opened == ENOENT)
+    {
+        // Only undo a file created by this call if capacity validation fails.
+        opened = openFile(_O_CREAT | _O_EXCL);
+        created = opened == 0;
+        if (opened == EEXIST) opened = openFile(0);
+    }
     if (fd < 0)
     {
         dn2cpp_file_throw_open_failure(static_cast<int>(opened), path);
@@ -108,8 +107,8 @@ Dn2CppMappedFile* dn2cpp_mmap_create_from_file(Dn2CppString* path, Dn2CppString*
     catch (...)
     {
         ::_close(fd);
-        if (!existed)
-            ::_unlink(p.c_str());
+        if (created)
+            ::_wunlink(p.c_str());
         throw;
     }
 
@@ -332,11 +331,27 @@ Dn2CppMappedView dn2cpp_mmap_create_view(Dn2CppMappedFile* f, int64_t offset, in
 
 void dn2cpp_mmap_view_flush(Dn2CppMappedView v)
 {
-    if (v.mapBase != nullptr && v.mapLen > 0)
+    if (v.mapBase == nullptr || v.mapLen <= 0) return;
 #ifdef DN2CPP_WINDOWS_PHONE
-        dn2cpp_throw_platform_not_supported("The Phone API partition does not provide file mapping.");
+    dn2cpp_throw_platform_not_supported("The Phone API partition does not provide file mapping.");
 #else
-        ::FlushViewOfFile(v.mapBase, static_cast<SIZE_T>(v.mapLen));
+    // Match MemoryMappedView.Windows.cs: a transient NTFS lock violation
+    // gets bounded retries. Surface other failures immediately.
+    const SIZE_T bytes = static_cast<SIZE_T>(v.mapLen);
+    if (::FlushViewOfFile(v.mapBase, bytes)) return;
+    DWORD error = ::GetLastError();
+    for (int wait = 0; wait < 15 && error == ERROR_LOCK_VIOLATION; ++wait)
+    {
+        dn2cpp_thread_sleep(1 << wait);
+        for (int retry = 0; retry < 20; ++retry)
+        {
+            if (::FlushViewOfFile(v.mapBase, bytes)) return;
+            error = ::GetLastError();
+            if (error != ERROR_LOCK_VIOLATION) break;
+            dn2cpp_thread_yield();
+        }
+    }
+    dn2cpp_mmap_throw_win32(error);
 #endif
 }
 

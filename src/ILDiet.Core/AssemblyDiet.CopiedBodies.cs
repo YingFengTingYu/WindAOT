@@ -6,7 +6,7 @@ internal sealed partial class AssemblyDiet
 {
     private readonly Dictionary<TypeDefinition, bool> _copiedIntrinsicTypes = new();
     private readonly Dictionary<MethodDefinition, bool> _copiedBodyTraversal = new();
-    private bool UsePortableMemoryMaps => CoreIntrinsicTypeMaps.UsePortableMemoryMaps(_request.TargetOS);
+    private bool UsePortableMemoryMaps => CoreIntrinsicTypeMaps.UsePortableMemoryMaps(_request.TargetOS, _request.VerifiedFramework?.WindowsAppModel);
 
     private bool UsesReachedCopyTraversal(TypeDefinition type) => _byModule.TryGetValue(type.Module, out var assembly)
         && assembly.Copy && !_traversedCopies.Contains(type.Module);

@@ -142,6 +142,8 @@ UWP 和 8.x 只对锁定框架中匹配签名和调用约定的 `CreateFileW` �
 
 Phone 8.0、8.1 的 `minwin/memoryapi.h` 只向 PC 应用公开 `CreateFileMappingFromApp`、`MapViewOfFileFromApp`、`FlushViewOfFile` 和 `UnmapViewOfFile`。两个 SDK 的 ARM32 和 x86 预处理结果一致。即使 `WindowsPhoneCore.lib` 和 PublicAPI 表含这些名字，最终 PE 检查也拒绝它们。UWP ARM 包核查了对应 SDK 和 CRT，未套用 x86/x64 的 WACK 表。
 
+[文件映射探针](Mapping/README.md)区分 UWP 框架路径、Store 8.x 的文件映射 PAL 和 Phone 8.x 的明确拒绝，检查 Unicode 文件名、非对齐视图、刷新失败及错误清理。
+
 并发测试使用四个工作线程注册、抑制和重新注册终结器，断言执行 96 次、误调用 0 次。桌面 x64 另有六组 CoreCLR 对照，`DependentReachability` 按其[原始成功条件](../DependentReachability/README.md)检查退出 100 和 16 行输出，两种 GC 模式各运行三次。临时 WPR 诊断见 [Phone 运行说明](PhoneRunner.md)。
 
 ```powershell
