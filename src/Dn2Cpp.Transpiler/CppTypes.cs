@@ -428,6 +428,12 @@ internal static class CppTypes
             && (element.Primitive == PrimitiveTypeCode.UInt32 && u == UnmanagedType.U4
                 || element.Primitive == PrimitiveTypeCode.Int32 && u == UnmanagedType.I4))
             return PInvokeByRefNativeType(element);
+        // A by-value Int32/UInt32 may explicitly name either 32-bit integer
+        // representation. The descriptor determines the native declaration;
+        // conversions preserve the same 32 bits on both sides of the call.
+        if (t is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 or PrimitiveTypeCode.UInt32 }
+            && u is UnmanagedType.I4 or UnmanagedType.U4)
+            return u == UnmanagedType.I4 ? "int32_t" : "uint32_t";
         if (!isReturn && IsAsAny(t, u)) return "void*";
         if (t is { Kind: TypeKind.Pointer, IsFunctionPointer: true }
             && u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr)
