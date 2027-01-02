@@ -2246,6 +2246,14 @@ internal sealed partial class MethodCompiler
             Emit($"dn2cpp_throw_valuetuple_type_mismatch({Cast(popped[0], "Dn2CppObject*")});");
             return;
         }
+        // The calendar helper carries both the invalid month as ActualValue
+        // and its fixed parameter name, as in CoreLib's constructor call.
+        if (name == "ThrowArgumentOutOfRange_Month" && n == 1
+            && sig.ParameterTypes[0] is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 })
+        {
+            Emit($"dn2cpp_throw_argument_out_of_range_value(DN2CPP_SR_MONTH, \"month\", {Cast(popped[0], "int32_t")});");
+            return;
+        }
         string? inner = null;
         for (int i = 0; i < n && inner is null; i++)
             if (IsExceptionType(sig.ParameterTypes[i]))
