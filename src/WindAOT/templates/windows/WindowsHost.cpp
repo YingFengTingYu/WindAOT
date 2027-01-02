@@ -9,6 +9,7 @@
 #include <wrl.h>
 #include <wrl/wrappers/corewrappers.h>
 #include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -24,6 +25,14 @@ using namespace ABI::Windows::Storage;
 
 extern "C" int windaot_windows_main(int, wchar_t**);
 extern "C" bool windaot_windows_sta();
+#if !defined(WIND_MANAGED_VIEW) && !defined(WIND_DIRECT3D)
+extern "C" void dn2cpp_windows_enable_foreground_wait(int32_t (*pump)(void*), void* dispatcher);
+
+static int32_t process_pending(void* dispatcher)
+{
+    return static_cast<ICoreDispatcher*>(dispatcher)->ProcessEvents(CoreProcessEventsOption_ProcessAllIfPresent);
+}
+#endif
 #ifdef WIND_DIRECT3D
 HRESULT wind_create_surface(ICoreWindow* window);
 #endif
@@ -93,7 +102,7 @@ HRESULT open_logs(std::wstring& path)
 }
 #endif
 
-void run_main(std::wstring activation)
+void run_main(std::wstring activation, ICoreDispatcher* dispatcher)
 {
     // Only the CoreApplication dispatcher owns an application STA. A worker
     // may initialize the MTA, but cannot initialize a desktop STA in this API family.
@@ -110,6 +119,13 @@ void run_main(std::wstring activation)
     if (FAILED(open_logs(path))) std::_Exit(1);
 #endif
     try {
+#if !defined(WIND_MANAGED_VIEW) && !defined(WIND_DIRECT3D)
+        // The MTA worker can block. On the STA, View::Run keeps the dispatcher
+        // alive while foreground threads finish work that may need the UI.
+        dn2cpp_windows_enable_foreground_wait(dispatcher ? process_pending : nullptr, dispatcher);
+#else
+        (void)dispatcher;
+#endif
         // A WinRT launch supplies a single opaque string, not a shell command.
         wchar_t executable[] = WIND_EXECUTABLE;
         wchar_t* argv[] = {executable, activation.empty() ? nullptr : &activation[0], nullptr};
@@ -145,10 +161,8 @@ class View final : public RuntimeClass<RuntimeClassFlags<WinRt>, IFrameworkView>
     EventRegistrationToken activated_;
     bool started_ = false;
     bool closed_ = false;
-#ifdef WIND_STORE_VIEW
     bool pendingMain_ = false;
     std::wstring activation_;
-#endif
 
     HRESULT activate(ICoreApplicationView*, IActivatedEventArgs* args)
     {
@@ -164,16 +178,12 @@ class View final : public RuntimeClass<RuntimeClassFlags<WinRt>, IFrameworkView>
         try {
             started_ = true;
             if (windaot_windows_sta()) {
-#ifdef WIND_STORE_VIEW
-                // Windows waits for Activated to return before dismissing the
-                // splash screen. A game loop must run outside this callback.
+                // Let Activated return before entering Main. A game loop must
+                // not block activation, and Exit cannot run in this callback.
                 activation_.assign(value, length);
                 pendingMain_ = true;
-#else
-                run_main(std::wstring(value, length));
-#endif
             }
-            else std::thread(run_main, std::wstring(value, length)).detach();
+            else std::thread(run_main, std::wstring(value, length), nullptr).detach();
         } catch (...) { return E_FAIL; }
         return S_OK;
     }
@@ -212,15 +222,13 @@ public:
         // Main (including a blocking Present). Wait for an explicit end.
         HRESULT status = S_OK;
         while (SUCCEEDED(status) && !closed_ && !mainReturned.load(std::memory_order_acquire)) {
-#ifdef WIND_STORE_VIEW
             // Activation can arrive before Run or inside ProcessEvents. Keep
             // the entry point on the CoreWindow STA in both cases.
             if (pendingMain_) {
                 pendingMain_ = false;
-                run_main(std::move(activation_));
+                run_main(std::move(activation_), dispatcher.Get());
                 break;
             }
-#endif
             status = dispatcher->ProcessEvents(CoreProcessEventsOption_ProcessOneAndAllPending);
         }
         window_->remove_Closed(token);
@@ -253,7 +261,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     // A .NET UWP project owns CoreApplication.Run / Application.Start and
     // receives the activation through its own view or XAML application.
     WIND_TRY(RoInitialize(RO_INIT_MULTITHREADED));
-    run_main(std::wstring());
+    run_main(std::wstring(), nullptr);
     std::_Exit(exitCode.load(std::memory_order_acquire));
 #else
     WIND_TRY(RoInitialize(RO_INIT_MULTITHREADED));

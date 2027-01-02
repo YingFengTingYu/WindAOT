@@ -7207,6 +7207,9 @@ int32_t dn2cpp_thread_get_background(Dn2CppThread* t);           // IsBackground
 void dn2cpp_thread_set_background(Dn2CppThread* t, int32_t v);   // IsBackground (set)
 void dn2cpp_thread_enable_foreground_wait();
 void dn2cpp_thread_wait_for_foreground();
+#ifdef DN2CPP_WINDOWS_HOST
+bool dn2cpp_windows_foreground_wait_enabled();
+#endif
 int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority);
 int32_t dn2cpp_thread_apartment(Dn2CppThread* t, bool set, int32_t state);
 #if defined(_WIN32) && !defined(_WIN32_WCE)

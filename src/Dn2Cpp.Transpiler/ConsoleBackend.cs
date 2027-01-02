@@ -98,10 +98,7 @@ internal sealed class ConsoleBackend : IEmitBackend
         {
             // StartupCodeMain returns the latched exit code to native code.
             // The native host owns process termination and its CRT shutdown.
-            if (returnsInt)
-                sb.AppendLine("        dn2cpp_environment_exit_code().store(__rc, std::memory_order_relaxed);");
-            sb.AppendLine("        dn2cpp_thread_wait_for_foreground();");
-            sb.AppendLine("        __rc = dn2cpp_environment_exit_code().load(std::memory_order_relaxed);");
+            EmitForegroundWait(sb, returnsInt, "        ");
             if (emitter.HasProcessExit)
                 sb.AppendLine("        __rc = dn2cpp_notify_process_exit(__rc);");
             sb.AppendLine("        dn2cpp_thread_finish_waits();");
@@ -112,15 +109,22 @@ internal sealed class ConsoleBackend : IEmitBackend
             sb.AppendLine("}");
             return;
         }
+        sb.AppendLine("#ifndef DN2CPP_SHARED");
+        sb.AppendLine("#ifdef DN2CPP_WINDOWS_HOST");
+        sb.AppendLine("        if (dn2cpp_windows_foreground_wait_enabled()) {");
+        EmitForegroundWait(sb, returnsInt, "            ");
+        sb.AppendLine("        }");
+        if (emitter.HasProcessExit) sb.AppendLine("        else");
+        sb.AppendLine("#endif");
         if (emitter.HasProcessExit)
         {
-            // As in NativeAOT, the returning entry thread becomes a background
-            // thread before shutdown. A shared host still owns its process.
-            sb.AppendLine("#ifndef DN2CPP_SHARED");
-            sb.AppendLine("        dn2cpp_thread_set_background(dn2cpp_thread_current(), 1);");
+            // Hosts that waited already marked the entry thread as background.
+            sb.AppendLine("        {");
+            sb.AppendLine("            dn2cpp_thread_set_background(dn2cpp_thread_current(), 1);");
+            sb.AppendLine("        }");
             sb.AppendLine("        __rc = dn2cpp_notify_process_exit(__rc);");
-            sb.AppendLine("#endif");
         }
+        sb.AppendLine("#endif");
         sb.AppendLine("    } catch (Dn2CppException& __ex) {");
         sb.AppendLine("        dn2cpp_report_unhandled_exception(__ex.obj);");
         sb.AppendLine("        dn2cpp_main_abort();");
@@ -129,6 +133,16 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine("    dn2cpp_main_exit(__rc);");
         sb.AppendLine("    return __rc;");
         sb.AppendLine("}");
+    }
+
+    private static void EmitForegroundWait(StringBuilder sb, bool returnsInt, string indent)
+    {
+        // A void Main leaves Environment.ExitCode intact. Foreground threads
+        // can still change that code before ProcessExit observes it.
+        if (returnsInt)
+            sb.Append(indent).AppendLine("dn2cpp_environment_exit_code().store(__rc, std::memory_order_relaxed);");
+        sb.Append(indent).AppendLine("dn2cpp_thread_wait_for_foreground();");
+        sb.Append(indent).AppendLine("__rc = dn2cpp_environment_exit_code().load(std::memory_order_relaxed);");
     }
 
     internal static void EmitHostFailure(StringBuilder sb, string indent = "    ", bool allowNativePropagation = false)

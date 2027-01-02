@@ -5893,6 +5893,42 @@ Dn2CppTypeInfo dn2cpp_thread_type =
     dn2cpp_ti_with_typeobject({ "System.Threading.Thread", nullptr, nullptr, nullptr, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, DN2CPP_TF_NO_SHALLOW_CLONE, 0, 0, 0, nullptr }, &dn2cpp_thread_type_obj);
 const Dn2CppType dn2cpp_thread_type_obj = { { &dn2cpp_type_type }, &dn2cpp_thread_type };
 
+#if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
+// The Store CRT uses WinRT timers for timed waits. Cancelling a timer
+// during notification can call back into the blocked CoreWindow STA.
+// Timed Join, STA sleep and the foreground wait use the same native signal.
+// Untimed joins still participate in entry-thread parking through cv.
+struct Dn2CppStoreTimedSignal
+{
+    SRWLOCK timedLock = SRWLOCK_INIT;
+    CONDITION_VARIABLE timedDone = CONDITION_VARIABLE_INIT;
+
+    void wait_for(std::unique_lock<std::mutex>& lock, DWORD delay)
+    {
+        DWORD error = ERROR_SUCCESS;
+        dn2cpp_gc_wait([&] {
+            // Hold timedLock across releasing the predicate lock and
+            // entering the wait so completion cannot miss the waiter.
+            AcquireSRWLockExclusive(&timedLock);
+            lock.unlock();
+            if (!SleepConditionVariableSRW(&timedDone, &timedLock, delay, 0))
+                error = GetLastError();
+            ReleaseSRWLockExclusive(&timedLock);
+        });
+        lock.lock();
+        if (error != ERROR_SUCCESS && error != ERROR_TIMEOUT)
+            dn2cpp_throw(dn2cpp_exception_for_hresult(HRESULT_FROM_WIN32(error)));
+    }
+
+    void notify_all()
+    {
+        AcquireSRWLockExclusive(&timedLock);
+        WakeAllConditionVariable(&timedDone);
+        ReleaseSRWLockExclusive(&timedLock);
+    }
+};
+#endif
+
 // Native completion signal for a timed Join. Lives on the native heap (so its
 // mutex/condition_variable get real ctors) and is reachable from the GC-allocated
 // Dn2CppThread via a plain pointer. Ordinary threads retain their signal for
@@ -5905,15 +5941,9 @@ struct Dn2CppThreadSync
     Dn2CppWaitCondition cv;
     bool done;
 #if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
-    // The Store CRT backs timed condition waits with WinRT timers. Cancelling
-    // a timer during notify_all can call back into the blocked CoreWindow STA.
-    // Use an OS condition for timed joins only. Untimed joins still participate
-    // in entry-thread parking and scheduler wakeups through cv.
-    SRWLOCK timedLock = SRWLOCK_INIT;
-    CONDITION_VARIABLE timedDone = CONDITION_VARIABLE_INIT;
+    Dn2CppStoreTimedSignal timed;
 
-    bool wait_done_until(std::unique_lock<std::mutex>& lock,
-                         std::chrono::steady_clock::time_point deadline)
+    bool wait_done_until(std::unique_lock<std::mutex>& lock, std::chrono::steady_clock::time_point deadline)
     {
         using namespace std::chrono;
         while (!done)
@@ -5922,15 +5952,7 @@ struct Dn2CppThreadSync
             if (now >= deadline) return false;
             auto timeout = duration_cast<milliseconds>(deadline - now).count();
             DWORD delay = timeout < 1 ? 1 : timeout >= INFINITE ? INFINITE - 1 : static_cast<DWORD>(timeout);
-            dn2cpp_gc_wait([&] {
-                // Hold timedLock across releasing the predicate lock and
-                // entering the wait so completion cannot miss the waiter.
-                AcquireSRWLockExclusive(&timedLock);
-                lock.unlock();
-                SleepConditionVariableSRW(&timedDone, &timedLock, delay, 0);
-                ReleaseSRWLockExclusive(&timedLock);
-            });
-            lock.lock();
+            timed.wait_for(lock, delay);
         }
         return true;
     }
@@ -6030,7 +6052,14 @@ static Dn2CppThreadSync& g_completed_waiter = *new Dn2CppThreadSync(true);
 struct Dn2CppForegroundThreads
 {
     Dn2CppCondition drained;
+#if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
+    Dn2CppStoreTimedSignal timed;
+#endif
     unsigned running = 0;
+#ifdef DN2CPP_WINDOWS_HOST
+    int32_t (*pump)(void*) = nullptr;
+    void* dispatcher = nullptr;
+#endif
 };
 static Dn2CppForegroundThreads* g_foreground_threads = nullptr;
 
@@ -6038,6 +6067,22 @@ void dn2cpp_thread_enable_foreground_wait()
 {
     g_foreground_threads = &dn2cpp_never_destroyed<Dn2CppForegroundThreads>();
 }
+
+#ifdef DN2CPP_WINDOWS_HOST
+// Only the native application host opts in, before any managed initialization.
+// A console relink of the same objects need not supply a window or dispatcher.
+extern "C" void dn2cpp_windows_enable_foreground_wait(int32_t (*pump)(void*), void* dispatcher)
+{
+    dn2cpp_thread_enable_foreground_wait();
+    g_foreground_threads->pump = pump;
+    g_foreground_threads->dispatcher = dispatcher;
+}
+
+bool dn2cpp_windows_foreground_wait_enabled()
+{
+    return g_foreground_threads != nullptr;
+}
+#endif
 
 // Called under g_thread_start_mtx. Count accepted starts before spawning,
 // including threads whose entry trampoline has not run yet. Failed spawns
@@ -6049,13 +6094,45 @@ static void dn2cpp_thread_count_foreground(Dn2CppThread* t, bool count)
     if (count)
         ++g_foreground_threads->running;
     else if (--g_foreground_threads->running == 0)
+    {
+#if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
+        g_foreground_threads->timed.notify_all();
+#endif
         g_foreground_threads->drained.notify_all();
+    }
 }
 
 void dn2cpp_thread_wait_for_foreground()
 {
     dn2cpp_thread_set_background(dn2cpp_thread_current(), 1);
     std::unique_lock<std::mutex> lock(g_thread_start_mtx);
+#ifdef DN2CPP_WINDOWS_HOST
+    if (auto pump = g_foreground_threads->pump)
+    {
+        // The dispatcher belongs to View::Run for this one entry. A callback
+        // can start or finish managed threads. Never dispatch under the start
+        // lock or in a GC blocking region.
+        void* dispatcher = g_foreground_threads->dispatcher;
+        g_foreground_threads->pump = nullptr;
+        g_foreground_threads->dispatcher = nullptr;
+        while (g_foreground_threads->running != 0)
+        {
+#if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
+            // The VC11/12 steady clock follows wall time. A relative OS
+            // timeout keeps a clock adjustment from stalling the dispatcher.
+            g_foreground_threads->timed.wait_for(lock, 10);
+#else
+            g_foreground_threads->drained.wait_for(lock, std::chrono::milliseconds(10));
+#endif
+            if (g_foreground_threads->running == 0) break;
+            lock.unlock();
+            int32_t hr = pump(dispatcher);
+            if (hr < 0) dn2cpp_throw(dn2cpp_exception_for_hresult(hr));
+            lock.lock();
+        }
+        return;
+    }
+#endif
     g_foreground_threads->drained.wait(lock, [] { return g_foreground_threads->running == 0; });
 }
 
@@ -6091,9 +6168,7 @@ static void dn2cpp_thread_signal_done(Dn2CppThread* t, bool abortPending = false
         s->done = true;
     }
 #if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
-    AcquireSRWLockExclusive(&s->timedLock);
-    WakeAllConditionVariable(&s->timedDone);
-    ReleaseSRWLockExclusive(&s->timedLock);
+    s->timed.notify_all();
 #endif
     s->cv.notify_all();
     // An attachment has no std::thread to reap. Its initial reference belongs
@@ -6696,6 +6771,24 @@ void dn2cpp_thread_sleep(int32_t ms)
         never.wait(lock, [] { return false; });
         return;
     }
+#if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
+    // VC12's sleep_for can enter Concurrency::wait on a CoreWindow STA.
+    // The timer cannot rely on that same dispatcher while Sleep blocks it.
+    if (ms > 0 && dn2cpp_windows_is_sta())
+    {
+        std::mutex mutex;
+        std::unique_lock<std::mutex> lock(mutex);
+        Dn2CppStoreTimedSignal timer;
+        const int64_t deadline = dn2cpp_tickcount64() + ms;
+        int64_t remaining = ms;
+        do
+        {
+            timer.wait_for(lock, static_cast<DWORD>(remaining));
+            remaining = deadline - dn2cpp_tickcount64();
+        } while (remaining > 0); // Handle spurious wakes without pumping messages.
+        return;
+    }
+#endif
     if (ms > 0)
         dn2cpp_gc_wait([&] { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); });
     else
