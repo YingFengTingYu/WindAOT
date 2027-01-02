@@ -20,7 +20,7 @@ SUITE = json.loads((HERE / "official.json").read_bytes())
 NAME = "OfficialBclRunner"
 
 
-def stage(source, packages, work):
+def stage(source, packages, work, family, include_watcher):
     require(SUITE["revision"] == upstream.CONFIG["revision"] == upstream.MANIFEST["revision"],
             "Apple, runner and pilot source revisions differ")
     upstream.stage(source, packages, packages, work, False)
@@ -28,7 +28,11 @@ def stage(source, packages, work):
     upstream.preserve_test_types(roots)
     tree = ET.parse(roots)
     assembly = tree.find(f"./assembly[@fullname='{NAME}']")
+    excluded = []
     for path, spec in SUITE["sources"].items():
+        if "platforms" in spec and family not in spec["platforms"] and not include_watcher:
+            excluded.append(spec["type"])
+            continue
         dest = work / "src" / Path(path).name
         require(not dest.exists(), f"Test file collision: {path}")
         dest.write_bytes(upstream.checked((source / path).read_bytes(), spec["sha256"], path))
@@ -37,10 +41,10 @@ def stage(source, packages, work):
     tree.write(roots, encoding="utf-8", xml_declaration=True)
     run("dotnet", "build", work / f"src/{NAME}.csproj", "-c", "Release", "--source", work / "empty-feed",
         "-o", work / "managed", "-m:1", "-nr:false")
-    return work / f"managed/{NAME}.dll", roots
+    return work / f"managed/{NAME}.dll", roots, excluded
 
 
-def check_xml(path):
+def check_xml(path, expected):
     assembly = ET.parse(path).getroot()
     tests = assembly.findall(".//test")
     names = sorted(case.attrib["name"] for case in tests)
@@ -48,20 +52,23 @@ def check_xml(path):
     require(assembly.tag == "assembly" and all(int(assembly.attrib[attr]) == 0
             for attr in ("errors", "failed", "skipped")) and not assembly.findall(".//error"),
             f"Expected one assembly without errors, failures or skips: {path}")
-    require(int(assembly.attrib["passed"]) == int(assembly.attrib["total"]) == len(tests) == SUITE["count"]
+    require(int(assembly.attrib["passed"]) == int(assembly.attrib["total"]) == len(tests) == expected["count"]
             and all(case.get("result") == "Pass" for case in tests), f"Test result mismatch: {path}")
-    require(digest_names == SUITE["namesSha256"] and len(names) == len(set(names)),
+    require(digest_names == expected["namesSha256"] and len(names) == len(set(names)),
             f"Unexpected test discovery: {path} ({digest_names})")
     return names
 
 
 def check(args, work, output):
     family, cpu = args.rid.split("-")
-    dll, roots = stage(args.source, args.packages, work)
+    dll, roots, excluded = stage(args.source, args.packages, work, family, args.include_watcher)
+    suite = SUITE["mobile" if excluded else "desktop"]
+    if excluded:
+        print("Outside upstream target frameworks:", ", ".join(excluded), flush=True)
     reference = output / "reference.xml"
     native = output / "native.xml"
     run("dotnet", dll, "-parallel", "none", "-xml", reference)
-    expected = check_xml(reference)
+    expected = check_xml(reference, suite)
     project, build = work / "export", work / "build"
     run(args.tool, dll, "--platform", family, "--abi", args.rid, "--apple-output", "app",
         "--apple-entry", "managed", "--runtime-pack" if args.pack else "--external-runtime-pack",
@@ -75,9 +82,10 @@ def check(args, work, output):
             run("xcrun", "simctl", "spawn", udid, bundle / NAME, "-parallel", "none", "-xml", native)
     else:
         run(bundle / "Contents/MacOS" / NAME, "-parallel", "none", "-xml", native)
-    require(check_xml(native) == expected, "CoreCLR and native case names differ")
+    require(check_xml(native, suite) == expected, "CoreCLR and native case names differ")
     report.update(ran=True, inputSha256=digest(dll), revision=SUITE["revision"], passed=len(expected),
-                  namesSha256=SUITE["namesSha256"], runnerPackages=upstream.CONFIG["dependency_note"])
+                  namesSha256=suite["namesSha256"], outsideTargetFrameworks=excluded,
+                  runnerPackages=upstream.CONFIG["dependency_note"])
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"PASS {args.rid} {len(expected)} matching upstream cases, zero errors/failures/skips")
 
@@ -91,6 +99,8 @@ def main():
     packs.add_argument("--pack", type=Path)
     packs.add_argument("--external", type=Path)
     parser.add_argument("--rid", default="osx-arm64")
+    parser.add_argument("--include-watcher", action="store_true",
+                        help="Also run the desktop FileSystemWatcher cases on an unsupported mobile BCL.")
     parser.add_argument("--results", type=Path, required=True, help="New directory for both XML files and report")
     args = parser.parse_args()
     if args.rid.partition("-")[0] not in PLATFORMS or not args.source.is_dir():

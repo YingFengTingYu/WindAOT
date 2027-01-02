@@ -167,6 +167,37 @@ internal sealed partial class MethodCompiler
                 return true;
             }
 
+            // UIKit and WatchKit hosts keep the portable stdout/stderr sink.
+            // Let the target ConsolePal report terminal capabilities and throw
+            // its own platform exceptions for unsupported terminal operations.
+            case ("System.Console", "get_KeyAvailable" or "get_IsInputRedirected"
+                    or "get_IsOutputRedirected" or "get_IsErrorRedirected")
+                when Comp.AppleMobileConsole != null && sig.Header.RawValue == 0
+                    && sig.ParameterTypes.Length == 0 && sig.ReturnType.Primitive == PrimitiveTypeCode.Boolean:
+                // The .NET 11 mobile pack inlines these four false constants
+                // and trims the corresponding ConsolePal members.
+                Push(StackKind.I4, "int32_t", "0");
+                return true;
+            case ("System.Console", "get_ForegroundColor" or "set_ForegroundColor"
+                    or "get_BackgroundColor" or "set_BackgroundColor" or "ResetColor"
+                    or "ReadKey" or "Clear" or "get_CapsLock" or "get_NumberLock")
+                when Comp.AppleMobileConsole != null && sig.Header.RawValue == 0:
+            {
+                bool defaultIntercept = name == "ReadKey" && sig.ParameterTypes.Length == 0;
+                var body = Comp.ReachIntrinsicStaticMethod("System.ConsolePal", name, m =>
+                {
+                    if (m.Module.AssemblyName != "System.Console" || m.Signature.Header.RawValue != 0
+                        || !Compilation.SameTypeArg(m.Signature.ReturnType, sig.ReturnType)) return false;
+                    if (defaultIntercept)
+                        return m.Signature.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Boolean }];
+                    return m.Signature.ParameterTypes.Length == sig.ParameterTypes.Length &&
+                        (sig.ParameterTypes.Length == 0 || sig.ParameterTypes.Length == 1 &&
+                            Compilation.SameTypeArg(m.Signature.ParameterTypes[0], sig.ParameterTypes[0]));
+                });
+                if (defaultIntercept) Push(StackKind.I4, "int32_t", "0");
+                EmitManagedCall(body, isCallvirt: false);
+                return true;
+            }
             case ("System.Console", "Write" or "WriteLine")
                 when Comp.WindowsConsoleWriters && sig.Header.RawValue == 0 && sig.ReturnType.IsVoid:
             {

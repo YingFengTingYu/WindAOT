@@ -62,6 +62,30 @@ internal static partial class Program
 
     public static int Add(int a, int b) => checked(a + b);
 
+    private static void Unsupported(Action action, string operation)
+    {
+        try { action(); }
+        catch (PlatformNotSupportedException) { return; }
+        throw new InvalidOperationException(operation + " must be rejected on this platform");
+    }
+
+    private static void ConsoleCapabilities()
+    {
+        if (OperatingSystem.IsMacOS()) return;
+        Check(!Console.IsInputRedirected && !Console.IsOutputRedirected && !Console.IsErrorRedirected
+            && !Console.KeyAvailable, "Apple mobile console capabilities");
+        Unsupported(() => _ = Console.ForegroundColor, "get foreground");
+        Unsupported(() => Console.ForegroundColor = ConsoleColor.Green, "set foreground");
+        Unsupported(() => _ = Console.BackgroundColor, "get background");
+        Unsupported(() => Console.BackgroundColor = ConsoleColor.Black, "set background");
+        Unsupported(Console.ResetColor, "reset color");
+        Unsupported(Console.Clear, "clear console");
+        Unsupported(() => _ = Console.CapsLock, "caps lock");
+        Unsupported(() => _ = Console.NumberLock, "number lock");
+        Unsupported(() => _ = Console.ReadKey(true), "read key");
+        Console.WriteLine("PASS Apple mobile console capabilities");
+    }
+
     private static void Threads()
     {
         string? previous = Environment.GetEnvironmentVariable("DOTNET_PROCESSOR_COUNT");
@@ -226,6 +250,7 @@ internal static partial class Program
             Threads();
             if (args.Length == 1 && args[0] == "--threads") return 0;
             Platform();
+            ConsoleCapabilities();
             Runtime();
             Files();
             Cultures();

@@ -1,7 +1,13 @@
 {
   "revision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
-  "count": 56,
-  "namesSha256": "1a268ec945e345abea6cad2da5b7a8957cad141a050f63a22b4c5e8823514b79",
+  "desktop": {
+    "count": 56,
+    "namesSha256": "1a268ec945e345abea6cad2da5b7a8957cad141a050f63a22b4c5e8823514b79"
+  },
+  "mobile": {
+    "count": 54,
+    "namesSha256": "4a0ca6b3a84eaf4da245332b387cffb6ee1fc369c48f0be96ab2af4cdf3d190d"
+  },
   "sources": {
     "src/libraries/System.Diagnostics.Process/tests/ProcessExitStatusTests.cs": {
       "sha256": "43b251b9ab7a19fd8586d4ae2d2182a7909516ec2954a4ea41ef450695b69675",
@@ -9,7 +15,11 @@
     },
     "src/libraries/System.IO.FileSystem.Watcher/tests/Args.ErrorEventArgs.cs": {
       "sha256": "9540c12cd748301f3adfe68073f724ab3267ff532c255968ca584e6021c8de6c",
-      "type": "System.IO.Tests.ErrorEventArgsTests"
+      "type": "System.IO.Tests.ErrorEventArgsTests",
+      "platforms": [
+        "osx",
+        "maccatalyst"
+      ]
     },
     "src/libraries/System.Net.Http/tests/FunctionalTests/HttpMessageInvokerTest.cs": {
       "sha256": "81972d3ab85f17d0d87e23d8b41250ce8631a0bcc3afe9056bd6f437732f4a90",

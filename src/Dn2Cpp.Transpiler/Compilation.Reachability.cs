@@ -3521,6 +3521,7 @@ internal sealed partial class Compilation
     /// direct calls use (<see cref="IntrinsicOwnerKey"/>).</summary>
     internal bool LowersThroughIntrinsicOwner(MethodInfo method) =>
         method.DeclaringClass.IsIntrinsicType
+        || method.DeclaringClass == AppleMobileConsole
         || IntrinsicOwnerKey(method.DeclaringClass) is not null
         || CoreIntrinsics.CallableIntrinsicOwner(method) is not null;
 
@@ -4332,6 +4333,7 @@ internal sealed partial class Compilation
 
     private readonly bool _compactConsole;
     internal bool WindowsConsoleWriters { get; private set; }
+    internal ClassInfo? AppleMobileConsole { get; private set; }
 
     // Only the target's console implementation determines which standard streams
     // exist. A user type with the same name remains ordinary managed code.
@@ -4354,6 +4356,10 @@ internal sealed partial class Compilation
             {
                 var type = reader.GetTypeDefinition(handle);
                 if (!type.GetDeclaringType().IsNil) continue;
+                if (TargetsApple && _targetOS != "osx" && identity.Version.Major == 11
+                    && reader.StringComparer.Equals(type.Namespace, "System")
+                    && reader.StringComparer.Equals(type.Name, "NSLogStream"))
+                    AppleMobileConsole = console;
                 if (_targetOS is null or "windows" && reader.StringComparer.Equals(type.Namespace, "System.Text")
                     && reader.StringComparer.Equals(type.Name, "OSEncoding"))
                 {
