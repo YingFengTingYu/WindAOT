@@ -3649,6 +3649,9 @@ internal sealed partial class Compilation
         // instruction independently roots its runtime identity.
         if (jt is { Kind: TypeKind.Class, Class.IsEnum: true })
             NoteTypeIdentityClosure(jt);
+        if (jt is { Kind: TypeKind.Class, Class: { IsValueType: true, IsEnum: false, IsByRefLike: false } c }
+            && EffectiveToString(c) is { } formatter)
+            Reach(formatter);
         if (EnumerationDispatch(jt) is { } ed)
             ReachForEach(ed);
     }
