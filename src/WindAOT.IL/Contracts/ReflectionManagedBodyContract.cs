@@ -22,7 +22,7 @@ internal static class ReflectionManagedBodyContract
         || owner == "System.Reflection.Assembly" && name is ".ctor" or "GetAssembly" or "get_IsCollectible"
         || owner == "System.Reflection.RuntimeAssembly" && name == "get_IsCollectible"
         || owner == "System.Type" && name is "GetTypeHandle" or "get_IsGenericTypeParameter" or "get_IsGenericMethodParameter"
-            or "get_Attributes" or "get_IsAutoLayout" or "get_IsLayoutSequential" or "get_IsExplicitLayout" or "get_IsSerializable"
+            or "get_Attributes" or "get_IsImport" or "get_IsAutoLayout" or "get_IsLayoutSequential" or "get_IsExplicitLayout" or "get_IsSerializable"
             or "get_IsConstructedGenericType" or "get_IsGenericType" or "get_IsGenericTypeDefinition"
             or "get_GenericTypeArguments" or "GetGenericArguments"
         || owner == "System.Reflection.Module" && name is ".ctor" or "GetCustomAttributesData" or "get_CustomAttributes"
