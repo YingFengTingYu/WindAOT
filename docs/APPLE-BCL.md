@@ -121,3 +121,16 @@ Unix 的 `EventWaitHandle` 带名称构造重载在 Apple 目标上曾无法导�
 | macOS arm64 命名互斥锁 | 使用 [UnixWaitHandles](../evaluation/UnixWaitHandles) 和 [named_waits](../evaluation/check_linux.py) 在两种 GC 下检查 WindAOT 与 CoreCLR 互换持有者和竞争者的全部四种组合，竞争超时、递归打开和释放后复用均通过。未验证沙箱间共享 |
 
 公共路径另与分支起点 `71c73705` 构建的独立工具比较。固定同一份应用 IL、官方包和内置依赖 DLL 后，Windows x64 的 LegacyEvents、Linux x64 的 LinuxNamedEventOverloads 以及 Windows x64、Linux x64、Android arm64 的文件编码程序，均产生逐字节相同的 `generated` 目录。Windows 桌面把 Linux 专项程序的带选项重载当成不支持的构造，两版均拒绝导出。上述对照未在其他操作系统运行。
+
+## 进程与控制台
+
+Mac Catalyst 的 `Process.TotalProcessorTime` 原先被替换成默认值，在计算两秒后仍为零。所有 Apple 目标现在执行目标 BCL 的原始方法体。[应用检查](../evaluation/ApplePal/Processes.cs) 只访问自身进程。
+
+| 环境 | 验证范围 |
+| --- | --- |
+| macOS arm64 命令行 | [ProcessTimes](../evaluation/ProcessTimes) 验证自身和子进程的用户态、内核态、总时间和采样一致性。[UnixProcess](../evaluation/UnixProcess/check.py) 验证参数、环境隔离、工作目录、标准流、退出码、ENOENT 以及 FIFO 和 socketpair 在阻塞、非阻塞、读写压力下的八种行为，输出均与 CoreCLR 一致 |
+| macOS arm64 终端 | [check_process.py](../evaluation/ApplePal/check_process.py) 的处理器数量与线程优先级，以及 UnixConsole 的重定向、信号、窗口大小和终端还原检查均通过 |
+| Mac Catalyst arm64 | 独立进程计时回归与 CoreCLR 一致，应用内两种 GC 均确认进程 ID、CPU 时间推进及各分量相加的一致性。未测试派生子进程 |
+| iOS 27.2 模拟器安装应用 | 两种 GC 下进程 ID 与环境值相同。总、用户及内核 CPU 时间和启动时间均按该平台的实现抛出 `PlatformNotSupportedException` |
+
+没有在移动沙箱中尝试启动外部进程，也未验证其他应用的信息访问权限。终端与移动控制台的行为不同，见[移动控制台边界](#移动控制台和文件监听的边界)。

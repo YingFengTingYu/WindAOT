@@ -179,6 +179,10 @@ def run(bundle, platform, rid, mode, work, test, udid):
             raise RuntimeError(f"Unexpected process target or collector in {log}")
         if udid and "PASS mobile FileSystemWatcher unavailable" not in trace:
             raise RuntimeError(f"Missing mobile watcher check in {log}")
+        if test != "pal-watch":
+            cpu = "PASS process CPU time unavailable" if udid else "PASS process CPU time"
+            if cpu not in trace.splitlines():
+                raise RuntimeError(f"Missing process CPU check in {log}")
     else:
         width = 4 if rid.endswith("-x86") else 8
         if not re.search(rf"Apple probe {re.escape(rid)} platform={platform} ptr={width} arch=\w+ gc={mode}", trace):

@@ -673,8 +673,9 @@ internal sealed partial class Compilation
         // Snapshot before Build(): the reachability drain consults IsBoundedMethod.
         _backendBoundedMethods = options.Backend is null
             ? new() : new(options.Backend.AdditionalBoundedMethods);
-        // macOS MapTime uses libSystem's mach_timebase_info.
-        if (_targetOS is not ("windows" or "linux" or "osx"))
+        // macOS and Mac Catalyst have real CPU accounting. The other Apple
+        // framework bodies throw PlatformNotSupportedException for this API.
+        if (!TargetsApple && _targetOS is not ("windows" or "linux"))
             _backendBoundedMethods.Add(("System.Diagnostics.Process", "get_TotalProcessorTime"));
         _genericRoots = options.HotupdateRefs;
         SharedGenericsEnabled = options.SharedGenerics;

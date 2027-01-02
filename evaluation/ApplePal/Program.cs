@@ -256,6 +256,7 @@ internal static partial class Program
             if (args.Length == 1 && args[0] == "--threads") return 0;
             Platform();
             ConsoleCapabilities();
+            Processes();
             Runtime();
             Synchronization();
             Files();
