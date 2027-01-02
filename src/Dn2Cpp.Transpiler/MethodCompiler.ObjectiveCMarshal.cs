@@ -96,6 +96,31 @@ internal sealed partial class MethodCompiler
         return true;
     }
 
+    // CoreLib uses an ordinary struct return on arm64 and an explicit
+    // return buffer on Intel and older ARM. Leave other objc_msgSend
+    // imports alone, including the call that obtains NSProcessInfo.
+    private static bool IsCoreLibVersionSend(MethodInfo method, int send)
+    {
+        if (!method.Module.IsTargetFramework || method.Module.AssemblyName != "System.Private.CoreLib" ||
+            !method.IsStatic || method.DeclaringClass.Name != "libobjc" || method.DeclaringClass.Handle.IsNil ||
+            RawSignatureProvider.TypeDefinitionName(method.Module.Reader, method.DeclaringClass.Handle) != "Interop+libobjc")
+            return false;
+        var sig = method.Signature;
+        bool VersionType(ClassInfo? type) => type is { Name: "NSOperatingSystemVersion", Handle.IsNil: false }
+            && type.Module == method.Module && RawSignatureProvider.TypeDefinitionName(type.Module.Reader, type.Handle)
+                == "Interop+libobjc+NSOperatingSystemVersion";
+        return send switch
+        {
+            0 => method.Name == "NSOperatingSystemVersion_objc_msgSend" &&
+                VersionType(sig.ReturnType.Class) &&
+                sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.IntPtr }, { Primitive: PrimitiveTypeCode.IntPtr }],
+            2 => method.Name.StartsWith("<NSOperatingSystemVersion_objc_msgSend_stret>g____PInvoke|", StringComparison.Ordinal) &&
+                sig.ReturnType.IsVoid && sig.ParameterTypes is [{ Kind: TypeKind.Pointer, Element.Class: var result },
+                    { Primitive: PrimitiveTypeCode.IntPtr }, { Primitive: PrimitiveTypeCode.IntPtr }] && VersionType(result),
+            _ => false
+        };
+    }
+
     private static int ObjectiveCMessageSend(PInvokeInfo import)
     {
         if (import.ModuleName is not ("/usr/lib/libobjc.dylib" or "libobjc.dylib" or "libobjc"))

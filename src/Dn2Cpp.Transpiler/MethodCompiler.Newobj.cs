@@ -728,6 +728,11 @@ internal sealed partial class MethodCompiler
         if (_c.TargetsApple && ObjectiveCMessageSend(pinv) is >= 0 and var send)
         {
             function = $"dn2cpp_objc_message_send({send}, {function})";
+            if (IsCoreLibVersionSend(callee, send))
+            {
+                args = [function, .. args];
+                function = "dn2cpp_objc_os_version";
+            }
             WriteBack("dn2cpp_objc_throw_pending();");
         }
         bool setLastError = (pinv.ImportAttributes

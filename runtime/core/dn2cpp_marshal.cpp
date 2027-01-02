@@ -22,6 +22,7 @@
 #if defined(__APPLE__)
 #include <mach-o/loader.h>
 #include <signal.h>
+#include "platform/apple/dn2cpp_apple_os_version.inc"
 #endif
 #include <cstdio>   // File read/write (fopen/fread/fwrite)
 #include <cerrno>   // File.Delete errno/ENOENT

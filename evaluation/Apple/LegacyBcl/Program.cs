@@ -102,6 +102,17 @@ internal static partial class Program
 
     private static void Time()
     {
+        OperatingSystem os = Environment.OSVersion;
+        Version version = os.Version;
+        Console.WriteLine($"OS {os.Platform} {version}");
+        Check(os.Platform == PlatformID.Unix && version.Major > 0 && version.Minor >= 0 && version.Build >= 0,
+            "product version");
+        if (OperatingSystem.IsIOS())
+            Check(OperatingSystem.IsIOSVersionAtLeast(version.Major, version.Minor, version.Build) &&
+                !OperatingSystem.IsIOSVersionAtLeast(version.Major + 1), "iOS version comparison");
+        if (OperatingSystem.IsMacOS())
+            Check(OperatingSystem.IsMacOSVersionAtLeast(version.Major, version.Minor, version.Build) &&
+                !OperatingSystem.IsMacOSVersionAtLeast(version.Major + 1), "macOS version comparison");
         DateTime now = DateTime.UtcNow;
         Check(now.Kind == DateTimeKind.Utc && now > DateTime.UnixEpoch, "wall clock");
         Check(DateTime.ParseExact(now.ToString("O", CultureInfo.InvariantCulture), "O",

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dn2cpp_core.h"
+#include "platform/apple/dn2cpp_apple_os_version.h"
 
 // ObjectiveCMarshal calls and the Objective-C dispatch path share the target's
 // exact function-pointer type, including the stret/fpret distinctions on Intel.
