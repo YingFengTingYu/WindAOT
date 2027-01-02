@@ -1,0 +1,41 @@
+{
+  "revision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "common": {
+    "count": 31,
+    "namesSha256": "c3c345b454a3c30b8ed6e1752e1b3e688bcf09b86b41f03f7b4c4a9f62146efd",
+    "repeatedNames": {
+      "System.Net.Security.Tests.SslApplicationProtocolTests.Equality_Tests_Succeeds(left: null, right: null)": 4
+    }
+  },
+  "sources": {
+    "src/libraries/System.Net.Security/tests/UnitTests/SslApplicationProtocolTests.cs": {
+      "sha256": "6ba2f4bc6814ace5734430b8f8238bf5769befbc2337fdc0bc2f1d45a587ec9a",
+      "type": "System.Net.Security.Tests.SslApplicationProtocolTests"
+    }
+  },
+  "helpers": {
+    "src/libraries/Common/src/Interop/Android/Interop.Libraries.cs": "02ed81cc0bc4c6e3dc6061ad54a06776a27b590b0c7464fd04ba5368a2641a58",
+    "src/libraries/Common/src/Interop/Android/System.Security.Cryptography.Native.Android/Interop.Ssl.ProtocolSupport.cs": "b88b80c954c0c677b1e4bd707cfe73fe541302c0e6966f6675307e81472d645d",
+    "src/libraries/Common/src/Interop/Unix/System.Native/Interop.GetEUid.cs": "11ba9d127052c779e9c5cbb8b501f4768335b4ff873925cf577be246079f9da6",
+    "src/libraries/Common/src/Interop/Unix/System.Security.Cryptography.Native/Interop.Initialization.cs": "b46bfc88d5a36c23eab0e8545c4624a2fec5c61f0df6bb99d4157cd13e455aa0",
+    "src/libraries/Common/src/Interop/Unix/System.Security.Cryptography.Native/Interop.OpenSslAvailable.cs": "3ef9d58afe6ed66c46481aa91ec8e0f43b62a4d221bd108393ace19f0251e4b0",
+    "src/libraries/Common/src/Interop/Unix/System.Security.Cryptography.Native/Interop.OpenSslGetProtocolSupport.cs": "f1fd797c579c0815123d0c7b9dcb751388f94c54b035129e5120e6762f3ff75c",
+    "src/libraries/Common/src/Interop/Unix/System.Security.Cryptography.Native/Interop.OpenSslVersion.cs": "0c0afe20309e9234e37ce27a35ed9cb30d8ff3ac7a7453c2cbc8ee9e6c6d38fa",
+    "src/libraries/Common/src/Interop/Windows/Advapi32/Interop.GetTokenInformation_void.cs": "a2ff4be2831166515bd3575057fa08bf8f8b190783b33662d01ee7346233c955",
+    "src/libraries/Common/src/Interop/Windows/Advapi32/Interop.OpenProcessToken.cs": "416fe716ad26a4ac6f9309dcaf22b9f514345d592a86b544baec4525e3310f9d",
+    "src/libraries/Common/src/Interop/Windows/Advapi32/Interop.TOKEN_ELEVATION.cs": "7e2e9088649a259e89583e700415c37f8c2d59f1a024789bf01e696c02f88428",
+    "src/libraries/Common/src/Interop/Windows/Advapi32/Interop.TOKEN_INFORMATION_CLASS.cs": "a3d39b1f0636a20d0a5fb50722ba6009fa3ee7f8d038358bf53b707667a7f433",
+    "src/libraries/Common/src/Interop/Windows/Interop.BOOL.cs": "840a1abae0bebceebaf297d6caee386b1facc0eb9f78014f8573357897f67932",
+    "src/libraries/Common/src/Interop/Windows/Interop.Libraries.cs": "420441cd85663c857d053999fa6e9a1f0566b36f69acd1f0699401e41a5c2b2e",
+    "src/libraries/Common/src/Interop/Windows/Kernel32/Interop.CloseHandle.cs": "602e6186f4266d815ec1d7e45aa9d3a25c85be69899f3a596f50663d7ccd6374",
+    "src/libraries/Common/src/Interop/Windows/Kernel32/Interop.GetCurrentProcess.cs": "21b1419752b9531bb11f9790b8049e246d8100063a23d2521a8b1c20442f518e",
+    "src/libraries/Common/src/Interop/Windows/NtDll/Interop.RtlGetVersion.cs": "9c9e644c37323f02bf82b74aaebc46ee91c0c3476ac2d10d3d252d34f2f186b2",
+    "src/libraries/Common/src/Microsoft/Win32/SafeHandles/SafeTokenHandle.cs": "27ad30bfa45c8c77b3a3f3498bf7c017fe10ab70ba7d04e2ced166d5dd92ffe9",
+    "src/libraries/Common/tests/TestUtilities/Interop/Interop.Libraries.cs": "4dd701d6aebfa61ee3dc4dc51528b8c2ca027632ab8f3392f7e8ebd336a6c3f4",
+    "src/libraries/Common/tests/TestUtilities/System/AdminHelpers.cs": "4fae1668f3d4d921f95b658a9e5cb9a10af276a034c4a58cee6a70a1a1af9be2",
+    "src/libraries/Common/tests/TestUtilities/System/AssertExtensions.cs": "52daf469fce6aed5795e2dd7c8ac9fd0297bdaef7cc3833cd352ba6af9f7f73c",
+    "src/libraries/Common/tests/TestUtilities/System/PlatformDetection.Unix.cs": "e67c832de526ddde2430da85b17f7e1fbf430d3a0a77c02fd1292b5950679db6",
+    "src/libraries/Common/tests/TestUtilities/System/PlatformDetection.Windows.cs": "20364daa6ab09344aa3c976df450e4d4040419164f6e2f1ed22c9e8fa4f5cc12",
+    "src/libraries/Common/tests/TestUtilities/System/PlatformDetection.cs": "c30d7a40a8f43b56738b940b1d2af6fccce10497f186fe6ed65a72d660da7fc4"
+  }
+}

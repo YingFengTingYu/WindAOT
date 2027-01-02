@@ -256,3 +256,16 @@ python3 -B evaluation/ApplePal/check_official.py --source "$SOURCE" --packages "
 分别在 macOS CoreCLR 和指定目标上运行同一份 IL 的测试。检查每份 XML 的测试总数、每项结果、名称、重复项、错误数和跳过数，按名称排序后以 LF 结尾计算摘要。任何一项不符都会失败。保留 `reference.xml`、`native.xml` 和 `report.json`，临时项目和原生构建树自动删除。指定 `--both-gcs` 时先测全停顿 GC，再测增量 GC，检查每次进程实际报告的 GC 模式，并将第二份原生结果写入 `native-incremental.xml`。省略时按原有环境运行一次。模拟器模式通过 `simctl spawn` 启动进程，两种 GC 共用同一台临时设备，不安装应用。
 
 上游的 `System.IO.FileSystem.Watcher.Tests.csproj` 在 Apple 目标中仅选择 macOS 和 Mac Catalyst。两端使用 252 项清单。其余目标默认在编译前排除依赖该程序集的 `Args.ErrorEventArgs.cs`，使用独立的 250 项清单和摘要，报告列出排除的类。额外指定 `--include-watcher` 可复现移动目标运行桌面集合时的两项失败。此时原始 XML 会保留，脚本按失败退出。
+
+### 协议标识的官方用例
+
+另用 `--protocols` 选择 [SslApplicationProtocol 独立清单](official-protocols.json)。它复用原版运行器的 5 个试点用例，再加入 26 个协议标识用例。测试覆盖常量、构造和长度校验、相等性、哈希及显示文本。实际的 ALPN 协商与拒绝由上文的 HTTP/2 对端验证。
+
+```sh
+python3 -B evaluation/ApplePal/check_official.py --source "$SOURCE" --packages "$PACKAGES" \
+  --tool "$WINDAOT" --pack "$PACK" --rid osx-arm64 --protocols --both-gcs \
+  --results artifacts/apple-official-protocols
+python3 -B evaluation/ApplePal/test_official.py
+```
+
+这份清单额外固定了 `AssertExtensions`、`PlatformDetection` 等 23 个上游辅助源文件的摘要。保留同名文件的相对目录和原始声明，仅编译此组时为互操作声明启用 unsafe。相等性用例中，四组 `null` 和 `default` 输入具有相同的 xUnit 显示名。清单要求这个名称恰好出现四次，逐个检查结果并将每次出现计入名称摘要。其他名称和原有两份清单仍要求唯一。

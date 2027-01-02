@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare a pinned, unmodified dotnet/runtime subset on CoreCLR and a native Apple target."""
 import argparse
+from collections import Counter
 from contextlib import nullcontext
 import hashlib
 import json
@@ -21,8 +22,8 @@ SUITE = json.loads((HERE / "official.json").read_bytes())
 NAME = "OfficialBclRunner"
 
 
-def stage(source, packages, work, family, include_watcher):
-    require(SUITE["revision"] == upstream.CONFIG["revision"] == upstream.MANIFEST["revision"],
+def stage(source, packages, work, family, include_watcher, manifest=SUITE):
+    require(manifest["revision"] == upstream.CONFIG["revision"] == upstream.MANIFEST["revision"],
             "Apple, runner and pilot source revisions differ")
     upstream.stage(source, packages, packages, work, False)
     roots = work / "test-types.xml"
@@ -30,7 +31,7 @@ def stage(source, packages, work, family, include_watcher):
     tree = ET.parse(roots)
     assembly = tree.find(f"./assembly[@fullname='{NAME}']")
     excluded = []
-    for path, spec in SUITE["sources"].items():
+    for path, spec in manifest["sources"].items():
         if "platforms" in spec and family not in spec["platforms"] and not include_watcher:
             excluded.append(spec["type"])
             continue
@@ -38,10 +39,19 @@ def stage(source, packages, work, family, include_watcher):
         require(not dest.exists(), f"Test file collision: {path}")
         dest.write_bytes(upstream.checked((source / path).read_bytes(), spec["sha256"], path))
         ET.SubElement(assembly, "type", fullname=spec["type"], preserve="all")
+    # The upstream AssertExtensions and PlatformDetection sources require
+    # unsafe interop declarations. Several share the name Interop.Libraries.cs.
+    helpers = manifest.get("helpers", {})
+    for path, sha in helpers.items():
+        require(path.startswith("src/libraries/Common/") and ".." not in Path(path).parts,
+                f"Unexpected helper path: {path}")
+        dest = work / "src" / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(upstream.checked((source / path).read_bytes(), sha, path))
     ET.indent(tree)
     tree.write(roots, encoding="utf-8", xml_declaration=True)
     run("dotnet", "build", work / f"src/{NAME}.csproj", "-c", "Release", "--source", work / "empty-feed",
-        "-o", work / "managed", "-m:1", "-nr:false")
+        "-o", work / "managed", "-m:1", "-nr:false", *(["-p:AllowUnsafeBlocks=true"] if helpers else []))
     return work / f"managed/{NAME}.dll", roots, excluded
 
 
@@ -55,7 +65,10 @@ def check_xml(path, expected):
             f"Expected one assembly without errors, failures or skips: {path}")
     require(int(assembly.attrib["passed"]) == int(assembly.attrib["total"]) == len(tests) == expected["count"]
             and all(case.get("result") == "Pass" for case in tests), f"Test result mismatch: {path}")
-    require(digest_names == expected["namesSha256"] and len(names) == len(set(names)),
+    # Some MemberData rows have identical xUnit display names. Pin the exact
+    # multiplicity in addition to hashing every row, including repetitions.
+    repeated = {name: count for name, count in Counter(names).items() if count > 1}
+    require(digest_names == expected["namesSha256"] and repeated == expected.get("repeatedNames", {}),
             f"Unexpected test discovery: {path} ({digest_names})")
     return names
 
@@ -76,8 +89,9 @@ def check_native(bundle, udid, output, suite, expected, mode):
 
 def check(args, work, output):
     family, cpu = args.rid.split("-")
-    dll, roots, excluded = stage(args.source, args.packages, work, family, args.include_watcher)
-    suite = SUITE["mobile" if excluded else "desktop"]
+    manifest = json.loads((HERE / "official-protocols.json").read_bytes()) if args.protocols else SUITE
+    dll, roots, excluded = stage(args.source, args.packages, work, family, args.include_watcher, manifest)
+    suite = manifest["common"] if args.protocols else manifest["mobile" if excluded else "desktop"]
     if excluded:
         print("Outside upstream target frameworks:", ", ".join(excluded), flush=True)
     reference = output / "reference.xml"
@@ -97,7 +111,7 @@ def check(args, work, output):
             check_native(bundle, udid, output, suite, expected, mode)
     if args.both_gcs:
         report["gcModes"] = [0, 1]
-    report.update(ran=True, inputSha256=digest(dll), revision=SUITE["revision"], passed=len(expected),
+    report.update(ran=True, inputSha256=digest(dll), revision=manifest["revision"], passed=len(expected),
                   namesSha256=suite["namesSha256"], outsideTargetFrameworks=excluded,
                   runnerPackages=upstream.CONFIG["dependency_note"])
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -113,8 +127,11 @@ def main():
     packs.add_argument("--pack", type=Path)
     packs.add_argument("--external", type=Path)
     parser.add_argument("--rid", default="osx-arm64")
-    parser.add_argument("--include-watcher", action="store_true",
-                        help="Also run the desktop FileSystemWatcher cases on an unsupported mobile BCL.")
+    cases = parser.add_mutually_exclusive_group()
+    cases.add_argument("--include-watcher", action="store_true",
+                       help="Also run the desktop FileSystemWatcher cases on an unsupported mobile BCL.")
+    cases.add_argument("--protocols", action="store_true",
+                       help="Run the separate SslApplicationProtocol subset with the two pilot classes.")
     parser.add_argument("--both-gcs", action="store_true", help="Run and verify both native collectors in sequence.")
     parser.add_argument("--results", type=Path, required=True, help="New directory for XML files and report")
     args = parser.parse_args()
