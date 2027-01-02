@@ -6,15 +6,18 @@
 
 | 目标 | `System.Net.Dns` | `System.Net.Sockets` | `HttpClient` |
 | --- | --- | --- | --- |
-| UWP | 测试本机名、同步和异步 IPv4 正向解析 | 测试同步 IPv4 UDP | Windows.Web.Http 或 WinHTTP |
-| Store 8.0、8.1 | [WinRT 本机名与同步、异步正向解析](Forward/README.md) | 缺少适配 WinRT 的托管套接字层 | StreamSocket |
+| UWP | 测试本机名、同步和异步 IPv4 正向解析 | 同步 IPv4 UDP、异步 TCP 和 [SslStream](TlsTcp/README.md) | Windows.Web.Http 或 WinHTTP |
+| Store 8.0、8.1 | [WinRT 本机名与同步、异步正向解析](Forward/README.md) | [出站 TCP、TcpClient 和 NetworkStream](Tcp/README.md) | StreamSocket |
 | Phone 8.0 Native、8.1 WinRT | [WinRT 本机名与同步、异步正向解析](Forward/README.md) | 测试同步 IPv4 UDP | StreamSocket |
+
+[四个 TCP 包的记录](tcp.json)包含源程序集、包、导入库、PE 摘要和桌面对照退出码。Store 8.0 x64 和 8.1 x86 都验证了出站 TCP 的关闭、取消和异常。Store 8.0 x64 与 UWP x64 还通过 SNI、同步 TLS 1.2 和异步 TLS 1.3 的双向传输检查。没有更改 AppContainer 的回环策略。
 
 - UWP 使用 `WindowsApp.lib`。SDK 10.0.26100.0 下，指定 `WINAPI_FAMILY_APP`、`_WIN32_WINNT=0x0A00` 和 `NTDDI_VERSION=0x0A000000` 可编译两个网络探针所需的 22 个不同 Winsock 入口。这项检查没有运行早期的 Windows 10。
 - Store 8.0 的应用 API 清单不包含这些 Winsock 调用。8.1 清单中有部分同名项，但本次使用的 Store SDK 缺少对应的 Winsock 2 头文件和导入库。现有证据无法据此断言 8.1 系统完全没有这些 API。两个版本均能使用 WinRT 网络接口。
 - Phone 的 `ws2_32.lib` 中包含 `GetAddrInfoW`、`FreeAddrInfoW`、`GetAddrInfoExW`、`FreeAddrInfoExW` 和 `GetAddrInfoExCancel`。Phone 分区头文件和两版 PublicAPI 清单没有公开这五项。现有 `getaddrinfo` 不能直接接收 .NET 传入的 UTF-16 参数和结果布局。
 - [IPv6 探针](Scope.cs) 检查普通地址及数字接口索引。应用分区没有公开 `ConvertInterfaceNameToLuidW` 和 `ConvertInterfaceLuidToIndex`。UWP 的 `if_nametoindex` 也受头文件分区限制。WindAOT 在解析命名作用域时抛出 `PlatformNotSupportedException`，防止将指定接口静默替换为索引零。
-- [HTTP 证书策略和异常对照](HttpBridge/README.md) 测试三种传输。由 WindAOT 生成清单时，只有显式指定 `--windows-internet-client` 才会添加 AppX 的 `internetClient` 或 Phone 8.0 XAP 的 `ID_CAP_NETWORKING`。原有 UWP 项目由自己的清单控制。联网声明不会提供缺失的 ABI，也不保证本机回环、局域网或监听权限。
+- [HTTP 证书策略和异常对照](HttpBridge/README.md) 测试三种传输。[SslStream 回环测试](TlsTcp/README.md) 另在 Store 8.0 和 UWP 上验证 `TcpClient.GetStream()` 承载的 TLS 1.2 和 1.3。
+- 由 WindAOT 生成清单时，只有显式指定 `--windows-internet-client` 才会添加 AppX 的 `internetClient` 或 Phone 8.0 XAP 的 `ID_CAP_NETWORKING`。原有 UWP 项目由自己的清单控制。联网声明不会提供缺失的 ABI，也不保证本机回环、局域网或监听权限。
 
 ## WinRT 正向解析
 

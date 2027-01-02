@@ -146,6 +146,16 @@ internal sealed partial class Compilation
             }
             return;
         }
+        if (ReplacesStoreSocketBody(m))
+        {
+            if (Admit(m))
+            {
+                _predTrace.TryAdd(m, _currentScan);
+                m.EnsureSignature();
+                ReachStoreSocketTarget(m);
+            }
+            return;
+        }
         if (ReplacesWindowsDnsBody(m))
         {
             if (Admit(m))
