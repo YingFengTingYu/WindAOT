@@ -1,0 +1,10 @@
+Running assembly:System.Net.ServicePoint.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51
+[SKIP] System.Net.Tests.ServicePointManagerTest.FindServicePoint_PropertiesRoundtrip
+[SKIP] System.Net.Tests.ServicePointManagerTest.FindServicePoint_Collectible
+[SKIP] System.Net.Tests.ServicePointManagerTest.InvalidArguments_Throw
+[SKIP] System.Net.Tests.ServicePointManagerTest.FindServicePoint_NewServicePointsInheritCurrentValues
+[SKIP] System.Net.Tests.ServicePointManagerTest.FindServicePoint_ReturnsCachedServicePoint
+[SKIP] System.Net.Tests.ServicePointManagerTest.FindServicePoint_ReturnedServicePointMatchesExpectedValues
+Finished System.Net.ServicePoint.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51
+
+Tests run: 21, Errors: 0, Failures: 0, Skipped: 6. Time: 0.0018046s
