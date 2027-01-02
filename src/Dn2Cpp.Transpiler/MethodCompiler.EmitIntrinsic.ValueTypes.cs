@@ -2854,15 +2854,17 @@ internal sealed partial class MethodCompiler
                 {
                     var pos = Pop();
                     var (vt, pt) = MmvSpill(Pop(), pos);
-                    string vbase = NewTemp("uint8_t*");
-                    Emit($"{vbase} = dn2cpp_mmap_view_at({vt}, {pt}, (int32_t)sizeof({rst}), false, false);");
+                    // Both the view offset and position can be unaligned. A typed
+                    // dereference can fault on ARM when lowered to LDRD or VLDR.
+                    string raw = NewTemp(rst);
+                    Emit($"std::memcpy(&{raw}, dn2cpp_mmap_view_at({vt}, {pt}, (int32_t)sizeof({rst}), false, false), sizeof({rst}));");
                     var (kind, type, load) = name.Substring(4) == "Boolean"
-                        ? (StackKind.I4, "int32_t", $"((*(uint8_t*){vbase}) != 0 ? 1 : 0)")
+                        ? (StackKind.I4, "int32_t", $"({raw} != 0 ? 1 : 0)")
                         : rst is "int64_t" or "uint64_t"
-                            ? (StackKind.I8, "int64_t", $"(int64_t)(*({rst}*){vbase})")
+                            ? (StackKind.I8, "int64_t", $"(int64_t){raw}")
                             : rst is "float" or "double"
-                                ? (StackKind.R8, rst, $"*({rst}*){vbase}")
-                                : (StackKind.I4, "int32_t", $"(int32_t)(*({rst}*){vbase})");
+                                ? (StackKind.R8, rst, raw)
+                                : (StackKind.I4, "int32_t", $"(int32_t){raw}");
                     string value = NewTemp(type);
                     Emit($"{value} = {load};");
                     Push(kind, type, value);
@@ -2882,7 +2884,7 @@ internal sealed partial class MethodCompiler
                     Emit(vp.Primitive == PrimitiveTypeCode.Boolean
                         ? $"{rhs} = (uint8_t)(({value.Expr}) != 0 ? 1 : 0);"
                         : $"{rhs} = ({wst})({value.Expr});");
-                    Emit($"*({wst}*)dn2cpp_mmap_view_at({vt}, {pt}, (int32_t)sizeof({wst}), true, false) = {rhs};");
+                    Emit($"std::memcpy(dn2cpp_mmap_view_at({vt}, {pt}, (int32_t)sizeof({wst}), true, false), &{rhs}, sizeof({wst}));");
                     return true;
                 }
                 break;

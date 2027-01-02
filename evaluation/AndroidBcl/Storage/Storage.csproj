@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <StorageCase Condition="'$(StorageCase)' == ''">Mapping</StorageCase>
+    <AssemblyName>AndroidStorage$(StorageCase)</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" Condition="'$(StorageCase)' != 'Lock'" />
+    <Compile Include="Lock.cs" Condition="'$(StorageCase)' == 'Lock'" />
+    <Compile Include="Mapping.cs" Condition="'$(StorageCase)' == 'Mapping'" />
+    <Compile Include="Files.cs" Condition="'$(StorageCase)' == 'Files'" />
+    <Compile Include="Temp.cs" Condition="'$(StorageCase)' == 'Temp'" />
+    <Compile Include="Flush.cs" Condition="'$(StorageCase)' == 'Flush'" />
+  </ItemGroup>
+</Project>
