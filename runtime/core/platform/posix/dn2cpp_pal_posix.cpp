@@ -77,8 +77,17 @@ int dn2cpp_pal_chdir(const char* path)
 int dn2cpp_pal_path_kind(const char* path)
 {
     struct stat st;
+#if defined(__ANDROID__)
+    // FileSystem.FileExists counts a link even if its target cannot be
+    // resolved. A link to an existing directory still counts as a directory.
+    if (dn2cpp_posix::lstat(path, &st) != 0)
+        return DN2CPP_PAL_PATH_MISSING;
+    if (S_ISLNK(st.st_mode) && dn2cpp_posix::stat(path, &st) != 0)
+        return DN2CPP_PAL_PATH_OTHER;
+#else
     if (dn2cpp_posix::stat(path, &st) != 0)
         return DN2CPP_PAL_PATH_MISSING;
+#endif
     if (S_ISREG(st.st_mode))
         return DN2CPP_PAL_PATH_FILE;
     if (S_ISDIR(st.st_mode))

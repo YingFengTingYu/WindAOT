@@ -607,6 +607,10 @@ static bool dn2cpp_file_parent_exists(Dn2CppString* full)
 // full path, as the BCL's file-open path does before issuing the OS call.
 [[noreturn]] void dn2cpp_file_throw_open_failure(int err, Dn2CppString* path)
 {
+#if defined(__ANDROID__)
+    if (err == ENAMETOOLONG)
+        dn2cpp_throw_sr1(&dn2cpp_path_too_long_exception_type, DN2CPP_SR_PATH_TOO_LONG_PATH, path);
+#endif
     if (err == EACCES || err == EPERM || err == EISDIR)
         dn2cpp_throw_sr1(&dn2cpp_unauthorized_access_exception_type,
             DN2CPP_SR_UNAUTHORIZED_ACCESS_PATH, dn2cpp_path_get_full_path(path));
@@ -641,9 +645,13 @@ int32_t dn2cpp_file_exists(Dn2CppString* path)
 void dn2cpp_file_delete(Dn2CppString* path)
 {
     path = dn2cpp_path_get_full_path(path);
+#if !defined(__ANDROID__)
     if (dn2cpp_file_path_kind(path) == DN2CPP_PAL_PATH_DIR)
         dn2cpp_throw_sr1(&dn2cpp_unauthorized_access_exception_type,
             DN2CPP_SR_UNAUTHORIZED_ACCESS_PATH, dn2cpp_path_get_full_path(path));
+#endif
+    // Android unlinks the directory entry itself. A stat precheck would
+    // follow a directory symlink and incorrectly reject removal of the link.
     if (dn2cpp_file_unlink(path) != 0)
     {
         int err = errno;
@@ -654,10 +662,14 @@ void dn2cpp_file_delete(Dn2CppString* path)
             dn2cpp_throw_sr1(&dn2cpp_directory_not_found_exception_type,
                 DN2CPP_SR_DIRECTORY_NOT_FOUND_PATH, full);
         }
+#if defined(__ANDROID__)
+        dn2cpp_file_throw_open_failure(err, path);
+#else
         if (err == EACCES || err == EPERM)
             dn2cpp_throw_sr1(&dn2cpp_unauthorized_access_exception_type,
                 DN2CPP_SR_UNAUTHORIZED_ACCESS_PATH, dn2cpp_path_get_full_path(path));
         dn2cpp_throw_of(&dn2cpp_io_exception_type);
+#endif
     }
 }
 
