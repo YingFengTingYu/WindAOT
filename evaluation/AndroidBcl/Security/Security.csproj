@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Probe Condition="'$(Probe)' == ''">Primitives</Probe>
+    <AssemblyName>Android$(Probe)</AssemblyName>
+    <DefineConstants Condition="'$(Probe)' == 'Tls' and '$(SchannelReference)' == 'true'">$(DefineConstants);SCHANNEL_REFERENCE</DefineConstants>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="Primitives.cs" Condition="'$(Probe)' == 'Primitives'" />
+    <Compile Include="Keys.cs" Condition="'$(Probe)' == 'Keys'" />
+    <Compile Include="Chain.cs" Condition="'$(Probe)' == 'Chain'" />
+    <Compile Include="Tls.cs" Condition="'$(Probe)' == 'Tls'" />
+    <Compile Include="Certificates.cs" Condition="'$(Probe)' == 'Keys' or '$(Probe)' == 'Chain' or '$(Probe)' == 'Tls'" />
+    <Compile Include="Trust.cs" Condition="'$(Probe)' == 'Chain' or '$(Probe)' == 'Tls'" />
+  </ItemGroup>
+</Project>

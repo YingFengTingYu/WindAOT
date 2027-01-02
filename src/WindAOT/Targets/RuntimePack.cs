@@ -246,7 +246,14 @@ internal sealed partial class RuntimePack
         _notices = Path.Combine(target, "notices");
         string donor = SourceBuilt ? RuntimeBaseline.Layer(profile.RidOS).GetProperty("source").GetString()! : Rid;
         CaptureGroup(_notices, RuntimeBaseline.Package(donor).GetProperty("notices"));
-        if (!legacy && RuntimeBaseline.HasOfficial(Rid) &&
+        // The optional x86 group contains only the standalone JNI PAL. It
+        // supplies neither a Mono framework nor globalization or an XA host.
+        if (!legacy && SourceBuilt && Rid == "android-x86" && Path.Exists(Path.Combine(target, "native")))
+        {
+            _native = CaptureGroup(Path.Combine(target, "native"),
+                RuntimeBaseline.Package("mono.android-x86").GetProperty("native"), profile);
+        }
+        else if (!legacy && RuntimeBaseline.HasOfficial(Rid) &&
             (profile.IsApple || profile.System is TargetSystem.Android or TargetSystem.Linux))
         {
             string key = profile.System == TargetSystem.Android ? Rid : "nativeaot." + Rid;

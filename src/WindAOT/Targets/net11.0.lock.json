@@ -435,6 +435,13 @@
       },
       "sha512": "x1ivWuYGYxVrIu7noRJe5Wmodq9S6nadzBTdBiTP42sA2z5E6kxpNQdcC74/MAhcUgvaspqqJVatbWWvHN1k5A=="
     },
+    "mono.android-x86": {
+      "native": {
+        "libSystem.Security.Cryptography.Native.Android.jar": "52b0c60818a7ae5a0468fb50d71ef590858d0e1714a83a5d24f48b1ed03a1c61",
+        "libSystem.Security.Cryptography.Native.Android.so": "15b4b9397b274c0f27e54d378e161f89d251261c1177705c052cf34f164213c3"
+      },
+      "sha512": "FFBExL7QvO6ixPH+d1dVZdmnF9UKbgQoYNB0t7ogFEJt3MDc4L9GxIJ2793NZthGROqmV5ATkwgLDe/8A7+V9Q=="
+    },
     "nativeaot.android-arm": {
       "managed": "b4facf9eb8951b13f8dae0bb1c7235128395197dbde6ecef380aa2f2e645d870",
       "native": {
