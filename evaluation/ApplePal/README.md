@@ -30,6 +30,21 @@ python3 -B evaluation/Apple/check_probe.py --tool "$WINDAOT" --external "$WATCH_
 
 每份报告包含输入、目标 CoreLib、原生归档和 Mach-O 的 SHA-256，可用来确认不同目标复用同一个程序集、各自选用匹配的底层实现。还可省略 `--assembly` 临时编译程序集，或改用 `--msbuild` 验证项目集成。详见[扩展平台结果](../Apple/EXPANDED.md#输入和执行)。
 
+### 在应用内验证 Mbed TLS
+
+`check_probe.py --pal` 默认验证系统 TLS 和平台密钥。显式选择 Mbed TLS 后，运行器同时检查导出清单和进程输出。测试在进程内生成 RSA CA 和带 DNS SAN、服务器用途及数字签名用法的叶证书。它要求系统信任请求被明确拒绝，自定义根的链包含正确的两张证书。使用 `SocketsHttpHandler` 分别协商 TLS 1.2 和 1.3，通过 HTTP/1.1 验证回包。TCP 连接到回环地址，Host 指定证书中的 DNS 名，服务端核对 SNI。两端禁用会话恢复和重新协商，不安装证书，不设置验证回调。
+
+```sh
+python3 -B evaluation/Apple/check_probe.py --tool "$WINDAOT" --pack "$PACK" \
+  --rid osx-arm64 --pal --tls-provider mbedtls --msbuild --run \
+  --report artifacts/pal-results/mac-mbed.json
+python3 -B evaluation/Apple/check_probe.py --tool "$WINDAOT" --pack "$PACK" \
+  --rid iossimulator-arm64 --pal --tls-provider mbedtls --run \
+  --report artifacts/pal-results/ios-mbed.json
+```
+
+手动导出时使用 `--tls-provider mbedtls`，启动应用时传入测试参数 `--mbedtls`。使用 `run_app.py` 时选 `--pal-mbedtls`。程序参数只选择断言，无法更改编译时的提供程序。
+
 ## 构建与执行
 
 在仓库根目录使用 Bash，设定 `WINDAOT` 为 CLI 程序路径、`PACK` 为含对应 RID 的锁定包目录。设置 `UDID` 为一台已启动的 ARM64 iOS 模拟器。以下命令不启动模拟器，不安装应用。iOS 使用 `--apple-entry managed` 验证控制台进程，UIKit 安装与启动另见 [Apple 工程测试](../Apple/)。

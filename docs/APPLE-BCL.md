@@ -33,6 +33,10 @@ Mac Catalyst 的 TLS 1.3 错误用途用例中，服务端会拒绝自己的客�
 
 macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS，链、策略、密钥和 108 项 TLS 交互通过。这组管道测试没有调用 HTTP 处理器。模拟器管道测试通过 `simctl spawn` 启动，应用沙箱需另测。
 
+### HTTPS 应用回环
+
+[ApplePal 应用](../evaluation/ApplePal/README.md#在应用内验证-mbed-tls)使用 `SocketsHttpHandler`、`HttpClient` 和 `SslStream`。macOS arm64 的 CLI 和 MSBuild 导出、iOS 27.2 arm64 模拟器安装应用都在两种 GC 下完成了显式 CA 签发、证书链、SNI、TLS 1.2 和 1.3 的 HTTPS 请求。macOS arm64 另在两种 GC 下通过默认系统 TLS 1.2、自签证书默认拒绝和显式信任。该检查限于本机 HTTP/1.1 回环，不覆盖外部 DNS、代理、HTTP/2、HTTP/3 和公网信任。
+
 ### 旧系统上的时间和线程
 
 根据所选 SDK、架构及最低系统版本进行编译探测。缺少可用的 `clock_gettime` 时，协议计时器使用 `mach_absolute_time`。证书有效期仍按墙钟计算。缺少原生线程局部存储的目标通过运行时的 pthread 槽隔离显式验证时间。macOS arm64 在正常路径及强制两项回退时都通过了嵌套、无效时间、跨线程隔离与计时递增检查。强制回退的完整程序也通过了上述 58 项链、策略和密钥检查及 108 项握手检查。

@@ -23,6 +23,7 @@ PROBE = ("PASS ABI and P/Invoke", "PASS exceptions, generics and reflection",
 PAL = ("PASS Unicode normalization", "PASS priority processors=", "PASS threads GC reflection exceptions",
        "PASS files timestamps", "PASS German Swedish Chinese Japanese dates collation timezone",
        "PASS DNS RSA X509 trust SslStream HttpClient Tls12", "PASS Apple PAL")
+PAL_MBEDTLS = (*PAL[:-1], "PASS DNS RSA X509 trust SslStream HttpClient Tls13", PAL[-1])
 REPLAY = ("[REPLAY] driver=MetalGraphicsDriver", "[REPLAY] draw=title", "[REPLAY] draw=double",
           "[REPLAY] tick=2500", "[REPLAY] finish=2660 winner=0 score=1331 checksum=239D3D68",
           "[REPLAY] PASS returned to title")
@@ -122,10 +123,12 @@ def run(bundle, platform, rid, mode, work, test, udid):
     env[prefix + "DN2CPP_GC_INCREMENTAL"] = str(mode)
     env[prefix + "NSUnbufferedIO"] = "YES"
     game = test == "flipside"
-    markers = {"flipside": REPLAY, "pal": PAL, "probe": PROBE}[test]
+    markers = {"flipside": REPLAY, "pal": PAL, "pal-mbedtls": PAL_MBEDTLS, "probe": PROBE}[test]
     label = f"{rid}-{test}-gc{mode}"
     log = work / (label + ".log")
     command = [*SIM, "launch", "--console-pty", udid, identifier] if udid else [image]
+    if test == "pal-mbedtls":
+        command.append("--mbedtls")
     deadline = time.monotonic() + (300 if game else 50)
     shot = False
     print("Launching", label, flush=True)
@@ -164,7 +167,7 @@ def run(bundle, platform, rid, mode, work, test, udid):
     if game:
         if not re.search(r"\[REPLAY\] effects gpu=True panes=[1-9]\d* glow=[1-9]\d* lighten=[1-9]\d* fallback=0\b", trace):
             raise RuntimeError(f"Missing GPU effects or unexpected software fallback in {log}")
-    elif test == "pal":
+    elif test in ("pal", "pal-mbedtls"):
         collector = "incremental" if mode else "stop-the-world"
         if f"PASS {rid} " not in trace or f"GC mode: {collector}" not in trace:
             raise RuntimeError(f"Unexpected process target or collector in {log}")
@@ -184,6 +187,7 @@ def main():
     test = parser.add_mutually_exclusive_group()
     test.add_argument("--flipside", dest="test", action="store_const", const="flipside")
     test.add_argument("--pal", dest="test", action="store_const", const="pal")
+    test.add_argument("--pal-mbedtls", dest="test", action="store_const", const="pal-mbedtls")
     parser.set_defaults(test="probe")
     parser.add_argument("--runtime", help="Optional simctl runtime identifier")
     parser.add_argument("--device-type", help="Optional simctl device type identifier")

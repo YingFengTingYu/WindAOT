@@ -191,6 +191,7 @@ def check_probe(args, work):
             "WindAOTXcodeProject" if args.xcode else "WindAOTOutput": project,
             "WindAOTRuntimePack" if args.pack else "WindAOTExternalRuntimePack": pack,
             "WindAOTMinOS": args.min_os, "WindAOTAppleSdk": args.sdk,
+            "WindAOTTlsProvider": args.tls_provider,
             "InvariantGlobalization": "true" if args.invariant else None,
         }
         run("dotnet", "msbuild", csproj, "-restore", "-m:1", "-nr:false",
@@ -212,6 +213,8 @@ def check_probe(args, work):
             flags += ["--min-os", args.min_os]
         if args.invariant:
             flags += ["--invariant-globalization", "true"]
+        if args.tls_provider:
+            flags += ["--tls-provider", args.tls_provider]
         run(tool, assembly, "--platform", platform, "--abi", args.rid, "--apple-output", "app",
             *flags, "--xcode-project" if args.xcode else "-o", project)
     if not args.xcode:
@@ -223,6 +226,12 @@ def check_probe(args, work):
         "--parallel", JOBS)
     if args.pal:
         report, bundle, _ = inspect_product(project, build, args.rid, fixture.name, args.sysroot)
+        policy = json.loads((project / "windaot.json").read_bytes())["cryptoPolicy"]
+        tls = args.tls_provider or "system"
+        pal = "mbedtls" if tls == "mbedtls" else "framework"
+        require(policy["provider"] == "platform" and policy["nativeTls"] == tls and
+                policy["chainPal"] == policy["sslStreamPal"] == pal, f"Wrong security policy: {policy}")
+        report["cryptoPolicy"] = policy
     else:
         report, bundle = inspect_bundle(project, build, args.rid, args.sysroot)
     if not args.msbuild:
@@ -237,9 +246,10 @@ def check_probe(args, work):
         require(digest(args.save_ipa) == report["ipaSha256"], "Saved IPA differs from the verified package")
     if args.run:
         logs = args.report.with_suffix(".logs") if args.report else work / "logs"
+        variant = "--pal-mbedtls" if args.tls_provider == "mbedtls" else "--pal"
         subprocess.run([sys.executable, HERE / "run_app.py", args.rid, bundle, "--work", logs,
                         "--repeat", str(args.repeat),
-                        *(["--pal"] if args.pal else [])], check=True)
+                        *([variant] if args.pal else [])], check=True)
         report.update(ran=True, gcModes=[0, 1], runsPerGc=args.repeat)
     report.update(probe=fixture.name, generator="Xcode" if args.xcode else "Ninja", msbuild=args.msbuild)
     return report
@@ -257,6 +267,7 @@ def main():
     source.add_argument("--msbuild", action="store_true")
     source.add_argument("--assembly", type=Path, help="Reuse an already built Probe.dll or ApplePal.dll.")
     parser.add_argument("--pal", action="store_true", help="Exercise ApplePal including globalization and TLS.")
+    parser.add_argument("--tls-provider", choices=("system", "mbedtls"), help="Select the ApplePal TLS test.")
     parser.add_argument("--run", action="store_true", help="Launch on macOS or a new temporary simulator.")
     parser.add_argument("--repeat", type=int, default=1, help="Number of --run launches per collector.")
     parser.add_argument("--invariant", action="store_true", help="Use with the minimal historical PAL.")
@@ -273,6 +284,8 @@ def main():
         parser.error("--assembly must match the selected probe")
     if args.pal and args.invariant:
         parser.error("ApplePal requires a full PAL including globalization")
+    if args.tls_provider and not args.pal:
+        parser.error("--tls-provider requires --pal")
     if args.repeat < 1 or (args.repeat > 1 and not args.run):
         parser.error("Use --run with a positive --repeat count")
     if args.run and family in DEVICES:
