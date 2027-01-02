@@ -31,6 +31,11 @@ internal static partial class CoreIntrinsics
         if (compilation.UseNamedDateData && owner == "System.Globalization.GlobalizationMode"
             && caller.Module.AssemblyName == "System.Private.CoreLib" && caller.Module == caller.DeclaringClass.Module)
         {
+            // Japanese eras and the current calendar era require their real named ICU data.
+            // Keep the original invariant fallback if the optional PAL cannot load ICU.
+            if (compilation.TargetsLinux && compilation.UseIcuDateData && name == "get_Invariant"
+                && (IsCalendarCurrentEraBody(caller) || IsJapaneseIcuEraBody(caller)))
+                return null;
             if (compilation.UseWindowsDateData && name == "get_Invariant" && caller.DeclaringClass.FullName == "System.Globalization.CultureInfo"
                 && caller.Name == "GetUserDefaultLocaleName") return false;
             // DefaultCalendar queries the OS even for CultureData.Invariant.
@@ -63,6 +68,21 @@ internal static partial class CoreIntrinsics
         return name == "get_Invariant" && owner == "System.Globalization.GlobalizationMode"
             && caller.Name == "GetCultureInfo" && IsCultureIdentityBody(caller) ? false : fallback;
     }
+
+    internal static bool IsCalendarCurrentEraBody(MethodInfo method) =>
+        method.Module.AssemblyName == "System.Private.CoreLib" && method.Module == method.DeclaringClass.Module
+        && method.DeclaringClass.FullName == "System.Globalization.CalendarData" && method.Name == "GetCalendarCurrentEra"
+        && method.IsStatic && method.Signature.Header.RawValue == 0
+        && method.Signature.ReturnType.Primitive == PrimitiveTypeCode.Int32
+        && method.Signature.ParameterTypes is [{ Class: { FullName: "System.Globalization.Calendar" } calendar }]
+        && calendar.Module == method.Module;
+
+    private static bool IsJapaneseIcuEraBody(MethodInfo method) =>
+        method.Module.AssemblyName == "System.Private.CoreLib" && method.Module == method.DeclaringClass.Module
+        && method.DeclaringClass.FullName == "System.Globalization.JapaneseCalendar" && method.Name == "IcuGetJapaneseEras"
+        && method.IsStatic && method.Signature.Header.RawValue == 0 && method.Signature.ParameterTypes.Length == 0
+        && method.Signature.ReturnType is { Kind: TypeKind.SZArray, Element.Class: { FullName: "System.Globalization.EraInfo" } era }
+        && era.Module == method.Module;
 
     // CultureInfo owns a native payload. Collapse only an adjacent, private
     // _cultureData read and a known query. The payload can never escape into
@@ -156,11 +176,12 @@ internal sealed partial class MethodCompiler
     // validation and the deep copy rules in the corresponding CoreLib bodies.
     private bool TryCultureStorage(Instruction insn)
     {
-        if (_method.DeclaringClass.FullName is not ("System.Globalization.CultureInfo" or "System.Globalization.DateTimeFormatInfo")
+        bool eraQuery = Comp.TargetsLinux && Comp.UseIcuDateData && CoreIntrinsics.IsCalendarCurrentEraBody(_method);
+        if (!eraQuery && _method.DeclaringClass.FullName is not ("System.Globalization.CultureInfo" or "System.Globalization.DateTimeFormatInfo")
             || _method.Module.AssemblyName != "System.Private.CoreLib"
             || _method.DeclaringClass.Module != _method.Module) return false;
         bool dateFormat = _method.DeclaringClass.FullName == "System.Globalization.DateTimeFormatInfo";
-        if (!dateFormat && !CoreIntrinsics.IsCultureIdentityBody(_method)) return false;
+        if (!eraQuery && !dateFormat && !CoreIntrinsics.IsCultureIdentityBody(_method)) return false;
         var (owner, field) = ResolveField(insn.Token, insn.OpCode);
         if (owner.FullName != "System.Globalization.CultureInfo" || field.IsStatic || owner.Module != _method.Module)
             return false;
@@ -189,7 +210,7 @@ internal sealed partial class MethodCompiler
         if (address) return false;
         switch (field.Name)
         {
-            case "_cultureData" when !write && (dateFormat || _method.Name == "get_DateTimeFormat"
+            case "_cultureData" when !write && (eraQuery || dateFormat || _method.Name == "get_DateTimeFormat"
                     || CoreIntrinsicTypeMaps.IsCultureCalendarGetterName(_method.Name))
                 && field.Type.Class?.FullName == "System.Globalization.CultureData" && field.Type.Class.Module == owner.Module:
                 // The payload never escapes as a CultureData object. CoreLib owns

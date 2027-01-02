@@ -1995,8 +1995,16 @@ internal sealed partial class MethodCompiler
                 EmitFoldedBoolean(folded);
             else
             {
-                _c.NeedsCalendarNlsProbe = true;
-                Push(StackKind.I4, "int32_t", "!dn2cpp_calendar_nls_available()");
+                if (_c.TargetsLinux && _c.UseIcuDateData)
+                {
+                    _c.NeedsCalendarIcuProbe = true;
+                    Push(StackKind.I4, "int32_t", "!dn2cpp_calendar_icu_available()");
+                }
+                else
+                {
+                    _c.NeedsCalendarNlsProbe = true;
+                    Push(StackKind.I4, "int32_t", "!dn2cpp_calendar_nls_available()");
+                }
             }
             return true;
         }
