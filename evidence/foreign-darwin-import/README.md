@@ -1,0 +1,1 @@
+Linux x64 CoreCLR versus WindAOT exact outputs. Portable Microsoft-prefixed assembly retains absolute libobjc and CoreFoundation SDK imports. Both resolve lazily and report DllNotFoundException when called on Linux; no Apple direct link. Main 1cb28ec41a07a7c391a20892aff85e03e2c2bcf7.
