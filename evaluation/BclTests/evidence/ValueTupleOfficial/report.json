@@ -1,0 +1,13 @@
+{
+  "target": "linux-x64",
+  "assembly": "System.ValueTuple.Tests",
+  "native_exit": 0,
+  "reference_count": 97,
+  "native_count": 97,
+  "native_pass": 97,
+  "exact_method_status_match": true,
+  "scope": "Original 97 tests, no changes to assertions; after exact ValueTuple exception fix.",
+  "compiler_main_includes": "3d56158c8f3dc77df8f59a3273cd238ff96b4544",
+  "elf_sha256": "96c3cc335412070eb45fe811541f1cbf98a53a6c5f76c99b8a2b9d9702d32f4d",
+  "input_sha256": "9a8eced3531ed14c9915cfe60a1e6631753a0f37da927c1706bd09059bcc61e0"
+}

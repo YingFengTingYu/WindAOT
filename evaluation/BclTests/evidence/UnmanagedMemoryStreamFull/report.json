@@ -1,0 +1,13 @@
+{
+  "target": "linux-x64",
+  "assembly": "System.IO.UnmanagedMemoryStream.Tests",
+  "native_exit": 0,
+  "reference_count": 303,
+  "native_count": 303,
+  "native_pass": 303,
+  "exact_method_status_match": true,
+  "scope": "Original 303 tests; explicit preservation of inherited base test classes in existing StreamConformanceTests assembly, no source/assertion changes.",
+  "compiler_main_includes": "06fdeded75db66fd3c2ce63160a55bd2cb65d44c",
+  "elf_sha256": "bccdcdf5c35ebf7e32a822e7253ecf952a17cdb10ea423e902536d94115862e6",
+  "input_sha256": "2db9af5e4981d1307155dca04ee971eebd770612c4e2d7d2a1e57d73d3e900e5"
+}

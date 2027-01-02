@@ -1,0 +1,1 @@
+<linker><assembly fullname="StreamConformanceTests"><type fullname="System.IO.Tests.StandaloneStreamConformanceTests" preserve="all"/><type fullname="System.IO.Tests.StreamConformanceTests" preserve="all"/></assembly></linker>

@@ -1,0 +1,125 @@
+{
+  "project": "src/libraries/System.Text.Encoding.Extensions/tests/System.Text.Encoding.Extensions.Tests.csproj",
+  "assembly": "System.Text.Encoding.Extensions.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 10.06,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 16.85,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.72,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 95.2,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 2.79,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 203.92,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.07,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "724870d76362ede418ec13e829a974047f8d6fb38b5ca8445c984157ba5025d6",
+  "input_path": "official-runtime/artifacts/bin/System.Text.Encoding.Extensions.Tests/Release/net11.0/publish/System.Text.Encoding.Extensions.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.Text.Encoding.Extensions.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-02",
+      "run-time": "01:14:09",
+      "total": "5",
+      "passed": "5",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.225",
+      "errors": "0"
+    },
+    "by_method": {
+      "EncodingTests.Fallback.TestEncoderReplacementFallback": {
+        "Pass": 1
+      },
+      "EncodingTests.Fallback.TestEncoderExceptionFallback": {
+        "Pass": 1
+      },
+      "EncodingTests.Fallback.TestCustomFallback": {
+        "Pass": 1
+      },
+      "EncodingTests.Fallback.TestDecoderExceptionFallback": {
+        "Pass": 1
+      },
+      "EncodingTests.Fallback.TestDecoderReplacementFallback": {
+        "Pass": 1
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "driveinfo-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": null
+  },
+  "elf_sha256": "b79fed91f3135da2153709058a2fa8aa63913aca41539ead9a4950ce115fafc3",
+  "native": {
+    "assembly": {
+      "name": "System.Text.Encoding.Extensions.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-02",
+      "run-time": "01:19:12",
+      "total": "5",
+      "passed": "5",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.002",
+      "errors": "0"
+    },
+    "by_method": {
+      "EncodingTests.Fallback.TestEncoderReplacementFallback": {
+        "Pass": 1
+      },
+      "EncodingTests.Fallback.TestEncoderExceptionFallback": {
+        "Pass": 1
+      },
+      "EncodingTests.Fallback.TestCustomFallback": {
+        "Pass": 1
+      },
+      "EncodingTests.Fallback.TestDecoderExceptionFallback": {
+        "Pass": 1
+      },
+      "EncodingTests.Fallback.TestDecoderReplacementFallback": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
