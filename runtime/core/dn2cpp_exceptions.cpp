@@ -1067,6 +1067,16 @@ bool dn2cpp_culture_exception_store(Dn2CppObject* e, Dn2CppString* invalidCultur
     dn2cpp_raise_argument_named(ti, message, paramName, nullptr, nullptr);
 }
 
+// CoreLib ThrowHelper.ThrowArgumentException_TupleIncorrectType(object):
+// format the actual receiver type, then construct ArgumentException with ParamName "other".
+[[noreturn]] void dn2cpp_throw_valuetuple_type_mismatch(Dn2CppObject* tuple)
+{
+    if (tuple == nullptr) dn2cpp_throw_null_reference();
+    Dn2CppString* args[] = { dn2cpp_type_tostring(tuple->type) };
+    Dn2CppString* message = dn2cpp_sr_message("ArgumentException_ValueTupleIncorrectType", args, 1);
+    dn2cpp_raise_argument_named(&dn2cpp_argument_exception_type, message, "other", nullptr, nullptr);
+}
+
 [[noreturn]] void dn2cpp_throw_argument_message(Dn2CppString* message, const char* paramName)
 {
     dn2cpp_raise_argument_named(&dn2cpp_argument_exception_type, message,

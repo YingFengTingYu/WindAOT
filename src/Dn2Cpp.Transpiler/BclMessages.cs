@@ -317,6 +317,7 @@ internal static class BclMessages
         "Argument_InvalidArgumentForComparison",
         "InvalidOperation_IComparerFailed",
         "Arg_BogusIComparer",
+        "ArgumentException_ValueTupleIncorrectType",
         "NotSupported_StringComparison",
         "Rank_MultiDimNotSupported",
         "Rank_MustMatch",

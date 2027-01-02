@@ -2236,6 +2236,12 @@ internal sealed partial class MethodCompiler
             Emit($"dn2cpp_throw_bad_comparer({Cast(popped[0], "Dn2CppObject*")});");
             return;
         }
+        // ValueTuple's managed ThrowHelper formats the receiver type and explicitly names other.
+        if (name == "ThrowArgumentException_TupleIncorrectType" && n == 1)
+        {
+            Emit($"dn2cpp_throw_valuetuple_type_mismatch({Cast(popped[0], "Dn2CppObject*")});");
+            return;
+        }
         string? inner = null;
         for (int i = 0; i < n && inner is null; i++)
             if (IsExceptionType(sig.ParameterTypes[i]))

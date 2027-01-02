@@ -4640,6 +4640,7 @@ Dn2CppString* dn2cpp_default_message(const Dn2CppTypeInfo* ti);
 // ThrowHelper.ThrowArgumentException_BadComparer: the ArgumentException naming the
 // comparer's ToString ("" for null).
 [[noreturn]] void dn2cpp_throw_bad_comparer(Dn2CppObject* comparer);
+[[noreturn]] void dn2cpp_throw_valuetuple_type_mismatch(Dn2CppObject* tuple);
 // The same trap with a one-argument SR composite format as its message — for the sites
 // holding the operand .NET's own sentence names (the string that failed to parse, the
 // duplicate dictionary key). Falls back to `ti`'s default text if the key is absent.
