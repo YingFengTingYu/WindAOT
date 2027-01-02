@@ -159,3 +159,11 @@ macOS arm64 的下列原生程序均与 CoreCLR 输出逐行相同。
 - [HttpLoopback](../evaluation/HttpLoopback) 通过单个连接验证重定向、响应头、二进制 POST、复用和取消。[HttpCallback](../evaluation/HttpCallback) 与 [UnixHttpCallback](../evaluation/UnixHttpCallback) 覆盖流回调、分块、尾部字段、取消、异常和 Unix 域 HTTP。
 
 测试不依赖外网。未验证局域网访问授权、蜂窝网络、组播、网络切换、后台挂起或代理。iOS 和 tvOS 的目标 BCL 主动禁用 Unix 域套接字，不能以模拟器底层是否能创建描述符判断可用性。
+
+### 可选 curl 传输
+
+`--portable-http` 使用独立的 curl 传输。HTTPS 默认使用嵌入的 CA 证书包，测试进程可经 `DN2CPP_HTTP_CAINFO` 指定一份完整替代 PEM。没有改动用户信任库，也未关闭主机名或证书验证。此路径不接受任意托管证书策略和流回调。需要按请求定制证书策略时使用支持该策略的框架传输。
+
+在 macOS arm64 上与 `--tls-provider mbedtls` 一同构建，通过 HTTP/1.1 重定向、响应头、二进制 POST、取消、连接复用，以及流回调在连接前被拒绝的检查。[独立 HTTPS 对照](../evaluation/ApplePal/README.md#验证可选-curl-传输)用 TLS 1.2 和 1.3 分别验证 7 组，每种 GC 各通过 14 组。RSA 和 ECDSA 身份经中间 CA 签发，服务端检查协议、SNI、方法及路径。嵌入证书包不信任临时根、替代根错误、名称不匹配、过期、仅客户端用途这五种情况下，客户端报告证书错误，服务端均未收到 HTTP 请求。
+
+使用 `--tls-provider disabled` 另测时，服务端只记录到明文 GET 和返回重定向的两次连接。直接访问 HTTPS、重定向至 HTTPS 及不受支持的托管策略均失败。仅测试了本机回环，未测 HTTP/2、HTTP/3、外部代理和系统钥匙串对 curl 的影响。

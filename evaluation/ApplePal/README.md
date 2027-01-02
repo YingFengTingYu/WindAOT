@@ -144,6 +144,22 @@ xcrun clang++ "$work/entropy.o" "$work/mac-mbed/Probe/build/native/runtime/libdn
 
 Mbed TLS 路径检查 27 项证书链、27 项策略与取消、4 项平台密钥往返。TLS 1.2 运行三种对端组合共 56 项。TLS 1.3 分别运行 WindAOT 双端 20 项、Network.framework 的 .NET 客户端到 WindAOT 服务端 16 项、WindAOT 客户端到独立 Node 服务端 16 项。最后一组同时检查 SNI、分片后的有效负载、关闭通知及拒绝时的证书错误位和零应用数据。禁用模式验证构建链、客户端认证、无传输写入和服务端认证。详见[测试结果与例外](../../docs/APPLE-BCL.md)。
 
+### 验证可选 curl 传输
+
+沿用 `suite`、`work`、`build_apple_probe` 和已编译的 Fixtures.dll。测试在 Mac 上启动回环服务端。每个请求用单独的客户端进程，临时 CA、证书和私钥自动清理。使用 Node.js 24.24.0 验证。
+
+```bash
+build_apple_probe "$suite/Http" curl-on --platform macos --portable-http --tls-provider mbedtls
+for gc in 0 1; do
+    DN2CPP_GC_INCREMENTAL="$gc" node evaluation/ApplePal/check_curl.cjs \
+        "$work/fixtures/Fixtures.dll" "$work/curl-on/Http/build/bin/Http"
+done
+build_apple_probe "$suite/Http" curl-off --platform macos --portable-http --tls-provider disabled
+python3 -B "$suite/check_http.py" "$work/curl-off/Http/build/bin/Http"
+```
+
+[check_curl.cjs](check_curl.cjs) 给证书生成器传入 `--localhost`，仅将测试叶证书的 DNS SAN 设为 localhost。每个 TLS 版本都应有两个成功请求和五个证书错误。失败用例必须建立到测试端口的 TCP 连接并报告证书错误，服务端不得收到 HTTP 请求。禁用模式由另一个独立服务端核实没有发起 TLS 连接。
+
 ### 验证时间和协议计时器
 
 原生独立测试使用同一组 Mbed TLS 编译定义。以下命令在支持两种路径的 macOS 上比较正常路径和强制回退。交叉编译时去掉两项强制开关，按[旧系统构建说明](../Apple/LEGACY.md)指定 CMake 系统名、架构、部署版本、sysroot、C++ 头和链接器。为 C 和 C++ 启用 `-Werror=unguarded-availability`。检查库和测试程序的 `lipo -archs`、`otool -l`，以及库的 `nm -gjU` 和 `nm -uj`。不在不兼容的宿主上执行交叉编译产物。

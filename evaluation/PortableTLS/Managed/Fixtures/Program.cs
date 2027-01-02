@@ -1,7 +1,8 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-if (args.Length != 1 || Directory.Exists(args[0]))
+bool loopback = args is [_, "--localhost"];
+if ((args.Length != 1 && !loopback) || Directory.Exists(args[0]))
     throw new ArgumentException("Supply a new local directory for disposable certificate fixtures.");
 string output = Directory.CreateDirectory(args[0]).FullName;
 var now = DateTimeOffset.UtcNow;
@@ -20,7 +21,7 @@ CertificateRequest Request(string cn, AsymmetricAlgorithm key, bool ca, bool ser
     if (!ca)
     {
         var alt = new SubjectAlternativeNameBuilder();
-        alt.AddDnsName("server.example.test");
+        alt.AddDnsName(loopback ? "localhost" : "server.example.test");
         req.CertificateExtensions.Add(alt.Build());
         req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
             new OidCollection { new Oid(server ? "1.3.6.1.5.5.7.3.1" : "1.3.6.1.5.5.7.3.2") }, false));

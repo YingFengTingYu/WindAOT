@@ -1,6 +1,27 @@
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 
+// A separate process for each trust configuration. Only loopback addresses
+// are accepted. The server verifies the SNI, path and number of requests.
+if (args is ["--verify-https", "localhost" or "127.0.0.1", var service] &&
+    ushort.TryParse(service, out ushort tlsPort) && tlsPort != 0)
+{
+    using var transport = new SocketsHttpHandler { UseProxy = false };
+    using var http = new HttpClient(transport) { Timeout = TimeSpan.FromSeconds(10) };
+    try
+    {
+        string body = http.GetStringAsync($"https://{args[1]}:{tlsPort}/verified").GetAwaiter().GetResult();
+        if (body != "verified") return 2;
+        Console.WriteLine("PASS verified HTTPS");
+        return 0;
+    }
+    catch (HttpRequestException e)
+    {
+        Console.WriteLine("REJECT " + e.Message);
+        return 3;
+    }
+}
+
 // Intended for --portable-http --tls-provider disabled. The local test
 // service records every connection independently, including redirect hops.
 if (args.Length != 1 || !ushort.TryParse(args[0], out ushort port) || port == 0) return 1;
