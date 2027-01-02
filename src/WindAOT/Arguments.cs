@@ -125,7 +125,7 @@ internal sealed class Arguments
         --windows-library                 Windows x64 DLL with named UnmanagedCallersOnly exports and no Main.
         --windows-model <model>           desktop (default), uwp (uap), store, phone81 (WinRT), phone80 (native).
         --windows-sdk <version>           Windows 10 SDK build (e.g. 10.0.26100.0) or historical 8.0 / 8.1 SDK.
-        --windows-toolset <toolset>       MSVC family, e.g. v143 or v141_xp (desktop x86/x64 only).
+        --windows-toolset <toolset>       MSVC family, e.g. v143. Only x86/x64 desktop accepts v141_xp.
         --windows-family <family>         UWP universal (default), desktop or mobile (x86 emulator, arm32 device).
         --windows-package <name>          Package identity. Use a distinct name for development.
         --windows-publisher <subject>     Package publisher, e.g. "CN=Example".
@@ -144,7 +144,7 @@ internal sealed class Arguments
         --min-os <version>                Apple deployment target (macOS 14.0, iOS 15.0), Windows version,
                                           Linux glibc ABI or Android API (default 24, riscv64 35).
                                           Windows desktop defaults to 6.1 for x86/x64, 6.2 for arm32 and 10.0 for arm64.
-                                          Explicit XP targets are 5.1 for x86 and 5.2 for x64.
+                                          Explicit XP targets are 5.1 for x86 SP3 and 5.2 for x64 SP2.
         --runtime-pack <directory>        Locked platform runtime pack or multi-target bundle.
         --external-runtime-pack <dir>     Explicitly trust an independent windaot-external-v1 pack and its manifest.
         --android-activity <directory>    Import one supported SDK Activity with its compiled resources and bindings.
@@ -178,7 +178,7 @@ internal sealed class Arguments
                                           default, roots or usage.
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
         --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
-        --portable-http                   Use the bundled HTTP transport without managed stream callbacks.
+        --portable-http                   Use portable HTTP without managed stream callbacks (desktop Windows Vista+).
         --crypto-backend <mode>           auto/system, or Linux openssl, portable (mbedtls), disabled.
         --tls-provider <mode>             X509Chain and SslStream PAL: system, openssl, mbedtls or disabled.
 
@@ -571,6 +571,8 @@ internal sealed class Arguments
         }
         if (internetClient && result.Profile.Windows?.Model != "store")
             throw new ArgumentException("--windows-internet-client requires --windows-model store.");
+        if (result.PortableHttp && result.Profile.Windows is { Packaged: false, Minimum: "5.1" or "5.2" })
+            throw new ArgumentException("--portable-http requires Windows Vista or later. For XP omit this option to use the default desktop HTTP transport.");
         if (result.Profile.Windows is { Packaged: true } deployment)
         {
             if (result.Uwp == null)

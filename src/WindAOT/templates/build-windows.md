@@ -12,7 +12,7 @@ pwsh -NoProfile -File .\Build.ps1 -Jobs 2
 
 普通桌面程序在 x86 和 x64 上默认面向 Windows 7（6.1），ARM32 默认 6.2，ARM64 默认 10.0。使用 `--min-os` 重新导出可调整版本，例如 `--target x86 --min-os 5.1` 或 `--target x64 --min-os 5.2`。XP 还需要兼容的编译器、运行库和系统 API。脚本和 CMake 会检查导出时选择的版本。
 
-XP x86 以 SP3 为基线，XP Professional x64 以 SP2 为基线。Vista 用 `--min-os 6.0`。这些目标默认优先选择 v141，显式选择 `--windows-toolset v141_xp` 时，Ninja 使用 v141 编译器系列，SDK 与 UCRT 分别选择。此选项不安装组件，也不隐式切换到 Windows 7.1A SDK。可将 `WINDAOT_V141_ROOT` 指向包含 `bin`、`include` 和 `lib` 的 MSVC 版本目录。
+XP x86 以 SP3 为基线，XP Professional x64 以 SP2 为基线。XP 请使用默认的桌面 HTTP 传输，`--portable-http` 所用的 curl 要求 Vista 或更高版本。Vista 用 `--min-os 6.0`。这些目标默认优先选择 v141，显式选择 `--windows-toolset v141_xp` 时，Ninja 使用 v141 编译器系列，SDK 与 UCRT 分别选择。此选项不安装组件，也不隐式切换到 Windows 7.1A SDK。可将 `WINDAOT_V141_ROOT` 指向包含 `bin`、`include` 和 `lib` 的 MSVC 版本目录。
 
 例如，使用 MSVC 14.16、`--windows-sdk 10.0.26100.0` 的头文件及 UM 库和 SDK 10.0.17763 的静态 UCRT。下面的目录应包含 `x86\libucrt.lib` 或 `x64\libucrt.lib`。新版静态 UCRT 可能直接导入 XP 没有的函数。
 

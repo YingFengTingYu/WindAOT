@@ -62,6 +62,12 @@ def main():
                     "X509Chain\tBuild" in bodies,
                     f"Unexpected managed PAL dispatch in {name}")
 
+    # An unsupported transport must fail before looking up a Windows pack.
+    for cpu, minimum in (("x86", "5.1"), ("x64", "5.2")):
+        run("xp-http-" + cpu, [*command, guard, "--platform", "windows", "--target", cpu,
+                               "--min-os", minimum, "--portable-http", "--check"],
+            reject="--portable-http requires Windows Vista")
+
     for provider in ("mbedtls", "disabled", "openssl"):
         check("managed-" + provider, guard, provider, locked, trim=provider == "mbedtls")
     check("stream-mbedtls", guard, "portable", locked, trim=True, tls="mbedtls")
