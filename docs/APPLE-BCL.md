@@ -314,6 +314,8 @@ iPhoneOS 9.3、AppleTVOS 9.2 和 WatchOS 2.2 的设备 SDK 缺少 `net/if_types.
 
 [接口类型与布局检查](../evaluation/ApplePal/legacy_interfaces.c)在除 ARMv6 外的八个目标通过链接，仅 macOS x86_64 在 Rosetta 上执行，验证类型映射、回环地址、索引和 MTU。可用上方命令替换 C 源文件并去掉 `-DCHECK_PLAIN_CONNECT` 复测。[回环接口回归](../evaluation/ApplePal/Interfaces.cs)在 macOS 和 Mac Catalyst arm64 的独立原生程序上匹配 CoreCLR。精简 macOS 10.9 的 i386 通过链接，x86_64 两种 GC 在 Rosetta 上匹配 CoreCLR。检查接口索引、MTU、回环地址、前缀、字节计数以及不能获取 DHCP 状态和发送丢弃计数时的异常。不记录主机适配器列表或非回环地址。
 
+当查询期间网络接口消失时，精简包只遍历 `sysctl` 实际返回的完整记录。以固定源码的构建副本重新封装上表九个切片，入口数不变，九个 I/O 程序和八个接口程序通过链接。macOS 10.9 目标另链接[受控返回值测试](../evaluation/ApplePal/legacy_interface_records.c)，i386 未运行，x86_64 在 Rosetta 上通过空列表、截断、无匹配、忽略地址记录、选择正确接口和零记录长度检查。测试程序单独替换 `sysctl`，实际回环测试使用系统接口。均未修改 SDK 或上游源码。
+
 精简 macOS 包不能直接导出默认 [HttpLoopback](../evaluation/HttpLoopback)。补齐 `SystemNative_GetNativeIPInterfaceStatistics` 后，在 x86_64 上复测，导出明确报告缺少 `libSystem.Net.Security.Native.a` 的 `NetSecurityNative_AcceptSecContext`。完整包的同一程序还保留了 Apple 加密和 GSS 依赖。未用空实现绕过导入检查。
 
 ### 精简包的安全随机数

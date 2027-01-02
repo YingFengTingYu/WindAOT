@@ -121,8 +121,36 @@ def configure_io(native, work, root, platform, arch, minimum, tools):
         shutil.copyfile(Path(__file__).with_name("legacy_if_types.h"), work / "net/if_types.h")
     # BsdNetworkInterface reads per-interface statistics even when
     # the application requests only the list of interfaces.
+    statistics = api / "pal_networkstatistics.c"
+    text = statistics.read_text()
+    estimate = "sysctl(statisticsMib, 6, NULL, &len, NULL, 0) == -1"
+    loop = """    for (uint8_t* headPtr = buffer; headPtr <= buffer + len;
+         headPtr += ((struct if_msghdr*)headPtr)->ifm_msglen)
+    {
+        struct if_msghdr* ifHdr = (struct if_msghdr*)headPtr;"""
+    require(text.count(estimate) == 1 and text.count(loop) == 1,
+            "Recheck the pinned Darwin interface statistics query")
+    # The interface may disappear between sysctl calls. Respect the returned
+    # length and skip shorter address records using their common length field.
+    text = text.replace(estimate, estimate + " || len == 0")
+    statistics = work / statistics.name
+    statistics.write_text(text.replace(loop, """#if HAVE_IF_MSGHDR2
+    struct if_msghdr2 header, *ifHdr = &header;
+#else
+    struct if_msghdr header, *ifHdr = &header;
+#endif
+    size_t step;
+    for (size_t offset = 0; len - offset >= sizeof(header.ifm_msglen); offset += step)
+    {
+        memcpy(&header.ifm_msglen, buffer + offset, sizeof(header.ifm_msglen));
+        step = header.ifm_msglen;
+        if (step < sizeof(header.ifm_msglen) || step > len - offset)
+            break;
+        if (step < sizeof(header))
+            continue;
+        memcpy(&header, buffer + offset, sizeof(header));"""))
     files.extend([api / "pal_interfaceaddresses.c", api / "pal_maphardwaretype.c",
-                  api / "pal_networkstatistics.c", api / "pal_tcpstate.c"])
+                  statistics, api / "pal_tcpstate.c"])
     return files, mini_files
 
 
