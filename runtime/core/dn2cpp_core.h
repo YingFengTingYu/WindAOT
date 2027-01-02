@@ -5300,6 +5300,7 @@ Dn2CppString* dn2cpp_exception_message(Dn2CppObject* ex);
 Dn2CppString* dn2cpp_exception_stacktrace(Dn2CppObject* ex);
 Dn2CppString* dn2cpp_exception_serialization_trace(Dn2CppExceptionObject* ex, bool remote);
 void dn2cpp_exception_restore_trace(Dn2CppExceptionObject* ex, Dn2CppString* text, bool remote);
+void dn2cpp_exception_restore_dispatch(Dn2CppObject* ex, Dn2CppString* snapshot);
 
 // Diagnostic-only names for emitted methods without reflection member rows.
 struct Dn2CppStackName

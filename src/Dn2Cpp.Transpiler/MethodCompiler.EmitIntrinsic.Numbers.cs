@@ -287,23 +287,34 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_exception_inner((Dn2CppObject*)({o.Expr}))");
                 return true;
             }
-            // ExceptionDispatchInfo capture/restore (Exception.CaptureDispatchState /
-            // RestoreDispatchState): dn2cpp preserves no stack-trace / Watson state, so
-            // capturing yields an empty DispatchState and restoring is a no-op. With an
-            // empty state a replayed Throw() simply re-raises the exception — the
-            // stack-trace-preservation contract is the known no-symbolication carve-out.
-            case ("System.Exception", "CaptureDispatchState"):
+            // The portable runtime records its own exception stack trace,
+            // not CoreCLR frozen frames or Watson buckets. Keep an immutable
+            // managed snapshot in DispatchState; each replay restores that
+            // snapshot before the new throw adds its current frames.
+            case ("System.Exception", "CaptureDispatchState")
+                when sig.ParameterTypes.Length == 0
+                    && sig.ReturnType is { Class: { } dispatchState }
+                    && !dispatchState.Handle.IsNil
+                    && OpenDefBacktickName(dispatchState.Module, dispatchState.Handle) == "System.Exception+DispatchState":
             {
-                Pop(); // this
+                var ex = Pop();
                 string ct = CppTypes.Of(sig.ReturnType);
-                string zero = CppTypes.ZeroInitExpr(ct);
-                Push(CppTypes.KindOf(sig.ReturnType), ct, zero);
+                string state = NewTemp(ct);
+                Emit($"{state} = {CppTypes.ZeroInitExpr(ct)};");
+                Emit($"{state}.f_RemoteStackTrace = dn2cpp_exception_stacktrace((Dn2CppObject*)({ex.Expr}));");
+                Push(CppTypes.KindOf(sig.ReturnType), ct, state);
                 return true;
             }
-            case ("System.Exception", "RestoreDispatchState"):
-                Pop(); // in DispatchState state
-                Pop(); // this
+            case ("System.Exception", "RestoreDispatchState")
+                when sig.ParameterTypes is [{ Kind: TypeKind.ByRef, Element.Class: { } restoreState }]
+                    && !restoreState.Handle.IsNil
+                    && OpenDefBacktickName(restoreState.Module, restoreState.Handle) == "System.Exception+DispatchState":
+            {
+                var state = Pop();
+                var ex = Pop();
+                Emit($"dn2cpp_exception_restore_dispatch((Dn2CppObject*)({ex.Expr}), ({state.Expr})->f_RemoteStackTrace);");
                 return true;
+            }
             // System.Exception.SetRemoteStackTrace(string): stamps _remoteStackTraceString
             // when an ExceptionDispatchInfo replays a captured exception across an
             // await/thread hop. dn2cpp models no managed stack traces, so there is nothing
