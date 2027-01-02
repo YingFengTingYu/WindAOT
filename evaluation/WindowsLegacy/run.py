@@ -13,7 +13,12 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 EVAL = HERE.parent
-SYSTEMS = {"xp": "5.1.2600 sp=3 arch=0", "win7": "6.1.7601 sp=1 arch=9", "win8": "6.2.9200 sp=0 arch=9"}
+SYSTEMS = {
+    "xp": "5.1.2600 sp=3 arch=0",
+    "vista": "6.0.6002 sp=2 arch=9",
+    "win7": "6.1.7601 sp=1 arch=9",
+    "win8": "6.2.9200 sp=0 arch=9",
+}
 NUMERIC = ("FloatBoundaries", "FloatingFormats", "FloatingSpanFormats")
 REFLECTION = ("TypeSerializable", "TypeGenericVirtual")
 APP_CONTEXT = ("AppContextActivitySwitch", "AppContextRuntimeProperties")
@@ -400,8 +405,8 @@ def guest(args):
             system = lines[0]
             if records("version") != [system] or args.system and system != "version=" + SYSTEMS[args.system]:
                 raise ValueError(f"Unexpected guest for {name}: {system}")
-            if system.startswith("version=6.2.") and records("version-api") != ["version-api=RtlGetVersion"]:
-                raise ValueError("Ambiguous Windows 8 result. Rebuild Guest.cpp and repeat the run.")
+            if system.startswith(("version=6.0.", "version=6.2.")) and records("version-api") != ["version-api=RtlGetVersion"]:
+                raise ValueError("Ambiguous Windows result. Rebuild Guest.cpp and repeat the run.")
             pages = records("ansi-code-page")
             if pages and (len(pages) != 1 or not re.fullmatch(r"ansi-code-page=[1-9]\d{0,4}", pages[0])):
                 raise ValueError(f"Invalid ANSI code page for {name}")

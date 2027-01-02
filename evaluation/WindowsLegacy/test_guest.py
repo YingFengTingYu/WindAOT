@@ -144,6 +144,27 @@ class GuestTests(unittest.TestCase):
         receipt.write_text(header + runs, encoding="ascii")
         self.assertEqual(run.guest(args), 0)
 
+    def test_vista_guest_requires_native_version_and_x64_sp2(self):
+        args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None, system="vista")
+        (self.root / "images").mkdir()
+        image = self.root / "images" / "Probe.exe"
+        image.write_bytes(b"fixture")
+        run.save(self.root / "results.json", {
+            "cases": {"Probe": {"image": image.name, "sha256": run.sha(image), "expected": 0}}})
+        self.assertEqual(run.guest(args), 0)
+        args.action = "collect"
+        self.logs("", "")
+        receipt = self.base.with_suffix(".result")
+        full = ("version=6.0.6002 sp=2 arch=9\nversion-api=RtlGetVersion\nimage=Probe.exe\n"
+                "gc=0 exit=0 ms=2\ngc=1 exit=0 ms=3\n")
+        for invalid in (full.replace("6002", "6001"), full.replace("sp=2", "sp=1"),
+                        full.replace("arch=9", "arch=0"), full.replace("RtlGetVersion", "GetVersionExW")):
+            receipt.write_text(invalid, encoding="ascii")
+            with self.assertRaises(ValueError):
+                run.guest(args)
+        receipt.write_text(full, encoding="ascii")
+        self.assertEqual(run.guest(args), 0)
+
     def test_receipt_must_match_os_modes_image_and_hash(self):
         args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None, system="win8")
         (self.root / "images").mkdir()
