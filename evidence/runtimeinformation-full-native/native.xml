@@ -1,0 +1,71 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<assembly name="System.Runtime.InteropServices.RuntimeInformation.Tests.dll" environment="64-bit .NET  [collection-per-class, non-parallel]" test-framework="xUnit.net 2.9.3.0" run-date="2027-01-02" run-time="07:44:20" total="15" passed="11" failed="4" skipped="0" time="0.004" errors="0">
+  <errors />
+  <collection total="3" passed="3" failed="0" skipped="0" name="Test collection for System.Runtime.InteropServices.RuntimeInformationTests.CheckPlatformTests" time="0.000">
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.CheckPlatformTests.CheckLinux" type="System.Runtime.InteropServices.RuntimeInformationTests.CheckPlatformTests" method="CheckLinux" time="0.0000234999999999999986189433" result="Pass" />
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.CheckPlatformTests.StringComparisonOrdinalIgnoreCaseIsUsed" type="System.Runtime.InteropServices.RuntimeInformationTests.CheckPlatformTests" method="StringComparisonOrdinalIgnoreCaseIsUsed" time="0.0000531000000000000032087180" result="Pass" />
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.CheckPlatformTests.CheckOSPlatform" type="System.Runtime.InteropServices.RuntimeInformationTests.CheckPlatformTests" method="CheckOSPlatform" time="0.0002070999999999999924282790" result="Pass" />
+  </collection>
+  <collection total="5" passed="2" failed="3" skipped="0" name="Test collection for System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests" time="0.001">
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests.VerifyOSRid" type="System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests" method="VerifyOSRid" time="0.0000202999999999999987637493" result="Pass" />
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests.VerifyEnvironmentVariable" type="System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests" method="VerifyEnvironmentVariable" time="0" result="Fail">
+      <failure exception-type="System.InvalidOperationException">
+        <message><![CDATA[System.InvalidOperationException : Exception during discovery:\nSystem.PlatformNotSupportedException: Reflection over the members of 'Microsoft.DotNet.RemoteExecutor.RemoteExecutor' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'Microsoft.DotNet.RemoteExecutor.RemoteExecutor, Microsoft.DotNet.RemoteExecutor', or transpile with --reflection-trim-level none.\n   at System.Reflection.TypeInfo.GetDeclaredMethod()\n   at Microsoft.DotNet.XUnitExtensions.ConditionalTestDiscoverer.LookupConditionalMember()\n   at Microsoft.DotNet.XUnitExtensions.ConditionalTestDiscoverer.EvaluateSkipConditions()\n   at Microsoft.DotNet.XUnitExtensions.ConditionalTestDiscoverer.TryEvaluateSkipConditions()\n   at Microsoft.DotNet.XUnitExtensions.ConditionalFactDiscoverer.CreateTestCase()\n   at Xunit.Sdk.FactDiscoverer.Discover()\n   at Xunit.Sdk.XunitTestFrameworkDiscoverer.FindTestsForMethod()\n   at Xunit.Sdk.XunitTestFrameworkDiscoverer.FindTestsForType()\n   at Xunit.Sdk.TestFrameworkDiscoverer.FindTestsForTypeAndWrapExceptions()\n   at Xunit.Sdk.TestFrameworkDiscoverer+<>c__DisplayClass26_0.<Find>b__0()\n   at Xunit.Sdk.XunitWorkerThread+<>c.<QueueUserWorkItem>b__5_0()]]></message>
+        <stack-trace><![CDATA[]]></stack-trace>
+      </failure>
+    </test>
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests.VerifyAppContextVariable" type="System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests" method="VerifyAppContextVariable" time="0" result="Fail">
+      <failure exception-type="System.InvalidOperationException">
+        <message><![CDATA[System.InvalidOperationException : Exception during discovery:\nSystem.PlatformNotSupportedException: Reflection over the members of 'Microsoft.DotNet.RemoteExecutor.RemoteExecutor' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'Microsoft.DotNet.RemoteExecutor.RemoteExecutor, Microsoft.DotNet.RemoteExecutor', or transpile with --reflection-trim-level none.\n   at System.Reflection.TypeInfo.GetDeclaredMethod()\n   at Microsoft.DotNet.XUnitExtensions.ConditionalTestDiscoverer.LookupConditionalMember()\n   at Microsoft.DotNet.XUnitExtensions.ConditionalTestDiscoverer.EvaluateSkipConditions()\n   at Microsoft.DotNet.XUnitExtensions.ConditionalTestDiscoverer.TryEvaluateSkipConditions()\n   at Microsoft.DotNet.XUnitExtensions.ConditionalFactDiscoverer.CreateTestCase()\n   at Xunit.Sdk.FactDiscoverer.Discover()\n   at Xunit.Sdk.XunitTestFrameworkDiscoverer.FindTestsForMethod()\n   at Xunit.Sdk.XunitTestFrameworkDiscoverer.FindTestsForType()\n   at Xunit.Sdk.TestFrameworkDiscoverer.FindTestsForTypeAndWrapExceptions()\n   at Xunit.Sdk.TestFrameworkDiscoverer+<>c__DisplayClass26_0.<Find>b__0()\n   at Xunit.Sdk.XunitWorkerThread+<>c.<QueueUserWorkItem>b__5_0()]]></message>
+        <stack-trace><![CDATA[]]></stack-trace>
+      </failure>
+    </test>
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests.VerifyLinuxRid" type="System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests" method="VerifyLinuxRid" time="0.0009338999999999999862207445" result="Pass" />
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests.VerifyAppContextVariableUnknown" type="System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests" method="VerifyAppContextVariableUnknown" time="0" result="Fail">
+      <failure exception-type="System.InvalidOperationException">
+        <message><![CDATA[System.InvalidOperationException : Exception during discovery:\nSystem.PlatformNotSupportedException: Reflection over the members of 'Microsoft.DotNet.RemoteExecutor.RemoteExecutor' is not available: reflection trimming removed this type's member metadata. Keep this type with --reflection-root 'Microsoft.DotNet.RemoteExecutor.RemoteExecutor, Microsoft.DotNet.RemoteExecutor', or transpile with --reflection-trim-level none.\n   at System.Reflection.TypeInfo.GetDeclaredMethod()\n   at Microsoft.DotNet.XUnitExtensions.ConditionalTestDiscoverer.LookupConditionalMember()\n   at Microsoft.DotNet.XUnitExtensions.ConditionalTestDiscoverer.EvaluateSkipConditions()\n   at Microsoft.DotNet.XUnitExtensions.ConditionalTestDiscoverer.TryEvaluateSkipConditions()\n   at Microsoft.DotNet.XUnitExtensions.ConditionalFactDiscoverer.CreateTestCase()\n   at Xunit.Sdk.FactDiscoverer.Discover()\n   at Xunit.Sdk.XunitTestFrameworkDiscoverer.FindTestsForMethod()\n   at Xunit.Sdk.XunitTestFrameworkDiscoverer.FindTestsForType()\n   at Xunit.Sdk.TestFrameworkDiscoverer.FindTestsForTypeAndWrapExceptions()\n   at Xunit.Sdk.TestFrameworkDiscoverer+<>c__DisplayClass26_0.<Find>b__0()\n   at Xunit.Sdk.XunitWorkerThread+<>c.<QueueUserWorkItem>b__5_0()]]></message>
+        <stack-trace><![CDATA[]]></stack-trace>
+      </failure>
+    </test>
+  </collection>
+  <collection total="1" passed="1" failed="0" skipped="0" name="Test collection for System.Runtime.InteropServices.RuntimeInformationTests.CheckArchitectureTests" time="0.000">
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.CheckArchitectureTests.VerifyArchitecture" type="System.Runtime.InteropServices.RuntimeInformationTests.CheckArchitectureTests" method="VerifyArchitecture" time="0.0000279000000000000005374173" result="Pass" />
+  </collection>
+  <collection total="6" passed="5" failed="1" skipped="0" name="Test collection for System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests" time="0.001">
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests.DumpRuntimeInformationToConsole" type="System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests" method="DumpRuntimeInformationToConsole" time="0.0001666000000000000108840020" result="Pass" />
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests.VerifyLinuxName" type="System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests" method="VerifyLinuxName" time="0.0000915000000000000014710455" result="Pass" />
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests.VerifyRuntimeNameOnNetCoreApp" type="System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests" method="VerifyRuntimeNameOnNetCoreApp" time="0.0000039999999999999998189924" result="Pass" />
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests.DumpRuntimeInformationToConsoleOuter" type="System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests" method="DumpRuntimeInformationToConsoleOuter" time="0.0000031999999999999998551940" result="Pass">
+      <traits>
+        <trait name="category" value="outerloop" />
+      </traits>
+    </test>
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests.VerifyOSDescription" type="System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests" method="VerifyOSDescription" time="0.0000025000000000000002045076" result="Pass" />
+    <test name="System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests.VerifyFrameworkDescriptionContainsCorrectVersion" type="System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests" method="VerifyFrameworkDescriptionContainsCorrectVersion" time="0.0007527000000000000270311551" result="Fail">
+      <failure exception-type="Xunit.Sdk.ContainsException">
+        <message><![CDATA[Assert.Contains() Failure: Sub-string not found\nString:    \"11.0.1\"\nNot found: \"-\"]]></message>
+        <stack-trace><![CDATA[   at System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests.VerifyFrameworkDescriptionContainsCorrectVersion()
+   at TestInvoker_<>c__DisplayClass47_0_<<InvokeTestMethodAsync>b__1>d_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestInvoker_<>c__DisplayClass47_0_Xunit_Sdk_IXunitTestCase.<InvokeTestMethodAsync>b__1() [shared generic]
+   at TestInvoker_<>c__DisplayClass47_0_Xunit_Sdk_IXunitTestCase.<InvokeTestMethodAsync>b__0() [shared generic]
+   at TestInvoker_<InvokeTestMethodAsync>d__47_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestInvoker_<<RunAsync>b__46_0>d_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at ExceptionAggregator_<RunAsync>d__10_System_Decimal.MoveNext()
+   at TestRunner_<>c__DisplayClass43_0_Xunit_Sdk_IXunitTestCase.<RunAsync>b__0() [shared generic]
+   at ExceptionAggregator_<RunAsync>d__10_Ginst31_XSystem_002EPrivate_002ECoreLib23_XSystem_002ETuple_00602_2_15_NSystem_Decimal7_NStringEnd.MoveNext() [shared generic]
+   at TestRunner_<RunAsync>d__43_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestCaseRunner_<RunAsync>d__19_Xunit_Sdk_ExecutionErrorTestCase.MoveNext() [shared generic]
+   at TestMethodRunner_<RunTestCasesAsync>d__32_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestMethodRunner_<RunAsync>d__31_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestClassRunner_<RunTestMethodsAsync>d__38_Xunit_Sdk_IXunitTestCase.MoveNext()
+   at TestClassRunner_<RunAsync>d__37_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestCollectionRunner_<RunTestClassesAsync>d__28_Xunit_Sdk_IXunitTestCase.MoveNext()
+   at TestCollectionRunner_<RunAsync>d__27_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestAssemblyRunner_<RunTestCollectionsAsync>d__42_Xunit_Sdk_IXunitTestCase.MoveNext()
+   at TestAssemblyRunner_<RunAsync>d__41_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestFrameworkExtensions.RunTests()
+   at SingleFileTestRunner.Main()]]></stack-trace>
+      </failure>
+    </test>
+  </collection>
+</assembly>
