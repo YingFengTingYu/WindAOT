@@ -92,6 +92,8 @@ bcrypt.dll	BCryptOpenAlgorithmProvider	6.0	https://learn.microsoft.com/en-us/win
 bcrypt.dll	BCryptSetProperty	6.0	https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptsetproperty
 bcrypt.dll	BCryptSignHash	6.0	https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptsignhash
 bcrypt.dll	BCryptVerifySignature	6.0	https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptverifysignature
+crypt32.dll	CryptProtectMemory	5.2	https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectmemory
+crypt32.dll	CryptUnprotectMemory	5.2	https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptunprotectmemory
 iphlpapi.dll	ConvertInterfaceLuidToIndex	6.0	https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-convertinterfaceluidtoindex
 iphlpapi.dll	ConvertInterfaceNameToLuidW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-convertinterfacenametoluidw
 iphlpapi.dll	GetAdaptersAddresses	5.1	https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getadaptersaddresses

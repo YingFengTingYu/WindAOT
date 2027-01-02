@@ -89,11 +89,19 @@ expect(container.dll x64 6.2 fail "Expected a Windows desktop DLL")
 expect(probe.dll x64 6.1 fail "direct bcrypt.dll!BCryptHash requires Windows 10.0")
 expect(probe.dll x64 10.0 pass "direct 3, delay 0")
 
-# Identical kernel32 imports, different PE machines. Use an import library
+# Identical imports, different PE machines. Use an import library
 # so the x86 negative fixture does not need declarations from the x64 SDK.
-set(unwind RtlLookupFunctionEntry RtlPcToFileHeader RtlUnwindEx RtlVirtualUnwind)
-list(JOIN unwind "\n " names)
-file(WRITE "${OUT}/unwind.def" "LIBRARY kernel32.dll\nEXPORTS\n ${names}\n")
+function(import_fixture fixture dll)
+    list(JOIN ARGN "\n " names)
+    file(WRITE "${OUT}/${fixture}.def" "LIBRARY ${dll}\nEXPORTS\n ${names}\n")
+    set(name ${fixture}-${machine})
+    execute_process(COMMAND "${lib}" /NOLOGO "/DEF:${fixture}.def" "/OUT:${name}.lib" "/MACHINE:${machine}"
+        WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
+    list(TRANSFORM ARGN PREPEND "/INCLUDE:${prefix}" OUTPUT_VARIABLE imports)
+    execute_process(COMMAND "${link}" /NOLOGO /NODEFAULTLIB /DLL /NOENTRY "/MACHINE:${machine}"
+        "/SUBSYSTEM:WINDOWS,${ver}" "/OSVERSION:${ver}" "/OUT:${name}.dll" "${name}.lib" ${imports}
+        WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
+endfunction()
 foreach(machine x64 x86)
     if(machine STREQUAL "x64")
         set(ver 5.02)
@@ -102,14 +110,12 @@ foreach(machine x64 x86)
         set(ver 5.01)
         set(prefix __imp__)
     endif()
-    set(name unwind-${machine})
-    execute_process(COMMAND "${lib}" /NOLOGO /DEF:unwind.def "/OUT:${name}.lib" "/MACHINE:${machine}"
-        WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
-    list(TRANSFORM unwind PREPEND "/INCLUDE:${prefix}" OUTPUT_VARIABLE imports)
-    execute_process(COMMAND "${link}" /NOLOGO /NODEFAULTLIB /DLL /NOENTRY "/MACHINE:${machine}"
-        "/SUBSYSTEM:WINDOWS,${ver}" "/OSVERSION:${ver}" "/OUT:${name}.dll" "${name}.lib" ${imports}
-        WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
+    import_fixture(unwind kernel32.dll RtlLookupFunctionEntry RtlPcToFileHeader RtlUnwindEx RtlVirtualUnwind)
+    import_fixture(memory crypt32.dll CryptProtectMemory CryptUnprotectMemory)
 endforeach()
+expect(memory-x64.dll x64 5.2 pass "direct 2, delay 0, unverified 0")
+expect(memory-x86.dll x86 5.1 fail "CryptProtectMemory requires Windows 5.2" "CryptUnprotectMemory requires Windows 5.2")
+expect(memory-x86.dll x86 6.0 pass "direct 2, delay 0, unverified 0")
 expect(unwind-x64.dll x64 5.2 pass "direct 4, delay 0, unverified 0")
 expect(unwind-x86.dll auto 5.1 fail "RtlLookupFunctionEntry is unavailable" "RtlPcToFileHeader is unavailable"
     "RtlVirtualUnwind is unavailable" "RtlUnwindEx is unavailable")
