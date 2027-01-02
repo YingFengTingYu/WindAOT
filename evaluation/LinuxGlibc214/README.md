@@ -22,6 +22,20 @@ The diagnostic patch named in those records remains on the research
 branch at `e7cefc2dd00b73603b0422a8e72f7f9a078d6475`. It is excluded
 from this integration. No runtime or deployment files changed.
 
+The two scripts below reproduce parts of the 2.12 investigation. Neither
+is used by the 2.14 build. They resolve paths relative to the script
+directory and expect the original research workspace outside the checkout.
+
+- [old-compiler-diagnostic.sh](old-compiler-diagnostic.sh) expects
+  `x86_64-conda-linux-gnu/sysroot/` and `cxx-kit/` beside the script.
+  The wrapper selects C++ when the invoked filename ends in `cxx`.
+- [run-fixed-diagnostic.py](run-fixed-diagnostic.py) also expects
+  `probes/<case>/`, `probes/<case>-build/`, the original IL under
+  `../recovered/frozen/<case>/input/` and its reference output and result
+  under `../regression/x64-retry/<case>/`. The optional `qemu` argument
+  selects `../recovered/toolchains/qemu/usr/bin/qemu-x86_64`. The JSON
+  receipts here record the results. Replaying them requires those inputs.
+
 ## Actual ELF audit
 Four unchanged x64 matrix tests built with f002ff30072c489cecad6f9305c4bf7b8669a321 (Portability, BclAbi, RuntimePlatform, LinuxFileTime64) and one official NativeAOT test built using WindAOT 9888b37b36c0ec2997498572cb8a989dd0e53c1b (Runtime112629) require GLIBC_2.38, GLIBCXX_3.4.30, CXXABI_1.3.13. See elf-audit.json for SHA-256, exact imports and dependencies. Each ELF requires 21–22 distinct imported glibc symbols above 2.14. The host libstdc++.so.6 independently requires GLIBC_2.38 (23 imports >2.14), and libgcc_s.so.1 GLIBC_2.35 (5 imports >2.14).
 
