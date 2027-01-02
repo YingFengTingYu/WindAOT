@@ -237,6 +237,31 @@ class GuestTests(unittest.TestCase):
         receipt.write_text(full, encoding="ascii")
         self.assertEqual(run.guest(args), 0)
 
+    def test_wait_error_keeps_its_gc_slot(self):
+        args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None, system="vista")
+        (self.root / "images").mkdir()
+        image = self.root / "images" / "Probe.exe"
+        image.write_bytes(b"fixture")
+        run.save(self.root / "results.json", {
+            "cases": {"Probe": {"image": image.name, "sha256": run.sha(image), "expected": 0}}})
+        self.assertEqual(run.guest(args), 0)
+        args.action = "collect"
+        self.logs("", "")
+        header = "version=" + run.SYSTEMS["vista"] + "\nversion-api=RtlGetVersion\nimage=Probe.exe\n"
+        for first, second, codes, waits in (
+                ("wait-error=258", "exit=0", [None, 0], [258, None]),
+                ("exit=0", "wait-error=258", [0, None], [None, 258]),
+                ("wait-error=258", "wait-error=4294967295", [None, None], [258, 4294967295])):
+            with self.subTest(first=first, second=second):
+                self.base.with_suffix(".result").write_text(
+                    header + f"gc=0 {first} ms=300005\ngc=1 {second} ms=300011\n", encoding="ascii")
+                self.assertNotEqual(run.guest(args), 0)
+                probe = run.load(self.root / "guest-job.json")["Probe"]
+                self.assertEqual(probe["status"], "failed")
+                self.assertEqual(probe["exit"], codes)
+                self.assertEqual(probe["ms"], [300005, 300011])
+                self.assertEqual(probe["wait_error"], waits)
+
     def test_receipt_must_match_os_modes_image_and_hash(self):
         args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None, system="win8")
         (self.root / "images").mkdir()

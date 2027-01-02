@@ -278,6 +278,10 @@ Use a new label per run. The launcher processes one ready directory at a time
 on the guest's own temporary volume. It runs with `DN2CPP_GC_INCREMENTAL` set
 to 0 and 1 and preserves separate logs and a result file with OS version, CPU,
 elapsed times and exit codes. Re-run collect after pending cases finish.
+For a wait error the pair stays failed. The affected mode has a null
+exit code and its wait result in `wait_error` (258 for timeout). The
+two elapsed times and the other mode's position are preserved. Use a
+new label for a cold-boot retry and keep the original receipt.
 Collection checks the staged hashes, image names, run modes and OS. The
 profiles are XP x86 SP3 (`xp`), XP Professional x64 SP2 build 3790 (`xp64`),
 Vista x64 SP2 build 6002 (`vista`),

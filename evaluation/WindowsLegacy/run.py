@@ -455,19 +455,25 @@ def guest(args):
             if pages and (len(pages) != 1 or not re.fullmatch(r"ansi-code-page=[1-9]\d{0,4}", pages[0])):
                 raise ValueError(f"Invalid ANSI code page for {name}")
             code_page = int(pages[0].split("=")[1]) if pages else None
-            runs = re.findall(r"^gc=(\d) exit=(\d+) ms=(\d+)$", text, re.M)
-            codes = [int(code) for mode, code, ms in runs]
+            runs = re.findall(r"^gc=([01]) (exit|wait-error)=(\d+) ms=(\d+)$", text, re.M)
+            if len(records("gc")) != 2 or [r[0] for r in runs] != ["0", "1"]:
+                runs = []
+            # A timed-out child has no exit code. Keep the other mode in its
+            # original slot and preserve the launcher's own wait result.
+            codes = [int(value) if kind == "exit" else None for _, kind, value, _ in runs]
             status = "failed"
-            if ("error=" not in text and len(records("gc")) == 2 and
-                    [mode for mode, code, ms in runs] == ["0", "1"] and
+            if (runs and "error=" not in text and
                     all(base.with_suffix(f".{gc}.log").is_file() for gc in (0, 1))):
                 status = classify(name, system, codes, row["expected"], base)
                 if case in COMPARE and (row.get("control") != 0 or not all(
                         same_guest_text(case, args.out / case / "control.log", base.with_suffix(f".{gc}.log"), code_page)
                         for gc in (0, 1))):
                     status = "control-mismatch"
-            observed[name] = {"status": status, "exit": codes, "ms": [int(r[2]) for r in runs],
+            observed[name] = {"status": status, "exit": codes, "ms": [int(r[3]) for r in runs],
                               "system": system, "sha256": row["sha256"]}
+            if None in codes:
+                observed[name]["wait_error"] = [
+                    int(value) if kind == "wait-error" else None for _, kind, value, _ in runs]
             if row.get("companion"):
                 observed[name]["companions"] = {dll: images[dll] for dll in row["companion"]}
             if code_page:
