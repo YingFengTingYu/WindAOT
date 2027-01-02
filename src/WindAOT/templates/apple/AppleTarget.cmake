@@ -283,13 +283,7 @@ function(wind_apple_target target)
         else()
             add_executable(wind_armv7_probe EXCLUDE_FROM_ALL "${_probe}")
         endif()
-        # Global toolchain flags are inherited. Forward any app-specific
-        # linker selection too, without copying its entry point or exports.
-        foreach(_flag IN LISTS DN2CPP_APP_LINK_FLAGS_LIST)
-            if(_flag MATCHES "^(-fuse-ld=|--ld-path=|-mlinker-version=|(-Wl,)?-ld_(classic|new)$)")
-                target_link_options(wind_armv7_probe PRIVATE "${_flag}")
-            endif()
-        endforeach()
+        target_link_options(wind_armv7_probe PRIVATE ${_wind_linker_selection})
         set_target_properties(wind_armv7_probe PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/armv7-check"
             LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/armv7-check"
