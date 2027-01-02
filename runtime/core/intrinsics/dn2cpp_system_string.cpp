@@ -2293,6 +2293,24 @@ static size_t dn2cpp_array_allocation_size(size_t header, uint32_t length, uint3
     return header + static_cast<size_t>(length) * stride;
 }
 
+// SZ arrays have the same per-dimension ceiling advertised by Array.MaxLength.
+static void dn2cpp_check_sz_array_length(int32_t length)
+{
+    if (length < 0)
+        dn2cpp_overflow();
+    if (length > 0x7FFFFFC7)
+    {
+        // Match the ranked-array constructor's target-specific exception contract.
+        if (sizeof(void*) == 8)
+            dn2cpp_throw_of_msg(&dn2cpp_out_of_memory_exception_type, "Array dimensions exceeded supported range.");
+#if defined(_M_IX86)
+        dn2cpp_throw(dn2cpp_exception_new(&dn2cpp_out_of_memory_exception_type, nullptr, nullptr));
+#else
+        dn2cpp_throw_out_of_memory();
+#endif
+    }
+}
+
 // Typed array allocation: set the array header to a precise per-element
 // type-info (ti_arr_<T>) so arr.GetType() reports the exact array type — backing
 // Type.GetElementType()/GetArrayRank() and precise array covariance. The untyped
@@ -2302,8 +2320,7 @@ static size_t dn2cpp_array_allocation_size(size_t header, uint32_t length, uint3
 // to the shared default, so a caller can pass it unconditionally.
 Dn2CppArrayI4* dn2cpp_newarr_i4_t(int32_t length, const Dn2CppTypeInfo* ti)
 {
-    if (length < 0)
-        dn2cpp_overflow();
+    dn2cpp_check_sz_array_length(length);
     size_t size = dn2cpp_array_allocation_size(DN2CPP_ARRAY_I4_HEADER, length, sizeof(int32_t));
     if (size < sizeof(Dn2CppArrayI4))
         size = sizeof(Dn2CppArrayI4);
@@ -2320,8 +2337,7 @@ Dn2CppArrayI4* dn2cpp_newarr_i4_t(int32_t length, const Dn2CppTypeInfo* ti)
 
 Dn2CppArrayRef* dn2cpp_newarr_ref_t(int32_t length, const Dn2CppTypeInfo* ti)
 {
-    if (length < 0)
-        dn2cpp_overflow();
+    dn2cpp_check_sz_array_length(length);
     size_t size = dn2cpp_array_allocation_size(DN2CPP_ARRAY_REF_HEADER, length, sizeof(Dn2CppObject*));
     if (size < sizeof(Dn2CppArrayRef))
         size = sizeof(Dn2CppArrayRef);
@@ -2334,8 +2350,7 @@ Dn2CppArrayRef* dn2cpp_newarr_ref_t(int32_t length, const Dn2CppTypeInfo* ti)
 template <bool Atomic, bool Clear = true>
 static Dn2CppArrayN* dn2cpp_newarr_n_impl(int32_t length, int32_t elemSize, const Dn2CppTypeInfo* ti)
 {
-    if (length < 0)
-        dn2cpp_overflow();
+    dn2cpp_check_sz_array_length(length);
     size_t size = dn2cpp_array_allocation_size(DN2CPP_ARRAY_N_HEADER, length, elemSize);
     if (size < sizeof(Dn2CppArrayN))
         size = sizeof(Dn2CppArrayN);
