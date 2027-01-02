@@ -1220,9 +1220,16 @@ else()
         "${DN2CPP_ROOT}/runtime/core"
         "${DN2CPP_ROOT}/third_party")
     target_link_libraries(dn2cpp_runtime PUBLIC ${_dn2cpp_threads} ${DN2CPP_ATOMIC_LIBS})
+    # NativeLibrary, P/Invoke and optional ICU probes use the target loader
+    # even when no crypto or globalization PAL is linked. Export this
+    # dependency to native hosts as well. Some libc versions provide it
+    # directly, in which case the toolchain can leave CMAKE_DL_LIBS empty.
+    if((CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID) AND CMAKE_DL_LIBS)
+        target_link_libraries(dn2cpp_runtime PUBLIC ${CMAKE_DL_LIBS})
+    endif()
     # Legacy glibc provides POSIX shared memory in librt; newer glibc and musl
     # may provide it directly in libc. Do not impose librt on Bionic.
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT DN2CPP_LINUX_LIBC STREQUAL "bionic")
         find_library(DN2CPP_POSIX_RT_LIBRARY rt)
         if(DN2CPP_POSIX_RT_LIBRARY)
             target_link_libraries(dn2cpp_runtime PUBLIC "${DN2CPP_POSIX_RT_LIBRARY}")
@@ -1251,7 +1258,6 @@ else()
             set_property(TARGET dn2cpp_runtime PROPERTY WINDAOT_OPENSSL_PAL_SHA256 "${WINDAOT_OPENSSL_PAL_SHA256}")
             set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES WINDAOT_OPENSSL_PAL_SHA256)
         endif()
-        target_link_libraries(dn2cpp_runtime PUBLIC ${CMAKE_DL_LIBS})
     elseif(DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
         # This portable subset owns its handles. No fallback to a second provider.
         set(_portable_sources
