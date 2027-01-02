@@ -1,0 +1,64 @@
+{
+  "project": "System.IO.MemoryMappedFiles.Tests",
+  "target": "linux-x64",
+  "scope": "Partial original 11 single-process classes, CrossProcessTests separately excluded as managed reference skipped; no original source or assertion modifications",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "state": "native_partial",
+  "native_exit": 1,
+  "reference_counts": {
+    "Pass": 938
+  },
+  "native_counts": {
+    "Pass": 748,
+    "Fail": 7
+  },
+  "missing_discovery_by_method": {
+    "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile.ValidArgumentCombinationsWithHandle": 47,
+    "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile.ValidArgumentCombinationsWithStream": 47,
+    "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile.ValidArgumentCombinationsWithPath_ModesOpenOrCreate": 7,
+    "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile.ValidArgumentCombinationsWithPath_ModeCreateNew": 3,
+    "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateNew.ValidArgumentCombinations": 79
+  },
+  "failed_methods": [
+    {
+      "name": "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile.WriteToReadOnlyFile(access: ReadWrite, shouldSucceedWithoutPrivilege: False)",
+      "failure": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'."
+    },
+    {
+      "name": "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile.WriteToReadOnlyFile(access: CopyOnWrite, shouldSucceedWithoutPrivilege: False)",
+      "failure": "System.DllNotFoundException : Unable to load shared library 'libSystem.Native'."
+    },
+    {
+      "name": "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile.ValidArgumentCombinationsWithHandle",
+      "failure": "System.ArgumentException : Could not find public static member (property, field, or method) named 'ValidArgumentCombinationsWithStreamOrHandle' on System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile with parameter types: System.String[], System.Int64[], System.Object[], System.Object[], System.Boolean[]"
+    },
+    {
+      "name": "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile.ValidArgumentCombinationsWithStream",
+      "failure": "System.ArgumentException : Could not find public static member (property, field, or method) named 'ValidArgumentCombinationsWithStreamOrHandle' on System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile with parameter types: System.String[], System.Int64[], System.Object[], System.Object[], System.Boolean[]"
+    },
+    {
+      "name": "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile.ValidArgumentCombinationsWithPath_ModesOpenOrCreate",
+      "failure": "System.ArgumentException : Could not find public static member (property, field, or method) named 'MemberData_ValidArgumentCombinationsWithPath' on System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile with parameter types: System.Object[], System.String[], System.Int64[], System.Object[]"
+    },
+    {
+      "name": "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile.ValidArgumentCombinationsWithPath_ModeCreateNew",
+      "failure": "System.ArgumentException : Could not find public static member (property, field, or method) named 'MemberData_ValidArgumentCombinationsWithPath' on System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateFromFile with parameter types: System.Object[], System.String[], System.Int64[], System.Object[]"
+    },
+    {
+      "name": "System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateNew.ValidArgumentCombinations",
+      "failure": "System.ArgumentException : Could not find public static member (property, field, or method) named 'MemberData_ValidArgumentCombinations' on System.IO.MemoryMappedFiles.Tests.MemoryMappedFileTests_CreateNew with parameter types: System.String[], System.Int64[], System.Object[], System.Object[], System.Object[]"
+    }
+  ],
+  "xml": {
+    "reference": {
+      "sha256": "f3d155890ff7e8721fc3525e1a4da33b9a7e4f834a33dd2ee55ee1f79008854e",
+      "gzip_sha256": "1d1b7549654a4dac42f1922411d9d943dc0dca9b4b10e89b48faff39932bfc1d",
+      "size": 19920
+    },
+    "native": {
+      "sha256": "05388a2315812fc892fda6de32f4a595b4fbc8578e51f6e6a990a2f1a8f3017a",
+      "gzip_sha256": "5f901ecefd83ef53db893f8b846b4034e27bcffa8821a83066de9b54168a1238",
+      "size": 17149
+    }
+  }
+}
