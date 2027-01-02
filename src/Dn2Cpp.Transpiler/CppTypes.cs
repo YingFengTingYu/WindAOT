@@ -421,6 +421,13 @@ internal static class CppTypes
     private static string? MarshalAsNativeType(
         TypeDesc t, bool isReturn, System.Runtime.InteropServices.UnmanagedType u)
     {
+        // A ref/out Int32 or UInt32 with its exact native integer descriptor
+        // is the same pinned storage as an unannotated ref/out parameter.
+        // Do not extend this to mismatched widths or other descriptor kinds.
+        if (!isReturn && t is { Kind: TypeKind.ByRef, Element: { Kind: TypeKind.Primitive } element }
+            && (element.Primitive == PrimitiveTypeCode.UInt32 && u == UnmanagedType.U4
+                || element.Primitive == PrimitiveTypeCode.Int32 && u == UnmanagedType.I4))
+            return PInvokeByRefNativeType(element);
         if (!isReturn && IsAsAny(t, u)) return "void*";
         if (t is { Kind: TypeKind.Pointer, IsFunctionPointer: true }
             && u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr)
