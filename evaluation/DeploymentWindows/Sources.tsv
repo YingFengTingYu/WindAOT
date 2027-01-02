@@ -415,3 +415,7 @@ ws2_32.dll	WSAIoctl	5.1	https://learn.microsoft.com/en-us/windows/win32/api/wins
 ws2_32.dll	WSARecv	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsarecv
 ws2_32.dll	WSASend	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsasend
 ws2_32.dll	WSASocketW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsasocketw
+x64/kernel32.dll	RtlLookupFunctionEntry	5.2	https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtllookupfunctionentry
+x64/kernel32.dll	RtlPcToFileHeader	5.2	https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlpctofileheader
+x64/kernel32.dll	RtlUnwindEx	5.2	https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlunwindex
+x64/kernel32.dll	RtlVirtualUnwind	5.2	https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlvirtualunwind

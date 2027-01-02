@@ -244,6 +244,10 @@ minimum(ws2_32.dll 5.1 FreeAddrInfoW GetAddrInfoW GetNameInfoW WSAConnect WSAEve
     WSAGetOverlappedResult WSAIoctl WSARecv WSASend WSASocketW)
 minimum(ws2_32.dll 6.0 FreeAddrInfoExW GetAddrInfoExW)
 minimum(ws2_32.dll 6.2 GetAddrInfoExCancel GetAddrInfoExOverlappedResult)
+# Kernel32 forwards these exact x64 exports to Ntdll on XP x64 SP2 and
+# Vista x64 SP2. They are absent from the x86 XP and Vista export tables.
+minimum(x64/kernel32.dll 5.2 RtlLookupFunctionEntry RtlPcToFileHeader RtlUnwindEx RtlVirtualUnwind)
+set(missing_x86_unwind RtlLookupFunctionEntry RtlPcToFileHeader RtlUnwindEx RtlVirtualUnwind)
 
 # Major.minor cannot describe service pack or build prerequisites.
 set(note_DecodePointer "XP SP2")
@@ -320,7 +324,15 @@ foreach(line IN LISTS lines)
         if(WINDAOT_WINDOWS_MODEL)
             continue()
         endif()
-        set(version "${floor_${dll}_${symbol}}")
+        if(cpu STREQUAL "x86" AND WINDAOT_MIN_OS VERSION_LESS 6.1 AND
+           dll STREQUAL "kernel32.dll" AND symbol IN_LIST missing_x86_unwind)
+            list(APPEND blockers "${import} is unavailable on x86 XP and Vista")
+            continue()
+        endif()
+        set(version "${floor_${cpu}/${dll}_${symbol}}")
+        if(NOT version)
+            set(version "${floor_${dll}_${symbol}}")
+        endif()
         if(NOT version)
             list(APPEND unknown "${import}")
         elseif(version VERSION_GREATER WINDAOT_MIN_OS)

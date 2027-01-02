@@ -53,6 +53,19 @@ on Windows 7 SP1 and
 [GetTempPath2W](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppath2w)
 on updated Windows 10 builds. Windows 10 and 11 both report 10.0.
 
+An architecture prefix in the module column limits a row to the actual PE
+machine. For example, `x64/kernel32.dll` covers `RtlLookupFunctionEntry`,
+`RtlPcToFileHeader`, `RtlUnwindEx` and `RtlVirtualUnwind`. Microsoft Learn
+identifies the DLL. The 5.2 entry comes from checking the XP Professional
+x64 SP2 Kernel32 and Ntdll export tables (5.2.3790.3959) from the
+[Microsoft x64 SP2 media](https://www.microsoft.com/en-us/download/details.aspx?id=18242).
+All four forward to Ntdll on those media and in Vista x64 SP2. The x86
+XP SP3 and Vista SP1/SP2 Kernel32 tables lack these exports. The checker
+rejects them for those x86 targets and leaves later x86 targets unverified.
+The two `unwind-*.dll` fixtures deliberately import the same names. Compare
+them with the corresponding offline [DLL exports](../WindowsLegacy/README.md)
+without loading either fixture.
+
 API-set suffixes identify [contracts](https://learn.microsoft.com/en-us/windows/win32/apiindex/windows-apisets).
 The table uses the documented module for each entry, including
 [WaitOnAddress](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitonaddress).

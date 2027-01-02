@@ -10,6 +10,7 @@ set(check "${here}/../../src/WindAOT/templates/CheckWindows.cmake")
 find_program(cl NAMES cl REQUIRED)
 find_program(dumpbin NAMES dumpbin REQUIRED)
 find_program(lib NAMES lib REQUIRED)
+find_program(link NAMES link.exe REQUIRED)
 
 # Keep the installed standalone checker and its per-function references in sync.
 file(READ "${check}" code)
@@ -87,6 +88,33 @@ expect(bare.exe x64 6.1 fail "Expected a Windows desktop DLL")
 expect(container.dll x64 6.2 fail "Expected a Windows desktop DLL")
 expect(probe.dll x64 6.1 fail "direct bcrypt.dll!BCryptHash requires Windows 10.0")
 expect(probe.dll x64 10.0 pass "direct 3, delay 0")
+
+# Identical kernel32 imports, different PE machines. Use an import library
+# so the x86 negative fixture does not need declarations from the x64 SDK.
+set(unwind RtlLookupFunctionEntry RtlPcToFileHeader RtlUnwindEx RtlVirtualUnwind)
+list(JOIN unwind "\n " names)
+file(WRITE "${OUT}/unwind.def" "LIBRARY kernel32.dll\nEXPORTS\n ${names}\n")
+foreach(machine x64 x86)
+    if(machine STREQUAL "x64")
+        set(ver 5.02)
+        set(prefix __imp_)
+    else()
+        set(ver 5.01)
+        set(prefix __imp__)
+    endif()
+    set(name unwind-${machine})
+    execute_process(COMMAND "${lib}" /NOLOGO /DEF:unwind.def "/OUT:${name}.lib" "/MACHINE:${machine}"
+        WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
+    list(TRANSFORM unwind PREPEND "/INCLUDE:${prefix}" OUTPUT_VARIABLE imports)
+    execute_process(COMMAND "${link}" /NOLOGO /NODEFAULTLIB /DLL /NOENTRY "/MACHINE:${machine}"
+        "/SUBSYSTEM:WINDOWS,${ver}" "/OSVERSION:${ver}" "/OUT:${name}.dll" "${name}.lib" ${imports}
+        WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
+endforeach()
+expect(unwind-x64.dll x64 5.2 pass "direct 4, delay 0, unverified 0")
+expect(unwind-x86.dll auto 5.1 fail "RtlLookupFunctionEntry is unavailable" "RtlPcToFileHeader is unavailable"
+    "RtlVirtualUnwind is unavailable" "RtlUnwindEx is unavailable")
+expect(unwind-x86.dll x86 6.0 fail "RtlVirtualUnwind is unavailable")
+expect(unwind-x86.dll x86 6.1 pass "direct 4, delay 0, unverified 4")
 unset(desktop_dll)
 
 link_probe(direct IMPORTS kernel32.lib bcrypt.lib synchronization.lib)
