@@ -1,0 +1,112 @@
+{
+  "project": "src/libraries/System.Security.Cryptography.OpenSsl/tests/System.Security.Cryptography.OpenSsl.Tests.csproj",
+  "assembly": "System.Security.Cryptography.OpenSsl.Tests",
+  "tfm": "net11.0-unix",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 5.13,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 11.88,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 4.42,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 63.1,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 1,
+      "elapsed": 1.18,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "configure-shared-runtime-1": {
+      "exit": 0,
+      "elapsed": 1.0,
+      "log": "configure-shared-runtime-1.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 212.89,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 2.71,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "217d72a94d57ce2fc8a56fb10d2da47da7afbdc8f3e6525e270502749e532f3d",
+  "input_path": "official-runtime/artifacts/bin/System.Security.Cryptography.OpenSsl.Tests/Release/net11.0-unix/publish/System.Security.Cryptography.OpenSsl.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.Security.Cryptography.OpenSsl.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-02",
+      "run-time": "00:44:18",
+      "total": "2",
+      "passed": "2",
+      "failed": "0",
+      "skipped": "0",
+      "time": "3.797",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Security.Cryptography.OpenSsl.Tests.SafeEvpPKeyHandleTests.DuplicateHandle_ConcurrentWithDispose_DoesNotProduceInvalidHandle": {
+        "Pass": 1
+      },
+      "System.Security.Cryptography.OpenSsl.Tests.SafeEvpPKeyHandleTests.TestOpenSslVersion": {
+        "Pass": 1
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "asn1-bounded-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+  },
+  "elf_sha256": "6ec57b64bb099faa8ede0f79b0203cc1e1645e923840d3297d052d852007bc4c",
+  "native": {
+    "assembly": {
+      "name": "System.Security.Cryptography.OpenSsl.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-02",
+      "run-time": "00:49:00",
+      "total": "2",
+      "passed": "2",
+      "failed": "0",
+      "skipped": "0",
+      "time": "2.643",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Security.Cryptography.OpenSsl.Tests.SafeEvpPKeyHandleTests.DuplicateHandle_ConcurrentWithDispose_DoesNotProduceInvalidHandle": {
+        "Pass": 1
+      },
+      "System.Security.Cryptography.OpenSsl.Tests.SafeEvpPKeyHandleTests.TestOpenSslVersion": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}

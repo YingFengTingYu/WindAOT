@@ -1,0 +1,7 @@
+{
+  "target": "linux-x64",
+  "reference_exit": 0,
+  "native_exit": 0,
+  "byte_exact": true,
+  "scope": "Focused assembly reflection public inherited methods and inherited attributes, including async virtual and abstract override. This control passed; does not establish the root cause of missing original xUnit StreamConformance cases."
+}
