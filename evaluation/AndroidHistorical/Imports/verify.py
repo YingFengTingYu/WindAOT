@@ -21,6 +21,7 @@ TRIPLES = {
 }
 ELF = {abi: (cpu, width, machine) for abi, (cpu, _, width, machine) in TARGETS.items()}
 ELF["riscv64"] = ("riscv64", 8, 243)
+ANDROID_PALS = {"libSystem.Globalization.Native.so", "libSystem.Security.Cryptography.Native.Android.so"}
 
 
 @dataclass(frozen=True)
@@ -202,7 +203,7 @@ def resolve(levels, needed, requirements, api):
                 dynamicLookupImports=sorted({item.name for item in requirements} & LOOKUPS))
 
 
-def verify(image, ndk, reader, abi, api, unified=False):
+def verify(image, ndk, reader, abi, api, unified=False, pals=()):
     require(abi in (TRIPLES if unified else TARGETS), "Unsupported ABI for the selected NDK layout")
     before = digest(image)
     checked = output("cmake", f"-DWINDAOT_IMAGE={image}", f"-DWINDAOT_READELF={reader}",
@@ -218,10 +219,29 @@ def verify(image, ndk, reader, abi, api, unified=False):
     else:
         revision = REVISION
         levels, stubs = catalog(ndk, reader, abi, api, needed)
+    bundled = {}
+    for path in pals:
+        name = path.name
+        require(unified and name in ANDROID_PALS and name in needed and name not in bundled,
+                f"Unexpected or repeated Android PAL: {name}")
+        require(not any(name in libs for libs in levels.values()), f"Cannot replace an NDK library: {name}")
+        # The locked Android PALs target API 24. Verify their own NDK imports
+        # independently, then use only definitions exported by this exact file.
+        require(api >= 24, "Android PAL requires API 24 or later")
+        pal = verify(path, ndk, reader, abi, 24, unified=True)
+        require(pal["passed"], f"Unresolved NDK dependency of {name}")
+        levels[api][name] = exports(reader, path, abi)
+        require(digest(path) == pal["sha256"], f"Changed Android PAL: {name}")
+        bundled[name] = dict(sha256=pal["sha256"], api=pal["api"], strong=len(pal["strong"]),
+                             weak=pal["weak"], stubs=pal["stubs"][24],
+                             dynamicLookupImports=pal["dynamicLookupImports"])
     require(before == digest(image), "Image changed during inspection")
-    return dict(abi=abi, api=api, image=image.name, sha256=before, ndk=revision, stubs=stubs,
-                elfCheck=checked.strip(), checkSha256=digest(CHECK), readerSha256=digest(reader),
-                **resolve(levels, needed, requirements, api))
+    report = dict(abi=abi, api=api, image=image.name, sha256=before, ndk=revision, stubs=stubs,
+                  elfCheck=checked.strip(), checkSha256=digest(CHECK), readerSha256=digest(reader),
+                  **resolve(levels, needed, requirements, api))
+    if bundled:
+        report["bundled"] = bundled
+    return report
 
 
 def main():
@@ -231,11 +251,13 @@ def main():
     parser.add_argument("--llvm-readelf", required=True, type=Path)
     parser.add_argument("--abi", required=True, choices=ELF)
     parser.add_argument("--unified", action="store_true", help="Use the unified LLVM sysroot (r22+)")
+    parser.add_argument("--pal", action="append", type=Path, default=[],
+                        help="Also check a bundled Android globalization or crypto .so (repeatable)")
     parser.add_argument("--api", required=True, type=int)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
     report = verify(args.image.resolve(), args.ndk.resolve(), args.llvm_readelf.resolve(),
-                    args.abi, args.api, args.unified)
+                    args.abi, args.api, args.unified, [p.resolve() for p in args.pal])
     save(args.out, report)
     for library, data in report["needed"].items():
         if not data["present"]:

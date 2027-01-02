@@ -1,5 +1,16 @@
 # Android BCL 和原生 PAL 验证
 
+## 随包原生库
+
+[单个库的检查器](../AndroidHistorical/Imports/verify.py)可显式传入本次 APK 所带的 Android PAL。在签名前按 ABI 检查构建输出，签名后重新核对 APK 中每个 SO 的 SHA-256。下面的 `$so` 是主库，`$pal` 是同一 ABI 的密码库，`$reader` 见下节。
+
+```powershell
+py -3 -B evaluation/AndroidHistorical/Imports/verify.py --unified --image $so --pal $pal `
+  --ndk $ndk --llvm-readelf $reader --abi x86_64 --api 24 --out "$out/app.json"
+```
+
+在 r27d 上用原语探针的 x86_64 主库验证，省略密码库时返回 1，换成 x86 文件、改传无关全球化库或重复传同一库均返回 2。传入正确的 SO 后返回 0，182 个强导入全部匹配。密码库自身在 x86_64、x86 上分别匹配 18、19 个强导入，全球化库各匹配 21 个。四份 PAL 均无未解析弱导入。
+
 ## 原生导入
 
 [检查器](imports.py)对每个导出库运行 [ELF 检查](../../src/WindAOT/templates/CheckElf.cmake)，再复用 [r16b 的导入解析](../AndroidHistorical/Imports/verify.py)。按目标 ABI、API 级别及 `DT_NEEDED` 选择 Bionic 桩库。对有版本要求的导入，除名字外还要匹配版本和提供库。弱符号未解析时单独列出。通过检查不能证明设备具备所有动态查询、Java 方法或应用权限。

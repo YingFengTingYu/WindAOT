@@ -7,6 +7,15 @@ corresponding modern ELF rules. The [multi-ABI probe](../../AndroidBcl/README.md
 uses the same symbol and version resolver. A successful direct import check
 does not cover dynamic lookups or the permissions of an installed APK.
 
+For the locked Android cryptography and globalization PALs, pass one
+`--pal <file.so>` per directly linked PAL alongside `--unified`. Use the
+actual same-ABI files packaged with the app. The resolver checks their own
+API 24 ELF notes and direct NDK imports, verifies the SONAME, then accounts
+for their exports only in the selected app's API directory. Missing PALs
+remain unresolved. Repeated, unrelated or wrong-architecture PALs are
+errors. This check does not validate the managed pack lock or the Java
+classes. Verify the pack separately before export.
+
 ## Legacy layout
 
 Inspect a single self-contained shared library from the APK's `lib/<abi>/`
