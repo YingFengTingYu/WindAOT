@@ -1868,10 +1868,12 @@ internal sealed partial class MethodCompiler
             bool isStruct = CppTypes.KindOf(tres) == StackKind.Struct;
             if (rep == ArrRep.N && !isStruct && !(tres.Kind == TypeKind.Class && tres.Class!.IsEnum)
                 && !(tres.Kind == TypeKind.Primitive
-                && tres.Primitive is PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 or PrimitiveTypeCode.Double))
+                && tres.Primitive is PrimitiveTypeCode.Boolean or PrimitiveTypeCode.Byte or PrimitiveTypeCode.SByte
+                    or PrimitiveTypeCode.Char or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16
+                    or PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 or PrimitiveTypeCode.Double))
                 throw new NotSupportedException(
                     $"{Method.DeclaringClass.FullName}.{Method.Name}: Task.WhenAll<{tres}> " +
-                    "result element kind is not supported yet (int / long / double / enum / reference / struct only)");
+                    "result element kind is not supported (1/2-byte scalar, int / long / double / enum / reference / struct supported)");
             // The operand is a single Task<TResult>[] or IEnumerable<Task<TResult>>;
             // PopTaskArrayOperand normalizes both to a Dn2CppArrayRef*. Decode
             // the closed signature so it can tell the array shape from the enumerable.
