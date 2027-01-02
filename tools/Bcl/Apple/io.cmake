@@ -86,6 +86,38 @@ if(HAVE_NET_IF_H AND HAVE_KQUEUE)
 endif()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/sockets" "${WIND_HAVE_SOCKETS}")
 
+# Some device SDKs omit the interface type constants while still providing
+# the address list, link-layer layout and routing statistics used by the PAL.
+if(WIND_HAVE_SOCKETS AND HAVE_GETIFADDRS AND HAVE_RT_MSGHDR AND HAVE_IF_MSGHDR2
+   AND HAVE_SYS_SYSCTL_H AND CMAKE_SYSTEM_NAME MATCHES "^(iOS|tvOS|watchOS)$"
+   AND NOT EXISTS "${CMAKE_OSX_SYSROOT}/usr/include/net/if_types.h")
+    check_c_source_compiles([=[
+        #include <sys/types.h>
+        #include <sys/socket.h>
+        #include <sys/sysctl.h>
+        #include <sys/ioctl.h>
+        #include <ifaddrs.h>
+        #include <net/if.h>
+        #include <net/if_dl.h>
+        int main(void) {
+            struct ifaddrs *list;
+            if (getifaddrs(&list)) return 1;
+            freeifaddrs(list);
+            struct sockaddr_dl link = {0};
+            struct if_msghdr2 header = {0};
+            struct ifreq request = {0};
+            char name[IF_NAMESIZE];
+            unsigned index = if_nametoindex("lo0");
+            if (!if_indextoname(index, name)) return 1;
+            int mib[] = {CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, (int)index};
+            size_t length = 0;
+            return sysctl(mib, 6, 0, &length, 0, 0) + ioctl(-1, SIOCGIFMTU, &request)
+                + link.sdl_type + (int)header.ifm_data.ifi_mtu;
+        }
+    ]=] WIND_HAVE_LEGACY_INTERFACES)
+endif()
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/legacy-interfaces" "${WIND_HAVE_LEGACY_INTERFACES}")
+
 # An SDK can declare these functions even when the target predates them.
 # Ask the target compiler and linker together before exposing this family.
 check_c_source_compiles([=[

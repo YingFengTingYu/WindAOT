@@ -114,11 +114,15 @@ def configure_io(native, work, root, platform, arch, minimum, tools):
     network = work / network.name
     network.write_text(text.replace(old, old.replace("sent =", "*sent =")))
     files.extend([network, api / "pal_networkchange.c"])
-    if (root / "usr/include/net/if_types.h").exists():
-        # BsdNetworkInterface reads per-interface statistics even when
-        # the application requests only the list of interfaces.
-        files.extend([api / "pal_interfaceaddresses.c", api / "pal_maphardwaretype.c",
-                      api / "pal_networkstatistics.c", api / "pal_tcpstate.c"])
+    if not (root / "usr/include/net/if_types.h").exists():
+        if not (probes / "legacy-interfaces").read_text().strip():
+            return files, mini_files
+        (work / "net").mkdir()
+        shutil.copyfile(Path(__file__).with_name("legacy_if_types.h"), work / "net/if_types.h")
+    # BsdNetworkInterface reads per-interface statistics even when
+    # the application requests only the list of interfaces.
+    files.extend([api / "pal_interfaceaddresses.c", api / "pal_maphardwaretype.c",
+                  api / "pal_networkstatistics.c", api / "pal_tcpstate.c"])
     return files, mini_files
 
 
