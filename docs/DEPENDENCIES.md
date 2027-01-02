@@ -1,6 +1,6 @@
 # 编译器依赖分析
 
-WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅为适配更老的平台。宿主编译器复用 [.NET NativeAOT ILC 的依赖图框架](../internal/ILCompiler.DependencyAnalysisFramework/ORIGIN.md)。目标仍是 C++11，应用运行时不需要安装 ILC。
+WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅为适配更老的平台。宿主编译器复用 [.NET NativeAOT ILC 的依赖图框架](../internal/ILCompiler.DependencyAnalysisFramework/ORIGIN.md)。目标仍是 C++11，应用运行时不需要安装 ILC。排查原生库的选择、链接或部署问题时，可直接看[从托管调用到原生链接](#从托管调用到原生链接)。
 
 ## 接入范围
 
@@ -99,7 +99,7 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 [NamedAttributes](../evaluation/NamedAttributes/Program.cs) 和 [NamedOnly](../evaluation/NamedOnly/Program.cs) 校验继承、泛型、只读数组、托管重写和反射调用。[AttributeEnums](../evaluation/AttributeEnums/Program.cs) 检查从参数类型枚举字段，[AttributeReadRace](../evaluation/AttributeReadRace/Program.cs) 检查两个参数列表的并发初始化及 GC 后的读取。
 
-**升级到元数据布局 v13 时，请重新转译 IL 并重新构建原生工程和预编译运行库。** 特性记录保留六列，末列的回调新增了选择参数列表的布尔参数。新旧对象与运行库混用时，链接器会报告缺少布局版本符号。
+从元数据布局 v13 起，[特性记录](../runtime/core/dn2cpp_core.h)保留六列，末列的 `arguments(bool named)` 回调按需读取构造参数或命名参数。
 
 ## 生成数据与二进制
 
@@ -123,7 +123,7 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 反射使用的泛型虚方法表按方法标记排序。每个表项保留声明类型、方法标记、精确泛型实参和接收类型对应的目标方法。分派函数和被裁剪目标单独记录。这里使用可静态初始化的 C++11 聚合，委托独有的接口槽和绑定信息仍留在委托表中。
 
-生成的元数据和原生运行库使用同一布局版本。更新工具后要重新生成工程，并在新的构建目录里编译。看到链接错误 `dn2cpp_metadata_row_layout_v…` 时，请检查导出源码、头文件和 `DN2CPP_RUNTIME_EXPORT` 指向的静态库是否配套。
+当前[生成器](../src/Dn2Cpp.Transpiler/CppEmitter.MetadataEncoding.cs)引用布局符号 `dn2cpp_metadata_row_layout_v18`，由[原生运行库](../runtime/core/dn2cpp_metadata.cpp)提供。链接器报告缺少 `dn2cpp_metadata_row_layout_v…` 时，请检查导出源码、头文件和静态库是否配套。升级布局后要重新转译 IL，在新的构建目录里编译，并同步重建 `DN2CPP_RUNTIME_EXPORT` 指向的运行库和导出文件。
 
 普通接口表仍通过接口类型和槽数组完成分派。反射查询和委托需要的实现身份单独存储，按声明类型、方法标记、名称和保留提示建立索引。只有整段记录连同空槽都相同才复用。数组等需要直接方法句柄的路径保留原记录。可用 [InterfaceColdProbe](../evaluation/InterfaceColdProbe/Program.cs) 检查显式实现、默认接口方法、装箱、变体和委托的 `Method`。更新编译器时应同步更新导出工程中的运行库。复用外部运行库的测试也要重新构建匹配版本。
 
@@ -132,3 +132,25 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 在 Windows 上，可以运行 `python evaluation/measure-pe.py app.exe --map program.map` 查看各节文件大小、虚拟大小和重定位数量。没有配套的 MSVC 映射文件时可省略 `--map`。工具按同一子节的下一个不同地址估计数据跨度，跨度可能包括对齐填充。同址符号只计一次。比较编译耗时时还要检查生成文件与编译日志，链接器可能已经合并了源码中的重复函数。
 
 有配套映射文件时可加 `--code` 细分 `.text`。工具按目标文件和函数符号估算方法、数组包装、反射访问、动态初始化和运行库的占用。同址的不同类别单列在 `mixedAliases`。结果仅保留分类汇总。用 `python evaluation/test_measure_pe_code.py` 检查同址符号、子节边界和错误地址的处理。
+
+## 从托管调用到原生链接
+
+[工具包](../src/WindAOT/WindAOT.csproj)将运行库源码、CMake 模块和 `third_party/` 收入 `windaot-runtime.zip`。开发版也可从 `windaot-runtime/` 目录读取。[导出器](../src/WindAOT/ProjectFiles.cs)保留第三方源码和许可，普通工程把许可另放在 `runfiles/licenses/`。要确定某个应用实际使用的库，请结合以下文件查看。
+
+| 导出文件 | 如何解读 |
+| --- | --- |
+| `windaot.json` | 核对目标 ABI、运行时包、全球化、密码与 HTTP 传输选择。改变托管实现时需要重新导出。 |
+| `generated/generated-unused-libraries.txt` | 列出可省略的原生库。空文件表示没有可省略项。缺少文件时，CMake 保留各库的默认选择。 |
+| `generated/linux-pal-imports.txt` | Linux 工程用它核对需要的系统、全球化及密码接口。[PAL 选择规则](../runtime/cmake/dn2cpp_linux_pal.cmake)结合目标包和符号检查决定静态库依赖。 |
+
+[转译器](../src/Dn2Cpp.Transpiler/Compilation.cs)检查托管适配后仍需直接调用的入口。`CompressionNative_*` 对应 zlib，`Brotli*` 对应 Brotli，`ZSTD_*` 和 `ZDICT_*` 对应 Zstandard。遇到无法分类的压缩入口时保留三者。外部原生宿主、额外链接输入或内联 C++ 都可能带来 IL 图之外的依赖，[生成工程](../src/WindAOT/templates/CMakeLists.txt)在这些情况下跳过自动裁剪。另加原生代码时，可用 `-DDN2CPP_USE_ZLIB=ON` 等[构建选项](OPTIONS.md#原生构建与部署)显式保留依赖。
+
+便携 HTTP 传输使用 curl 和 nghttp2。仅当 curl 支持 HTTPS 时才嵌入 CA 证书包。即使关闭 curl，便携密码实现或托管 TLS 适配器仍可能需要 Mbed TLS。各项选择和验证范围见[托管证书链与 TLS](MANAGED-TLS.md)。[Highway](../third_party/highway/README.dn2cpp.md) 只提供头文件，由 `DN2CPP_USE_HIGHWAY` 控制。
+
+Linux 上，默认策略可按需链接 `libSystem.Security.Cryptography.Native.OpenSsl.a`，目标系统仍需提供兼容的 OpenSSL。显式选择 `--crypto-backend openssl` 时，还需在可执行文件旁部署与导出记录匹配的 `libSystem.Security.Cryptography.Native.OpenSsl.so`。使用系统 ICU 时，[排序接口](../runtime/core/intrinsics/dn2cpp_icu_locale.cpp)按已加载的 `libicuuc.so.N` 查找同一主版本的 `libicui18n.so.N`，即使 C 符号没有版本后缀也要保持两库配套。
+
+### GC 与预编译运行库
+
+导出的应用必须启用 GC。两套 Boehm GC 源码都随工具分发。[构建规则](../runtime/cmake/dn2cpp_gc.cmake)默认选择 Unity 分支，开发对照可用 `-DDN2CPP_GC_BACKEND=upstream`。watchOS 和 Windows 8.x 应用包依赖 Unity 分支的线程暂停实现。[原生探针](../evaluation/UnityGCArchitecture/README.md)在 MSVC x86 和 x64 上分别验证了两套收集器的原子操作字长和增量回收。其他目标的实测范围见[平台矩阵](PLATFORMS.md)。
+
+在支持 `DN2CPP_RUNTIME_EXPORT` 的目标上，导入库必须与应用的 GC 选择一致。curl、zlib、Brotli 和 Zstandard 的 `AUTO` 继承导入库的实际构建结果。显式 `ON` 或 `OFF` 与导入库冲突时，CMake 会报错。[配置回归](../evaluation/check_runtime_export.py)覆盖新旧导出及缓存复用。最终链接和部署还需在目标环境核对，尤其要实际执行通过 `NativeLibrary`、延迟 P/Invoke 或 ICU 探测加载共享库的路径。
