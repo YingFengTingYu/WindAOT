@@ -1,0 +1,32 @@
+Running assembly:System.Runtime.InteropServices.RuntimeInformation.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51
+[SKIP] System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests.VerifyEnvironmentVariable
+[SKIP] System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests.VerifyAppContextVariable
+[SKIP] System.Runtime.InteropServices.RuntimeInformationTests.RuntimeIdentifierTests.VerifyAppContextVariableUnknown
+[FAIL] System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests.VerifyFrameworkDescriptionContainsCorrectVersion
+Assert.Contains() Failure: Sub-string not found
+String:    "11.0.1"
+Not found: "-"
+   at System.Runtime.InteropServices.RuntimeInformationTests.DescriptionNameTests.VerifyFrameworkDescriptionContainsCorrectVersion()
+   at TestInvoker_<>c__DisplayClass47_0_<<InvokeTestMethodAsync>b__1>d_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestInvoker_<>c__DisplayClass47_0_Xunit_Sdk_IXunitTestCase.<InvokeTestMethodAsync>b__1() [shared generic]
+   at TestInvoker_<>c__DisplayClass47_0_Xunit_Sdk_IXunitTestCase.<InvokeTestMethodAsync>b__0() [shared generic]
+   at TestInvoker_<InvokeTestMethodAsync>d__47_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestInvoker_<<RunAsync>b__46_0>d_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at ExceptionAggregator_<RunAsync>d__10_System_Decimal.MoveNext()
+   at TestRunner_<>c__DisplayClass43_0_Xunit_Sdk_IXunitTestCase.<RunAsync>b__0() [shared generic]
+   at ExceptionAggregator_<RunAsync>d__10_Ginst31_XSystem_002EPrivate_002ECoreLib23_XSystem_002ETuple_00602_2_15_NSystem_Decimal7_NStringEnd.MoveNext() [shared generic]
+   at TestRunner_<RunAsync>d__43_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestCaseRunner_<RunAsync>d__19_Xunit_Sdk_ExecutionErrorTestCase.MoveNext() [shared generic]
+   at TestMethodRunner_<RunTestCasesAsync>d__32_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestMethodRunner_<RunAsync>d__31_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestClassRunner_<RunTestMethodsAsync>d__38_Xunit_Sdk_IXunitTestCase.MoveNext()
+   at TestClassRunner_<RunAsync>d__37_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestCollectionRunner_<RunTestClassesAsync>d__28_Xunit_Sdk_IXunitTestCase.MoveNext()
+   at TestCollectionRunner_<RunAsync>d__27_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestAssemblyRunner_<RunTestCollectionsAsync>d__42_Xunit_Sdk_IXunitTestCase.MoveNext()
+   at TestAssemblyRunner_<RunAsync>d__41_Xunit_Sdk_IXunitTestCase.MoveNext() [shared generic]
+   at TestFrameworkExtensions.RunTests()
+   at SingleFileTestRunner.Main()
+Finished System.Runtime.InteropServices.RuntimeInformation.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51
+
+Tests run: 15, Errors: 0, Failures: 1, Skipped: 3. Time: 0.0024533s
