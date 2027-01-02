@@ -20,7 +20,7 @@ internal static partial class Program
         KeyWrap();
     }
 
-    private static void HashAndKdf()
+    private static void DigestChecks()
     {
         Check(Convert.ToHexString(SHA256.HashData("abc"u8)) ==
             "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", "SHA-256");
@@ -33,9 +33,13 @@ internal static partial class Program
             copy.GetHashAndReset().AsSpan().SequenceEqual(SHA256.HashData("ab"u8)), "independent digest clone");
         hash.AppendData("next"u8);
         Check(hash.GetHashAndReset().AsSpan().SequenceEqual(SHA256.HashData("next"u8)), "digest reuse");
+    }
+
+    private static void HmacChecks()
+    {
         byte[] key = new byte[22];
         Array.Fill(key, (byte)0x0b);
-        // RFC 4231 and RFC 5869, first SHA-256 examples.
+        // RFC 4231, first SHA-256 example.
         Check(Convert.ToHexString(HMACSHA256.HashData(key.AsSpan(0, 20), "Hi There"u8)) ==
             "B0344C61D8DB38535CA8AFCEAF0BF12B881DC200C9833DA726E9376C2E32CFF7", "HMAC-SHA-256");
         using var mac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, key.AsSpan(0, 20));
@@ -54,8 +58,22 @@ internal static partial class Program
         Check(macCopy.GetHashAndReset().AsSpan().SequenceEqual(HMACSHA256.HashData(key.AsSpan(0, 20), "Hi again"u8))
             && mac.GetHashAndReset().AsSpan().SequenceEqual(HMACSHA256.HashData(key.AsSpan(0, 20), "next"u8)),
             "HMAC non-consuming snapshot and keyed reuse");
+    }
+
+    private static void Pbkdf2Checks()
+    {
         Check(Convert.ToHexString(Rfc2898DeriveBytes.Pbkdf2("password"u8, "salt"u8, 2, HashAlgorithmName.SHA256, 32)) ==
             "AE4D0C95AF6B46D32D0ADFF928F06DD02A303F8EF3C251DFD6E2D85A95474C43", "PBKDF2-SHA-256");
+    }
+
+    private static void HashAndKdf()
+    {
+        DigestChecks();
+        HmacChecks();
+        Pbkdf2Checks();
+        // RFC 5869, first SHA-256 example.
+        byte[] key = new byte[22];
+        Array.Fill(key, (byte)0x0b);
         byte[] salt = Convert.FromHexString("000102030405060708090A0B0C");
         byte[] info = Convert.FromHexString("F0F1F2F3F4F5F6F7F8F9");
         byte[] prk = HKDF.Extract(HashAlgorithmName.SHA256, key, salt);

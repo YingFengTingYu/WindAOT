@@ -363,6 +363,8 @@ dotnet run --project evaluation/RuntimePacks -c Release -- --apple-minimal "$ext
 
 [导入回归](../evaluation/RuntimePacks/Program.cs)覆盖上述 12 份精简密码包和 9 份原有 I/O 包。前者校验真实的随机数、摘要与 HMAC 导入，拒绝缺失的 AES-GCM 和证书导入。两者均拒绝 `--tls-provider mbedtls`。托管链和流仍需完整 Apple PAL 创建证书和密钥。仅有同名归档不满足该条件。
 
+应用层的 [LegacyBcl 密码测试](../evaluation/Apple/LEGACY.md#加测系统密码运算)分别调用真实的 SHA-256、HMAC 和可选 PBKDF2、AES-CBC。macOS arm64 本机及 iOS 27.2 arm64 模拟器安装应用在两种 GC 下均通过 14 组基础检查和 22 组扩展检查，包含各自的既有 I/O 测试。旧 iOS 的三种设备架构仍仅核对到未签名包。
+
 ### 旧版 HTTP 计时器
 
 精简 macOS 包可显式选择 `--portable-http --tls-provider disabled` 运行明文回环。此前该组合在 10.9 目标上可以链接，但 nghttp2 含有无保护的 `clock_gettime` 弱导入。现在 nghttp2 和 Mbed TLS 共用按部署目标探测的单调时钟，分别取秒和毫秒。在 10.13 SDK 上为 10.9 i386、x86_64 重新导出 [HttpLoopback](../evaluation/HttpLoopback)，检查归档和最终映像都没有该导入。x86_64 在 Rosetta 上的两种 GC 均匹配 CoreCLR，流回调按预期在连接前被拒绝。[单独的计时测试](../evaluation/ApplePal/legacy_http_clock.c)直接链接同一份 nghttp2 归档，在 x86_64 上核对秒数和递增。i386 仅链接。此组只测明文 HTTP，另见[启用 HTTPS 时的 HTTP/2 传输](#可选-curl-传输)。

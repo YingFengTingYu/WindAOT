@@ -12,6 +12,13 @@ internal static partial class Program
     private static readonly List<string> failures = new();
     private static string? logFile;
 
+    private static void LogFailure(Exception error)
+    {
+        logFile = null;
+        failures.Add("Documents log");
+        Console.WriteLine("FAIL Documents log " + error.GetType().Name);
+    }
+
     private static void OpenLog()
     {
         if (!OperatingSystem.IsIOS()) return;
@@ -24,12 +31,15 @@ internal static partial class Program
             {
                 string[] previous = File.ReadAllLines(path);
                 if (previous.Length > 0)
+                {
+                    File.Copy(path, Path.Combine(folder, "LegacyBcl.previous.log"), overwrite: true);
                     Console.WriteLine("Previous run ended at " + previous[^1]);
+                }
             }
             File.WriteAllText(path, string.Empty);
             logFile = path;
         }
-        catch (Exception error) { Console.WriteLine("Log unavailable " + error.GetType().Name); }
+        catch (Exception error) { LogFailure(error); }
     }
 
     private static void Report(string line)
@@ -37,11 +47,7 @@ internal static partial class Program
         Console.WriteLine(line);
         if (logFile == null) return;
         try { File.AppendAllText(logFile, line + "\n"); }
-        catch (Exception error)
-        {
-            logFile = null;
-            Console.WriteLine("Log interrupted " + error.GetType().Name);
-        }
+        catch (Exception error) { LogFailure(error); }
     }
 
     private static void Check(bool condition, string operation)
@@ -127,6 +133,22 @@ internal static partial class Program
         Check(array[0].GetInt32() == 42 && array[1].GetString() == "风" && array[2].GetBoolean(), "JSON");
     }
 
+#if LEGACY_CRYPTO_EXTENDED
+    private static void AesCbc()
+    {
+        // NIST SP 800-38A, F.2.1, first AES-128 block.
+        using Aes aes = Aes.Create();
+        aes.Key = Convert.FromHexString("2B7E151628AED2A6ABF7158809CF4F3C");
+        byte[] iv = Convert.FromHexString("000102030405060708090A0B0C0D0E0F");
+        byte[] plain = Convert.FromHexString("6BC1BEE22E409F96E93D7E117393172A");
+        byte[] encrypted = aes.EncryptCbc(plain, iv, PaddingMode.None);
+        Check(Convert.ToHexString(encrypted) == "7649ABAC8119B246CEE98E9B12E9197D", "AES-CBC vector");
+        Check(aes.DecryptCbc(encrypted, iv, PaddingMode.None).AsSpan().SequenceEqual(plain), "AES-CBC roundtrip");
+        byte[] empty = aes.EncryptCbc(Array.Empty<byte>(), iv);
+        Check(empty.Length == 16 && aes.DecryptCbc(empty, iv).Length == 0, "AES-CBC PKCS7 padding");
+    }
+#endif
+
     private static void Compression()
     {
         byte[] bytes = new byte[16385];
@@ -165,6 +187,14 @@ internal static partial class Program
         Report($"WindAOT Legacy BCL   {rid}   {IntPtr.Size * 8} bit");
         Run("Numbers and GUID", Numbers);
         Run("Secure random bytes", RandomBytes);
+#if LEGACY_CRYPTO
+        Run("SHA-256", DigestChecks);
+        Run("HMAC-SHA-256", HmacChecks);
+#if LEGACY_CRYPTO_EXTENDED
+        Run("PBKDF2-SHA-256", Pbkdf2Checks);
+        Run("AES-CBC", AesCbc);
+#endif
+#endif
         Run("Time and invariant dates", Time);
         Run("Collections, LINQ, JSON", Collections);
         Run("GZip", Compression);
@@ -181,9 +211,27 @@ internal static partial class Program
         Skip("Network", "no socket PAL in this build");
 #endif
         Skip("Culture data", "invariant mode");
+#if LEGACY_CRYPTO
+        Skip("X509 and TLS", "no certificate PAL");
+#else
         Skip("Other crypto, X509 and TLS", "no Apple crypto PAL");
-        if (failures.Count != 0) Report("Failed groups: " + string.Join(", ", failures));
-        Report($"{rid}   OK {passed}   FAIL {failures.Count}   SKIP {skipped}");
+#endif
+        if (failures.Count != 0) Report("Failed groups " + string.Join(", ", failures));
+        string Summary() => $"{rid}   OK {passed}   FAIL {failures.Count}   SKIP {skipped}";
+        string summary = Summary();
+        if (logFile != null)
+        {
+            try
+            {
+                File.AppendAllText(logFile, summary + "\n");
+                string[] lines = File.ReadAllLines(logFile);
+                Check(lines.Length > 1 && lines[^1] == summary &&
+                    lines.Count(s => s.StartsWith("OK ", StringComparison.Ordinal)) == passed &&
+                    lines.Count(s => s.StartsWith("SKIP ", StringComparison.Ordinal)) == skipped, "log contents");
+            }
+            catch (Exception error) { LogFailure(error); }
+        }
+        Console.WriteLine(Summary());
         return failures.Count == 0 ? 0 : 1;
     }
 }

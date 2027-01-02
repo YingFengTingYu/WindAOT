@@ -180,6 +180,9 @@ def check(opt, root):
         identifier = "org.windaot.tests.bcl." + opt.target
         network = opt.target != "armv6"
         properties = [f"-p:AssemblyName={app_name}", f"-p:LegacyNetwork={str(network).lower()}"]
+        extended = opt.legacy_crypto and version(opt.min_os) >= version("5.0")
+        if opt.legacy_crypto:
+            properties.append("-p:LegacyCrypto=" + ("extended" if extended else "basic"))
         options = ["--application-id", identifier, "--apple-entry", "console", "--tls-provider", "system"]
         if network:
             options.append("--portable-http")
@@ -221,6 +224,11 @@ def check(opt, root):
             pal = set((src / "generated/apple-pal-imports.txt").read_text().splitlines())
             for symbol in ("SystemNative_Socket", "SystemNative_GetNativeIPInterfaceStatistics"):
                 require((f"libSystem.Native\t{symbol}" in pal) == network, f"Unexpected {symbol} for {rid}")
+            for suffix in ("DigestOneShot", "HmacOneShot", "CryptorCreate", "Pbkdf2"):
+                expected = extended if suffix in ("CryptorCreate", "Pbkdf2") else opt.legacy_crypto
+                symbol = "AppleCryptoNative_" + suffix
+                require((f"libSystem.Security.Cryptography.Native.Apple\t{symbol}" in pal) == expected,
+                        f"Unexpected {symbol} for {rid}")
         print(f"Verified {assembly.name} SHA-256 {original}")
     armv7_link = rid == "ios-arm" and not library
     for name in ("Armv7Init.cpp", "CheckArmv7.cmake"):
@@ -275,6 +283,13 @@ def check(opt, root):
     require("_UIApplicationMain" in imports, "Missing UIKit entry point")
     if opt.legacy_bcl:
         check_imports(binary, imports, arch, opt.min_os)
+        if opt.legacy_crypto:
+            require({"_CC_SHA256_Init", "_CCHmac", "_SecRandomCopyBytes"}.issubset(imports),
+                    "Expected CommonCrypto, HMAC and system entropy")
+            for symbol in ("_CCCryptorCreateWithMode", "_CCKeyDerivationPBKDF"):
+                require((symbol in imports) == extended, f"Unexpected {symbol} on iOS {opt.min_os}")
+            require(not any(s.startswith(("_swift", "_$s", "_nw_")) for s in imports),
+                    "Unexpected modern framework dependency")
     if "-DDN2CPP_PTHREAD_TLS" in rules:
         require("-DUSE_PTHREAD_SPECIFIC" in rules and "sectname __thread" not in commands and
                 all(name in imports for name in ("_pthread_key_create", "_pthread_setspecific",
@@ -304,6 +319,8 @@ if __name__ == "__main__":
     kind.add_argument("--run-host", action="store_true", help="Link and run the static library on this Mac.")
     kind.add_argument("--legacy-bcl", action="store_true",
                       help="Build the LegacyBcl iOS console probe with networking on ARMv7 and ARM64.")
+    parser.add_argument("--legacy-crypto", action="store_true",
+                        help="Test the optional --with-crypto PAL in LegacyBcl.")
     parser.add_argument("--save-ipa", type=Path, metavar="NEW_FILE", help="Save the verified unsigned iOS IPA.")
     parser.add_argument("--tool", type=Path)
     parser.add_argument("--external", type=Path)
@@ -312,6 +329,8 @@ if __name__ == "__main__":
     parser.add_argument("--target", choices=IOS.keys() | MAC.keys(), required=True)
     parser.add_argument("--min-os", required=True)
     args = parser.parse_args()
+    if args.legacy_crypto and not args.legacy_bcl:
+        parser.error("--legacy-crypto requires --legacy-bcl")
     if args.save_ipa:
         if args.hosts_only or args.archive_only or args.link_host or args.run_host or args.target not in IOS:
             parser.error("--save-ipa requires an iOS app build")

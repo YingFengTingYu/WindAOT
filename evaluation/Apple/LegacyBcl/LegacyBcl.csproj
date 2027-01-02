@@ -6,10 +6,13 @@
     <Nullable>enable</Nullable>
     <InvariantGlobalization>true</InvariantGlobalization>
     <DefineConstants Condition="'$(LegacyNetwork)' == 'true'">$(DefineConstants);LEGACY_NETWORK</DefineConstants>
+    <DefineConstants Condition="'$(LegacyCrypto)' == 'basic' Or '$(LegacyCrypto)' == 'extended'">$(DefineConstants);LEGACY_CRYPTO</DefineConstants>
+    <DefineConstants Condition="'$(LegacyCrypto)' == 'extended'">$(DefineConstants);LEGACY_CRYPTO_EXTENDED</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../ApplePal/FileContents.cs;../../ApplePal/Mappings.cs;../../ApplePal/Processes.cs" />
     <Compile Include="../../ApplePal/Reflection.cs;../../ApplePal/Synchronization.cs" />
     <Compile Condition="'$(LegacyNetwork)' == 'true'" Include="../../ApplePal/Interfaces.cs;../../ApplePal/Sockets.cs" />
+    <Compile Condition="'$(LegacyCrypto)' == 'basic' Or '$(LegacyCrypto)' == 'extended'" Include="../../ApplePal/Primitives.cs" />
   </ItemGroup>
 </Project>

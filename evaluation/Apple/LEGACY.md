@@ -229,9 +229,23 @@ Apple Clang 21 配合 Command Line Tools 10.13 的 libc++ 头文件通过归档�
 )
 ```
 
-用匹配的开发签名分别安装，保留独立的应用 ID 和单切片。建议按 ARM64、ARMv7、ARMv6 的顺序运行。记录 RID、位宽、末行计数和顶部 `Exit code`。通过要求各组符合预期且退出码为 0。出现失败时拍下 `FAIL` 和错误文字。卡住时先记录最后一条 `RUN`，重启后查看顶部的 `Previous run ended at`。每次启动会重写应用容器内的 `Documents/LegacyBcl.log`。只点击图标一次不能当作两种 GC 均通过。
+用匹配的开发签名分别安装，保留独立的应用 ID 和单切片。建议按 ARM64、ARMv7、ARMv6 的顺序运行。记录 RID、位宽、末行计数和顶部 `Exit code`。通过要求各组符合预期且退出码为 0。出现失败时拍下 `FAIL` 和错误文字。卡住时先记录最后一条 `RUN`，重启后查看顶部的 `Previous run ended at`。应用把上次非空的 `Documents/LegacyBcl.log` 复制到 `Documents/LegacyBcl.previous.log` 再写新记录。日志读写失败会单独报错。只点击图标一次不能当作两种 GC 均通过。
 
 相同测试逻辑还在 iOS 27.2 的 iPad mini 第六代 arm64 模拟器上以独立应用运行。两种 GC 下基础版均通过 12 组，网络版均通过 18 组，核对了日志、上次运行提示及退出状态。macOS 10.9 x64 目标的网络版在 Rosetta 下两种 GC 输出也与 CoreCLR 一致。上述对照均不能替代旧 iOS 实机结果。
+
+### 加测系统密码运算
+
+在新的输出目录重复上述命令，给两处 `build_pal --with-io` 都加上 `--with-crypto`，并给两处 `check_legacy --legacy-bcl` 加上 `--legacy-crypto`。应用 ID 与各自基础版相同，测试时每种架构选择一版。ARMv6 增加 SHA-256 和 HMAC，包括快照、状态复制和短缓冲区，预期为 14 OK、0 FAIL、3 SKIP。ARMv7 与 ARM64 另加 PBKDF2 和 AES-CBC 已知答案、解密与填充，预期为 22 OK、0 FAIL、2 SKIP。仍跳过 X.509 和 TLS。回环网卡统计与 TCP、UDP 分组独立判定。
+
+如果已从应用容器取出日志，可用[日志检查脚本](check_legacy_log.py)逐行校验目标、组名、顺序、允许的跳过项和本轮计数。另行核对退出状态和设备记录，日志文件本身无法证明设备型号、系统版本或 GC。基础版去掉 `--crypto` 参数。
+
+```sh
+python3 -B evaluation/Apple/check_legacy_log.py --rid ios-arm64 --crypto extended arm64.log
+python3 -B evaluation/Apple/check_legacy_log.py --rid ios-arm --crypto extended armv7.log
+python3 -B evaluation/Apple/check_legacy_log.py --rid ios-armv6 --crypto basic armv6.log
+```
+
+Mac arm64 和 iOS 27.2 arm64 模拟器两种 GC 分别通过 14 组和 22 组。Mac 的逐行输出与 CoreCLR 一致。模拟器核对了控制台与容器日志，第二次启动还比对了上轮备份的每个字节。缺少组、重复组、目标错误、非预期跳过或缺少末行的日志会被拒绝。
 
 ## iPad mini 4 真机验证
 
