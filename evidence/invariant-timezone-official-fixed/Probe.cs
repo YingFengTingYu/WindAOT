@@ -1,0 +1,14 @@
+using System;
+if (args.Length > 0) AppContext.SetSwitch("System.TimeZoneInfo.Invariant", args[0] == "true");
+DateTime wall = new DateTime(2007,1,1,0,0,0,DateTimeKind.Unspecified);
+DateTime utc = new DateTime(2007,1,1,0,0,0,DateTimeKind.Utc);
+DateTime local = utc.ToLocalTime();
+Console.WriteLine(wall.ToUniversalTime().Ticks);
+Console.WriteLine(TimeZoneInfo.ConvertTimeToUtc(wall).Ticks);
+Console.WriteLine(local.Ticks);
+Console.WriteLine(TimeZoneInfo.ConvertTimeFromUtc(utc,TimeZoneInfo.Local).Ticks);
+Console.WriteLine(new DateTimeOffset(wall).Offset.Ticks);
+Console.WriteLine(new DateTimeOffset(utc).ToLocalTime().Offset.Ticks);
+Console.WriteLine(DateTime.FromBinary(local.ToBinary()).Ticks == local.Ticks);
+Console.WriteLine(TimeZoneInfo.Local.BaseUtcOffset.Ticks);
+Console.WriteLine(TimeZoneInfo.ConvertTimeFromUtc(utc,TimeZoneInfo.CreateCustomTimeZone("Custom",TimeSpan.FromHours(3),"Custom","Custom")).Ticks);

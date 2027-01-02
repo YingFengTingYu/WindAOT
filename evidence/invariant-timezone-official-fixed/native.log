@@ -1,0 +1,5 @@
+Running assembly:System.Runtime.InvariantTimezone.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51
+[SKIP] System.Tests.TimeZoneInfoTests.TestGetSystemTimeZonesCollectionsCallsOrder
+Finished System.Runtime.InvariantTimezone.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51
+
+Tests run: 36, Errors: 0, Failures: 0, Skipped: 1. Time: 0.0059217s
