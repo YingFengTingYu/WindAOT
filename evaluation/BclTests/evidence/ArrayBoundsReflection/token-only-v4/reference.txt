@@ -1,0 +1,3 @@
+GetLength:System.Array:dimension:True:6
+GetLowerBound:System.Array:dimension:True:6
+GetUpperBound:System.Array:dimension:True:6
