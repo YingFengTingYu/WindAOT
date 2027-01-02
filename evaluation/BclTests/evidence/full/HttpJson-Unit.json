@@ -1,0 +1,42 @@
+{
+  "project": "src/libraries/System.Net.Http.Json/tests/UnitTests/System.Net.Http.Json.Unit.Tests.csproj",
+  "assembly": "System.Net.Http.Json.Unit.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "input_sha256": "790befbaa1470e645896d8cd1defe2eba47da9b353efbab93d3c947baa69253a",
+  "input_path": "official-runtime/artifacts/bin/System.Net.Http.Json.Unit.Tests/Release/net11.0/publish/System.Net.Http.Json.Unit.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "b937bca1029dce306ebc635ff3401d48e8593d15960617e97148da15e453089a",
+  "method_multiplicity_status_match": true,
+  "windaot_tested_changes": "8fee14ceb256bd4ad0e777ee2e7164dbf4dd7390",
+  "case_names_status_match": true,
+  "scope": "All 92 original unit cases match CoreCLR on Linux x64 with default backend. Earlier 8/92 passed; 84 failures corrected by retaining the direct async JSON overload contracts. No source/fixture changes.",
+  "counts": {
+    "reference": {
+      "total": 92,
+      "passed": 92,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 92,
+      "passed": 92,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "43f8f6d4c0e0460ca169f0ded6aa34c600e27cf0de65c2e9f79ac8c873fd4848",
+      "gzip_sha256": "34ab742201b653d7ac75e4601b3cd6f6e97aea038f6202c3d02b3e15e99eb52e"
+    },
+    "native": {
+      "sha256": "64532d0cda26f2744f17bbf8cce5766dc51d1f59b24fafe5171ae5d4b14d0d22",
+      "gzip_sha256": "5c9c503e1ff11a07362821678d6a5b8160134163cb4654b3ca799d28555f86eb"
+    }
+  },
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff"
+}
