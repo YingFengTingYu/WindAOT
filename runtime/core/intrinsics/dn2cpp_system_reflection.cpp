@@ -10225,6 +10225,14 @@ static Dn2CppObject* dn2cpp_ctor_invoke_argv(Dn2CppMetadataHandle<Dn2CppMethodIn
         dn2cpp_throw_member_access("Cannot create an instance of a type with unbound generic parameters.");
     if (dn2cpp_type_contains_generic_parameters(plan.declaringType) || dn2cpp_type_metadata_only(plan.declaringType))
         dn2cpp_throw_invalid_operation();
+    // ConstructorInfo.Invoke creates an instance: an abstract declaring type
+    // cannot be allocated. Reject the call before converting arguments or invoking code.
+    if ((plan.declaringType->flags & DN2CPP_TF_ABSTRACT) != 0)
+    {
+        const auto name = dn2cpp_diagnostic_type_name(plan.declaringType);
+        dn2cpp_throw_member_access(("Cannot create an instance of " + name
+            + " because it is an abstract class.").c_str());
+    }
     // .NET refuses a by-ref-like type's constructor before it looks at the arguments.
     if ((plan.declaringType->flags & DN2CPP_TF_BYREFLIKE) != 0)
         dn2cpp_throw_reflection_fault(&dn2cpp_target_exception_type, nullptr, 0x80131603u);
