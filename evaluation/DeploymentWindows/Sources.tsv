@@ -50,6 +50,9 @@ advapi32.dll	OpenProcessToken	5.1	https://learn.microsoft.com/en-us/windows/win3
 advapi32.dll	OpenThreadToken	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openthreadtoken
 advapi32.dll	RegCloseKey	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regclosekey
 advapi32.dll	RegCreateKeyExW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regcreatekeyexw
+advapi32.dll	RegDeleteKeyExW	5.2	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regdeletekeyexw
+advapi32.dll	RegDeleteKeyW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regdeletekeyw
+advapi32.dll	RegDeleteTreeW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regdeletetreew
 advapi32.dll	RegDeleteValueW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regdeletevaluew
 advapi32.dll	RegEnumKeyExW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regenumkeyexw
 advapi32.dll	RegEnumValueW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regenumvaluew
@@ -135,6 +138,7 @@ kernel32.dll	CreatePipe	5.1	https://learn.microsoft.com/en-us/windows/win32/api/
 kernel32.dll	CreateProcessW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw
 kernel32.dll	CreateSemaphoreExW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createsemaphoreexw
 kernel32.dll	CreateSemaphoreW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createsemaphorew
+kernel32.dll	CreateSymbolicLinkW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createsymboliclinkw
 kernel32.dll	CreateThread	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createthread
 kernel32.dll	CreateThreadpool	6.0	https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-createthreadpool
 kernel32.dll	CreateThreadpoolIo	6.0	https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-createthreadpoolio
@@ -310,6 +314,7 @@ kernel32.dll	LocaleNameToLCID	6.0	https://learn.microsoft.com/en-us/windows/win3
 kernel32.dll	MapViewOfFile	5.1	https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffile
 kernel32.dll	MoveFileExW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw
 kernel32.dll	MultiByteToWideChar	5.1	https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-multibytetowidechar
+kernel32.dll	OpenEventW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-openeventw
 kernel32.dll	OpenFileMappingW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-openfilemappingw
 kernel32.dll	OpenMutexW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-openmutexw
 kernel32.dll	OpenProcess	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openprocess
@@ -417,6 +422,7 @@ ole32.dll	CoUninitialize	5.1	https://learn.microsoft.com/en-us/windows/win32/api
 ole32.dll	CoWaitForMultipleHandles	5.1	https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cowaitformultiplehandles
 shell32.dll	SHGetFolderPathW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetfolderpathw
 shell32.dll	SHGetKnownFolderPath	6.0	https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetknownfolderpath
+shlwapi.dll	SHDeleteKeyW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-shdeletekeyw
 user32.dll	MessageBoxA	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messageboxa
 version.dll	GetFileVersionInfoExW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winver/nf-winver-getfileversioninfoexw
 version.dll	GetFileVersionInfoSizeExW	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winver/nf-winver-getfileversioninfosizeexw

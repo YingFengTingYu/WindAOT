@@ -28,7 +28,7 @@ RUNTIME_CONTRACTS = ("TaskWaitAllArray", "UnmanagedCallbackReachability", "Inher
 ARGUMENTS = {"ScalarFrames": ("--dispatch-trace",)}
 COMPARE = (*NUMERIC, *REFLECTION, *APP_CONTEXT, *RUNTIME_CONTRACTS,
            "LegacyProviders", "LegacyProtectedMemory", "LegacyFloatOrder", "LegacyHandles", "LegacyProcesses",
-           "LegacyShell", "LegacyProcessIO")
+           "LegacyShell", "LegacyProcessIO", "LegacyRegistry", "LegacyEvents")
 SMOKE = dict((p.split("/")[-1], p) for p in (
     "FrameworkStrings/Baseline", "Exceptions/Exceptions", "UnitTests/UnitTests",
     "Reflection/Reflection", "DynamicGenerics/DynamicGenerics",
@@ -47,7 +47,7 @@ NAMED_EXPORTS = {
 BCL = (
     "LegacyStorage", "LegacyCrypto", "LegacyCipher", "LegacyCancellation", "LegacyImports", "LegacyProviders",
     "LegacyProtectedMemory", "LegacyFloatOrder", "LegacyHandles", "LegacyProcesses", "LegacyShell",
-    "LegacyProcessIO",
+    "LegacyProcessIO", "LegacyRegistry", "LegacyEvents", "LegacyLinks",
     "GenericDispatch", "GenericReflectionCalls",
     "ExceptionEvents", "AtomicCounters", "AsyncWaits", "RegisteredWaits", "BlockingPool",
     "TaskContracts", "NamedMutexHandles", "WindowsPipes", "MappedFiles", "MappedFilePortable",
@@ -302,7 +302,19 @@ def build_all(args):
 def classify(case, system, codes, expected, base):
     if case == "Exceptions" and codes == [42, 42]:
         return "server-gc-prerequisite"
-    if case == "SyncFileCancellation" and system.startswith(("version=5.1.", "version=5.2.")) and codes == [77, 77]:
+    xp = system.startswith(("version=5.1.", "version=5.2."))
+    if case == "LegacyLinks":
+        logs = [base.with_suffix(f".{mode}.log").read_bytes().splitlines() for mode in (0, 1)]
+        if xp:
+            if codes == [77, 77] and logs == [[b"Symbolic links unsupported on this system"]] * 2:
+                return "unsupported"
+        elif codes == [0, 0]:
+            if logs == [[b"Symbolic link privilege not held"]] * 2:
+                return "privilege-unavailable"
+            if logs == [[b"Symbolic link resolved"]] * 2:
+                return "pass"
+        return "failed"
+    if case == "SyncFileCancellation" and xp and codes == [77, 77]:
         for mode in (0, 1):
             log = base.with_suffix(f".{mode}.log").read_bytes()
             if not all(word in log for word in (b"read unsupported:", b"write unsupported:")):

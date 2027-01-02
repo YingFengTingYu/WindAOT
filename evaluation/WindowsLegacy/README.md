@@ -261,6 +261,13 @@ nonpassing cases even when other cases completed. Keep the following separate.
 * On XP, synchronous pipe cancellation reports unsupported (77). Both the
   read and write diagnostics must be present. Overlapped I/O and pipe
   connection cancellation have independent tests.
+* `LegacyEvents` checks named event creation, a second open with different
+  flags, and both reset modes with an explicit descriptor. `LegacyRegistry`
+  deletes only its own temporary tree under HKCU, checks the sibling value
+  and exercises the empty-subkey form of the framework deletion path.
+* `LegacyLinks` checks that XP reports unsupported (77). On Vista or later
+  `privilege-unavailable` records a missing symbolic link privilege (1314)
+  separately from creating and reading a link. The test never elevates.
 
 Run `py -B -m unittest discover -s evaluation/WindowsLegacy -v` to check
 offline PE parsing and guest receipt validation without a VM.

@@ -1,9 +1,33 @@
+using System.Reflection.Metadata;
 using ImportFlags = System.Reflection.MethodImportAttributes;
 
 namespace Dn2Cpp;
 
 internal sealed partial class MethodCompiler
 {
+    // EventWaitHandleAcl.Create also contains the ordinary named constructor
+    // in its no-descriptor branch. Limit this to the classic Win32 overloads.
+    private bool TryEmitDesktopEventConstructor(MethodSignature<TypeDesc> sig)
+    {
+        var ps = sig.ParameterTypes;
+        if (!Comp.TargetsWindows || Comp.WindowsAppModel != null ||
+            !sig.Header.IsInstance || sig.GenericParameterCount != 0 || !sig.ReturnType.IsVoid ||
+            ps.Length is not (3 or 4) || ps[0].Primitive != PrimitiveTypeCode.Boolean ||
+            (ps[1].Class?.FullName ?? ps[1].ExternalName) != "System.Threading.EventResetMode" ||
+            ps[2].Primitive != PrimitiveTypeCode.String ||
+            (ps.Length == 4 && ps[3] is not { Kind: TypeKind.ByRef, Element.Primitive: PrimitiveTypeCode.Boolean }))
+            return false;
+        string created = ps.Length == 4 ? $"(uint8_t*)({Pop().Expr})" : "nullptr";
+        string name = Cast(Pop(), "Dn2CppString*");
+        var mode = Pop();
+        var initial = Pop();
+        _c.NoteIntrinsicInterfaces("System.Threading.WaitHandle");
+        Emit("extern Dn2CppObject* dn2cpp_win_event_new(int32_t, int32_t, Dn2CppString*, uint8_t*);");
+        Push(StackKind.Ref, "Dn2CppObject*",
+            $"dn2cpp_win_event_new({initial.Expr}, {mode.Expr}, {name}, {created})");
+        return true;
+    }
+
     // Only the synchronous branch enters AsyncOverSync. Its cancellation
     // callback runs on a different worker and cannot interrupt a blocked
     // pipe on XP. Check before queuing it, leaving disk and IOCP paths alone.
@@ -110,10 +134,14 @@ internal sealed partial class CppEmitter
                 "WakeByAddressSingle" when ret == "void" && ps is ["void*"] => "0x0602",
                 _ => null
             };
-        if (pinv.ModuleName.Equals("advapi32.dll", StringComparison.OrdinalIgnoreCase) &&
-            pinv.EntryPoint == "AddMandatoryAce" && ret == "int32_t" &&
-            ps is ["intptr_t", "int32_t", "int32_t", "int32_t", "intptr_t"])
-            return "0x0600";
+        if (pinv.ModuleName.Equals("advapi32.dll", StringComparison.OrdinalIgnoreCase) && ret == "int32_t")
+            return pinv.EntryPoint switch
+            {
+                "AddMandatoryAce" when ps is ["intptr_t", "int32_t", "int32_t", "int32_t", "intptr_t"] => "0x0600",
+                "RegDeleteKeyExW" when ps is ["intptr_t", "void*", "int32_t", "int32_t"] => "0x0600",
+                "RegDeleteTreeW" when ps is ["intptr_t", "void*"] => "0x0600",
+                _ => null
+            };
         if (pinv.ModuleName.Equals("iphlpapi.dll", StringComparison.OrdinalIgnoreCase) &&
             pinv.EntryPoint is "ConvertInterfaceNameToLuidW" or "ConvertInterfaceLuidToIndex" &&
             ret == "uint32_t" && ps is ["void*", "void*"])
@@ -153,7 +181,9 @@ internal sealed partial class CppEmitter
         bool vista = pinv.EntryPoint switch
         {
             "GetDynamicTimeZoneInformation" => ret == "uint32_t" && ps is ["void*"],
-            "CreateMutexExW" => ret == "intptr_t" && ps is ["intptr_t", "void*", "uint32_t", "uint32_t"],
+            "CreateMutexExW" or "CreateEventExW" =>
+                ret == "intptr_t" && ps is ["intptr_t", "void*", "uint32_t", "uint32_t"],
+            "CreateSymbolicLinkW" => ret == "uint8_t" && ps is ["void*", "void*", "int32_t"],
             "CreateSemaphoreExW" => ret == "intptr_t" &&
                 ps is ["intptr_t", "int32_t", "int32_t", "void*", "uint32_t", "uint32_t"],
             "SetThreadpoolWait" => ret == "void" && ps is ["intptr_t", "intptr_t", "intptr_t"],

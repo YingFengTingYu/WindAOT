@@ -161,10 +161,11 @@ minimum(advapi32.dll 5.1 AdjustTokenPrivileges CreateProcessWithLogonW CreateWel
     GetTokenInformation GetWindowsAccountDomainSid ImpersonateLoggedOnUser InitializeAcl
     InitializeSecurityDescriptor LookupPrivilegeValueW LsaClose LsaFreeMemory LsaLookupNames2
     LsaLookupSids LsaNtStatusToWinError LsaOpenPolicy OpenProcessToken OpenThreadToken RegCloseKey
-    RegCreateKeyExW RegDeleteValueW RegEnumKeyExW RegEnumValueW RegNotifyChangeKeyValue RegOpenKeyExW
+    RegCreateKeyExW RegDeleteKeyW RegDeleteValueW RegEnumKeyExW RegEnumValueW RegNotifyChangeKeyValue RegOpenKeyExW
     RegQueryInfoKeyW RegQueryValueExW RegSetValueExW RevertToSelf SetEntriesInAclW SetSecurityDescriptorDacl
     SetSecurityDescriptorGroup SetSecurityDescriptorOwner SetSecurityDescriptorSacl SetThreadToken)
-minimum(advapi32.dll 6.0 AddMandatoryAce)
+minimum(advapi32.dll 5.2 RegDeleteKeyExW)
+minimum(advapi32.dll 6.0 AddMandatoryAce RegDeleteTreeW)
 minimum(api-ms-win-core-synch-l1-2-0.dll 6.2 WaitOnAddress WakeByAddressAll WakeByAddressSingle)
 minimum(api-ms-win-core-version-l1-2-3.dll 10.0 GetSystemTimeAdjustmentPrecise)
 minimum(bcrypt.dll 10.0 BCryptHash)
@@ -206,7 +207,7 @@ minimum(kernel32.dll 5.1 AssignProcessToJobObject BindIoCompletionCallback Cance
     InitializeSListHead InterlockedFlushSList InterlockedPopEntrySList InterlockedPushEntrySList
     IsDebuggerPresent IsProcessorFeaturePresent IsValidCodePage IsValidLocale IsWow64Process
     LCMapStringW LeaveCriticalSection LoadLibraryExA LoadLibraryExW LoadLibraryW LocalAlloc
-    LocalFree LocalReAlloc MapViewOfFile MoveFileExW MultiByteToWideChar OpenFileMappingW OpenMutexW
+    LocalFree LocalReAlloc MapViewOfFile MoveFileExW MultiByteToWideChar OpenEventW OpenFileMappingW OpenMutexW
     OpenProcess OpenSemaphoreW OpenThread OutputDebugStringW QueryDepthSList QueryDosDeviceW
     QueryInformationJobObject QueryPerformanceCounter QueryPerformanceFrequency RaiseException
     ReadConsoleW ReadDirectoryChangesW ReadFile RegisterWaitForSingleObject ReleaseMutex
@@ -223,7 +224,7 @@ minimum(kernel32.dll 5.1 AssignProcessToJobObject BindIoCompletionCallback Cance
 minimum(kernel32.dll 5.2 GetProcessWorkingSetSizeEx SetProcessWorkingSetSizeEx)
 minimum(kernel32.dll 6.0 AcquireSRWLockExclusive CancelIoEx CancelSynchronousIo CancelThreadpoolIo
     CloseThreadpool CloseThreadpoolIo CloseThreadpoolTimer CloseThreadpoolWait CloseThreadpoolWork
-    CompareStringEx CreateEventExW CreateMutexExW CreateSemaphoreExW CreateThreadpool
+    CompareStringEx CreateEventExW CreateMutexExW CreateSemaphoreExW CreateSymbolicLinkW CreateThreadpool
     CreateThreadpoolIo CreateThreadpoolTimer CreateThreadpoolWait CreateThreadpoolWork
     DeleteProcThreadAttributeList EnumCalendarInfoExEx EnumSystemLocalesEx EnumTimeFormatsEx
     FindNLSStringEx FlsAlloc FlsFree FlsGetValue FlsSetValue FlushProcessWriteBuffers GetCalendarInfoEx
@@ -252,6 +253,7 @@ minimum(ole32.dll 5.1 CoCreateGuid CoInitializeEx CoTaskMemAlloc CoTaskMemFree C
 minimum(ole32.dll 6.1 CoGetApartmentType)
 minimum(shell32.dll 5.1 SHGetFolderPathW)
 minimum(shell32.dll 6.0 SHGetKnownFolderPath)
+minimum(shlwapi.dll 5.1 SHDeleteKeyW)
 minimum(user32.dll 5.1 MessageBoxA)
 minimum(version.dll 5.1 GetFileVersionInfoSizeW GetFileVersionInfoW)
 minimum(version.dll 6.0 GetFileVersionInfoExW GetFileVersionInfoSizeExW)

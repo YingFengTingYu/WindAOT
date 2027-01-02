@@ -58,6 +58,24 @@ class GuestTests(unittest.TestCase):
         self.assertEqual(check("xp"), "failed")
         self.assertEqual(check("win8"), "failed")
 
+    def test_link_requires_matching_permission_or_capability(self):
+        def check(system, codes):
+            return run.classify("LegacyLinks", "version=" + run.SYSTEMS[system], codes, 0, self.base)
+
+        xp = "Symbolic links unsupported on this system\n"
+        denied = "Symbolic link privilege not held\n"
+        resolved = "Symbolic link resolved\n"
+        self.logs(xp, xp)
+        self.assertEqual(check("xp64", [77, 77]), "unsupported")
+        self.assertEqual(check("vista", [77, 77]), "failed")
+        self.logs(resolved, resolved)
+        self.assertEqual(check("xp", [0, 0]), "failed")
+        self.assertEqual(check("win8", [0, 0]), "pass")
+        self.logs(denied, resolved)
+        self.assertEqual(check("win8", [0, 0]), "failed")
+        self.logs(denied, denied)
+        self.assertEqual(check("win7", [0, 0]), "privilege-unavailable")
+
     def test_cancellation_requires_both_diagnostics(self):
         partial = "read unsupported: test\n"
         both = partial + "write unsupported: test\n"

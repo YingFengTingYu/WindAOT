@@ -29,6 +29,15 @@ extern "C" int32_t WINAPI dn2cpp_win_SetThreadErrorMode(uint32_t mode, void* pre
 #ifdef DN2CPP_WIN32_XP
 #include "dn2cpp_xp_files.h"
 
+extern "C" uint8_t WINAPI dn2cpp_win_CreateSymbolicLinkW(void* link, void* target, int32_t flags)
+{
+    using Create = BOOLEAN (WINAPI*)(LPCWSTR, LPCWSTR, DWORD);
+    DN2CPP_LOCAL_STATIC(auto, create, dn2cpp_xp::kernel<Create>("CreateSymbolicLinkW"));
+    // A hard link or a junction has different lifetime and path semantics.
+    if (!create) dn2cpp_throw_platform_not_supported("Windows symbolic links require Vista or later");
+    return create(static_cast<LPCWSTR>(link), static_cast<LPCWSTR>(target), flags);
+}
+
 extern "C" uint32_t WINAPI dn2cpp_win_GetFinalPathNameByHandleW(intptr_t file, void* output,
     uint32_t capacity, uint32_t flags)
 {
