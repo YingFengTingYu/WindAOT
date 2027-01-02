@@ -169,6 +169,46 @@ NTSTATUS openChild(const ObjectAttributes& parent, DWORD access, DWORD share, HA
 }
 }
 
+extern "C" intptr_t WINAPI windaot_CreateFileW(void* name, int32_t access, int32_t share, void* security,
+    int32_t disposition, int32_t flags, intptr_t original)
+{
+    if (!name) { SetLastError(ERROR_INVALID_NAME); return -1; }
+#ifdef DN2CPP_LEGACY_WINDOWS
+    // The historical app libraries do not have thread-pool I/O bindings.
+    if (flags & FILE_FLAG_OVERLAPPED) { SetLastError(ERROR_NOT_SUPPORTED); return -1; }
+#endif
+    CREATEFILE2_EXTENDED_PARAMETERS args = {};
+    args.dwSize = sizeof(args);
+    args.dwFileAttributes = flags & 0xffff;
+    args.dwFileFlags = flags & 0xffe00000u;
+    args.dwSecurityQosFlags = flags & 0x001f0000u;
+#if WINAPI_FAMILY == WINAPI_FAMILY_APP && !defined(WIND_PHONE80)
+    // CoreLib sets the CreateFileW presence bit even for SECURITY_ANONYMOUS.
+    // Store CreateFile2 has a separate QoS field and rejects that bit on
+    // Windows 10 ARM (4252). Preserve all other requests and the file ACL.
+    if (args.dwSecurityQosFlags == SECURITY_SQOS_PRESENT)
+        args.dwSecurityQosFlags = SECURITY_ANONYMOUS;
+#endif
+    args.lpSecurityAttributes = static_cast<SECURITY_ATTRIBUTES*>(security);
+    args.hTemplateFile = reinterpret_cast<HANDLE>(original);
+    const wchar_t* path = static_cast<const wchar_t*>(name);
+    HANDLE handle = CreateFile2(path, access, share, disposition, &args);
+#ifdef DN2CPP_LEGACY_WINDOWS
+    if (handle != INVALID_HANDLE_VALUE && (flags & FILE_FLAG_BACKUP_SEMANTICS))
+    {
+        DWORD last = GetLastError();
+        if (!wind_track_directory(handle, path))
+        {
+            CloseHandle(handle);
+            SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+            return -1;
+        }
+        SetLastError(last);
+    }
+#endif
+    return reinterpret_cast<intptr_t>(handle);
+}
+
 extern "C" uint32_t WINAPI windaot_NtCreateFile(void* result, uint32_t access, void* attributes,
     void* io, void* allocationSize, int32_t fileAttributes, int32_t share, uint32_t disposition,
     uint32_t options, void* extendedAttributes, uint32_t extendedLength)

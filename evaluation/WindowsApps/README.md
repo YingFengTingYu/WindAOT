@@ -136,7 +136,9 @@ Phone 8.1 记录采用 VS 2013 Update 5 的 `packages/Win81_SDK/Windows App Cert
 
 `UwpFiles` 保留了主版本 10 的断言。8.x 应用在 Windows 10 以上可查询可选的 `AnalyticsInfo` 契约。旧系统没有该契约时，版本查询报告失败，不能用构建 SDK 或最低版本充当实测版本。`WindowsStorage` 独立验证两个交错目录游标、提前释放、80 个文件的字节内容、Unicode、递归筛选和删除，不要求此版本接口。
 
-8.x 只对锁定框架中匹配签名和调用约定的导入使用适配层。同步打开使用 `CreateFile2`。优先使用句柄查询，若提供程序在首次目录查询时不支持该操作，使用同一已登记目录的 `FindFirstFileExW` 和 `FindNextFileW`。扫描中途不会切换游标。重叠文件 I/O、线程池 I/O 和设备控制仍受历史应用分区限制。直接用户导入仍要通过目标 SDK、CRT 和导入表检查。
+UWP 和 8.x 只对锁定框架中匹配签名和调用约定的 `CreateFileW` 导入使用共享的 `CreateFile2` 适配层。UWP 保留重叠 I/O。SDK 10.0.26100.0 的 x64 安全探针已在 PE 中核对 `CreateFile2`，重链接的桌面进程读取了包含证书和密钥的测试文件。直接用户导入仍要通过目标 SDK、CRT 和导入表检查。
+
+8.x 优先使用句柄查询，若提供程序在首次目录查询时不支持该操作，使用同一已登记目录的 `FindFirstFileExW` 和 `FindNextFileW`。扫描中途不会切换游标。重叠文件 I/O、线程池 I/O 和设备控制仍受历史应用分区限制。
 
 Phone 8.0、8.1 的 `minwin/memoryapi.h` 只向 PC 应用公开 `CreateFileMappingFromApp`、`MapViewOfFileFromApp`、`FlushViewOfFile` 和 `UnmapViewOfFile`。两个 SDK 的 ARM32 和 x86 预处理结果一致。即使 `WindowsPhoneCore.lib` 和 PublicAPI 表含这些名字，最终 PE 检查也拒绝它们。UWP ARM 包核查了对应 SDK 和 CRT，未套用 x86/x64 的 WACK 表。
 

@@ -176,42 +176,6 @@ bool wind_is_directory(HANDLE handle, const wchar_t* path)
     return directory;
 }
 
-extern "C" intptr_t WINAPI windaot_CreateFileW(void* name, int32_t access, int32_t share, void* security,
-    int32_t disposition, int32_t flags, intptr_t original)
-{
-    if (!name) { SetLastError(ERROR_INVALID_NAME); return -1; }
-    // The historical app libraries do not have thread-pool I/O bindings.
-    if (flags & FILE_FLAG_OVERLAPPED) { unsupported(); return -1; }
-    CREATEFILE2_EXTENDED_PARAMETERS args = {};
-    args.dwSize = sizeof(args);
-    args.dwFileAttributes = flags & 0xffff;
-    args.dwFileFlags = flags & 0xffe00000u;
-    args.dwSecurityQosFlags = flags & 0x001f0000u;
-#if WINAPI_FAMILY == WINAPI_FAMILY_APP && !defined(WIND_PHONE80)
-    // CoreLib sets the CreateFileW presence bit even for SECURITY_ANONYMOUS.
-    // Store CreateFile2 has a separate QoS field and rejects that bit on
-    // Windows 10 ARM (4252). Preserve all other requests and the file ACL.
-    if (args.dwSecurityQosFlags == SECURITY_SQOS_PRESENT)
-        args.dwSecurityQosFlags = SECURITY_ANONYMOUS;
-#endif
-    args.lpSecurityAttributes = static_cast<SECURITY_ATTRIBUTES*>(security);
-    args.hTemplateFile = reinterpret_cast<HANDLE>(original);
-    const wchar_t* path = static_cast<const wchar_t*>(name);
-    HANDLE handle = CreateFile2(path, access, share, disposition, &args);
-    if (handle != INVALID_HANDLE_VALUE && (flags & FILE_FLAG_BACKUP_SEMANTICS))
-    {
-        DWORD last = GetLastError();
-        if (!wind_track_directory(handle, path))
-        {
-            CloseHandle(handle);
-            SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-            return -1;
-        }
-        SetLastError(last);
-    }
-    return reinterpret_cast<intptr_t>(handle);
-}
-
 extern "C" int32_t WINAPI windaot_CloseHandle(intptr_t value)
 {
     HANDLE handle = reinterpret_cast<HANDLE>(value);
