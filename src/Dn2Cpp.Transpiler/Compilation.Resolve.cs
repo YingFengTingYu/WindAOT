@@ -1737,7 +1737,14 @@ internal sealed partial class Compilation
                     && ParameterIdentityKey(m.Signature.ParameterTypes) == want
                     && SameTypeArg(m.Signature.ReturnType, sig.ReturnType)).ToList();
                 if (candidates.Count != 0)
+                {
+                    // The existing intrinsic dispatcher owns the call ABI for
+                    // intrinsic ancestors (notably System.Type via TypeInfo).
+                    // Do not return an otherwise-bodyless managed symbol.
+                    if (IsIntrinsicType(ancestor.FullName) || ancestor.IntrinsicCppName is not null)
+                        candidates.Clear();
                     break;
+                }
             }
         }
         if (candidates.Count == 0)
