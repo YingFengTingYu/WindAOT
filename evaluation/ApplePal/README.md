@@ -143,9 +143,23 @@ for use in ON OFF; do
     cmake -G Ninja -S evaluation/PortableTLS/Managed -B "$work/clock-$use" \
         -DCMAKE_BUILD_TYPE=Release -DDN2CPP_HAS_APPLE_THREAD_LOCAL="$use" \
         -DDN2CPP_APPLE_HAS_MONOTONIC_CLOCK="$use"
-    cmake --build "$work/clock-$use" --target verification_time
+    cmake --build "$work/clock-$use" --target verification_time portable_crypto
     "$work/clock-$use/verification_time"
+    "$work/clock-$use/portable_crypto"
 done
+```
+
+### 可移植密码原生对照
+
+另在使用当前 macOS SDK、默认计时配置的应用中，用上文 `mac-mbed` 的静态归档复核相同的密码自测、已知答案和失败清零。对照程序不改动 Apple 的密钥或密码入口。覆盖范围见[能力矩阵](../../docs/APPLE-BCL.md#可移植密码方案评估)。
+
+```sh
+xcrun clang -std=c99 -Ithird_party/mbedtls/include -Iruntime/core/security/mbedtls \
+  -DMBEDTLS_USER_CONFIG_FILE='"windaot_mbed_config.h"' -DMBEDTLS_NO_PLATFORM_ENTROPY \
+  -DMBEDTLS_ENTROPY_HARDWARE_ALT -c evaluation/ApplePal/portable_crypto.c -o "$work/portable_crypto.o"
+xcrun clang++ "$work/portable_crypto.o" "$work/mac-mbed/Probe/build/native/runtime/libdn2cpp_mbedtls.a" \
+  -framework Security -o "$work/portable_crypto"
+"$work/portable_crypto"
 ```
 
 ## 早期 macOS 和 iOS 专项验证

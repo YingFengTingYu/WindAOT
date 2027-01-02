@@ -75,3 +75,9 @@ Mac Catalyst arm64 运行 56 项通过。iOS 27.2 arm64 模拟器进程运行同
 | RSA、ECDSA、ECDH | macOS arm64 的 [PublicKeyProbe](../evaluation/PortableTLS/PublicKey) 40 项、[EcProbe](../evaluation/PortableTLS/Ec) 36 项均与 CoreCLR 一致。两端轮换生成和消费临时身份，RSA 与 EC 每方向各通过三项 | 仅软件密钥。未测 Secure Enclave、应用组授权或不可导出钥匙串项 |
 
 初轮独立密码程序在 macOS arm64（含关闭 ILDiet）、macOS x64（Rosetta）、Mac Catalyst arm64、iOS 和 watchOS arm64 模拟器进程上都通过了四组检查。watchOS arm64_32 完成链接，未在手表上运行。完整的 [ApplePal 密码回归](../evaluation/ApplePal/Primitives.cs) 加入了克隆、错误附加数据、恢复和平台限制检查。各次应用运行结果另列。
+
+### 可移植密码方案评估
+
+[原生对照程序](../evaluation/ApplePal/portable_crypto.c) 对随托管 TLS 构建的 Mbed TLS 运行 SHA-256、PKCS5、AES、GCM、CCM、KW 和 ChaChaPoly 自测，另用和 ApplePal 相同的 HMAC-SHA256、PBKDF2、HKDF、AES-GCM 向量检查输出、错误标签和失败后的清零。macOS arm64 的两种计时配置、应用实际使用的静态归档，以及 macOS 10.9 x86_64 目标在 Rosetta 上均通过。上文旧系统表中另外八种组合完成了编译、链接和 Mach-O 版本检查，未执行。
+
+这些结果支持今后按算法选择基于字节输入的适配器。对接前仍须验证状态克隆、短缓冲区、错误及清零语义，并保持 Swift 与 C 的调用约定独立。当前 Apple BCL 仍通过系统接口做上述运算，Mbed TLS 自测通过不会打开托管 CCM。Linux 的 `--crypto-backend portable` 使用另一组本机接口，不能直接替代 Apple 的钥匙串、SecKey 或证书对象。该选项仍限 Linux。
