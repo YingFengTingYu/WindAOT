@@ -1,0 +1,108 @@
+{
+  "project": "src/libraries/System.Private.Xml.Linq/tests/TreeManipulation/System.Xml.Linq.TreeManipulation.Tests.csproj",
+  "assembly": "System.Xml.Linq.TreeManipulation.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 6.77,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 13.16,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 3.26,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 96.54,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 1,
+      "elapsed": 1.18,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "configure-shared-runtime-1": {
+      "exit": 1,
+      "elapsed": 0.42,
+      "log": "configure-shared-runtime-1.log"
+    },
+    "configure-shared-runtime-2": {
+      "exit": 1,
+      "elapsed": 0.44,
+      "log": "configure-shared-runtime-2.log"
+    },
+    "configure-shared-runtime-3": {
+      "exit": 1,
+      "elapsed": 0.69,
+      "log": "configure-shared-runtime-3.log"
+    },
+    "configure-shared-runtime-4": {
+      "exit": 1,
+      "elapsed": 0.37,
+      "log": "configure-shared-runtime-4.log"
+    },
+    "configure": {
+      "exit": 0,
+      "elapsed": 19.72,
+      "log": "configure.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 596.72,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 5.04,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "5f52c8ab7c07a2b2c86bc1079762c99a2703ee5a3fe7146f09d716cc66c1a392",
+  "input_path": "official-runtime/artifacts/bin/System.Xml.Linq.TreeManipulation.Tests/Release/net11.0/publish/System.Xml.Linq.TreeManipulation.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "77a41c7fcb578af6d5e152beb004de5a38f9e305d5d47bee08ac5d09f11b4971",
+  "method_multiplicity_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "counts": {
+    "reference": {
+      "total": 74,
+      "passed": 74,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 74,
+      "passed": 74,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "8c48f4c5014fb2c9a235e7c66ffb6eb6f2e1872a8bf1a7c3382877fc74452f55",
+      "gzip_sha256": "c5f58e0a6b34e980aceafa87f20578261e20bcd8871f58d37fe748d2416ee73a"
+    },
+    "native": {
+      "sha256": "7898936068736e008c1b371f7b54bd83acf68c547c5c900b39e04c057f646ffc",
+      "gzip_sha256": "77f74d4448fd034c69e60b92ae75a9c1eb0e7143e3c526b858002809da64a9b4"
+    }
+  },
+  "scope": "All 74 original XML LINQ TreeManipulation cases passed in native and CoreCLR with matching method/status multiplicity."
+}
