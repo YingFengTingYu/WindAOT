@@ -18,6 +18,28 @@ class GuestTests(unittest.TestCase):
         for mode, text in enumerate(messages):
             self.base.with_suffix(f".{mode}.log").write_text(text, encoding="ascii")
 
+    def test_exact_application_exports(self):
+        probe = "UnmanagedCallbackReachability"
+        export = b"  4  3 00010FD0 wind_test_named_export\r\n"
+        run.check_named_exports(probe, export)
+        for invalid in (b"wind_test_named_export\n", export.replace(b"wind", b"_wind"),
+                        export.replace(b"\r", b"@0\r"), export.replace(b"wind", b"Wind")):
+            with self.assertRaisesRegex(ValueError, "Missing unmangled"):
+                run.check_named_exports(probe, invalid)
+
+    def test_export_assembly_selection(self):
+        probe = "GenerateUnmanagedEntryPoints"
+        main = b"  1  0 00010AA0 MainAssemblyMethod\n"
+        selected = b"  2  1 00010BB0 ReferencedAssembly1Method\n"
+        run.check_named_exports(probe, main + selected)
+        # dumpbin can also show the implementation name after an equals sign.
+        run.check_named_exports(probe, main + selected.rstrip() + b" = Library__Entry\n")
+        with self.assertRaisesRegex(ValueError, "Missing unmangled ReferencedAssembly1Method"):
+            run.check_named_exports(probe, main + b"  2  1 00010BB0 Other = ReferencedAssembly1Method\n")
+        for name in (b"ReferencedAssembly2Method", b"_ReferencedAssembly2Method@0"):
+            with self.assertRaisesRegex(ValueError, "Unexpected export"):
+                run.check_named_exports(probe, main + selected + b"  3  2 00010CC0 " + name + b"\n")
+
     def test_imports_are_system_specific(self):
         prefix = "Local time zone resolved\nApp-owned module stays independent\n"
         missing = prefix + "App observed the absent Windows API\n"

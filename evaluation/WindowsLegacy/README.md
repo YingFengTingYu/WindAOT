@@ -22,16 +22,18 @@ py -B $suite build --out $out --tool $cli --runtime-pack $pack --archive $archiv
 
 Repeat with a fresh output path in an x64 shell and `--arch x64 --min-os 5.2`.
 Omit `--min-os` to check the 6.1 default. Repeat `--case` to limit the cases.
-The full selection includes the NativeAOT smoke projects, managed waits,
+The default selection includes the NativeAOT smoke projects, managed waits,
 thread-local storage, independent cancellation on the same pipe handle,
 HTTP callbacks, UI culture, archive operations and the `TypeSerializable`
 and `TypeGenericVirtual` reflection probes. The AppContext projects compare
 switches and module-initializer output, including non-ASCII keys and values,
 against the .NET 11 control. `TaskWaitAllArray` checks timeouts, faults,
-cancellation and invalid arguments. `UnmanagedCallbackReachability` calls
+cancellation and invalid arguments. `InheritedStreamMemberRef` checks that
+an override on a MemoryStream subclass calls Stream's inherited asynchronous
+read and write methods, including the callback and state. `UnmanagedCallbackReachability` calls
 an unmanaged function pointer in the presence of an unused callback and
 a named export. The driver also checks the exact export name in the
-linked executable. Both probes require the full .NET 11 transcript.
+linked executable. All three probes require the full .NET 11 transcript.
 `LegacyImports` checks that
 application P/Invokes with the same entry point as a framework import
 remain bound to the requested module, even when XP lacks that entry point.
@@ -56,6 +58,14 @@ For the x86 CoreCLR control install a matching .NET 11 x86 runtime or set
 The ILC-specific `HardwareIntrinsics/X64Baseline` executable-size and
 instruction-set policy test is outside the default selection. Keep separate
 results for any policy comparisons with ILC.
+
+For the additional upstream [native export selection test](../NativeAotSmokeTests/windows/README.md#native-export-selection),
+use a fresh output directory and `--case GenerateUnmanagedEntryPoints`.
+It needs the offline xUnit 4.0.2 packages and dependencies described there.
+The driver uses the upstream generator, checks that every Fact was discovered
+and inspects the PE for the two requested exports. The other reference must
+stay unexported. The executable must then find and invoke the selected
+functions and return 100 in both GC modes on the test machine.
 
 ## Verify imports against offline DLLs
 

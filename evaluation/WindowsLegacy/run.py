@@ -17,7 +17,7 @@ SYSTEMS = {"xp": "5.1.2600 sp=3 arch=0", "win7": "6.1.7601 sp=1 arch=9", "win8":
 NUMERIC = ("FloatBoundaries", "FloatingFormats", "FloatingSpanFormats")
 REFLECTION = ("TypeSerializable", "TypeGenericVirtual")
 APP_CONTEXT = ("AppContextActivitySwitch", "AppContextRuntimeProperties")
-RUNTIME_CONTRACTS = ("TaskWaitAllArray", "UnmanagedCallbackReachability")
+RUNTIME_CONTRACTS = ("TaskWaitAllArray", "UnmanagedCallbackReachability", "InheritedStreamMemberRef")
 COMPARE = (*NUMERIC, *REFLECTION, *APP_CONTEXT, *RUNTIME_CONTRACTS)
 SMOKE = dict((p.split("/")[-1], p) for p in (
     "FrameworkStrings/Baseline", "Exceptions/Exceptions", "UnitTests/UnitTests",
@@ -26,6 +26,14 @@ SMOKE = dict((p.split("/")[-1], p) for p in (
     "StackTraceMetadata/StackTraceMetadata", "Win32Resources/Win32Resources",
     "FrameworkStrings/UseSystemResourceKeys", "Reflection/Reflection_FromUsage",
     "StackTraceMetadata/StackTraceMetadata_Stripped", "PInvoke/PInvoke"))
+# The extra NativeAOT project uses the upstream xUnit generator and needs
+# an offline xUnit package cache. Keep the default smoke set self-contained.
+UPSTREAM = {**SMOKE, "GenerateUnmanagedEntryPoints": "GenerateUnmanagedEntryPoints/GenerateUnmanagedEntryPoints"}
+NAMED_EXPORTS = {
+    "UnmanagedCallbackReachability": ({"wind_test_named_export"}, set()),
+    "GenerateUnmanagedEntryPoints": ({"MainAssemblyMethod", "ReferencedAssembly1Method"},
+                                      {"ReferencedAssembly2Method"}),
+}
 BCL = (
     "LegacyStorage", "LegacyCrypto", "LegacyCipher", "LegacyCancellation", "LegacyImports",
     "GenericDispatch", "GenericReflectionCalls",
@@ -59,12 +67,22 @@ def same_text(control, output):
             and control.stat().st_size != 0)
 
 
-def check_callback_export(exe, log):
+def check_named_exports(case, output):
+    names = {name.decode("ascii") for name in re.findall(
+        rb"(?m)^[ \t]*\d+[ \t]+[0-9A-Fa-f]+[ \t]+[0-9A-Fa-f]+[ \t]+([a-zA-Z0-9_@]+)(?=\s|$)", output)}
+    required, excluded = NAMED_EXPORTS[case]
+    for name in sorted(required):
+        if name not in names:
+            raise ValueError(f"Missing unmangled {name}")
+    for name in sorted(excluded):
+        if any(re.fullmatch("_?" + re.escape(name) + r"(@\d+)?", export) for export in names):
+            raise ValueError(f"Unexpected export {name}")
+
+
+def check_callback_export(case, exe, log):
     if run(log, ["dumpbin", "/nologo", "/exports", exe]):
         raise ValueError("Cannot inspect the unmanaged callback exports")
-    if not re.search(rb"(?m)^[ \t]*\d+[ \t]+[0-9A-Fa-f]+[ \t]+[0-9A-Fa-f]+[ \t]+"
-                     rb"wind_test_named_export[ \t]*\r?$", log.read_bytes()):
-        raise ValueError("Missing unmangled wind_test_named_export")
+    check_named_exports(case, log.read_bytes())
 
 
 def same_guest_text(case, control, output, code_page):
@@ -116,6 +134,7 @@ def export_bcl(args, case, path, row):
     properties = []
     if case in REFLECTION:
         project = EVAL / "BclTests" / case / "Probe.csproj"
+    if case in REFLECTION or case == "InheritedStreamMemberRef":
         properties.append("-p:AssemblyName=" + case)
     il = path / "managed"
     row["managed"] = run(path / "managed.log", [
@@ -134,7 +153,7 @@ def export_bcl(args, case, path, row):
 
 def build_case(args, case, path, row, runtimes):
     companions = {}
-    if case in SMOKE:
+    if case in UPSTREAM:
         report = load(path / "report.json")
         row["managed"] = report["steps"].get("build", {}).get("exit")
         row["export"] = report["classification"]
@@ -186,8 +205,8 @@ def build_case(args, case, path, row, runtimes):
     stamp = build / "CMakeFiles/windaot-program-Release.verified"
     if row["build"] or row["dumpbin"] or row["pe"] or not stamp.is_file():
         return
-    if case == "UnmanagedCallbackReachability":
-        check_callback_export(exe, path / "named-exports.txt")
+    if case in NAMED_EXPORTS:
+        check_callback_export(case, exe, path / "named-exports.txt")
     for name, digest in companions.items():
         if Path(name).name != name or not name.lower().endswith(".dll"):
             raise ValueError("Invalid native companion name")
@@ -231,7 +250,7 @@ def build_all(args):
     if not 1 <= int(args.jobs) <= 64 or len(set(cases)) != len(cases):
         raise ValueError("Use unique cases and 1..64 jobs")
     ctypes.windll.kernel32.SetErrorMode(3)
-    smoke = [case for case in cases if case in SMOKE]
+    smoke = [case for case in cases if case in UPSTREAM]
     if smoke and not args.archive:
         raise ValueError("--archive is required for NativeAOT SmokeTests")
     args.out.mkdir(parents=True)
@@ -247,12 +266,12 @@ def build_all(args):
         if args.min_os:
             cmd += ["--min-os", args.min_os]
         for case in smoke:
-            cmd += ["--project", SMOKE[case]]
+            cmd += ["--project", UPSTREAM[case]]
         result["smoke_driver"] = run(args.out / "smoke.log", cmd, timeout=14400)
     runtimes = {}
     for case in cases:
-        path = (args.out / "smoke" if case in SMOKE else args.out) / case
-        expected = 100 if case in SMOKE or case == "GenericReflectionCalls" else 0
+        path = (args.out / "smoke" if case in UPSTREAM else args.out) / case
+        expected = 100 if case in UPSTREAM or case == "GenericReflectionCalls" else 0
         row = result["cases"][case] = {"expected": expected}
         try:
             build_case(args, case, path, row, runtimes)
@@ -403,7 +422,7 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--arch", choices=("x86", "x64"))
     parser.add_argument("--min-os", choices=("5.1", "5.2", "6.0", "6.1", "6.2", "6.3", "10.0"))
-    parser.add_argument("--case", choices=[*SMOKE, *BCL, *EXTRA], action="append")
+    parser.add_argument("--case", choices=[*UPSTREAM, *BCL, *EXTRA], action="append")
     parser.add_argument("--jobs", default="2")
     for key in ("archive", "tool", "runtime-pack", "share"):
         parser.add_argument("--" + key, type=Path)
