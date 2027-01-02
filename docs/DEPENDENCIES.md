@@ -131,4 +131,4 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 在 Windows 上，可以运行 `python evaluation/measure-pe.py app.exe --map program.map` 查看各节文件大小、虚拟大小和重定位数量。没有配套的 MSVC 映射文件时可省略 `--map`。工具按同一子节的下一个不同地址估计数据跨度，跨度可能包括对齐填充。同址符号只计一次。比较编译耗时时还要检查生成文件与编译日志，链接器可能已经合并了源码中的重复函数。
 
-有配套映射文件时可加 `--code` 细分 `.text`。工具按目标文件和函数符号估算方法、数组包装、反射访问、动态初始化和运行库的占用。同址的不同类别单列在 `mixedAliases`。结果仅保留分类汇总。用 `python evaluation/test-measure-pe-code.py` 检查同址符号、子节边界和错误地址的处理。
+有配套映射文件时可加 `--code` 细分 `.text`。工具按目标文件和函数符号估算方法、数组包装、反射访问、动态初始化和运行库的占用。同址的不同类别单列在 `mixedAliases`。结果仅保留分类汇总。用 `python evaluation/test_measure_pe_code.py` 检查同址符号、子节边界和错误地址的处理。
