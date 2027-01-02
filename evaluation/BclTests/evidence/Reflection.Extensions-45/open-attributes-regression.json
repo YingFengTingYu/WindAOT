@@ -1,0 +1,16 @@
+{
+  "project": "evaluation/OpenAttributes/OpenAttributes.csproj",
+  "target": "linux-x64",
+  "native_exit": 0,
+  "reference_exit": 0,
+  "native_stdout": "Open generic attributes passed\n",
+  "reference_stdout": "Open generic attributes passed\n",
+  "arguments": [
+    "--typed"
+  ],
+  "input_sha256": "2f652aff8861abc1f94b3bea3b10079fc0772aa0e16953882f3121cad2284077",
+  "source_sha256": "f1ae12511e1671259fd995a3341d711fbdb420ffca57064f4e13e2e488ab927d",
+  "native_elf_sha256": "37b9a77fb7255926a4100bdd4b1fc7149b40bca896b9cb3f7572f6ba5888864b",
+  "candidate_runtime_sha256": "b89dd0d8a57031eedb513c50d3f32da582e6090d698e5b51d13b5fa793a84ccb",
+  "main_fix": "ff4f85c3d806a9c21cc5abcd5a1735788f96668a"
+}

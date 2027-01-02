@@ -42,8 +42,10 @@
   "candidate_runtime_file_sha256": "b89dd0d8a57031eedb513c50d3f32da582e6090d698e5b51d13b5fa793a84ccb",
   "baseline_runtime_file_sha256": "2c85da4f18e4350238932ae2e4b0596b936ea1f5eebc4036b9ccf9544a156c9d",
   "native_elf_sha256": "4bf3d347c47dcbe63ebeedd5c720b136eec2ab2d6869623c28af72764253c113",
-  "change": "Validate typed attribute filters (null and non-Attribute type) and null GetField name. Original suite, unchanged assertions; candidate only.",
+  "change": "Validate typed attribute filters (null and non-Attribute type) and null GetField name. Original suite, unchanged assertions; exact candidate merged to main.",
   "other_runner_limitation": "Default parallel runner cannot find ThreadPool.GetMinThreads; produced zero cases, excluded. Official comparison uses identical nonparallel arguments.",
   "upstream_rdxml_sha256": "9c89679e98ed7305f35ffa297af87ba4b882fb089792b6a2763cf91214adf69e",
-  "testroots_sha256": "2eb7e600532b4f1d36e5c75e96c655e391e81c1b134ea49580db89c87a232e2e"
+  "testroots_sha256": "2eb7e600532b4f1d36e5c75e96c655e391e81c1b134ea49580db89c87a232e2e",
+  "main_fix": "ff4f85c3d806a9c21cc5abcd5a1735788f96668a",
+  "open_generic_attribute_regression": "OpenAttributes --typed passed on CoreCLR and native"
 }
