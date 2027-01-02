@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare a pinned, unmodified dotnet/runtime subset on CoreCLR and a native Apple target."""
 import argparse
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -59,6 +60,20 @@ def check_xml(path, expected):
     return names
 
 
+def check_native(bundle, udid, output, suite, expected, mode):
+    name = "native-incremental.xml" if mode == 1 else "native.xml"
+    command = (["xcrun", "simctl", "spawn", udid, bundle / NAME] if udid
+               else [bundle / "Contents/MacOS" / NAME])
+    if mode is not None:
+        prefix = "SIMCTL_CHILD_" if udid else ""
+        command = ["env", f"{prefix}DN2CPP_GC_INCREMENTAL={mode}", f"{prefix}DN2CPP_GC_STATS=1", *command]
+    result = run(*command, "-parallel", "none", "-xml", output / name)
+    if mode is not None:
+        collector = "incremental" if mode else "stop-the-world"
+        require(f"GC mode: {collector}" in result.stdout + result.stderr, f"Expected {collector} in {name} run")
+    require(check_xml(output / name, suite) == expected, f"CoreCLR and {name} case names differ")
+
+
 def check(args, work, output):
     family, cpu = args.rid.split("-")
     dll, roots, excluded = stage(args.source, args.packages, work, family, args.include_watcher)
@@ -66,7 +81,6 @@ def check(args, work, output):
     if excluded:
         print("Outside upstream target frameworks:", ", ".join(excluded), flush=True)
     reference = output / "reference.xml"
-    native = output / "native.xml"
     run("dotnet", dll, "-parallel", "none", "-xml", reference)
     expected = check_xml(reference, suite)
     project, build = work / "export", work / "build"
@@ -77,12 +91,12 @@ def check(args, work, output):
     run("cmake", "-G", "Ninja", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release")
     run("cmake", "--build", build, "--target", "app", "--parallel", JOBS)
     report, bundle, _ = inspect_product(project, build, args.rid, NAME)
-    if family.endswith("simulator"):
-        with simulator(PLATFORMS[family], cpu, None, None) as udid:
-            run("xcrun", "simctl", "spawn", udid, bundle / NAME, "-parallel", "none", "-xml", native)
-    else:
-        run(bundle / "Contents/MacOS" / NAME, "-parallel", "none", "-xml", native)
-    require(check_xml(native, suite) == expected, "CoreCLR and native case names differ")
+    device = simulator(PLATFORMS[family], cpu, None, None) if family.endswith("simulator") else nullcontext()
+    with device as udid:
+        for mode in ((0, 1) if args.both_gcs else (None,)):
+            check_native(bundle, udid, output, suite, expected, mode)
+    if args.both_gcs:
+        report["gcModes"] = [0, 1]
     report.update(ran=True, inputSha256=digest(dll), revision=SUITE["revision"], passed=len(expected),
                   namesSha256=suite["namesSha256"], outsideTargetFrameworks=excluded,
                   runnerPackages=upstream.CONFIG["dependency_note"])
@@ -101,7 +115,8 @@ def main():
     parser.add_argument("--rid", default="osx-arm64")
     parser.add_argument("--include-watcher", action="store_true",
                         help="Also run the desktop FileSystemWatcher cases on an unsupported mobile BCL.")
-    parser.add_argument("--results", type=Path, required=True, help="New directory for both XML files and report")
+    parser.add_argument("--both-gcs", action="store_true", help="Run and verify both native collectors in sequence.")
+    parser.add_argument("--results", type=Path, required=True, help="New directory for XML files and report")
     args = parser.parse_args()
     if args.rid.partition("-")[0] not in PLATFORMS or not args.source.is_dir():
         parser.error("Choose an Apple desktop/simulator RID and a source directory")

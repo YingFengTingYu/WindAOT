@@ -233,9 +233,9 @@ xcrun clang++ "$work/portable_crypto.o" "$work/mac-mbed/Probe/build/native/runti
 
 ```sh
 python3 -B evaluation/ApplePal/check_official.py --source "$SOURCE" --packages "$PACKAGES" \
-  --tool "$WINDAOT" --pack "$PACK" --rid osx-arm64 --results artifacts/apple-official-mac
+  --tool "$WINDAOT" --pack "$PACK" --rid osx-arm64 --both-gcs --results artifacts/apple-official-mac
 ```
 
-分别在 macOS CoreCLR 和指定目标上运行同一份 IL 的测试。检查两份 XML 的测试总数、每项结果、名称、重复项、错误数和跳过数，按名称排序后以 LF 结尾计算摘要。任何一项不符都会失败。保留 `reference.xml`、`native.xml` 和 `report.json`，临时项目和原生构建树自动删除。模拟器模式通过 `simctl spawn` 启动进程，串行管理临时设备，不安装应用。
+分别在 macOS CoreCLR 和指定目标上运行同一份 IL 的测试。检查每份 XML 的测试总数、每项结果、名称、重复项、错误数和跳过数，按名称排序后以 LF 结尾计算摘要。任何一项不符都会失败。保留 `reference.xml`、`native.xml` 和 `report.json`，临时项目和原生构建树自动删除。指定 `--both-gcs` 时先测全停顿 GC，再测增量 GC，检查每次进程实际报告的 GC 模式，并将第二份原生结果写入 `native-incremental.xml`。省略时按原有环境运行一次。模拟器模式通过 `simctl spawn` 启动进程，两种 GC 共用同一台临时设备，不安装应用。
 
 上游的 `System.IO.FileSystem.Watcher.Tests.csproj` 在 Apple 目标中仅选择 macOS 和 Mac Catalyst。两端使用 252 项清单。其余目标默认在编译前排除依赖该程序集的 `Args.ErrorEventArgs.cs`，使用独立的 250 项清单和摘要，报告列出排除的类。额外指定 `--include-watcher` 可复现移动目标运行桌面集合时的两项失败。此时原始 XML 会保留，脚本按失败退出。

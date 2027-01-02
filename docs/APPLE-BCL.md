@@ -77,7 +77,9 @@ macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS�
 
 [固定清单及复跑方法](../evaluation/ApplePal/README.md#官方用例对照)目前覆盖桌面 27 类、252 项用例以及移动目标 26 类、250 项用例。使用固定 .NET 源码的原始测试、SingleFileTestRunner 和试点的 xUnit 2.9.3 依赖，未还原完整 Arcade 构建环境。清单记录源文件和展开后测试名称的 SHA-256。执行时没有过滤单个测试或放宽断言。
 
-第二轮加入 9 个完整源文件，增加 196 项。其中文件名模式匹配 130 项、StreamWriter 刷新 5 项、DelegatingHandler 14 项、日本纪年加月 14 项、不变文化日历 2 项、等待句柄扩展 3 项、ReflectionTypeLoadException 2 项、算法名及 OID 22 项、带密钥哈希对象 4 项。macOS arm64 与 tvOS 27.2 arm64 模拟器进程使用 Release 程序，两种 GC 分别通过 252 项和 250 项。四份原生 XML 与相同输入的 CoreCLR 基准逐项一致，均为零错误、零失败、零跳过。这些计数不代表全部 API 通过。另两份未纳入清单的 HTTP 内容测试依赖上游共享 HttpClientHandler 测试工具，在独立运行器中无法单独编译。
+第二轮加入 9 个完整源文件，增加 196 项。其中文件名模式匹配 130 项、StreamWriter 刷新 5 项、DelegatingHandler 14 项、日本纪年加月 14 项、不变文化日历 2 项、等待句柄扩展 3 项、ReflectionTypeLoadException 2 项、算法名及 OID 22 项、带密钥哈希对象 4 项。macOS arm64 的 Release 程序在每种 GC 下通过 252 项，iOS 27.2、tvOS 27.2 arm64 模拟器进程在每种 GC 下各通过 250 项。六份原生 XML 与相同输入的 CoreCLR 基准逐项一致，均为零错误、零失败、零跳过。这些计数不代表全部 API 通过。另两份未纳入清单的 HTTP 内容测试依赖上游共享 HttpClientHandler 测试工具，在独立运行器中无法单独编译。
+
+用 `check_official.py --both-gcs` 可以复现双轮对照。脚本在同一目标上顺序执行，逐轮核实进程报告的收集器和 XML 中的每个用例。清单项数按一轮计算，多个目标和收集器复用了相同的用例。
 
 ### 首轮基准与修复
 
