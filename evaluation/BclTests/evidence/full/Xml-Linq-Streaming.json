@@ -1,0 +1,108 @@
+{
+  "project": "src/libraries/System.Private.Xml.Linq/tests/Streaming/System.Xml.Linq.Streaming.Tests.csproj",
+  "assembly": "System.Xml.Linq.Streaming.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 9.38,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 23.78,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 3.23,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 212.57,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 1,
+      "elapsed": 2.47,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "configure-shared-runtime-1": {
+      "exit": 1,
+      "elapsed": 0.82,
+      "log": "configure-shared-runtime-1.log"
+    },
+    "configure-shared-runtime-2": {
+      "exit": 1,
+      "elapsed": 1.23,
+      "log": "configure-shared-runtime-2.log"
+    },
+    "configure-shared-runtime-3": {
+      "exit": 1,
+      "elapsed": 0.77,
+      "log": "configure-shared-runtime-3.log"
+    },
+    "configure-shared-runtime-4": {
+      "exit": 1,
+      "elapsed": 0.73,
+      "log": "configure-shared-runtime-4.log"
+    },
+    "configure": {
+      "exit": 0,
+      "elapsed": 27.67,
+      "log": "configure.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 612.24,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.02,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 3.2,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "80fbc389e1e03d516fc1cc7848816033de77c06c447d5da8e0a12bf811fe4e19",
+  "input_path": "official-runtime/artifacts/bin/System.Xml.Linq.Streaming.Tests/Release/net11.0/publish/System.Xml.Linq.Streaming.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "1e8eb8fade8066277183d191e97c83fbad3d4044d5d8e13df4073873af3b713f",
+  "method_multiplicity_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "counts": {
+    "reference": {
+      "total": 41,
+      "passed": 41,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 41,
+      "passed": 41,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "67a987058e313bbeeec54d148ab9e23de81ff20269d511edfa097b3fd6aa0134",
+      "gzip_sha256": "969b0047483a48f00f48d3707fc8af588ef7dd455d4808bbcc01a6b07bedae33"
+    },
+    "native": {
+      "sha256": "df5a3d1115e6ae71ab0402394791e2eea88909778fbbeee3ea719e878fa2a25c",
+      "gzip_sha256": "cfe6a0a81a7481de9afacd30d968c4002023506a8d861d6bdbeab58505bca55e"
+    }
+  },
+  "scope": "All 41 original XML LINQ Streaming cases passed in native and CoreCLR with matching method/status multiplicity."
+}
