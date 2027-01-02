@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http;
 using System.Threading;
@@ -10,12 +11,15 @@ internal static class Program
     {
         // A Store activation delivers one opaque argument. Don't log URLs or response data.
         string input = args.Length == 0 ? "https://example.com/" : args[0];
+        bool higher = input.StartsWith("higher ", StringComparison.Ordinal);
+        bool extended = higher || input.StartsWith("extended ", StringComparison.Ordinal);
+        if (extended) input = input[(higher ? 7 : 9)..];
         bool echo = input.StartsWith("echo ", StringComparison.Ordinal);
         if (args.Length > 1 || !Uri.TryCreate(echo ? input[5..] : input, UriKind.Absolute, out Uri? url) ||
             url.Scheme is not ("http" or "https") || url.UserInfo.Length != 0 ||
             (echo && (url.Host != "127.0.0.1" || url.Scheme != "http" || url.PathAndQuery != "/")))
         {
-            Console.Error.WriteLine("Supply one HTTP(S) URL, or echo http://127.0.0.1:<port>/");
+            Console.Error.WriteLine("Supply an HTTP(S) URL, extended <URL>, higher <URL>, or echo http://127.0.0.1:<port>/");
             return 2;
         }
 
@@ -27,15 +31,17 @@ internal static class Program
                 AllowAutoRedirect = false, UseCookies = false, UseProxy = false
             })
             {
-                Timeout = TimeSpan.FromSeconds(15),
+                Timeout = TimeSpan.FromSeconds(extended ? 120 : 15),
                 MaxResponseContentBufferSize = 1024 * 1024
             };
+            if (extended) Console.WriteLine("120 second request timeout");
+            if (higher) Console.WriteLine("Request HTTP/1.1 or higher");
             stage = "pre-cancel";
             await Cancel(client, url, pending: false);
             stage = "GET";
-            await Read(client, url, HttpMethod.Get);
+            await Read(client, url, HttpMethod.Get, extended, higher);
             stage = "HEAD";
-            await Read(client, url, HttpMethod.Head);
+            await Read(client, url, HttpMethod.Head, extended, higher);
             if (echo)
             {
                 stage = "POST";
@@ -80,14 +86,31 @@ internal static class Program
             "Truncated HTTP response." or "Truncated HTTP response body." or
             "StreamSocket HTTP supports HTTP/1.0 and HTTP/1.1 only." or
             "StreamSocket HTTP does not implement custom connection pool settings." or
-            "StreamSocket HTTP transport failure.")
+            "StreamSocket HTTP transport failure." or "HTTP send failed" or
+            "Negotiated HTTP version does not satisfy the request policy." or
+            "HTTP response version does not satisfy the request policy." or
+            "Windows.Web.Http returned a cached response.")
             Console.Error.WriteLine(text);
     }
 
-    private static async Task Read(HttpClient client, Uri url, HttpMethod method)
+    private static async Task Read(HttpClient client, Uri url, HttpMethod method, bool extended, bool higher)
     {
         using var request = new HttpRequestMessage(method, url);
-        using var response = await client.SendAsync(request);
+        if (higher) request.VersionPolicy = HttpVersionPolicy.RequestVersionOrHigher;
+        using var deadline = extended ? new CancellationTokenSource(client.Timeout) : null;
+        var token = deadline?.Token ?? default;
+        long start = extended ? Stopwatch.GetTimestamp() : 0;
+        using var response = extended
+            ? await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token)
+            : await client.SendAsync(request);
+        if (extended)
+        {
+            long elapsed = Stopwatch.GetElapsedTime(start).Ticks / TimeSpan.TicksPerMillisecond;
+            Console.WriteLine($"{method} HTTP/{response.Version} headers after {elapsed} ms");
+            if (higher ? response.Version < request.Version : response.Version > request.Version)
+                throw new InvalidOperationException("HTTP version outside the requested range.");
+            await response.Content.LoadIntoBufferAsync(client.MaxResponseContentBufferSize, token);
+        }
         // Content-Length can be synthesized from buffered content. Require a wire header.
         string header = response.Headers.Contains("Date") ? "Date" :
             response.Content.Headers.Contains("Content-Type") ? "Content-Type" :

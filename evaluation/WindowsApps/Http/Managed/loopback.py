@@ -1,8 +1,8 @@
 """Check the managed probe against an ephemeral local endpoint, outside AppContainer."""
+import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import subprocess
-import sys
 from threading import Event, Thread
 
 
@@ -35,21 +35,33 @@ class Endpoint(BaseHTTPRequestHandler):
         self.reply(201, self.rfile.read(int(self.headers['Content-Length'])))
 
 
-def main(dll):
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('probe', type=Path, help='HttpProbe.dll or the AOT executable with --native')
+    parser.add_argument('--native', action='store_true')
+    parser.add_argument('--versions', action='store_true', help='Also check explicit HTTP/1.1 policies')
+    args = parser.parse_args()
+    command = ([] if args.native else ['dotnet']) + [str(args.probe.resolve(strict=True))]
+    if args.versions:
+        Endpoint.protocol_version = 'HTTP/1.1'
     with ThreadingHTTPServer(('127.0.0.1', 0), Endpoint) as server:
         server.requests = []
         server.release = Event()
         Thread(target=server.serve_forever, daemon=True).start()
         try:
-            argument = f'echo http://127.0.0.1:{server.server_port}/'
-            subprocess.run(['dotnet', dll, argument], timeout=25, check=True)
-            expected = [('GET', '/'), ('HEAD', '/'), ('POST', '/'), ('GET', '/headers')]
-            if server.requests != expected:
-                raise RuntimeError(f'Unexpected request sequence: {server.requests}')
+            for mode in (['extended', 'higher', 'echo'] if args.versions else ['echo']):
+                server.requests.clear()
+                argument = f'{mode} http://127.0.0.1:{server.server_port}/'
+                subprocess.run([*command, argument], timeout=25, check=True)
+                expected = [('GET', '/'), ('HEAD', '/')]
+                if mode == 'echo':
+                    expected += [('POST', '/'), ('GET', '/headers')]
+                if server.requests != expected:
+                    raise RuntimeError(f'Unexpected request sequence: {server.requests}')
         finally:
             server.release.set()
             server.shutdown()
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]))
+    main()

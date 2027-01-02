@@ -39,7 +39,7 @@ py -3 -B evaluation/WindowsApps/Http/check.py
 | `RequestVersionOrHigher` | 1 | 2 | 接受，保留响应版本 1.1 |
 | `RequestVersionExact` | 2 | 1 | 拒绝 |
 
-在仓库根目录执行以下命令。第一项捕获同步、异步原生调用的实际参数，包括未设置策略的请求。修复前有四处不匹配，修复后八项均通过。第二项在本机 HTTP/1.1 服务上执行 `HEAD /head`。三个 Windows 后端的同步和异步请求均符合表中结果。拒绝时检查 `HttpRequestException` 的版本策略错误，其他连接失败不算通过。此处没有测试 HTTP/2 协商或 curl。
+在仓库根目录执行以下命令。第一项捕获同步、异步原生调用的实际参数，包括未设置策略的请求。修复前有四处不匹配，修复后八项均通过。第二项在本机 HTTP/1.1 服务上执行 `HEAD /head`。三个 Windows 后端的同步和异步请求均符合表中结果。拒绝时检查 `HttpRequestException` 的版本策略错误，其他连接失败不算通过。UWP 签名包的 HTTP/2 协商、Store 系统 HTTPS 的失败记录和 Linux curl 回环对照见[托管探针](../../Http/Managed/README.md)。
 
 ```powershell
 dotnet run --project evaluation/WindowsApps/Network/HttpReadCancellation -c Release -- --version-policy

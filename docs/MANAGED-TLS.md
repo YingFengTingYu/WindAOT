@@ -13,7 +13,7 @@
 | UWP 的系统证书链 | `--chain-provider system` | 框架的 `X509Chain` 走系统 Crypt32。保持 TLS 原有选择。[系统链策略和 SDK 布局验证](../evaluation/WindowsApps/SystemChain/README.md) |
 | Store、Phone 8.x | 默认平台后端，可选 `--crypto-backend portable` | [密码原语和平台随机源](../evaluation/WindowsApps/Crypto/README.md)、[RSA 和 ECDsa](../evaluation/WindowsApps/CryptoKeys/README.md)、DER/PEM 单证书。只选密码后端时托管链和流保持禁用 |
 | Store、Phone 8.x 的离线证书链和 TLS | `--crypto-backend portable --tls-provider mbedtls` | 复用 UWP 的 Mbed TLS 验证策略和流适配。8.x 没有系统证书上下文，[证书与密钥](../evaluation/WindowsApps/Security/README.md)由进程持有 |
-| Linux，显式便携实现 | `--crypto-backend portable --tls-provider mbedtls` | 便携密钥接口和 Mbed TLS PAL。当前只完成静态分派检查 |
+| Linux，显式便携实现 | `--crypto-backend portable --tls-provider mbedtls` | 便携密钥接口和 Mbed TLS PAL。Linux x64 已运行链、策略、密钥和双端握手测试 |
 | Linux，已有便携加密调用 | 只写 `--crypto-backend portable` | 保留已有独立 curl 传输，未选择托管链和 TLS，调用明确失败 |
 | 禁用 | `--tls-provider disabled` | 拒绝托管链与认证，禁止内置 curl 使用 HTTPS，含重定向。Linux 还可用 `--crypto-backend disabled` 禁用该组密码调用 |
 
@@ -63,7 +63,9 @@ Windows x64 使用 MSVC Release。开启和关闭 ILDiet 时均通过下表的 W
 | 系统链与系统流对照 | 18/18、96/96 | 未测 |
 | 独立 Activity 冷启动及链验证 | 不适用 | 27/27，退出码 0 |
 
-每组 112 项包含 24 项成功互传、64 项客户端证书拒绝、8 项服务端因自身证书用途不符拒绝握手、16 项截断拒绝。同步和异步都使用分片传输及跨记录负载。Android shell 测试为避免 Windows adb 的文本转换，仅在测试管道上对密文做可逆十六进制编码。Windows 禁用模式另验证了 4 项链和认证拒绝，以及本机 HTTP 直连、跳转和自定义策略。Android ARM32/ARM64 已检查导出和依赖，未验证设备运行。Linux 新适配仅核对转译和分派，旧实验结果单独保留。
+每组 112 项包含 24 项成功互传、64 项客户端证书拒绝、8 项服务端因自身证书用途不符拒绝握手、16 项截断拒绝。同步和异步都使用分片传输及跨记录负载。Android shell 测试为避免 Windows adb 的文本转换，仅在测试管道上对密文做可逆十六进制编码。Windows 禁用模式另验证了 4 项链和认证拒绝，以及本机 HTTP 直连、跳转和自定义策略。Android ARM32/ARM64 已检查导出和依赖，未验证设备运行。
+
+Linux x64（WSL Ubuntu 26.04，GCC 15.2，Release）使用显式便携密钥和 Mbed TLS，链、策略和密钥测试分别通过 27、27 和 4 项，两个原生程序之间的 `SslStream` 互操作通过 40/40。另用[同一托管 HTTP 探针](../evaluation/WindowsApps/Http/Managed/README.md)验证了 curl 回环请求、两个版本策略、回显和取消。
 
 [复现步骤与测试代码](../evaluation/PortableTLS/Managed/README.md) 使用临时测试证书，不安装任何系统信任根。
 

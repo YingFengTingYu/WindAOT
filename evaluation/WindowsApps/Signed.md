@@ -38,4 +38,4 @@ py -3 -B "$apps/evidence.py" --export $export --activation $out --output "$out/r
 | [ChainUsage](ChainUsage/README.md) | UWP、Store 8.0、Store 8.1 各 x86 和 x64 | 每包 20 项，含根、中间证书与叶证书的用途限制 |
 | [AppSecurity](Security/README.md) | UWP x64、Store 8.0 x64 | 分别 84、101 项，含内存双向流 TLS 1.2、1.3 和 ALPN |
 
-内存流握手不需要联网。HTTP 和真实 TCP 的结果另见[网络验证](Network/README.md)。
+内存流握手不需要联网。联网的 [HTTP 探针](Http/Managed/README.md)另行核实 AppContainer 令牌与部署清理。传输差异和 TCP 对照见[网络验证](Network/README.md)。
