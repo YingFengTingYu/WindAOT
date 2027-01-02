@@ -1,0 +1,126 @@
+{
+  "verificationDateUtc": "2027-01-02",
+  "host": "macOS 27.2 arm64, .NET 11.0.1, Xcode 27.3",
+  "runtimeRevision": "55cd34f8d2a56c98e7b6275a05ae52ec7deece8b",
+  "assemblySha256": "078c664c59e0053a0f0ef9be1afcb820fe49bcf21e33ebe01dff400d6e338dad",
+  "sources": {
+    "Program.cs": "173d1cd3d8e9d084dddcb5cef40492f8f404705ec70e048c89cd32fbbd77f4cf",
+    "LegacyHttps.csproj": "9f66ee974e821e941031ba5d60488ee159cb59dea461d9506f3e6eb6db62170e",
+    "TestServer.cmake": "6a2012e82194677253249d1b04429e768e5a8f421eda9be3e1714391f6d93adf",
+    "Server.c": "acaa56388880d6118203172deb8c1b04bc6a00dcf77e41aa56c6654e548c3f2f"
+  },
+  "scope": "Separate app with HttpClient, portable curl and a process-local Mbed TLS server. The system SslStream default is unchanged. Not a test of system trust or the managed TLS provider.",
+  "checks": [
+    "GET /legacy HTTP/1.1 via localhost using a temporary root, TLS 1.2, matching body",
+    "Rejected 127.0.0.1 with certificate name mismatch, fatal handshake alert at peer, zero HTTP requests"
+  ],
+  "settings": {
+    "httpTransport": "portable",
+    "nativeTls": "system",
+    "testOnlyMbedTlsThreading": "pthread",
+    "globalization": "invariant"
+  },
+  "collectors": [
+    "stop-the-world",
+    "incremental"
+  ],
+  "devicePackages": [
+    {
+      "name": "WebARM64",
+      "rid": "ios-arm64",
+      "cpu": 16777228,
+      "cpuSubtype": 0,
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "applicationId": "org.windaot.tests.https.arm64",
+      "ipaSha256": "765023b9f79751529a4553623c5b21c629a599a9338bb3b0e7544a7db0d656e6",
+      "imageSha256": "d7b31fefc27f5af05a38c22f5dc4b7abe55b725799dd41875ff9e5eaafccdb6c",
+      "ran": false,
+      "signed": false
+    },
+    {
+      "name": "WebARMv7",
+      "rid": "ios-arm",
+      "cpu": 12,
+      "cpuSubtype": 9,
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "applicationId": "org.windaot.tests.https.armv7",
+      "ipaSha256": "bb27256548731b7d2fc00b9e70648c67e0e2901e8693db08732a51fc3ae8c1ba",
+      "imageSha256": "77163293c34ccb2ef21905f2785b2adb0c0bd3271fec3e37eadafeb9378b89d2",
+      "ran": false,
+      "signed": false,
+      "thumbInitializers": 11
+    },
+    {
+      "name": "WebARMv6",
+      "rid": "ios-armv6",
+      "cpu": 12,
+      "cpuSubtype": 6,
+      "minimum": "4.0",
+      "sdk": "4.0",
+      "applicationId": "org.windaot.tests.https.armv6",
+      "ipaSha256": "82df07158692d568753e71f199f86102a1fd0cc9bcf777cbe6a605007168b44b",
+      "imageSha256": "bda596c10a58329e3f68ea5d9fef25bd55ee41a1691b9c4ef922bf1faef13b89",
+      "ran": false,
+      "signed": false
+    }
+  ],
+  "comparisons": [
+    {
+      "rid": "osx-arm64",
+      "minimum": "14.0",
+      "sdk": "27.3",
+      "imageSha256": "18862955235f1cbd9145038007b9ab7e3b7522b31cef07ad54a8af372fd9f1c0",
+      "execution": "native arm64",
+      "runs": 6,
+      "osVersion": "27.2.0",
+      "runsPerGc": 3,
+      "extraPlainLaunch": false
+    },
+    {
+      "rid": "osx-x64",
+      "minimum": "10.9",
+      "sdk": "10.13",
+      "imageSha256": "bb9dcbfd93dbcfda7dc053c5dd1f3c96921ad32effdbca152e20ff1868a84800",
+      "execution": "Rosetta",
+      "runs": 6,
+      "osVersion": "27.2.0",
+      "runsPerGc": 3,
+      "extraPlainLaunch": false
+    },
+    {
+      "rid": "osx-x86",
+      "minimum": "10.9",
+      "sdk": "10.13",
+      "imageSha256": "b4bd477b79f9e82e51635e95f6227b0fee9fb38fff37cb9cbd8b6917bd0ffd81",
+      "execution": "linked, not run",
+      "runs": 0
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "minimum": "15.0",
+      "sdk": "27.3",
+      "imageSha256": "bd82f2045d6b5a924a891612f6f0bb214cf39b716464bf595062fe9280c74187",
+      "execution": "iPad simulator",
+      "runs": 13,
+      "checkedTemporaryFiles": true,
+      "osVersion": "27.2.0",
+      "runsPerGc": 6,
+      "extraPlainLaunch": true
+    },
+    {
+      "rid": "iossimulator-x64",
+      "minimum": "15.0",
+      "sdk": "27.3",
+      "imageSha256": "829b336d680f2bba9a437e44991d95b571a90b00d85d259fe99ea758351cd2f5",
+      "execution": "iPad simulator, translated",
+      "runs": 13,
+      "checkedTemporaryFiles": true,
+      "osVersion": "26.5.0",
+      "runsPerGc": 6,
+      "extraPlainLaunch": true
+    }
+  ],
+  "diagnostic": "Before coalescing the TLS 1.2 server flight an iOS simulator received a name rejection at the client but the server could get EPIPE on its last 9-byte write. This was treated as failure. The final fixture still requires the peer alert."
+}

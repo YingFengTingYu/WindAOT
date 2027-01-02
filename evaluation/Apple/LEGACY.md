@@ -257,6 +257,40 @@ Mac arm64 和 iOS 27.2 arm64 模拟器两种 GC 分别通过 14 组和 22 组。
 
 在 Mac arm64 和 iPad 模拟器的旧收包对照包上，20 组在两种 GC 下均通过。macOS 10.9 的 x64 网络与密码扩展版在 Rosetta 下两种 GC 各通过 22 组，i386 只完成链接及 ABI 核对。十份模拟器日志另经脚本逐行复核。
 
+### 设备内 HTTPS 回环
+
+[LegacyHttps](LegacyHttps/Program.cs) 单独检查 `HttpClient` 和可选的 `--portable-http`。使用 [原生服务端](LegacyHttps/Server.c) 在本进程中生成一次性 P-256 根和服务器身份。只在应用的临时目录写入公开根 PEM，首个请求前用 `DN2CPP_HTTP_CAINFO` 指定它，测试结束后删除。私钥保留在内存中。应用无需联网或更改系统信任库。
+
+服务端只在 `127.0.0.1` 的动态端口接受连接。先用 `localhost` 检查 TLS 1.2、HTTP/1.1、请求路径、状态码和正文，再用相同端口及证书检查 `127.0.0.1` 的名称错误。第二次必须在服务端握手阶段收到致命告警，客户端也必须明确报告名称不匹配。连接超时和没有收到报文都不足以通过。
+
+使用[旧 iOS 构建命令](#旧-ios-的托管-bcl-测试)，将两处 `--legacy-bcl` 替换为 `--legacy-https`，使用新的 `--save-ipa` 路径。沿用各自的 SDK、链接器和部署版本，选择带网络支持的精简 I/O 包。本次使用的三份外部包也含 CommonCrypto。无需附加 `--legacy-network` 或 `--legacy-crypto`。三个应用分别显示为 WebARM64、WebARMv7 和 WebARMv6。签名后从图标启动，保持前台，核对目标、位宽、系统版本、以下三行和退出码 0。
+
+```text
+PASS HTTPS localhost TLS 1.2 HTTP/1.1, requests=1
+PASS HTTPS 127.0.0.1 name mismatch, requests=0
+PASS Legacy HTTPS
+```
+
+在 Mac 上可使用相同的托管和原生输入。以下命令中的 `minimal` 指向匹配的 osx-arm64 精简包。
+
+```sh
+probe="$PWD/evaluation/Apple/LegacyHttps"
+dotnet build "$probe" -c Release -m:1 --artifacts-path "$work/https-obj" -o "$work/https-il"
+"$tool" "$work/https-il/LegacyHttps.dll" --platform macos --abi osx-arm64 \
+  --external-runtime-pack "$minimal" --invariant-globalization true --tls-provider system \
+  --portable-http --apple-native "$probe/Server.c" -o "$work/https-project"
+cmake -S "$work/https-project" -B "$work/https-build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PROJECT_WindApplication_INCLUDE="$probe/TestServer.cmake" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake --build "$work/https-build" --target app --parallel 2
+for mode in 0 1; do
+  DN2CPP_GC_INCREMENTAL="$mode" DN2CPP_GC_STATS=1 "$work/https-build/bin/LegacyHttps"
+done
+```
+
+[测试专用的 CMake 配置](LegacyHttps/TestServer.cmake)让 curl、Mbed TLS 和服务端在同一进程内使用一致的 pthread 配置。构建设备包时逐个核对实际编译命令和三份静态库。此项没有检查托管 `SslStream`、系统证书链或钥匙串，也没有改变普通应用的编译配置。
+
+[验证记录](LegacyHttps/Results.json)包含 Mac arm64、Rosetta 各 6 次和两个 iPad 模拟器各 13 次独立启动的结果。i386 只完成链接和 ABI 检查。三份旧 iOS 设备包均未签名，尚待真机运行。
+
 ### 从图标运行官方用例
 
 可在上述自测之外单独安装 [LegacyOfficial](LegacyOfficial/Program.cs)。它复用 [230 项不变区域性清单](../ApplePal/README.md#精简包的官方用例)及原版运行器。先在 Mac 上用相同输入准备两份 CoreCLR 对照，再为三种架构分别生成未签名 IPA。仍使用上文的 SDK、链接器和带 `--with-io --with-crypto` 的对应外部包。

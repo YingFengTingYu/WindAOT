@@ -336,6 +336,8 @@ macOS arm64 的下列原生程序均与 CoreCLR 输出逐行相同。
 
 `--portable-http` 使用独立的 curl 传输。HTTPS 默认使用嵌入的 CA 证书包，测试进程可经 `DN2CPP_HTTP_CAINFO` 指定一份完整替代 PEM。没有改动用户信任库，也未关闭主机名或证书验证。此路径不接受任意托管证书策略和流回调。需要按请求定制证书策略时使用支持该策略的框架传输。
 
+[设备内 HTTPS 回环](../evaluation/Apple/LEGACY.md#设备内-https-回环)不依赖 Mac 服务端。测试应用每次在内存中生成独立身份，用 `localhost` 请求正文，再核对访问同一服务的 `127.0.0.1` 被证书名称检查拒绝。第一版在模拟器上遇到客户端已拒绝证书、测试服务端仍在写最后一个握手消息而收到 `EPIPE` 的情况。现在服务端合并发送首轮 TLS 1.2 消息，客户端必须报告名称错误，服务端必须收到致命告警。iOS 27.2 arm64 和 iOS 26.5 x86_64 两个 iPad 模拟器各 13 次冷启动通过，含两种 GC 各 6 次及无额外环境变量启动 1 次。每次都检查了沙箱内临时证书的清理。[逐目标记录](../evaluation/Apple/LegacyHttps/Results.json)还包括 Mac arm64 和 Rosetta 各 6 次启动，三份旧 iOS 设备包仍待真机验证。
+
 在 macOS arm64 上与 `--tls-provider mbedtls` 一同构建，通过 HTTP/1.1 重定向、响应头、二进制 POST、取消、连接复用，以及流回调在连接前被拒绝的检查。[独立 HTTPS 对照](../evaluation/ApplePal/README.md#验证可选-curl-传输)用 TLS 1.2 和 1.3 分别验证 7 组，每种 GC 各通过 14 组。RSA 和 ECDSA 身份经中间 CA 签发，服务端检查协议、SNI、方法及路径。嵌入证书包不信任临时根、替代根错误、名称不匹配、过期、仅客户端用途这五种情况下，客户端报告证书错误，服务端均未收到 HTTP 请求。
 
 使用 `--tls-provider disabled` 另测时，服务端只记录到明文 GET 和返回重定向的两次连接。直接访问 HTTPS、重定向至 HTTPS 及不受支持的托管策略均失败。仅测试了本机回环，未测 HTTP/3、外部代理和系统钥匙串对 curl 的影响。

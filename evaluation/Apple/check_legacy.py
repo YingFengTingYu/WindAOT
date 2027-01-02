@@ -48,6 +48,23 @@ def check_imports(binary, imports, target, minimum):
         require(not suspect - weak, f"Unsupported imports for {target} iOS {minimum}: {sorted(suspect - weak)}")
 
 
+def check_https_config(build):
+    # The local test server and curl use one copy of Mbed TLS on different
+    # threads. A configuration mismatch can change the layout of its contexts.
+    commands = json.loads((build / "compile_commands.json").read_text())
+    common = None
+    for suffix in ("/mbedtls/library/ssl_tls.c", "/vtls/mbedtls.c", "/apple/native/Server.c"):
+        entries = [row["command"] for row in commands if row["file"].endswith(suffix)]
+        require(len(entries) == 1, f"Expected a single compile command for {suffix}")
+        flags = {arg for arg in shlex.split(entries[0]) if arg.startswith(("-DMBEDTLS_", "-UMBEDTLS_"))}
+        require({"-DMBEDTLS_THREADING_C", "-DMBEDTLS_THREADING_PTHREAD",
+                 "-DMBEDTLS_ENTROPY_HARDWARE_ALT", "-DMBEDTLS_NO_PLATFORM_ENTROPY"} <= flags
+                and not any(arg.startswith("-U") for arg in flags),
+                f"Missing threading or platform entropy configuration for {suffix}")
+        require(common is None or flags == common, f"Mbed TLS configuration mismatch for {suffix}")
+        common = flags
+
+
 def verify_ipa(ipa, app, destination):
     prefix = f"Payload/{app.name}/"
     with zipfile.ZipFile(ipa) as archive:
@@ -179,6 +196,16 @@ def check(opt, root):
     self_test = opt.legacy_bcl or bool(opt.legacy_suite)
     official = opt.legacy_official or opt.legacy_suite
     crypto = opt.legacy_crypto or bool(opt.legacy_suite)
+    if opt.legacy_https:
+        project = HERE / "LegacyHttps"
+        app_name = project.name
+        identifier = "org.windaot.tests.https." + opt.target
+        display = LEGACY_APPS[opt.target].replace("Bcl", "Web", 1)
+        custom = root / "Info.plist"
+        custom.write_bytes(plistlib.dumps({"CFBundleDisplayName": display}))
+        properties.append(f"-p:PathMap={root / 'msbuild'}=/_/build")
+        options = ["--application-id", identifier, "--apple-entry", "console", "--apple-plist", custom,
+                   "--tls-provider", "system", "--portable-http", "--apple-native", project / "Server.c"]
     if self_test:
         project = HERE / "LegacyBcl"
         app_name = LEGACY_APPS[opt.target]
@@ -258,6 +285,12 @@ def check(opt, root):
             require("libSystem.Native\tSystemNative_Socket" in pal and
                     "libSystem.Security.Cryptography.Native.Apple\tAppleCryptoNative_DigestOneShot" in pal,
                     "Missing socket or test-name digest PAL")
+        if opt.legacy_https:
+            require(apple["bundleIdentifier"] == identifier and manifest["invariantGlobalization"]
+                    and manifest["cryptoPolicy"]["nativeTls"] == "system"
+                    and manifest["httpTransport"] == "portable", "Wrong HTTPS probe configuration")
+            require(digest(src / "apple/native/Server.c") == digest(project / "Server.c"),
+                    "Exported test server source differs from input")
         if self_test:
             policy = manifest["cryptoPolicy"]
             require(apple["bundleIdentifier"] == identifier and manifest["invariantGlobalization"]
@@ -278,8 +311,11 @@ def check(opt, root):
     for name in ("Armv7Init.cpp", "CheckArmv7.cmake"):
         require((src / "apple" / name).is_file() == armv7_link, f"Unexpected export of {name} for {rid}")
     flags = []
-    if official:
-        # Match the native test matrix and keep large xUnit builds inexpensive.
+    if opt.legacy_https:
+        flags += ["-DCMAKE_PROJECT_WindApplication_INCLUDE=" + str(project / "TestServer.cmake"),
+                  "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]
+    if official or opt.legacy_https:
+        # Match the native test matrix and keep large test builds inexpensive.
         flags.extend(f"-DCMAKE_{lang}_FLAGS_RELEASE=-O0 -DNDEBUG" for lang in ("C", "CXX"))
     if opt.libcxx:
         headers = opt.libcxx.resolve(strict=True)
@@ -290,6 +326,8 @@ def check(opt, root):
         flags.append("-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY")
     run("cmake", "-S", src, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_OSX_SYSROOT=" + str(sdk), *flags)
+    if opt.legacy_https:
+        check_https_config(build)
     rules = (build / "build.ninja").read_text()
     require(("wind_armv7_check" in rules) == armv7_link, "Unexpected ARMv7 linker check configuration")
     if library:
@@ -305,7 +343,7 @@ def check(opt, root):
             and version(plist["MinimumOSVersion"]) == version(opt.min_os), "Wrong app or deployment metadata")
     if version(sdk_version) < (13, 0, 0):
         require("UIApplicationSceneManifest" not in plist, "Missing UIScene class was advertised")
-    if official:
+    if official or opt.legacy_https:
         require(plist.get("CFBundleDisplayName") == display, "Wrong device test display name")
     binary = app / plist["CFBundleExecutable"]
     arch = run("xcrun", "lipo", "-archs", binary).stdout.strip()
@@ -330,8 +368,14 @@ def check(opt, root):
                 and not any(app.rglob(probe.name)), "ARMv7 linker probe leaked into the application")
     imports = run("xcrun", "nm", "-uj", binary).stdout.splitlines()
     require("_UIApplicationMain" in imports, "Missing UIKit entry point")
-    if self_test or official:
+    if self_test or official or opt.legacy_https:
         check_imports(binary, imports, arch, opt.min_os)
+        if opt.legacy_https:
+            require({"_SecRandomCopyBytes", "_bind", "_listen", "_accept"}.issubset(imports),
+                    "Expected system entropy and a loopback listener")
+            sys.path.insert(0, str(HERE.parent / "ApplePal"))
+            import check_legacy_http
+            check_legacy_http.check(src, build)
         if self_test and version(opt.min_os) < version("8.0"):
             require({"_class_respondsToSelector", "_object_getClass"}.issubset(imports)
                     and b"systemVersion\0" in binary.read_bytes(), "Missing legacy iOS product version fallback")
@@ -371,6 +415,8 @@ if __name__ == "__main__":
     kind.add_argument("--run-host", action="store_true", help="Link and run the static library on this Mac.")
     kind.add_argument("--legacy-bcl", action="store_true",
                       help="Build the LegacyBcl iOS console probe with networking on ARMv7 and ARM64.")
+    kind.add_argument("--legacy-https", action="store_true",
+                      help="Build the standalone iOS HttpClient and TLS 1.2 loopback probe.")
     kind.add_argument("--legacy-official", type=Path, metavar="RESULTS",
                       help="Use the results directory of check_official.py --invariant --prepare-only.")
     kind.add_argument("--legacy-suite", type=Path, metavar="RESULTS",
