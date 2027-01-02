@@ -167,3 +167,11 @@ macOS arm64 的下列原生程序均与 CoreCLR 输出逐行相同。
 在 macOS arm64 上与 `--tls-provider mbedtls` 一同构建，通过 HTTP/1.1 重定向、响应头、二进制 POST、取消、连接复用，以及流回调在连接前被拒绝的检查。[独立 HTTPS 对照](../evaluation/ApplePal/README.md#验证可选-curl-传输)用 TLS 1.2 和 1.3 分别验证 7 组，每种 GC 各通过 14 组。RSA 和 ECDSA 身份经中间 CA 签发，服务端检查协议、SNI、方法及路径。嵌入证书包不信任临时根、替代根错误、名称不匹配、过期、仅客户端用途这五种情况下，客户端报告证书错误，服务端均未收到 HTTP 请求。
 
 使用 `--tls-provider disabled` 另测时，服务端只记录到明文 GET 和返回重定向的两次连接。直接访问 HTTPS、重定向至 HTTPS 及不受支持的托管策略均失败。仅测试了本机回环，未测 HTTP/2、HTTP/3、外部代理和系统钥匙串对 curl 的影响。
+
+## 反射与裁剪
+
+[应用内反射检查](../evaluation/ApplePal/Reflection.cs)构造闭合泛型，读取自定义特性，实例化对象，调用泛型方法和委托，复用 `MethodInvoker`。被调用方法会触发 GC，检查按引用参数写回及溢出时 `TargetInvocationException` 的内部异常。独立程序的输出与 CoreCLR 一致，macOS arm64 应用通过两种 GC。
+
+macOS arm64 的 GenericReflectionCalls（显式传入项目的 `rd.xml`）、ReflectionInvokers、ReflectionBaseMethods、MappedMethods、MappedConstructors、MethodAttributes 和 AssemblyAttributes 均在两种 GC 下与 CoreCLR 的输出和返回码相同。[ReflectionDiscovery](../evaluation/ReflectionDiscovery)需区分两种契约。默认严格模式传入 `strict`，包括裁剪后缺失元数据的 6 项预期均通过。显式 `--reflection-discovery retained`、无运行参数时，11 项均通过。两种模式都返回 100。用默认生成参数运行要求保留元数据的整套用例会失败。
+
+以上结论只覆盖生成时保留的元数据与可达实例化。未验证任意运行时泛型组合或动态代码生成。

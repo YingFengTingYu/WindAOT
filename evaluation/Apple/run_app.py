@@ -21,6 +21,7 @@ PROBE = ("PASS ABI and P/Invoke", "PASS exceptions, generics and reflection",
          "PASS threads, thread statics and GC", "PASS bundle resource and file I/O",
          "PASS TCP loopback", "PASS WindAOT Apple probe")
 PAL = ("PASS Unicode normalization", "PASS priority processors=", "PASS threads GC reflection exceptions",
+       "PASS reflection generic attribute delegate byref",
        "PASS Unix event names WaitAny WaitAll", "PASS SemaphoreSlim Monitor ThreadLocal",
        "PASS files timestamps", "PASS files BOM bytes exceptions", "PASS memory maps shared private anonymous lifetime",
        "PASS German Swedish Chinese Japanese dates collation timezone",

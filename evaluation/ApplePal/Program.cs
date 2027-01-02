@@ -258,6 +258,7 @@ internal static partial class Program
             ConsoleCapabilities();
             Processes();
             Runtime();
+            Reflection();
             Synchronization();
             Files();
             FileContents();
