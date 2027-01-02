@@ -166,6 +166,11 @@
 #include <utility>
 #include <vector>
 
+// Keep the guard for embedders compiling this file with the public provider
+// definitions, even when their own curl build also supports HTTPS.
+#if defined(DN2CPP_TLS_DISABLED) || defined(DN2CPP_CRYPTO_BACKEND_DISABLED) || defined(DN2CPP_CRYPTO_BACKEND_OPENSSL)
+#define DN2CPP_CURL_HTTP_ONLY 1
+#else
 // The Mozilla CA bundle, generated into a TU of its own by runtime/CMakeLists.txt's
 // DN2CPP_USE_CURL arm (runtime/cmake/dn2cpp_embed_bytes.cmake over
 // third_party/cacert/cacert.pem) and linked into the same static archive as this
@@ -175,6 +180,7 @@
 // the symbol table, and only C linkage spells the name the same on every toolchain.
 extern "C" const unsigned char dn2cpp_ca_bundle_pem[];
 extern "C" const unsigned int dn2cpp_ca_bundle_pem_len;
+#endif
 
 namespace
 {
@@ -343,6 +349,7 @@ bool HasHeader(const char* const* headers, int32_t headerCount, const char* name
     return false;
 }
 
+#ifndef DN2CPP_CURL_HTTP_ONLY
 // The DN2CPP_HTTP_CAINFO override (see the design contract at the top), read ONCE
 // per process. Once, not per request, for two reasons: getenv is not safe to race
 // against a setenv on another thread and these calls run on Task.Run pool workers;
@@ -362,6 +369,7 @@ const char* CaFileOverride()
     }();
     return value.empty() ? nullptr : value.c_str();
 }
+#endif
 
 // libcurl's one required process-wide setup, run on the FIRST REQUEST rather than
 // at startup — and that placement is the whole reason a binary does not carry
@@ -870,7 +878,7 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(
         return FailedCall(c, "The request URI is null or empty.");
 
     bool isHttps = IsHttpsUrl(url);
-#if defined(DN2CPP_TLS_DISABLED) || defined(DN2CPP_CRYPTO_BACKEND_DISABLED) || defined(DN2CPP_CRYPTO_BACKEND_OPENSSL)
+#ifdef DN2CPP_CURL_HTTP_ONLY
     if (isHttps)
         return FailedCall(c, "HTTPS is unavailable in the portable HTTP transport with the selected WindAOT crypto backend.");
 #endif
@@ -908,7 +916,7 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(
         curl_easy_setopt(c->easy, CURLOPT_PIPEWAIT, 1L);
 
     curl_easy_setopt(c->easy, CURLOPT_URL, url);
-#if defined(DN2CPP_TLS_DISABLED) || defined(DN2CPP_CRYPTO_BACKEND_DISABLED) || defined(DN2CPP_CRYPTO_BACKEND_OPENSSL)
+#ifdef DN2CPP_CURL_HTTP_ONLY
     // Also reject redirected HTTPS and other schemes. Do not silently change
     // an encrypted request to plaintext.
     curl_easy_setopt(c->easy, CURLOPT_PROTOCOLS_STR, "http");
@@ -942,7 +950,8 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(
     curl_easy_setopt(c->easy, CURLOPT_MAXAGE_CONN, static_cast<long>(maxIdleSeconds));
     curl_easy_setopt(c->easy, CURLOPT_MAXLIFETIME_CONN, static_cast<long>(maxLifetimeSeconds));
 
-    // Trust anchors: identical posture to the unary TU (see its design contract).
+#ifndef DN2CPP_CURL_HTTP_ONLY
+    // HTTPS always uses the supplied trust anchors or the embedded bundle.
     if (const char* caFile = CaFileOverride())
     {
         curl_easy_setopt(c->easy, CURLOPT_CAINFO, caFile);
@@ -955,6 +964,7 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(
         caBlob.flags = CURL_BLOB_NOCOPY;
         curl_easy_setopt(c->easy, CURLOPT_CAINFO_BLOB, &caBlob);
     }
+#endif
 
     // A ZERO-length complete body still frames: a request carrying a
     // zero-byte body and a request carrying no body are different HTTP messages —

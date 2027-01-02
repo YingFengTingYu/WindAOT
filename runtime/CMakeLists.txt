@@ -154,38 +154,8 @@ set(DN2CPP_APP_NAME       "app" CACHE STRING   "Name of the app target (and of t
 set(DN2CPP_APP_LINK_FLAGS ""    CACHE STRING   "Extra link flags for the app (e.g. -L<dir>)")
 set(DN2CPP_RUNTIME_EXPORT ""    CACHE FILEPATH "Prebuilt dn2cpp-targets.cmake to import the runtime from")
 set(DN2CPP_OPENSSL_PAL    ""    CACHE FILEPATH "Optional Linux target System.Security.Cryptography.Native.OpenSsl static archive")
-# Explicit alternative crypto policies are experimental Linux configurations.
-# AUTO preserves the original provider-selection behavior and build outputs.
-set(DN2CPP_CRYPTO_BACKEND "AUTO" CACHE STRING "Linux crypto provider: AUTO, OPENSSL, PORTABLE or DISABLED")
-set_property(CACHE DN2CPP_CRYPTO_BACKEND PROPERTY STRINGS AUTO OPENSSL PORTABLE DISABLED)
-string(TOUPPER "${DN2CPP_CRYPTO_BACKEND}" DN2CPP_CRYPTO_BACKEND)
-if(NOT DN2CPP_CRYPTO_BACKEND MATCHES "^(AUTO|OPENSSL|PORTABLE|DISABLED)$")
-    message(FATAL_ERROR "Unknown DN2CPP_CRYPTO_BACKEND: ${DN2CPP_CRYPTO_BACKEND}")
-endif()
-set(DN2CPP_TLS_PROVIDER "SYSTEM" CACHE STRING "Managed certificate-chain and TLS provider")
-set_property(CACHE DN2CPP_TLS_PROVIDER PROPERTY STRINGS SYSTEM OPENSSL MBEDTLS DISABLED UNAVAILABLE)
-string(TOUPPER "${DN2CPP_TLS_PROVIDER}" DN2CPP_TLS_PROVIDER)
-if(NOT DN2CPP_TLS_PROVIDER MATCHES "^(SYSTEM|OPENSSL|MBEDTLS|DISABLED|UNAVAILABLE)$")
-    message(FATAL_ERROR "Unknown DN2CPP_TLS_PROVIDER: ${DN2CPP_TLS_PROVIDER}")
-endif()
-if(DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
-    if(NOT ((CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
-            OR ((WIN32 OR ANDROID) AND DN2CPP_CRYPTO_BACKEND STREQUAL "AUTO")))
-        message(FATAL_ERROR "The Mbed TLS adapter needs Linux PORTABLE or Windows/Android system keys.")
-    endif()
-elseif(DN2CPP_TLS_PROVIDER STREQUAL "OPENSSL" AND NOT DN2CPP_CRYPTO_BACKEND STREQUAL "OPENSSL")
-    message(FATAL_ERROR "The OpenSSL TLS provider needs the real OpenSSL crypto PAL.")
-elseif(DN2CPP_TLS_PROVIDER STREQUAL "UNAVAILABLE" AND NOT DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
-    message(FATAL_ERROR "The unselected managed TLS route is restricted to portable primitive builds.")
-endif()
-if(NOT DN2CPP_CRYPTO_BACKEND STREQUAL "AUTO")
-    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        message(FATAL_ERROR "Explicit DN2CPP_CRYPTO_BACKEND is currently supported only on Linux.")
-    endif()
-    if(DN2CPP_OPENSSL_PAL)
-        message(FATAL_ERROR "Explicit crypto backend cannot be mixed with DN2CPP_OPENSSL_PAL (static AUTO provider).")
-    endif()
-endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_security.cmake")
+dn2cpp_configure_security()
 if(DN2CPP_CRYPTO_BACKEND STREQUAL "OPENSSL" AND WINDAOT_LOCKED_LINUX_PAL)
     string(LENGTH "${WINDAOT_OPENSSL_PAL_SHA256}" _pal_digest_length)
     if(NOT _pal_digest_length EQUAL 64 OR NOT WINDAOT_OPENSSL_PAL_SHA256 MATCHES "^[a-f0-9]+$")
@@ -802,7 +772,7 @@ else()
     # protocol, TLS from the vendored backend, and — the point of the "no external
     # dependency" design — nothing whatsoever linked in from the host.
     set(DN2CPP_CA_BUNDLE_SRC "")
-    if(DN2CPP_USE_CURL OR DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE" OR DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
+    if((DN2CPP_USE_CURL AND _dn2cpp_curl_tls) OR DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE" OR DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
         # ── Vendored Mbed TLS: curl's TLS backend and optional crypto PAL ─────────────────────────────
         # One static library out of library/*.c — upstream's three-archive split
         # (mbedcrypto/mbedx509/mbedtls) is a strict dependency chain that all lands in
@@ -837,12 +807,11 @@ else()
         endif()
         target_include_directories(dn2cpp_mbedtls PUBLIC "${DN2CPP_ROOT}/third_party/mbedtls/include")
         if(DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
-            include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_security.cmake")
             dn2cpp_add_security_pal(dn2cpp_mbedtls)
         endif()
         list(APPEND _rt_export_targets dn2cpp_mbedtls)
     endif()
-    if(DN2CPP_USE_CURL)
+    if(DN2CPP_USE_CURL AND _dn2cpp_curl_tls)
         # ── Handing that library to curl's find_package(MbedTLS MODULE REQUIRED) ──
         # curl's CMake/FindMbedTLS.cmake skips every search when the four input variables
         # are already defined, then defines the imported target CURL::mbedtls only
@@ -884,7 +853,8 @@ else()
         # mbedtls_des_crypt_ecb (that is the whole question the probe asks; it gates curl's
         # NTLM core, nothing else).
         set(HAVE_MBEDTLS_DES_CRYPT_ECB 1 CACHE INTERNAL "vendored mbedTLS has MBEDTLS_DES_C")
-
+    endif()
+    if(DN2CPP_USE_CURL)
         # ── Vendored nghttp2: curl's HTTP/2 framing layer ─────────────────────
         # Hand-globbed like zlib/brotli/Mbed TLS rather than driven through its own
         # CMakeLists, and for the same reason as Mbed TLS: nghttp2's own build exists to
@@ -988,18 +958,10 @@ else()
         set(CURL_DISABLE_INSTALL ON  CACHE BOOL   "" FORCE)
         # HTTP_ONLY disables every protocol handler except http — and https is NOT one of
         # the ones it disables: lib/protocol.c gates the https handler on USE_SSL alone.
-        # So "HTTP only" and "TLS on" are orthogonal here, and both are wanted.
+        # HTTP protocol selection and HTTPS support are independent.
         set(HTTP_ONLY            ON  CACHE BOOL   "" FORCE)
-        if(DN2CPP_CRYPTO_BACKEND MATCHES "^(OPENSSL|DISABLED)$" OR DN2CPP_TLS_PROVIDER STREQUAL "DISABLED")
-            # The vendored curl transport cannot switch to OpenSSL lazily.
-            # Keep plain HTTP available, refuse its HTTPS (including redirects).
-            # The default framework HTTP transport uses the selected PAL.
-            set(CURL_ENABLE_SSL  OFF CACHE BOOL "" FORCE)
-            set(CURL_USE_MBEDTLS OFF CACHE BOOL "" FORCE)
-        else()
-            set(CURL_ENABLE_SSL  ON  CACHE BOOL "" FORCE)
-            set(CURL_USE_MBEDTLS ON  CACHE BOOL "" FORCE)
-        endif()
+        set(CURL_ENABLE_SSL  ${_dn2cpp_curl_tls} CACHE BOOL "" FORCE)
+        set(CURL_USE_MBEDTLS ${_dn2cpp_curl_tls} CACHE BOOL "" FORCE)
         # CURL_USE_OPENSSL is forced OFF rather than left to its default, because its
         # default is not OFF: curl computes _openssl_default as "ON unless some other
         # backend is already selected", so turning CURL_ENABLE_SSL on without this line
@@ -1064,7 +1026,8 @@ else()
         # alias too); export it in the same set as dn2cpp_runtime so the per-app
         # configure imports it with the runtime rather than reconfiguring curl.
         list(APPEND _rt_export_targets libcurl_static)
-
+    endif()
+    if(DN2CPP_USE_CURL AND _dn2cpp_curl_tls)
         # ── CA trust anchors, compiled in ─────────────────────────────────────
         # Mbed TLS has no platform-trust-store integration (curl's mbedTLS backend
         # implements no native_ca_store arm), so without anchors of our own EVERY
@@ -1185,7 +1148,7 @@ else()
         "${DN2CPP_ROOT}/runtime/core/dn2cpp_marshal.cpp"
         ${DN2CPP_INTRINSIC_SRCS}
         ${DN2CPP_PLATFORM_SRCS}
-        # The embedded CA bundle (empty unless DN2CPP_USE_CURL — see the arm above).
+        # The embedded CA bundle (empty unless curl has HTTPS).
         # It rides in this archive rather than in one of its own so static-archive
         # semantics apply unchanged: the ~180 KB of anchors is pulled in only because
         # dn2cpp_http2_stream.cpp's object references the symbol.
@@ -1272,9 +1235,10 @@ else()
         set_property(TARGET dn2cpp_runtime PROPERTY DN2CPP_WINDOWS_DESKTOP "${_desktop_variant}")
         set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES DN2CPP_WINDOWS_DESKTOP)
     endif()
-    if(DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
+    if(DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS" OR DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
         target_link_libraries(dn2cpp_runtime PUBLIC dn2cpp_mbedtls)
-    elseif(DN2CPP_TLS_PROVIDER STREQUAL "DISABLED")
+    endif()
+    if(DN2CPP_TLS_PROVIDER STREQUAL "DISABLED")
         target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_TLS_DISABLED=1)
     endif()
     set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES DN2CPP_CRYPTO_BACKEND)
@@ -1289,7 +1253,6 @@ else()
         endif()
         target_link_libraries(dn2cpp_runtime PUBLIC ${CMAKE_DL_LIBS})
     elseif(DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
-        target_link_libraries(dn2cpp_runtime PUBLIC dn2cpp_mbedtls)
         # This portable subset owns its handles. No fallback to a second provider.
         set(_portable_sources
             "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp"
