@@ -1,0 +1,35 @@
+{
+  "target": "linux-x64",
+  "assembly": "System.IO.Pipelines.Tests",
+  "reference": {
+    "name": "System.IO.Pipelines.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "15:01:43",
+    "total": "598",
+    "passed": "598",
+    "failed": "0",
+    "skipped": "0",
+    "time": "15.839",
+    "errors": "0"
+  },
+  "native": {
+    "name": "System.IO.Pipelines.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-02",
+    "run-time": "01:55:09",
+    "total": "598",
+    "passed": "598",
+    "failed": "0",
+    "skipped": "0",
+    "time": "8.456",
+    "errors": "0"
+  },
+  "exact_method_status_match": true,
+  "compiler_main_includes": "3d56158c8f3dc77df8f59a3273cd238ff96b4544",
+  "input_sha256": "0fa7138a6b7fcd19de452b193bb3e1519c87c485d40b11c5f562bab9ffb31ccb",
+  "elf_sha256": "df80c954610dbeea0027d3e061a36f3d52c76c94270b779b154ca83104bd2b21",
+  "scope": "Original unchanged 598 tests; updated compiler and explicit reflection roots in genuine StreamConformanceTests dependency. First run reported 598 passes but empty XML; reran identical ELF with exact method/status match."
+}
