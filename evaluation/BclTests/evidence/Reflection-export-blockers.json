@@ -1,0 +1,298 @@
+[
+  {
+    "project": "src/libraries/System.Private.Xml/tests/XmlSerializer/ReflectionOnly/System.Xml.XmlSerializer.ReflectionOnly.Tests.csproj",
+    "assembly": "System.Xml.XmlSerializer.ReflectionOnly.Tests",
+    "target": "linux-x64",
+    "tfm": "net11.0",
+    "state": "export_failed",
+    "input_sha256": "d755a2986be87519ea766854c70cb9930b44751436e8accf1121e23ca23de1e5",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 4.71,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 28.12,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 1,
+        "elapsed": 2.74,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 132.58,
+        "log": "wind-export.log"
+      }
+    },
+    "reference_counts": {
+      "name": "System.Xml.XmlSerializer.ReflectionOnly.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "20:45:50",
+      "total": "348",
+      "passed": "345",
+      "failed": "3",
+      "skipped": "0",
+      "time": "2.163",
+      "errors": "0"
+    },
+    "export_blocker": "error: HostPolicy.corehost_resolve_component_dependencies: HostPolicy::<corehost_resolve_component_dependencies>g____PInvoke|2_0 is an InternalCall/extern method with no IL body and no intrinsic mapping [chain: HostPolicy.corehost_resolve_component_dependencies <- System.Runtime.Loader.AssemblyDependencyResolver..ctor <- System.Runtime.Serialization.Tests.TestAssemblyLoadContext..ctor]",
+    "reference_xml_sha256": "08d83e2425824d766bb199821392949cb1a6044abad5ff03f99709115cdbb620",
+    "native_executed": false
+  },
+  {
+    "project": "src/libraries/System.Reflection.Context/tests/System.Reflection.Context.Tests.csproj",
+    "assembly": "System.Reflection.Context.Tests",
+    "target": "linux-x64",
+    "tfm": "net11.0",
+    "state": "export_failed",
+    "input_sha256": "480d81bdd7b527d262f3a086f410be1365aa9c26fdf57601a1ea75eb6f393fef",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 6.1,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 28.69,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 0,
+        "elapsed": 1.98,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 117.86,
+        "log": "wind-export.log"
+      }
+    },
+    "reference_counts": {
+      "name": "System.Reflection.Context.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "20:48:41",
+      "total": "650",
+      "passed": "650",
+      "failed": "0",
+      "skipped": "0",
+      "time": "1.153",
+      "errors": "0"
+    },
+    "export_blocker": "error: System.Reflection.Context.Tests.CustomConstructorInfoTests.IsSecurityCritical_ReturnsValue: call to System.Reflection.MethodBase::get_IsSecurityCritical() has no intrinsic mapping yet [chain: System.Reflection.Context.Tests.CustomConstructorInfoTests.IsSecurityCritical_ReturnsValue]",
+    "reference_xml_sha256": "bab51ff00799b05dcbec28d5e46fe963a61727a32d353020dca2399b92da348b",
+    "native_executed": false
+  },
+  {
+    "project": "src/libraries/System.Reflection.DispatchProxy/tests/System.Reflection.DispatchProxy.Tests.csproj",
+    "assembly": "System.Reflection.DispatchProxy.Tests",
+    "target": "linux-x64",
+    "tfm": "net11.0",
+    "state": "export_failed",
+    "input_sha256": "3661819acb69960cd2a3c37763d356e58b0a386a4343fab2500a1eb2e32e415f",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 14.42,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 1,
+        "elapsed": 12.34,
+        "log": "managed-build.log"
+      },
+      "build-support-projects": {
+        "exit": 0,
+        "elapsed": 53.79,
+        "log": "build-support-projects.log"
+      },
+      "managed-build-retry": {
+        "exit": 0,
+        "elapsed": 18.11,
+        "log": "managed-build-retry.log"
+      },
+      "reference": {
+        "exit": 0,
+        "elapsed": 3.7,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 62.75,
+        "log": "wind-export.log"
+      }
+    },
+    "reference_counts": {
+      "name": "System.Reflection.DispatchProxy.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "20:52:21",
+      "total": "89",
+      "passed": "89",
+      "failed": "0",
+      "skipped": "0",
+      "time": "1.693",
+      "errors": "0"
+    },
+    "export_blocker": "error: ProxyBuilder.AddInterfaceImpl: call to System.Reflection.PropertyInfo::get_Attributes() has no intrinsic mapping yet [chain: ProxyBuilder.AddInterfaceImpl <- ProxyAssembly.GenerateProxyType <- ProxyAssembly.GetProxyType <- System.Reflection.DispatchProxyGenerator.CreateProxyInstance <- System.Reflection.DispatchProxy.Create <- DispatchProxyTests.DispatchProxyTests.Invoke_Event_Add_And_Remove_And_Raise_Invokes_Correct_Methods]",
+    "reference_xml_sha256": "7c50d2b367b0f33daec03ecc3c60458fb4a72a669e7a92e54cff0009e06299e1",
+    "native_executed": false
+  },
+  {
+    "project": "src/libraries/System.Reflection.Emit.ILGeneration/tests/System.Reflection.Emit.ILGeneration.Tests.csproj",
+    "assembly": "System.Reflection.Emit.ILGeneration.Tests",
+    "target": "linux-x64",
+    "tfm": "net11.0",
+    "state": "export_failed",
+    "input_sha256": "8183c5bc3718a792b76f426639c45d1f9bc305fb77453629a41135d18e2bc184",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 8.67,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 14.87,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 0,
+        "elapsed": 1.73,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 115.37,
+        "log": "wind-export.log"
+      }
+    },
+    "reference_counts": {
+      "name": "System.Reflection.Emit.ILGeneration.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "20:53:50",
+      "total": "236",
+      "passed": "234",
+      "failed": "0",
+      "skipped": "2",
+      "time": "0.804",
+      "errors": "0"
+    },
+    "export_blocker": "error: System.Reflection.Emit.Tests.ILGeneratorEmit4.TestEmitCalliNonBlittable: unsupported callback delegate <StringReverseCdecl>: its Invoke return type String is not callback-marshalable",
+    "reference_xml_sha256": "b27aeefeb1fc1d7ede120247310a400c3a7badfbfaca89b84dec75df8a049811",
+    "native_executed": false
+  },
+  {
+    "project": "src/libraries/System.Reflection.Emit.Lightweight/tests/System.Reflection.Emit.Lightweight.Tests.csproj",
+    "assembly": "System.Reflection.Emit.Lightweight.Tests",
+    "target": "linux-x64",
+    "tfm": "net11.0",
+    "state": "export_failed",
+    "input_sha256": "3d55453424881ee24b7bde0b4913939284b53c2956209456418dc07c7314a244",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 4.31,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 0,
+        "elapsed": 10.7,
+        "log": "managed-build.log"
+      },
+      "reference": {
+        "exit": 0,
+        "elapsed": 0.72,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 72.11,
+        "log": "wind-export.log"
+      }
+    },
+    "reference_counts": {
+      "name": "System.Reflection.Emit.Lightweight.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "20:56:02",
+      "total": "78",
+      "passed": "77",
+      "failed": "0",
+      "skipped": "1",
+      "time": "0.292",
+      "errors": "0"
+    },
+    "export_blocker": "error: Azure.Core.Diagnostics.AzureEventSource.DeduplicateName: call to System.Diagnostics.Tracing.EventSource::GetSources() has no intrinsic mapping yet [chain: Azure.Core.Diagnostics.AzureEventSource.DeduplicateName <- Azure.Core.Diagnostics.AzureEventSource..ctor <- Azure.Core.Diagnostics.AzureCoreEventSource..ctor <- Azure.Core.Diagnostics.AzureCoreEventSource..cctor <- Azure.Core.Diagnostics.AzureCoreEventSource.get_Singleton <- Azure.Core.Pipeline.HttpPipelineBuilder.BuildInternal <- Azure.Core.Pipeline.HttpPipelineBuilder.Build <- Azure.Identity.CredentialPipeline..ctor <- Azure.Identity.CredentialPipeline.GetInstance <- Azure.Identity.InteractiveBrowserCredential..ctor <- Azure.Identity.InteractiveBrowserCredential..ctor <- Azure.Identity.InteractiveBrowserCredential..ctor <- Microsoft.Diagnostics.Runtime.Implementation.SymbolServer..ctor <- Microsoft.Diagnostics.Runtime.Implementation.SymbolServer..ctor <- <>c__DisplayClass7_0.<get_FileLocator>b__0 <- Microsoft.Diagnostics.Runtime.DataTargetOptions.get_FileLocator <- Microsoft.Diagnostics.Runtime.DataTarget.get_FileLocator <- Microsoft.Diagnostics.Runtime.ClrInfo.GetDacLibraryFromPath <- Microsoft.Diagnostics.Runtime.ClrInfo.CreateRuntimeWorker <- Microsoft.Diagnostics.Runtime.ClrInfo.CreateRuntime <- Microsoft.DotNet.RemoteExecutor.RemoteInvokeHandle.CollectTimeoutDiagnostics <- Microsoft.DotNet.RemoteExecutor.RemoteInvokeHandle.Dispose <- Microsoft.DotNet.RemoteExecutor.RemoteInvokeHandle.Dispose <- Microsoft.DotNet.RemoteExecutor.RemoteExecutor.Invoke <- Microsoft.DotNet.RemoteExecutor.RemoteExecutor.Invoke <- System.Reflection.Emit.Tests.DynamicMethodctor1.ThrowsWhenDynamicCodeNotSupported]",
+    "reference_xml_sha256": "53f469c7c31bbdd1d02a186d30c898328fcdcd79aaf6f0c5f9921fd1a7f73d12",
+    "native_executed": false
+  },
+  {
+    "project": "src/libraries/System.Reflection.Emit/tests/System.Reflection.Emit.Tests.csproj",
+    "assembly": "System.Reflection.Emit.Tests",
+    "target": "linux-x64",
+    "tfm": "net11.0",
+    "state": "export_failed",
+    "input_sha256": "3486d5b0886f67bc9c49dcc57f8e94e2ba61a1954866670c34c76cd2bb190609",
+    "phases": {
+      "restore-0": {
+        "exit": 0,
+        "elapsed": 28.51,
+        "log": "restore-0.log"
+      },
+      "managed-build": {
+        "exit": 1,
+        "elapsed": 30.43,
+        "log": "managed-build.log"
+      },
+      "build-support-projects": {
+        "exit": 0,
+        "elapsed": 38.43,
+        "log": "build-support-projects.log"
+      },
+      "managed-build-retry": {
+        "exit": 0,
+        "elapsed": 40.1,
+        "log": "managed-build-retry.log"
+      },
+      "reference": {
+        "exit": 0,
+        "elapsed": 9.12,
+        "log": "reference.log"
+      },
+      "wind-export": {
+        "exit": 2,
+        "elapsed": 67.47,
+        "log": "wind-export.log"
+      }
+    },
+    "reference_counts": {
+      "name": "System.Reflection.Emit.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "20:59:32",
+      "total": "2640",
+      "passed": "2639",
+      "failed": "0",
+      "skipped": "1",
+      "time": "8.641",
+      "errors": "0"
+    },
+    "export_blocker": "error: System.Reflection.Emit.Tests.AssemblyTests.VerifyAssemblyBuilder: call to System.Reflection.Assembly::get_Modules() has no intrinsic mapping yet [chain: System.Reflection.Emit.Tests.AssemblyTests.VerifyAssemblyBuilder]",
+    "reference_xml_sha256": "68a10c35b33f3f7aba69a99d39bb1e5873f78ef9ee1cc321ce6cbd55e50e9654",
+    "native_executed": false
+  }
+]
