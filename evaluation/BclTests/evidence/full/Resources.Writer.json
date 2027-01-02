@@ -1,0 +1,150 @@
+{
+  "project": "src/libraries/System.Resources.Writer/tests/System.Resources.Writer.Tests.csproj",
+  "assembly": "System.Resources.Writer.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 3.28,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 12.06,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.62,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 66.94,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 1.86,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 167.48,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.06,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "b6201e81b97f7927f0c8a454d12223d53f0ef940b8511bc748abc5a69b2e71eb",
+  "input_path": "official-runtime/artifacts/bin/System.Resources.Writer.Tests/Release/net11.0/publish/System.Resources.Writer.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.Resources.Writer.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "21:21:48",
+      "total": "7",
+      "passed": "7",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.273",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.ExceptionforResWriter01": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.ExceptionforResWriter04": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.ExceptionforResWriter03": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.TestEmptyResources": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.ExceptionforResWriter02": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.GenerateResources": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.ExceptionforResWriter05": {
+        "Pass": 1
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "driveinfo-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": null
+  },
+  "elf_sha256": "112388ca176cb5271e5861b822270f66cf48957be249923fae0e6a9c725c26c7",
+  "native": {
+    "assembly": {
+      "name": "System.Resources.Writer.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "21:25:45",
+      "total": "7",
+      "passed": "7",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.005",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.ExceptionforResWriter01": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.ExceptionforResWriter04": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.ExceptionforResWriter03": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.TestEmptyResources": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.ExceptionforResWriter02": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.GenerateResources": {
+        "Pass": 1
+      },
+      "System.Resources.ResourceWriterTests.ResourceWriterTests.ExceptionforResWriter05": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true,
+  "case_names_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_changes": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "xml": {
+    "native": {
+      "sha256": "84b029b89a261c855f2e6610bf4dbd010c6d0390c2b5131d05483764819f2dff",
+      "gzip_sha256": "5531ce63b9128c458cebc9143ac9c8edc0a67c4db1e38754850159b0ccf67160"
+    },
+    "reference": {
+      "sha256": "bd48cde2975fa73f58d55872e42e300849f361a53aa2ca632da39e0f383952ba",
+      "gzip_sha256": "5da49f50fc6582203d8557c4992a8f6c8358010499a9187c892761e26be2a924"
+    }
+  }
+}
