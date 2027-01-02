@@ -1,0 +1,24 @@
+{
+  "assembly": "System.Threading.Tasks.Dataflow.Tests",
+  "target": "linux-x64",
+  "state": "export_failed",
+  "reference": {
+    "name": "System.Threading.Tasks.Dataflow.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-02",
+    "run-time": "01:38:35",
+    "total": "386",
+    "passed": "385",
+    "failed": "0",
+    "skipped": "1",
+    "time": "21.246",
+    "errors": "0"
+  },
+  "input_sha256": "298d25ebda604149a401fc8b4d0f0b0022d8f3471be5ce48d797cb05b7403193",
+  "candidate_runtime_change_main": "d763a1280e7aed90bb0054f01e7c159cafe61b28",
+  "export_exit": 2,
+  "previous_blocker": "Task.WhenAll<Boolean> result element kind unsupported",
+  "current_blocker": "error: System.Threading.Tasks.Dataflow.Tests.ConcurrentTests.StressTargetCorePostponement: call to System.Threading.Tasks.TaskFactory::ContinueWhenAll(System.Threading.Tasks.Task[], System.Action_System_Threading_Tasks_TaskArr) has no intrinsic mapping yet [chain: System.Threading.Tasks.Dataflow.Tests.ConcurrentTests.StressTargetCorePostponement]",
+  "original_assertions_unchanged": true
+}

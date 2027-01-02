@@ -1,0 +1,1 @@
+Production b958056b5ce1e624c43e11fd7ca29330c0d6b150: Linux ThreadPool.UnsafeQueueNativeOverlapped matches upstream CoreLib Unix PlatformNotSupportedException for null and non-null pointer. No Windows behavior changed. This is platform-not-supported behavior, not an implementation of asynchronous overlapped I/O.
