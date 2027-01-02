@@ -4,10 +4,13 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 
 ## 独立 BCL 对照
 
+[SDK 探针](Capabilities/sdk.py)逐架构编译应用分区声明并核对真实导入库与应用 API 清单，另从 SDK 的 WinMD 读取所查成员。2027-01-02 的[矩阵](Capabilities/sdk.json)覆盖 14 个目标、192 个原生入口和 29 个 WinRT 成员。`H`、`L`、`A` 分别表示声明、导入库和清单匹配，`n` 仅为同名项，`?` 表示缺少适用的清单。头文件和导入库必须来自相同的目标分区，单项命中不能证明设备可用。
+
 先用导出工程的 `windows/build.py` 检查 SDK、CRT、清单和 PE，再运行探针。在可注册开发包的设备上用下文的 `Activate.ps1`。另可在 Windows x86/x64 PC 执行 [console_host.py](console_host.py)，它会重新核验包与 EXE 哈希、导入和 VCLibs，将同一次构建的托管转译对象与原生运行库换用[控制台入口](ConsoleHost.cpp)重链接。只用于刚构建的可信项目。这个进程没有包身份，不能验证 AppContainer 权限、激活与生命周期。Store 8.x 还需传入构建时的 `--kits` 等 SDK 参数。
 
 | 最小用例 | 应用模型行为 | 本轮验证 |
 | --- | --- | --- |
+| [线程、区域性与反射](BclBehavior/README.md) | 检查 Monitor、线程局部状态、等待、Task、固定区域性、反射保留及动态代码开关 | 五个应用模型均通过打包检查。PC 与交叉构建结果分列在[记录](BclBehavior/behavior.json)中 |
 | [官方 BCL 用例与异步 I/O](Official/README.md) | UWP 的异步绑定使用 CoreLib 的 `CreateThreadpoolIo` 分支。通用工作队列和等待保持原有实现 | UWP x64 默认与显式 Mbed TLS 各通过 9 个上游 Fact，x86 和 x64 各 32 轮 I/O 压力对照和未处理异常退出检查。ARM32、ARM64 交叉编译 |
 | [IPAddress 作用域](Network/Scope.cs) | IPv6 数字接口索引保留。应用分区缺少名称到接口索引的 IP Helper 入口，遇到接口名时抛出 `PlatformNotSupportedException`，防止静默变成索引 0 | UWP x64 26100，PE 195 个导入，WACK 通过。Windows 11 26300 控制台对照通过。开发者注册返回 `0x80073CFF`，未激活 |
 | [异常重抛](../ScalarFrames/Program.cs) | VC11 用单元素计数构造保留第一段异常帧。重复和嵌套的 `ExceptionDispatchInfo` 在 GC 后仍保持正确的帧边界 | Store 8.0 x64，PE 197 个导入，WACK 6.2 通过。CoreCLR 与控制台均输出 `Scalar frames passed`。控制台传 `--argument=--dispatch-trace` |
