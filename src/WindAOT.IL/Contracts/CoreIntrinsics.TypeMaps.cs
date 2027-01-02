@@ -866,12 +866,23 @@ internal static class CoreIntrinsicTypeMaps
 
     public static bool IsTaskFactoryApmBody(string name, int count, string? first) => name switch
     {
-        "FromAsync" => count is 3 or 4 && first == "System.Func`3<System.AsyncCallback,System.Object,System.IAsyncResult>",
-        "FromAsyncImpl" => count == 5 && first == "System.Func`3<System.AsyncCallback,System.Object,System.IAsyncResult>",
+        "FromAsync" => TaskFactoryApmBeginArity(first) is int arity && (count == 3 + arity || count == 4 + arity),
+        "FromAsyncImpl" => TaskFactoryApmBeginArity(first) is int arity && count == 5 + arity,
         "FromAsyncCoreLogic" => count == 5 && first == "System.IAsyncResult",
         "FromAsyncTrim" => count == 4,
         "CheckFromAsyncOptions" => count == 2 && first == "System.Threading.Tasks.TaskCreationOptions",
         _ => false,
+    };
+
+    // The original CoreLib implementation has delegate overloads carrying
+    // zero through three typed Begin arguments. Retain those same IL bodies.
+    private static int? TaskFactoryApmBeginArity(string? first) => first switch
+    {
+        "System.Func`3<System.AsyncCallback,System.Object,System.IAsyncResult>" => 0,
+        "System.Func`4<!!0,System.AsyncCallback,System.Object,System.IAsyncResult>" => 1,
+        "System.Func`5<!!0,!!1,System.AsyncCallback,System.Object,System.IAsyncResult>" => 2,
+        "System.Func`6<!!0,!!1,!!2,System.AsyncCallback,System.Object,System.IAsyncResult>" => 3,
+        _ => null,
     };
 
     public static bool IsArrayRealBodyMember(string declType, string name, bool hasInt64Parameter) =>
