@@ -248,7 +248,7 @@ internal static class ReportJson
         json.WriteString("cryptoBackend", options.CryptoBackend.ToLowerInvariant());
         json.WriteStartObject("cryptoPolicy");
         json.WriteString("provider", options.Crypto.ToString().ToLowerInvariant());
-        json.WriteString("chainPal", managed);
+        json.WriteString("chainPal", options.Chain.ToString().ToLowerInvariant());
         json.WriteString("sslStreamPal", managed);
         json.WriteString("nativeTls", route.NativeTls().ToLowerInvariant());
         json.WriteEndObject();

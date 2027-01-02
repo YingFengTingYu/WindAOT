@@ -81,7 +81,7 @@ internal sealed partial class RuntimePack
     internal string CoreLibSha256 => _hashes[CoreLibPath];
     internal string ManagedSha256 => Inventory(_assemblies.Values);
     internal TargetFrameworkSelection? Selection(TargetProfile profile, CryptoProvider crypto = CryptoProvider.Platform,
-        string? tlsProvider = null)
+        string? tlsProvider = null, string? chainProvider = null)
     {
         if (profile.ImplementationIdentifier != Rid)
             throw new InvalidDataException($"Framework {Rid} cannot be used for target {profile.ImplementationIdentifier}.");
@@ -90,16 +90,18 @@ internal sealed partial class RuntimePack
             throw new InvalidDataException($"The {Rid} runtime pack lacks a declared dynamic OpenSSL PAL ({OpenSslLibrary}).");
         string? app = profile.Windows is { Packaged: true } windows ? windows.Model : null;
         var tls = crypto.TlsRoute(profile.Platform, tlsProvider, app);
+        var chain = crypto.ChainRoute(profile.Platform, chainProvider, app, tls);
         if (profile.System == TargetSystem.Android && tls == ManagedCryptoRoute.MbedTls)
         {
             AndroidCryptoAsset(AndroidPackPal.CryptoLibrary);
             AndroidCryptoAsset(AndroidPackPal.CryptoJar);
         }
-        if (Origin == "legacy" && tlsProvider != null)
+        if (Origin == "legacy" && (tlsProvider != null || chainProvider != null))
             throw new InvalidDataException("Explicit TLS providers require a verified CoreCLR pack.");
         return Origin == "legacy" ? null :
             new(profile.Platform, $"{RuntimeBaseline.Contract}/{Origin}/{Rid}/{Version}/{ManagedSha256}/{crypto.NativeBackend()}/{tls.NativeTls()}" +
-                (app == null ? "" : "/" + app), _assemblies, _hashes, crypto, tlsProvider, app)
+                (app == null ? "" : "/" + app) + (chain == tls ? "" : "/chain-" + chain.NativeTls()),
+                _assemblies, _hashes, crypto, tlsProvider, app, chainProvider)
                 { PointerBits = profile.PointerBits, Cpu = profile.Cpu, AppleSimulator = profile.Apple?.Simulator == true };
     }
     internal static string? Installed => FindInstalledPack(AppContext.BaseDirectory);

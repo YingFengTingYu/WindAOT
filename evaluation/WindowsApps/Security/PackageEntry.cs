@@ -26,13 +26,17 @@ internal static partial class Program
 {
     internal static int RunPackage(string mode)
     {
-        if (mode is not ("stock" or "portable" or "disabled" or "legacy" or "legacy-disabled" or "reference"))
+        if (mode is not ("stock" or "portable" or "disabled" or "legacy" or "legacy-disabled" or "reference"
+            or "chain" or "legacy-chain" or "mixed" or "stream" or "legacy-stream"))
             throw new ArgumentException(mode);
         _dir = Path.Combine(AppContext.BaseDirectory, "tls-fixtures");
-        _strict = mode is "portable" or "legacy";
-        bool disabled = mode is "disabled" or "legacy-disabled";
-        if (mode is "legacy" or "legacy-disabled" or "reference") Certificates(mode != "reference");
-        Chains(disabled);
+        _strict = mode is "portable" or "legacy" or "chain" or "legacy-chain";
+        bool disabled = mode is "disabled" or "legacy-disabled" or "chain" or "legacy-chain";
+        if (mode.StartsWith("legacy", StringComparison.Ordinal) || mode == "reference") Certificates(mode != "reference");
+        Chains(mode is "disabled" or "legacy-disabled" or "stream" or "legacy-stream");
+        // Deliberately run the system/disabled chain assertions above and the
+        // strict Mbed TLS peer policy below in the same image.
+        if (mode is "mixed" or "stream" or "legacy-stream") _strict = true;
         if (_strict || disabled) StreamPolicy(disabled);
         if (!disabled)
         {

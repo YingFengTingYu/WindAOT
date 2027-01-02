@@ -33,7 +33,9 @@ internal sealed class Arguments
     internal CryptoProvider Crypto { get; private set; }
     internal string CryptoBackend => Crypto.NativeBackend();
     internal string? TlsProvider { get; private set; }
+    internal string? ChainProvider { get; private set; }
     internal ManagedCryptoRoute Tls => Crypto.TlsRoute(Platform, TlsProvider, Profile.Windows?.Model);
+    internal ManagedCryptoRoute Chain => Crypto.ChainRoute(Platform, ChainProvider, Profile.Windows?.Model, Tls);
 
     // The desktop BCL depends on the target's TLS and socket PALs. Keep
     // portable Linux exports usable without a matching NativeAOT pack.
@@ -181,7 +183,8 @@ internal sealed class Arguments
         --portable-http                   Use portable HTTP without managed stream callbacks (desktop Windows Vista+).
         --crypto-backend <mode>           auto/system, portable (Linux or Windows Store/Phone 8.x),
                                           openssl or disabled (Linux only).
-        --tls-provider <mode>             X509Chain and SslStream PAL: system, openssl, mbedtls or disabled.
+        --tls-provider <mode>             SslStream and default chain PAL: system, openssl, mbedtls or disabled.
+        --chain-provider <mode>           Override X509Chain in Windows apps: system (UWP), mbedtls or disabled.
 
         --no-ildiet                       Skip the optional IL pre-trim pass.
         --closure                         Trace reachability and identities in the report or generated/closure.
@@ -241,6 +244,10 @@ internal sealed class Arguments
                 case "--tls-provider":
                     if (result.TlsProvider != null) throw new ArgumentException("Duplicate --tls-provider.");
                     result.TlsProvider = Next();
+                    break;
+                case "--chain-provider":
+                    if (result.ChainProvider != null) throw new ArgumentException("Duplicate --chain-provider.");
+                    result.ChainProvider = Next();
                     break;
                 case "--crypto-backend":
                     if (cryptoSpecified) throw new ArgumentException("Duplicate --crypto-backend.");
@@ -641,7 +648,7 @@ internal sealed class Arguments
         if (!result.InvariantGlobalization && (result.Android?.UsesPrivatePacks ?? result.Profile.UsesPrivateAndroidPack))
             throw new NotSupportedException("Experimental Android riscv64 has no target-matched globalization PAL. " +
                 "Use InvariantGlobalization=true or --invariant-globalization true.");
-        _ = result.Tls;
+        _ = result.Chain;
         return result;
     }
 

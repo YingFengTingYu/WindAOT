@@ -16,6 +16,7 @@ internal sealed partial class SecurityOverlay : IDisposable
     private readonly string _adapter;
     private readonly bool _portableAppCrypto;
     private readonly bool _managedTls;
+    private readonly bool _managedChain;
     private readonly List<string> _files = new();
 
     private SecurityOverlay(string directory, TargetFrameworkSelection framework)
@@ -24,11 +25,13 @@ internal sealed partial class SecurityOverlay : IDisposable
         _adapter = Path.Combine(directory, Adapter + ".dll");
         _portableAppCrypto = framework.UsePortableAppCrypto;
         _managedTls = framework.Tls == ManagedCryptoRoute.MbedTls;
+        _managedChain = framework.Chain == ManagedCryptoRoute.MbedTls;
     }
 
     internal static SecurityOverlay? Prepare(TargetFrameworkSelection? framework, List<string> paths)
     {
-        if (framework == null || (!framework.UsePortableAppCrypto && framework.Tls != ManagedCryptoRoute.MbedTls))
+        if (framework == null || (!framework.UsePortableAppCrypto && framework.Tls != ManagedCryptoRoute.MbedTls &&
+            framework.Chain != ManagedCryptoRoute.MbedTls))
             return null;
         using Stream payload = typeof(SecurityOverlay).Assembly.GetManifestResourceStream("WindAOT.Security.Adapter")
             ?? throw new InvalidDataException("Missing embedded WindAOT TLS adapter.");
@@ -58,14 +61,14 @@ internal sealed partial class SecurityOverlay : IDisposable
             throw new InvalidDataException($"The {Adapter} assembly is reserved for the verified TLS adapter.");
         using var resolver = new Resolver(set);
         var adapter = resolver.Load(adapterIndex).MainModule;
-        Bind(Crypto, (module, pal) =>
+        if (_portableAppCrypto || _managedChain) Bind(Crypto, (module, pal) =>
         {
             if (_portableAppCrypto)
             {
                 PatchAppKeys(module, pal);
                 PatchAppCertificates(module, pal);
             }
-            if (_managedTls) PatchChain(module, pal);
+            if (_managedChain) PatchChain(module, pal);
         });
         if (_managedTls) Bind(Security, PatchStream);
 

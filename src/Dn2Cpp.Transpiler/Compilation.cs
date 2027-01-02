@@ -617,6 +617,7 @@ internal sealed partial class Compilation
             throw new NotSupportedException("Framework HTTP requires a target with a socket PAL.");
         _useFrameworkHttp = options.UseFrameworkHttp;
         _tlsRoute = options.VerifiedFramework?.Tls ?? ManagedCryptoRoute.Framework;
+        _chainRoute = options.VerifiedFramework?.Chain ?? ManagedCryptoRoute.Framework;
         _portableAppCrypto = options.VerifiedFramework?.UsePortableAppCrypto == true;
         ClosureReport = options.ClosureReport;
         _backend = options.Backend;
@@ -7595,7 +7596,8 @@ internal sealed partial class Compilation
             && method.DeclaringClass.FullName == "Dn2Cpp.Runtime.WindowsDns")
             return true;
         if (pinv.ModuleName == "dn2cpp_security")
-            return (_tlsRoute == ManagedCryptoRoute.MbedTls || _portableAppCrypto) && assembly == "DnSecurity";
+            return (_tlsRoute == ManagedCryptoRoute.MbedTls || _chainRoute == ManagedCryptoRoute.MbedTls ||
+                _portableAppCrypto) && assembly == "DnSecurity";
         bool framework = IsFrameworkAssemblyName(assembly)
             || assembly is "DnZlib" or "DnBrotli" or "DnZstd" or "DnHttp";
         if (TargetsApple && method.Module.IsTargetFramework)
@@ -7977,6 +7979,7 @@ internal sealed partial class Compilation
     private readonly HashSet<MethodInfo> _intrinsicTypeTranspiled = new();
 
     private readonly ManagedCryptoRoute _tlsRoute;
+    private readonly ManagedCryptoRoute _chainRoute;
     private readonly bool _portableAppCrypto;
 
     // Keep the public BCL entry points, including their argument validation. Stop
@@ -7985,22 +7988,23 @@ internal sealed partial class Compilation
     // streaming or chain implementation from a working cipher or HTTP transport.
     internal ManagedCryptoOperation? UnavailableCryptoOperation(MethodInfo m)
     {
-        if (_tlsRoute is ManagedCryptoRoute.Framework or ManagedCryptoRoute.OpenSsl ||
-            !m.DeclaringClass.Module.IsTargetFramework)
+        if (!m.DeclaringClass.Module.IsTargetFramework ||
+            (_chainRoute == _tlsRoute && _tlsRoute is ManagedCryptoRoute.Framework or ManagedCryptoRoute.OpenSsl))
             return null;
 
         ManagedCryptoOperation? operation = (m.DeclaringClass.Module.AssemblyName, m.DeclaringClass.FullName, m.Name) switch
         {
             ("System.Security.Cryptography", "System.Security.Cryptography.X509Certificates.X509Chain", "Build")
-                when _tlsRoute is ManagedCryptoRoute.Unavailable or ManagedCryptoRoute.Disabled => ManagedCryptoOperation.CertificateChain,
+                when _chainRoute is ManagedCryptoRoute.Unavailable or ManagedCryptoRoute.Disabled => ManagedCryptoOperation.CertificateChain,
             ("System.Net.Security", "System.Net.Security.SslStream",
                 "AuthenticateAsClient" or "AuthenticateAsClientAsync" or "AuthenticateAsServer" or "AuthenticateAsServerAsync"
                 or "BeginAuthenticateAsClient" or "BeginAuthenticateAsServer" or "NegotiateClientCertificateAsync")
                 when _tlsRoute is ManagedCryptoRoute.Unavailable or ManagedCryptoRoute.Disabled => ManagedCryptoOperation.StreamTls,
             ("System.Security.Cryptography", "System.Security.Cryptography.X509Certificates.ChainPal",
-                "BuildChain" or "FlushStores") => ManagedCryptoOperation.CertificateChain,
-            ("System.Net.Security", "System.Net.Security.SslStream", "ProcessAuthenticationAsync") =>
-                ManagedCryptoOperation.StreamTls,
+                "BuildChain" or "FlushStores") when _chainRoute is not (ManagedCryptoRoute.Framework or ManagedCryptoRoute.OpenSsl)
+                => ManagedCryptoOperation.CertificateChain,
+            ("System.Net.Security", "System.Net.Security.SslStream", "ProcessAuthenticationAsync")
+                when _tlsRoute is not (ManagedCryptoRoute.Framework or ManagedCryptoRoute.OpenSsl) => ManagedCryptoOperation.StreamTls,
             _ => null
         };
         // The portable adapter owns its own contexts. Never enter another

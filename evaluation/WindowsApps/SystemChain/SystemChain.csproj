@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <StartupObject>SystemChainEntry</StartupObject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../PortableTLS/Managed/Probe/Program.cs" Link="Chains.cs" />
+    <Compile Include="../../PortableTLS/Managed/Probe/Streams.cs" Link="Streams.cs" />
+  </ItemGroup>
+</Project>

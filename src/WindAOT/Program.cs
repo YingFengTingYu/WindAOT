@@ -124,7 +124,7 @@ internal static class Program
                 TargetOS = options.Platform,
                 TargetLibc = options.Profile.Libc,
                 TargetFrameworkPaths = framework.Assemblies,
-                VerifiedFramework = framework.Selection(options.Profile, options.Crypto, options.TlsProvider),
+                VerifiedFramework = framework.Selection(options.Profile, options.Crypto, options.TlsProvider, options.ChainProvider),
                 DirectPInvokes = (options.Apple != null ? options.AppleSdk?.DirectPInvokes ?? ["__Internal"] :
                     options.Sdk != null ? AndroidSdkInput.DirectPInvokes :
                     options.AndroidWindow ? AndroidWindowHost.DirectPInvokes : options.WindowsApp?.Bindings.DirectPInvokes ?? [])

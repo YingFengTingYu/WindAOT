@@ -66,6 +66,25 @@ internal static class CryptoPolicy
         };
     }
 
+    // --tls-provider remains the default for both APIs. Packaged Windows
+    // exposes certificate validation and stream security in different API
+    // partitions. An override changes public X509Chain, never TLS peer trust.
+    internal static ManagedCryptoRoute ChainRoute(this CryptoProvider provider, string platform, string? choice,
+        string? windowsModel, ManagedCryptoRoute tls)
+    {
+        if (choice == null) return tls;
+        if (platform != "windows" || windowsModel is not ("uwp" or "store" or "phone80" or "phone81"))
+            throw new ArgumentException("--chain-provider requires a packaged Windows target.");
+        return choice.ToLowerInvariant() switch
+        {
+            "disabled" => ManagedCryptoRoute.Disabled,
+            "system" when windowsModel == "uwp" => ManagedCryptoRoute.Framework,
+            "mbedtls" when windowsModel == "uwp" || provider == CryptoProvider.MbedTls => ManagedCryptoRoute.MbedTls,
+            _ => throw new ArgumentException($"Unsupported --chain-provider '{choice}' for {windowsModel}. " +
+                "Use disabled, system on UWP, or mbedtls (requires --crypto-backend portable on Store and Phone 8.x).")
+        };
+    }
+
     internal static string NativeTls(this ManagedCryptoRoute route) => route switch
     {
         ManagedCryptoRoute.Framework => "SYSTEM",

@@ -95,6 +95,7 @@ internal static class Project
             .Replace("@PORTABLE_HTTP@", options.FrameworkHttp ? "OFF" : "ON")
             .Replace("@CRYPTO_BACKEND@", options.CryptoBackend)
             .Replace("@TLS_PROVIDER@", options.Tls.NativeTls())
+            .Replace("@CHAIN_PROVIDER@", options.Chain.NativeTls())
             .Replace("@OPENSSL_PAL_SHA256@", options.Crypto == Dn2Cpp.CryptoProvider.OpenSsl
                 ? inputs.Framework.OpenSslLibrarySha256! : "")
             .Replace("@ANDROID_GLOBALIZATION_SHA256@", globalization?.GlobalizationHash.ToLowerInvariant() ?? "")

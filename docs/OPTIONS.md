@@ -114,7 +114,8 @@ macOS、iOS、Mac Catalyst 和 tvOS 支持上述 .NET 11 平台项目入口。vi
 | `--invariant-globalization true` | `InvariantGlobalization` | 选择不变全球化。普通应用默认 `false` |
 | `--predefined-cultures-only false` | `PredefinedCulturesOnly` | 决定不变模式下是否限制命名文化。省略时跟随生效的 `InvariantGlobalization` |
 | `--crypto-backend` | `WindAOTCryptoBackend` | 默认 `auto`，别名 `system`。Linux 和 [Store、Phone 8.x](../evaluation/WindowsApps/Crypto/README.md) 可选 `portable`（别名 `mbedtls`）。`openssl` 和 `disabled` 仅限 Linux |
-| `--tls-provider` | `WindAOTTlsProvider` | 选择 `X509Chain` 和 `SslStream` 的实现。与密钥后端和目标共同决定 |
+| `--tls-provider` | `WindAOTTlsProvider` | 选择 `SslStream` 的实现，并作为 `X509Chain` 的默认选择。与密钥后端和目标共同决定 |
+| `--chain-provider` | `WindAOTChainProvider` | 仅打包的 Windows 应用。单独指定 `X509Chain` 的实现。`system` 仅限 UWP，`mbedtls` 在 8.x 需同时指定 `--crypto-backend portable`，`disabled` 拒绝构建证书链。不会修改 TLS 对端策略 |
 | `--portable-http` | `WindAOTPortableHttp=true` | 选择便携 HTTP 传输。桌面 Windows 要求 Vista 或更高版本。`false` 或省略保留该目标的默认传输 |
 
 **全球化和 ICU**　两个全球化选项分别覆盖应用旁同名 `.runtimeconfig.json` 的设置。放开命名文化限制不会恢复被裁剪的区域数据。打包的 Windows 应用要求不变模式，Android r16b 和 riscv64 需要显式启用该模式或由应用配置提供。非 macOS 的 Apple 目标在非不变模式下使用混合全球化。需要区域数据时，除了目标 PAL，还应核对运行环境中的 ICU 或系统区域服务。详见[全球化模式](WIND.md#全球化模式)。

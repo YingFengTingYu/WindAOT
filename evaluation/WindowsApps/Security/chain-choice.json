@@ -1,0 +1,160 @@
+[
+  {
+    "model": "uwp",
+    "arch": "x64",
+    "sdk": "10.0.26100.0",
+    "toolset": "v145",
+    "compiler": "d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee",
+    "minimum": "10.0.10240.0",
+    "device": null,
+    "family": "Windows.Universal",
+    "frontend": "cl 19.52.37032",
+    "runtime": {
+      "rid": "win-x64",
+      "origin": "source",
+      "version": "11.0.1-windaot.coreclr.win-x64",
+      "manifestSha256": "C823D8D75B718A4C065C00A67DA9D9A08BE16CE194ED9ABDE26A16518C6BC4F8",
+      "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "inputSha256": "D718C0A09BF9268F1F2B2074A244E63898E7DEFA0FC94884A0F57DCE99319CAC",
+    "winmd": "e4e3552b1032d22276d1b3b029b61c9f10a7d03217e68d8e391d842d391145d5",
+    "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "importLibrariesSha256": "39c7b406bcba851f96c3a2ec15c592836e0b5c7875c0cfc23f42124a88b119f8",
+    "linker": "5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276",
+    "crt": "8c1dc103f983c51efb5b74015413f15a62d1878242f148ab9ccee8672635f5e5",
+    "vclibsSha256": "9c17b521f9d690a1f504da5108ed6eec5669eb3a8fd1331eef43e40d84e74283",
+    "apiList": "SupportedAPIs-x64.xml",
+    "apiListSha256": "5da1ef2248af5b0adfbf44d30e6f3629a60b665fb6c4e0a3ea0aedc779c1c376",
+    "manifestSha256": "8c138fb0544668996d999b9da0527de95fb98ee80af499ce2c6e93ee9f2d82f2",
+    "ordinalNames": {
+      "ws2_32.dll": {
+        "#10": "ioctlsocket",
+        "#115": "WSAStartup",
+        "#116": "WSACleanup",
+        "#16": "recv",
+        "#18": "select",
+        "#21": "setsockopt",
+        "#22": "shutdown",
+        "#3": "closesocket",
+        "#5": "getpeername",
+        "#6": "getsockname"
+      }
+    },
+    "machine": "0x8664",
+    "subsystem": "10.0",
+    "dllCharacteristics": "0x9160",
+    "importsSha256": "ab100932b18ec4d66b28f121d60ce6c071dbd383f56a77351a338f70398b003f",
+    "imports": 328,
+    "exeSha256": "d7a8c101d962bc152b9461a86f031ffbeccd592b7fce5221a0ef13bfd556c386",
+    "packageSha256": "2504f036d7297a2df1fbde4470423392359be7188dc86b96a7be612e5032b594",
+    "activation": null,
+    "cryptoPolicy": {
+      "provider": "platform",
+      "chainPal": "mbedtls",
+      "sslStreamPal": "disabled",
+      "nativeTls": "disabled"
+    },
+    "ilDiet": true,
+    "unpackagedControl": {
+      "mode": "chain",
+      "checks": 30,
+      "exitCode": 0
+    }
+  },
+  {
+    "model": "uwp",
+    "arch": "x64",
+    "sdk": "10.0.26100.0",
+    "toolset": "v145",
+    "compiler": "d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee",
+    "minimum": "10.0.10240.0",
+    "device": null,
+    "family": "Windows.Universal",
+    "frontend": "cl 19.52.37032",
+    "runtime": {
+      "rid": "win-x64",
+      "origin": "source",
+      "version": "11.0.1-windaot.coreclr.win-x64",
+      "manifestSha256": "C823D8D75B718A4C065C00A67DA9D9A08BE16CE194ED9ABDE26A16518C6BC4F8",
+      "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "inputSha256": "D718C0A09BF9268F1F2B2074A244E63898E7DEFA0FC94884A0F57DCE99319CAC",
+    "winmd": "e4e3552b1032d22276d1b3b029b61c9f10a7d03217e68d8e391d842d391145d5",
+    "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "importLibrariesSha256": "bf4a2973abe889919f659a5c776b2c5ad671efeb86cdb11fec9d993d5f355d8b",
+    "linker": "5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276",
+    "crt": "8c1dc103f983c51efb5b74015413f15a62d1878242f148ab9ccee8672635f5e5",
+    "vclibsSha256": "9c17b521f9d690a1f504da5108ed6eec5669eb3a8fd1331eef43e40d84e74283",
+    "apiList": "SupportedAPIs-x64.xml",
+    "apiListSha256": "5da1ef2248af5b0adfbf44d30e6f3629a60b665fb6c4e0a3ea0aedc779c1c376",
+    "manifestSha256": "85440d629c2aac49c145123f40b250e3482317838952d681d84bd0abd08fc3ef",
+    "machine": "0x8664",
+    "subsystem": "10.0",
+    "dllCharacteristics": "0x9160",
+    "importsSha256": "da442de89e0a75f00e549237037548884df78359beeebf353700c6e5f0293d43",
+    "imports": 314,
+    "exeSha256": "eb406d217f9328bb6bde5c8a1cc9af110da6ae264a5cbebb33873fc4470a0e67",
+    "packageSha256": "530eca7a3a47f3c8f33fb1d4d31744899f6b4b419c7e811938758911e2d6e214",
+    "activation": null,
+    "cryptoPolicy": {
+      "provider": "platform",
+      "chainPal": "framework",
+      "sslStreamPal": "mbedtls",
+      "nativeTls": "mbedtls"
+    },
+    "ilDiet": true,
+    "unpackagedControl": {
+      "mode": "mixed",
+      "checks": 65,
+      "exitCode": 0
+    }
+  },
+  {
+    "model": "uwp",
+    "arch": "x64",
+    "sdk": "10.0.26100.0",
+    "toolset": "v145",
+    "compiler": "d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee",
+    "minimum": "10.0.10240.0",
+    "device": null,
+    "family": "Windows.Universal",
+    "frontend": "cl 19.52.37032",
+    "runtime": {
+      "rid": "win-x64",
+      "origin": "source",
+      "version": "11.0.1-windaot.coreclr.win-x64",
+      "manifestSha256": "C823D8D75B718A4C065C00A67DA9D9A08BE16CE194ED9ABDE26A16518C6BC4F8",
+      "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "inputSha256": "D718C0A09BF9268F1F2B2074A244E63898E7DEFA0FC94884A0F57DCE99319CAC",
+    "winmd": "e4e3552b1032d22276d1b3b029b61c9f10a7d03217e68d8e391d842d391145d5",
+    "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "importLibrariesSha256": "e7448b13b1d3e7d6eacbb58ea1d701805dd5a513b8db80191e4cb471fec6d4e1",
+    "linker": "5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276",
+    "crt": "8c1dc103f983c51efb5b74015413f15a62d1878242f148ab9ccee8672635f5e5",
+    "vclibsSha256": "9c17b521f9d690a1f504da5108ed6eec5669eb3a8fd1331eef43e40d84e74283",
+    "apiList": "SupportedAPIs-x64.xml",
+    "apiListSha256": "5da1ef2248af5b0adfbf44d30e6f3629a60b665fb6c4e0a3ea0aedc779c1c376",
+    "manifestSha256": "33910af2aa7c33b4ac66ad650ba2cf28a66b270e480fc7b066fd6de688db118b",
+    "machine": "0x8664",
+    "subsystem": "10.0",
+    "dllCharacteristics": "0x9160",
+    "importsSha256": "eb9004fade193933b4e2cfb28082556919f7392a8b904607c2f348544e2c6e41",
+    "imports": 310,
+    "exeSha256": "691c12403b636b6859dd8ea832ed6a97912e8ac8b202f50354808e9849a6c18c",
+    "packageSha256": "c8b9ec1afc74762c3af38950fb41aa786da196cbd8953dec28e71fc6a6723258",
+    "activation": null,
+    "cryptoPolicy": {
+      "provider": "platform",
+      "chainPal": "disabled",
+      "sslStreamPal": "mbedtls",
+      "nativeTls": "mbedtls"
+    },
+    "ilDiet": true,
+    "unpackagedControl": {
+      "mode": "stream",
+      "checks": 48,
+      "exitCode": 0
+    }
+  }
+]

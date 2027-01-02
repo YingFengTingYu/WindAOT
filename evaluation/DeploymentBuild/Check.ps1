@@ -63,12 +63,17 @@ Test-Arguments linuxCrypto @($output, '-p:WindAOTPlatform=linux', '-p:WindAOTTar
     '-o', $path, '--platform', 'linux', '--crypto-backend', 'portable', '--tls-provider', 'MbedTLS', '--target', 'arm64')
 Test-Arguments windowsTls @($output, '-p:WindAOTPlatform=windows', '-p:WindAOTTarget=x86', '-p:WindAOTTlsProvider=mbedtls', '-p:WindAOTPortableHttp=false') @(
     '-o', $path, '--platform', 'windows', '--tls-provider', 'mbedtls', '--target', 'x86')
+Test-Arguments windowsChain @($output, "-p:WindAOTRuntimePack=$path", '-p:WindAOTPlatform=windows', '-p:WindAOTTarget=x64', '-p:WindAOTWindowsModel=uwp',
+    '-p:WindAOTChainProvider=System', '-p:WindAOTTlsProvider=mbedtls') @(
+    '-o', $path, '--platform', 'windows', '--tls-provider', 'mbedtls', '--chain-provider', 'System',
+    '--target', 'x64', '--windows-model', 'uwp', '--runtime-pack', $path)
 Test-Arguments appleHttp @($output, '-p:WindAOTPlatform=macos', '-p:WindAOTPortableHttp=True') @(
     '-o', $path, '--platform', 'macos', '--portable-http')
 Test-Arguments androidTls @($gradle, '-p:WindAOTTlsProvider=disabled', '-p:WindAOTPortableHttp=true') @(
     '--android-project', "$path/.", '--platform', 'android', '--tls-provider', 'disabled', '--portable-http')
 Test-Arguments badHttp @($output, '-p:WindAOTPortableHttp=yes') -Diagnostic 'WindAOTPortableHttp to true or false'
 Test-Arguments badTls @($output, '-p:WindAOTTlsProvider=portable') -Diagnostic 'WindAOTTlsProvider to system'
+Test-Arguments badChain @($output, '-p:WindAOTChainProvider=system --check') -Diagnostic 'WindAOTChainProvider to system'
 Test-Arguments badCrypto @($output, '-p:WindAOTCryptoBackend=auto --check') -Diagnostic 'WindAOTCryptoBackend to auto'
 Test-Arguments single @($output, '-p:WindAOTPlatform=android', '-p:WindAOTAbi=x86', "-p:WindAOTRuntimePack=$path/") @(
     '-o', $path, '--platform', 'android', '--abi', 'x86', '--runtime-pack', "$path/.")

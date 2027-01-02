@@ -22,17 +22,25 @@ def inspect(folder):
     receipt = load(build / 'package.json')
     policy = project['cryptoPolicy']
     tls = policy['nativeTls']
-    require(tls in ('disabled', 'mbedtls') and policy['chainPal'] == policy['sslStreamPal'] == tls,
-            'Managed and native provider mismatch')
+    chain = policy['chainPal']
+    require(tls in ('disabled', 'mbedtls') and policy['sslStreamPal'] == tls, 'Wrong TLS provider')
+    require(chain in ('disabled', 'mbedtls') or (chain == 'framework' and row['model'] == 'uwp'),
+            'Wrong chain provider')
+    if chain != tls:
+        cache = (build / 'CMakeCache.txt').read_text(encoding='utf-8')
+        for key, value in (('CHAIN', 'system' if chain == 'framework' else chain), ('TLS', tls)):
+            require(f'DN2CPP_{key}_PROVIDER:STRING={value.upper()}' in cache.splitlines(), f'Wrong {key} cache')
     header = (folder / 'generated/generated.h').read_bytes()
-    for name in (b'wa_chain_verify', b'wa_tls_start'):
-        require((b'dn2cpp_pinvoke_' + name + b'_' in header) == (tls == 'mbedtls'), 'Wrong managed route')
+    for name, selected in ((b'wa_chain_verify', chain), (b'wa_tls_start', tls)):
+        require((b'dn2cpp_pinvoke_' + name + b'_' in header) == (selected == 'mbedtls'), 'Wrong managed route')
     imports = receipt['image']['imports']
     symbols = {name for names in imports.values() for name in names}
     require(not {'sspicli.dll', 'secur32.dll', 'schannel.dll'} & imports.keys(), 'Desktop SSPI')
     require(not {'RtlInitUnicodeString', 'ImpersonateLoggedOnUser', 'RevertToSelf', 'CreateFileW'} & symbols,
             'Desktop-only SDK import')
     require('CreateFile2' in symbols, 'Missing app file route')
+    if chain == 'framework':
+        require({'CertGetCertificateChain', 'CertVerifyCertificateChainPolicy'} <= symbols, 'Missing system chain')
     if row['model'] == 'uwp' and tls == 'mbedtls':
         require({'BCryptGenRandom', 'NCryptImportKey', 'NCryptExportKey'} <= symbols, 'Missing platform keys')
     if row['model'] != 'uwp':
@@ -57,8 +65,17 @@ def inspect(folder):
 def control(folder, row, args):
     enabled = row['cryptoPolicy']['nativeTls'] == 'mbedtls'
     store = row['model'] == 'store'
-    mode = ('legacy' if enabled else 'legacy-disabled') if store else ('portable' if enabled else 'disabled')
-    expected = (74 if enabled else 4) + (17 if store else 0)
+    chain = row['cryptoPolicy']['chainPal']
+    if chain == 'framework':
+        require(enabled, 'For UWP system chain without TLS use the SystemChain probe')
+        mode = 'mixed'
+    elif chain == 'mbedtls':
+        mode = 'portable' if enabled else 'chain'
+    else:
+        mode = 'stream' if enabled else 'disabled'
+    if store:
+        mode = 'legacy' if mode == 'portable' else 'legacy-' + mode
+    expected = {'framework': 18, 'mbedtls': 27, 'disabled': 1}[chain] + (47 if enabled else 3) + (17 if store else 0)
     exit_code = 100 + expected if store else 0
     cmd = [sys.executable, '-B', APPS / 'console_host.py', folder, '--argument', mode + ('-proof' if store else '')]
     if store:

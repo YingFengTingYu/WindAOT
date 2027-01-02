@@ -243,6 +243,7 @@ foreach (string os in new[] { "windows", "linux", "android", "macos", "ios", "ma
     Require(CryptoProvider.Platform.TlsRoute(os, null) == ManagedCryptoRoute.Framework, "Framework PAL");
     Require(CryptoPolicy.Parse("system").TlsRoute(os, "SYSTEM").NativeTls() == "SYSTEM", "Explicit framework PAL");
     Require(CryptoProvider.Platform.TlsRoute(os, "disabled") == ManagedCryptoRoute.Disabled, "Explicit disabled PAL");
+    Reject(() => CryptoProvider.Platform.ChainRoute(os, "system", null, ManagedCryptoRoute.Framework), "packaged Windows");
     if (os != "linux")
         foreach (var alternate in new[] { CryptoProvider.OpenSsl, CryptoProvider.MbedTls, CryptoProvider.Disabled })
             Reject(() => alternate.TlsRoute(os, null), "crypto-backend");
@@ -258,6 +259,14 @@ foreach (string os in new[] { "windows", "linux", "android", "macos", "ios", "ma
 }
 foreach (string model in new[] { "uwp", "store", "phone80", "phone81" })
 {
+    const ManagedCryptoRoute off = ManagedCryptoRoute.Disabled;
+    const ManagedCryptoRoute mbed = ManagedCryptoRoute.MbedTls;
+    CryptoProvider keys = model == "uwp" ? CryptoProvider.Platform : CryptoProvider.MbedTls;
+    Require(keys.ChainRoute("windows", null, model, off) == off &&
+        keys.ChainRoute("windows", null, model, mbed) == mbed, "Default chain follows TLS");
+    Require(keys.ChainRoute("windows", "MbedTLS", model, off) == mbed &&
+        keys.ChainRoute("windows", "disabled", model, mbed) == off, "Independent chain");
+    Reject(() => keys.ChainRoute("windows", "openssl", model, off), "chain-provider");
     Require(CryptoProvider.Platform.TlsRoute("windows", null, model) == ManagedCryptoRoute.Disabled, "Packaged default");
     Reject(() => CryptoProvider.Platform.TlsRoute("windows", "system", model), "tls-provider");
     Reject(() => CryptoProvider.Platform.TlsRoute("windows", "openssl", model), "tls-provider");
@@ -265,10 +274,17 @@ foreach (string model in new[] { "uwp", "store", "phone80", "phone81" })
     Reject(() => CryptoProvider.Disabled.TlsRoute("windows", null, model), "crypto-backend");
     if (model != "uwp")
     {
+        Reject(() => keys.ChainRoute("windows", "system", model, mbed), "chain-provider");
+        Reject(() => CryptoProvider.Platform.ChainRoute("windows", "mbedtls", model, off), "crypto-backend portable");
         Require(CryptoProvider.MbedTls.TlsRoute("windows", null, model) == ManagedCryptoRoute.Disabled, "8.x portable defaults");
         Require(CryptoProvider.MbedTls.TlsRoute("windows", "mbedtls", model) == ManagedCryptoRoute.MbedTls, "8.x managed TLS");
         Reject(() => CryptoProvider.Platform.TlsRoute("windows", "mbedtls", model), "crypto-backend portable");
         Reject(() => CryptoProvider.MbedTls.TlsRoute("windows", "system", model), "tls-provider");
+    }
+    else
+    {
+        Require(keys.ChainRoute("windows", "system", model, off) == ManagedCryptoRoute.Framework &&
+            keys.ChainRoute("windows", "SYSTEM", model, mbed) == ManagedCryptoRoute.Framework, "UWP native chain");
     }
 }
 Require(CryptoProvider.Platform.TlsRoute("windows", "MbedTLS", "uwp") == ManagedCryptoRoute.MbedTls, "UWP TLS");

@@ -20,6 +20,18 @@ Windows SDK 10.0.22621.0 和 10.0.26100.0 的 `sspi.h` 在桌面、系统或游�
 
 74 项包含 RSA、ECDSA 密钥往返，链元素和聚合状态，签名错误、非 CA、有效期边界、策略拒绝，同步和异步握手，双向 33001 字节传输及 `close_notify`。错误主机名、错误根和过期叶证书必须给出相应验证标志。客户端专用 EKU 还可能由服务端在出示证书前拒绝，此项只断言无法认证。桌面 CoreCLR 的 `stock` 对照通过 34 项。Mbed TLS 导出报告一处框架反射警告，来自 `AsnDecoder.ReadNamedBitListValue` 的动态类型特性查询。未在 AppContainer 激活这些包，不能据此推断历史系统的密钥存储权限。
 
+### 单独选择 X509Chain
+
+以下三组 UWP x64 对照使用相同的程序，先检查导出记录、CMake 缓存、生成的原生调用、PE 和包，再在桌面验证行为。[组合记录](chain-choice.json)与[系统链专项](../SystemChain/README.md)分开统计。
+
+| `--chain-provider` | `--tls-provider` | 激活参数 | 结果 |
+| --- | --- | --- | --- |
+| `mbedtls` | `disabled` | `chain` | 27 项便携链和 3 项禁用流检查通过 |
+| `system` | `mbedtls` | `mixed` | 18 项系统链和 47 项便携流及密钥检查通过 |
+| `disabled` | `mbedtls` | `stream` | 拒绝独立构建链，47 项便携流及密钥检查通过 |
+
+三组均用下文的 `check.py --controls` 复核。TLS 握手始终由流后端验证。切换独立链不能放宽主机名、有效期、信任根和用途要求。
+
 ## Windows Store 和 Phone 8.x
 
 默认不启用便携证书。显式选择 `--crypto-backend portable` 才会在经验证的 .NET 11 IL 实现中接入[单证书 PAL](../../../internal/DnSecurity/AppCertificate.cs)。Mbed TLS 检查 DER，框架 ASN.1 解码器读取元数据。TLS 对端验证和独立链验证都使用原始 DER。显示名称的选取参照 [CertGetNameStringW](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certgetnamestringw)，不参与域名校验。根证书由调用方提供，样本中的私钥只供本地测试。

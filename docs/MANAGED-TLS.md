@@ -10,13 +10,16 @@
 | Linux，独立动态 OpenSSL PAL | `--crypto-backend openssl --tls-provider openssl` | 原版 OpenSSL 链处理器和流实现，保留上游版本检查 |
 | Windows 桌面、具备加密 PAL 的 Android | `--tls-provider mbedtls` | 平台证书对象和密钥，实现链与流的 Mbed TLS PAL |
 | UWP | 默认 `disabled`，可选 `--tls-provider mbedtls` | 平台 CNG 密钥和证书对象，Mbed TLS 处理自定义根链和流。[安全探针和静态审计](../evaluation/WindowsApps/Security/README.md) |
+| UWP 的系统证书链 | `--chain-provider system` | 框架的 `X509Chain` 走系统 Crypt32。保持 TLS 原有选择。[系统链策略和 SDK 布局验证](../evaluation/WindowsApps/SystemChain/README.md) |
 | Store、Phone 8.x | 默认平台后端，可选 `--crypto-backend portable` | [密码原语和平台随机源](../evaluation/WindowsApps/Crypto/README.md)、[RSA 和 ECDsa](../evaluation/WindowsApps/CryptoKeys/README.md)、DER/PEM 单证书。只选密码后端时托管链和流保持禁用 |
 | Store、Phone 8.x 的离线证书链和 TLS | `--crypto-backend portable --tls-provider mbedtls` | 复用 UWP 的 Mbed TLS 验证策略和流适配。8.x 没有系统证书上下文，[证书与密钥](../evaluation/WindowsApps/Security/README.md)由进程持有 |
 | Linux，显式便携实现 | `--crypto-backend portable --tls-provider mbedtls` | 便携密钥接口和 Mbed TLS PAL。当前只完成静态分派检查 |
 | Linux，已有便携加密调用 | 只写 `--crypto-backend portable` | 保留已有独立 curl 传输，未选择托管链和 TLS，调用明确失败 |
 | 禁用 | `--tls-provider disabled` | 拒绝托管链与认证，禁止内置 curl 使用 HTTPS，含重定向。Linux 还可用 `--crypto-backend disabled` 禁用该组密码调用 |
 
-MSBuild 属性为 `WindAOTCryptoBackend` 和 `WindAOTTlsProvider`。`--crypto-backend system` 等同于 `auto`，`--crypto-backend mbedtls` 等同于 `--crypto-backend portable`。切换后端时重新导出到新目录。目标不匹配、未审核的依赖及与导出不同的 CMake 值会中止处理。独立第三方网络库由各自的使用方配置。
+MSBuild 属性为 `WindAOTCryptoBackend`、`WindAOTTlsProvider` 和 `WindAOTChainProvider`。`--crypto-backend system` 等同于 `auto`，`--crypto-backend mbedtls` 等同于 `--crypto-backend portable`。切换后端时重新导出到新目录。目标不匹配、未审核的依赖及与导出不同的 CMake 值会中止处理。独立第三方网络库由各自的使用方配置。
+
+打包的 Windows 应用允许用 `--chain-provider` 单独选择公开 `X509Chain` 的后端。未指定时跟随 `--tls-provider`。`system` 只适用于 UWP，`mbedtls` 在 8.x 还需要 `--crypto-backend portable`，`disabled` 使 `X509Chain.Build` 抛出 `PlatformNotSupportedException`。例如 UWP 使用 `--chain-provider system --tls-provider mbedtls` 时，独立链可采用系统策略，流的握手仍由 Mbed TLS 按下述离线策略验证，不能从独立链推断系统已信任该连接。CMake 使用 `DN2CPP_CHAIN_PROVIDER`，导出记录中的系统托管链显示为 `framework`。
 
 `--portable-http` 或 `WindAOTPortableHttp=true` 只选择便携 HTTP 传输。`false` 和省略该属性都保留目标原有的选择。随附的 curl 可以在 Windows 桌面（Vista 起）、Apple、Android 和 Linux 使用 Mbed TLS 处理 HTTPS。选择动态 OpenSSL 或禁用 TLS 时，curl 只支持明文 HTTP，也拒绝跳转到 HTTPS。打包的 Windows 应用默认使用 `--tls-provider disabled`，各自的 HTTP 宿主单独处理网络请求。
 

@@ -1,5 +1,5 @@
-# Match CryptoPolicy.TlsRoute for standalone runtime builds as well as
-# WindAOT exports. Exports have already pinned both cache entries to the IL.
+# Match CryptoPolicy.TlsRoute and ChainRoute for standalone runtime builds
+# as well as WindAOT exports. Exports pin all providers to the emitted IL.
 function(dn2cpp_configure_security)
     # CMake 3.20 may clear a parent's normal variable while creating or
     # typing a cache entry. Read both selections before their cache writes.
@@ -60,6 +60,19 @@ function(dn2cpp_configure_security)
         message(FATAL_ERROR "Unsupported DN2CPP_TLS_PROVIDER=${tls} with DN2CPP_CRYPTO_BACKEND=${backend} on ${CMAKE_SYSTEM_NAME}. Choose ${choices}.")
     endif()
 
+    set(chain "${tls}")
+    if(DEFINED DN2CPP_CHAIN_PROVIDER)
+        string(TOUPPER "${DN2CPP_CHAIN_PROVIDER}" chain)
+        set(chains "${providers}")
+        if(WIND_WINDOWS_MODEL STREQUAL "uwp")
+            list(APPEND chains SYSTEM)
+        endif()
+        if(NOT chain IN_LIST chains OR (NOT WIND_WINDOWS_MODEL AND NOT chain STREQUAL tls))
+            message(FATAL_ERROR "Unsupported DN2CPP_CHAIN_PROVIDER=${chain} for ${CMAKE_SYSTEM_NAME} ${WIND_WINDOWS_MODEL}.")
+        endif()
+    endif()
+    set(DN2CPP_CHAIN_PROVIDER "${chain}" PARENT_SCOPE)
+
     # The vendored curl transport cannot switch to the dynamic OpenSSL PAL.
     # Keep plain HTTP for that case and for explicitly disabled TLS.
     if(tls STREQUAL "DISABLED" OR backend STREQUAL "OPENSSL" OR WINDOWS_STORE OR WIND_WINDOWS_MODEL)
@@ -77,8 +90,11 @@ endfunction()
 function(dn2cpp_add_security_pal target)
     set(src "${DN2CPP_ROOT}/runtime/core/security/mbedtls")
     target_sources(${target} PRIVATE "${src}/policy.cpp")
+    if(NOT WIND_WINDOWS_MODEL OR DN2CPP_CHAIN_PROVIDER STREQUAL "MBEDTLS" OR DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
+        target_sources(${target} PRIVATE "${src}/chain.cpp")
+    endif()
     if(NOT WIND_WINDOWS_MODEL OR DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
-        target_sources(${target} PRIVATE "${src}/chain.cpp" "${src}/tls.cpp")
+        target_sources(${target} PRIVATE "${src}/tls.cpp")
     endif()
     target_include_directories(${target} PUBLIC "${src}")
     target_compile_definitions(${target} PUBLIC MBEDTLS_USER_CONFIG_FILE="windaot_mbed_config.h")

@@ -19,13 +19,15 @@ public sealed class TargetFrameworkSelection
         && Crypto == CryptoProvider.MbedTls;
     internal CryptoProvider Crypto { get; }
     internal ManagedCryptoRoute Tls { get; }
+    internal ManagedCryptoRoute Chain { get; }
 
     internal TargetFrameworkSelection(string platform, string identity, IReadOnlyDictionary<string, string> assemblies,
         IReadOnlyDictionary<string, string> hashes, CryptoProvider crypto, string? tlsProvider = null,
-        string? windowsAppModel = null)
+        string? windowsAppModel = null, string? chainProvider = null)
     {
         WindowsAppModel = windowsAppModel;
         Tls = crypto.TlsRoute(platform, tlsProvider, windowsAppModel);
+        Chain = crypto.ChainRoute(platform, chainProvider, windowsAppModel, Tls);
         Crypto = crypto;
         Platform = platform;
         Identity = identity;
