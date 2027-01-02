@@ -1,0 +1,11 @@
+era-before-min:ArgumentOutOfRangeException:time
+era-at-min:1
+era-reiwa:5
+era-heisei:4
+era-taisho:2
+eras:5,4,3,2,1
+lunisolar-current-leap:6
+lunisolar-invalid:ArgumentOutOfRangeException:year
+lunisolar-eras:5,4,3
+gregorian-leap:366
+taiwan-current:2024-01-01
