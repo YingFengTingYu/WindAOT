@@ -378,22 +378,30 @@ def guest(args):
                 observed[name] = {"status": "unrun-or-pending"}
                 continue
             text = report.read_text(encoding="ascii")
+            lines = text.splitlines()
+
+            def records(field):
+                return [line for line in lines if line.startswith(field + "=")]
+
             if (any(sha(base / file) != digest for file, digest in images.items()) or
                     marker.read_text(encoding="ascii").strip() != row["image"] + " " + row["sha256"] or
-                    "image=" + row["image"] + "\n" not in text or
-                    single != ("affinity=one" in text)):
+                    records("image") != ["image=" + row["image"]] or
+                    records("affinity") != (["affinity=one"] if single else [])):
                 raise ValueError(f"Image or affinity mismatch for {name}")
-            system = text.splitlines()[0]
-            if not system.startswith("version=") or args.system and system != "version=" + SYSTEMS[args.system]:
+            system = lines[0]
+            if records("version") != [system] or args.system and system != "version=" + SYSTEMS[args.system]:
                 raise ValueError(f"Unexpected guest for {name}: {system}")
-            if system.startswith("version=6.2.") and "version-api=RtlGetVersion" not in text.splitlines():
+            if system.startswith("version=6.2.") and records("version-api") != ["version-api=RtlGetVersion"]:
                 raise ValueError("Ambiguous Windows 8 result. Rebuild Guest.cpp and repeat the run.")
-            cp = re.search(r"^ansi-code-page=([0-9]{1,5})$", text, re.M)
-            code_page = int(cp[1]) if cp else None
-            runs = re.findall(r"gc=(\d) exit=(\d+) ms=(\d+)", text)
+            pages = records("ansi-code-page")
+            if pages and (len(pages) != 1 or not re.fullmatch(r"ansi-code-page=[1-9]\d{0,4}", pages[0])):
+                raise ValueError(f"Invalid ANSI code page for {name}")
+            code_page = int(pages[0].split("=")[1]) if pages else None
+            runs = re.findall(r"^gc=(\d) exit=(\d+) ms=(\d+)$", text, re.M)
             codes = [int(code) for mode, code, ms in runs]
             status = "failed"
-            if ("error=" not in text and [mode for mode, code, ms in runs] == ["0", "1"] and
+            if ("error=" not in text and len(records("gc")) == 2 and
+                    [mode for mode, code, ms in runs] == ["0", "1"] and
                     all(base.with_suffix(f".{gc}.log").is_file() for gc in (0, 1))):
                 status = classify(name, system, codes, row["expected"], base)
                 if case in COMPARE and (row.get("control") != 0 or not all(

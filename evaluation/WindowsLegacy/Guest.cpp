@@ -56,6 +56,13 @@ static void cleanup(const Path& dir)
 
 static void run(const Path& dir, const Path& base, const Path& image, int mode, FILE* report)
 {
+    // This launcher is reused for both modes. Never run the second child
+    // with the first child's setting and label it as a different GC run.
+    if (!SetEnvironmentVariableW(L"DN2CPP_GC_INCREMENTAL", mode ? L"1" : L"0"))
+    {
+        fprintf(report, "gc=%d environment-error=%lu\n", mode, GetLastError());
+        return;
+    }
     const bool game = image == L"Flipside.exe";
     const bool play = game && exists(base + L".play");
     Path data = dir + (mode ? L"\\save1" : L"\\save0");
@@ -73,9 +80,14 @@ static void run(const Path& dir, const Path& base, const Path& image, int mode, 
     si.dwFlags = STARTF_USESTDHANDLES;
     si.hStdInput = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
                               &security, OPEN_EXISTING, 0, nullptr);
+    if (si.hStdInput == INVALID_HANDLE_VALUE)
+    {
+        fprintf(report, "stdin-error=%lu\n", GetLastError());
+        CloseHandle(output);
+        return;
+    }
     si.hStdError = si.hStdOutput = output;
     PROCESS_INFORMATION proc = {};
-    SetEnvironmentVariableW(L"DN2CPP_GC_INCREMENTAL", mode ? L"1" : L"0");
     Path exe = dir + L"\\" + image;
     Path args = L"\"" + exe + L"\"";
     if (image == L"Flipside.Checks.exe") args += L" replay";

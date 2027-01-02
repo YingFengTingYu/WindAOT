@@ -137,12 +137,21 @@ class GuestTests(unittest.TestCase):
                 "gc=0 exit=0 ms=2\ngc=1 exit=0 ms=3\n")
         for invalid in (full.replace("version-api=RtlGetVersion\n", ""),
                         full.replace("Probe.exe", "Other.exe"),
+                        full + "image=Other.exe\n",
+                        full + "version=" + run.SYSTEMS["win7"] + "\n",
+                        full + "version-api=GetVersionExW\n",
+                        full + "ansi-code-page=936\nansi-code-page=1252\n",
                         full.replace(run.SYSTEMS["win8"], run.SYSTEMS["win7"])):
             receipt.write_text(invalid, encoding="ascii")
             with self.assertRaises(ValueError):
                 run.guest(args)
-        receipt.write_text(full.replace("gc=1", "gc=0"), encoding="ascii")
-        self.assertNotEqual(run.guest(args), 0)
+        for invalid in (full.replace("gc=1", "gc=0"),
+                        full.replace("gc=1 exit=0 ms=3", "gc=1 environment-error=8"),
+                        full.replace("gc=1", "ignored-gc=1"),
+                        full + "gc=1 ",
+                        full.rstrip() + " incomplete"):
+            receipt.write_text(invalid, encoding="ascii")
+            self.assertNotEqual(run.guest(args), 0)
         receipt.write_text(full, encoding="ascii")
         self.assertEqual(run.guest(args), 0)
         self.assertEqual(run.load(self.root / "guest-job.json")["Probe"]["companions"],
