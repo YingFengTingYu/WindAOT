@@ -26,6 +26,7 @@ PAL = ("PASS Unicode normalization", "PASS priority processors=", "PASS threads 
        "PASS German Swedish Chinese Japanese dates collation timezone",
        "PASS Japanese calendar current era and transition",
        "PASS SHA-256 HMAC PBKDF2 HKDF", "PASS AES-GCM", "PASS ChaCha20-Poly1305", "PASS AES key wrap",
+       "PASS IPv4 UDP select and packet info",
        "PASS DNS RSA X509 trust SslStream HttpClient Tls12", "PASS Apple PAL")
 PAL_MBEDTLS = (*PAL[:-1], "PASS DNS RSA X509 trust SslStream HttpClient Tls13", PAL[-1])
 REPLAY = ("[REPLAY] driver=MetalGraphicsDriver", "[REPLAY] draw=title", "[REPLAY] draw=double",
@@ -184,6 +185,10 @@ def run(bundle, platform, rid, mode, work, test, udid):
             cpu = "PASS process CPU time unavailable" if udid else "PASS process CPU time"
             if cpu not in trace.splitlines():
                 raise RuntimeError(f"Missing process CPU check in {log}")
+            if not ("PASS IPv6 UDP select and packet info" in trace or "SKIP IPv6 unavailable" in trace):
+                raise RuntimeError(f"Missing IPv6 result in {log}")
+            if not ("PASS Unix domain socket bind stream and cleanup" in trace or "PASS Unix domain sockets unavailable" in trace):
+                raise RuntimeError(f"Missing Unix socket result in {log}")
     else:
         width = 4 if rid.endswith("-x86") else 8
         if not re.search(rf"Apple probe {re.escape(rid)} platform={platform} ptr={width} arch=\w+ gc={mode}", trace):

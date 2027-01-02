@@ -142,3 +142,20 @@ Mac Catalyst 的 `Process.TotalProcessorTime` 原先被替换成默认值，在�
 - [纪年测试](../evaluation/ApplePal/Eras.cs)检查 2019 年 4 月 30 日和 5 月 1 日的年号、年数、名称，以及当前纪年与目标日历最新纪年的等价性。macOS 和 Mac Catalyst arm64 独立程序匹配 CoreCLR，iOS 27.2 arm64 模拟器进程通过两种 GC。关闭 ILDiet 的 macOS arm64 应用和 tvOS 27.2 arm64 模拟器安装应用也通过两种 GC。
 - macOS arm64 的 CultureOrdering 和 CultureCalendars 输出与 CoreCLR 一致。主程序另查 Unicode 规范化、德语和瑞典语排序、中日文日期往返及本地时区换算。混合模式对 `NumericOrdering` 抛出平台不支持异常。系统数据版本会影响可用文化、显示名和历法，未穷举这些差异。
 - [不变模式](../evaluation/AndroidGlobalization)在 macOS arm64、iOS 模拟器 arm64 通过。两者的 PAL 导入表与最终镜像均无全球化符号。完整包的链接命令仍列出静态归档。另用没有全球化归档的精简 I/O 包，交叉链接 macOS 10.9 的 i386 和 x86_64 目标，后者在 Rosetta 下通过两种 GC。
+
+## Socket 和框架 HTTP
+
+[应用内网络检查](../evaluation/ApplePal/Sockets.cs)在回环地址上验证 UDP 的空集合轮询、就绪过滤、来源、消息负载、目的地址和接收接口。另在支持 Unix 域套接字时实际绑定、连接、收发、关闭写端和检查路径清理。使用相对路径避免模拟器容器路径超长，随后恢复工作目录。禁用该能力时验证端点构造被拒绝。
+
+| 环境 | IPv4 和 IPv6 UDP | Unix 域套接字 |
+| --- | --- | --- |
+| macOS、Mac Catalyst arm64 独立进程 | 两者通过 | 与 CoreCLR 相同，绑定、传输和清理通过 |
+| iOS 27.2 arm64 模拟器安装应用 | 两种 GC 均通过 | 目标 BCL 明确报告不可用，构造抛出平台不支持异常 |
+| watchOS 27.3、visionOS 27.3 arm64 模拟器安装应用 | 两种 GC 均通过 | 这两种模拟器上实际绑定、传输和清理通过。真机沙箱权限未验证 |
+
+macOS arm64 的下列原生程序均与 CoreCLR 输出逐行相同。
+
+- [UnixSockets](../evaluation/UnixSockets) 和 [SocketEvents](../evaluation/SocketEvents) 包括本机 DNS 同步与异步解析、管道取消和重连、TCP、文件发送、UDP 包信息、Unix 域套接字、异步接受取消、事件参数复用及 EOF。
+- [HttpLoopback](../evaluation/HttpLoopback) 通过单个连接验证重定向、响应头、二进制 POST、复用和取消。[HttpCallback](../evaluation/HttpCallback) 与 [UnixHttpCallback](../evaluation/UnixHttpCallback) 覆盖流回调、分块、尾部字段、取消、异常和 Unix 域 HTTP。
+
+测试不依赖外网。未验证局域网访问授权、蜂窝网络、组播、网络切换、后台挂起或代理。iOS 和 tvOS 的目标 BCL 主动禁用 Unix 域套接字，不能以模拟器底层是否能创建描述符判断可用性。
