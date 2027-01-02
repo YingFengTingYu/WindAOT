@@ -1,0 +1,15 @@
+System.Byte[]:02000000:False:1
+token:InvalidOperationException
+System.Int32[,]:02000000:False:2
+token:InvalidOperationException
+System.Char[*]:02000000:False:1
+token:InvalidOperationException
+System.Type[,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,]:02000000:False:32
+token:InvalidOperationException
+rank32-known:2
+rank32-static:2
+rank43-known:TypeLoadException
+rank43-missing:null
+rank43-throw:TypeLoadException
+rank33-jagged:TypeLoadException
+rank32-jagged:System.Type[,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,][]

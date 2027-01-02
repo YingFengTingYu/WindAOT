@@ -1,0 +1,8 @@
+--- /workspace/scratch/b2aa4140656f/bcl-matrix/array-rank-token-candidate/reference.txt	2027-01-02 05:00:15.797852672 -0800
++++ /workspace/scratch/b2aa4140656f/bcl-matrix/array-rank-token-candidate/native.txt	2027-01-02 05:01:44.954514517 -0800
+@@ -12,4 +12,4 @@
+ rank43-missing:null
+ rank43-throw:TypeLoadException
+ rank33-jagged:TypeLoadException
+-rank32-jagged:System.Type[,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,][]
++rank32-jagged:null
