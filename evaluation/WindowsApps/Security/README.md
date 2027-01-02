@@ -87,6 +87,22 @@ py -3 -B evaluation/WindowsApps/Security/check.py "$root/store" --kits $storeKit
 
 使用正式应用入口时，8.x 传 `legacy` 或 `legacy-disabled`，不带 `-proof`。
 
+## Windows 打包应用的 ALPN
+
+显式选用 Mbed TLS 时可以给控制脚本加 `--alpn`。正式包入口用 `portable-alpn`（UWP）或 `legacy-alpn`（8.x 便携密码库）。TLS 1.2、1.3 各验证三种情形。双方重叠时按服务端优先级选择 `h2`，服务端未设置列表时两端返回默认协议，双方没有交集时两端都必须报告认证失败。前两项还要求成功收发 33,001 字节并正常关闭。传入内嵌 NUL 的协议名在写入前被拒绝。另有[独立服务端的 TCP 对照](../Network/TlsTcp/README.md)。
+
+[14 个包和 6 项桌面对照](alpn.json)分别记录所用的运行时实现、裁剪、二进制摘要和导入统计。两种 PC 架构都覆盖 UWP 与两代 Store。Store 8.1 在控制台没有输出时也须返回 `100 + 101`，该模式只用于桌面对照。ARM32 的独立包内记录见[来宾结果](../ArmLab/README.md)。
+
+| 目标 | x86 / x64 / ARM32 / ARM64 的导入数 | 桌面对照 |
+| --- | --- | --- |
+| UWP | 305 / 310 / 305 / 309 | x86、x64 各 84 项 |
+| Store 8.0 | 229 / 231 / 222 / 无 | x86、x64 各 101 项 |
+| Store 8.1 | 224 / 227 / 221 / 无 | x86、x64 各 101 项 |
+| Phone 8.0 Native | 228 / 无 / 221 / 无 | 仅交叉编译 |
+| Phone 8.1 WinRT | 221 / 无 / 218 / 无 | 仅交叉编译 |
+
+公共流的回归使用相同 [Probe](../../PortableTLS/Managed/Probe/Streams.cs) 和 [check_wire.py](../../PortableTLS/Managed/check_wire.py)。Win32 x86（关闭 ILDiet）及 x64 的显式 Mbed TLS 各通过链 27 项、流策略 27 项、密钥 4 项及进程间互操作 112/112。Win32 x64 默认后端通过链 18 项和 96/96。Linux x64（WSL Ubuntu、GCC 15.2、便携密码库和 Mbed TLS）通过相同的 27、27、4 项和 `--pair native-native` 的 40/40，没有在 Linux 运行 CoreCLR 对照。这些便携分支仍拒绝非空 ALPN 列表。
+
 ## 官方 ReadyToRun 实现包
 
 2027-01-02 另用锁定的 Microsoft.NETCore.App.Runtime.win-* 11.0.1 复测。复现时省略上面的 `--runtime-pack $pack`。[九份静态记录和六份桌面对照](readytorun.json)使用官方包的托管程序集集合摘要。UWP x86 和 Store 8.1 x86 关闭 ILDiet，其余保持默认。

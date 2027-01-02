@@ -27,6 +27,8 @@ public sealed partial class StreamPal
     private string _host = "";
     private SslProtocols _protocol;
     private TlsCipherSuite _cipher;
+    private bool _hasAlpn;
+    private SslApplicationProtocol _alpn;
     private X509Certificate2? _peer, _identity;
 
     public StreamPal(SslStream owner, Stream inner, RemoteCertificateValidationCallback? validation,
@@ -46,7 +48,7 @@ public sealed partial class StreamPal
     public SslProtocols SslProtocol { get { RequireReady(); return _protocol; } }
     public SslProtocols GetSslProtocolInternal() => _protocol;
     public TlsCipherSuite NegotiatedCipherSuite { get { RequireReady(); return _cipher; } }
-    public SslApplicationProtocol NegotiatedApplicationProtocol { get { RequireReady(); return default; } }
+    public SslApplicationProtocol NegotiatedApplicationProtocol { get { RequireReady(); return _alpn; } }
     public X509Certificate? LocalCertificate { get { RequireReady(); return _identity; } }
     public X509Certificate? RemoteCertificate
     {
@@ -111,19 +113,19 @@ public sealed partial class StreamPal
     };
 
     private static void Common(bool renegotiate, bool resume, EncryptionPolicy encryption, X509RevocationMode revocation,
-        bool hasAlpn, bool hasCipherPolicy, bool allowPss, bool allowPkcs1)
+        bool hasCipherPolicy, bool allowPss, bool allowPkcs1)
     {
         if (revocation != X509RevocationMode.NoCheck) throw Unsupported("revocation checks");
         if (encryption != EncryptionPolicy.RequireEncryption) throw Unsupported("optional encryption");
         if (renegotiate || resume) throw Unsupported("renegotiation or session resumption. Disable both explicitly");
-        if (hasAlpn || hasCipherPolicy || !allowPss || !allowPkcs1)
-            throw Unsupported("ALPN, cipher suite or signature algorithm policies");
+        if (hasCipherPolicy || !allowPss || !allowPkcs1)
+            throw Unsupported("cipher suite or signature algorithm policies");
     }
 
     private void StartClient(SslClientAuthenticationOptions options)
     {
         Common(options.AllowRenegotiation, options.AllowTlsResume, options.EncryptionPolicy,
-            options.CertificateRevocationCheckMode, options.ApplicationProtocols?.Count > 0,
+            options.CertificateRevocationCheckMode,
             options.CipherSuitesPolicy != null, options.AllowRsaPssPadding, options.AllowRsaPkcs1Padding);
         if (options.RemoteCertificateValidationCallback != null || options.LocalCertificateSelectionCallback != null ||
             options.ClientCertificateContext != null || options.ClientCertificates?.Count > 0)
@@ -137,7 +139,7 @@ public sealed partial class StreamPal
         foreach (char ch in host)
             if (ch > 127 || ch == 0) throw Unsupported("non-ASCII DNS identity");
         _host = host;
-        Create(Versions(options.EnabledSslProtocols));
+        Create(Versions(options.EnabledSslProtocols), options.ApplicationProtocols);
         foreach (X509Certificate2 root in policy!.CustomTrustStore) Certificate(2, root);
         Start(Encoding.ASCII.GetBytes(host));
     }
@@ -145,7 +147,7 @@ public sealed partial class StreamPal
     private void StartServer(SslServerAuthenticationOptions options)
     {
         Common(options.AllowRenegotiation, options.AllowTlsResume, options.EncryptionPolicy,
-            options.CertificateRevocationCheckMode, options.ApplicationProtocols?.Count > 0,
+            options.CertificateRevocationCheckMode,
             options.CipherSuitesPolicy != null, options.AllowRsaPssPadding, options.AllowRsaPkcs1Padding);
         if (options.ClientCertificateRequired || options.RemoteCertificateValidationCallback != null ||
             options.ServerCertificateSelectionCallback != null || options.CertificateChainPolicy != null)
@@ -153,7 +155,7 @@ public sealed partial class StreamPal
         if (options.ServerCertificateContext != null || options.ServerCertificate is not X509Certificate2 identity)
             throw Unsupported("server certificate contexts or missing X509Certificate2 identity");
         _identity = identity;
-        Create(Versions(options.EnabledSslProtocols));
+        Create(Versions(options.EnabledSslProtocols), options.ApplicationProtocols);
         Certificate(0, identity);
         using AsymmetricAlgorithm? key = (AsymmetricAlgorithm?)identity.GetRSAPrivateKey() ?? identity.GetECDsaPrivateKey();
         if (key == null) throw Unsupported("missing or unsupported server private key");
@@ -165,10 +167,34 @@ public sealed partial class StreamPal
         finally { CryptographicOperations.ZeroMemory(encoded); }
     }
 
-    private void Create(int versions)
+    private unsafe void Create(int versions, List<SslApplicationProtocol>? protocols)
     {
         _native = Native.wa_tls_create(_server ? 1 : 0, versions);
         if (_native == 0) throw new AuthenticationException("Cannot allocate a TLS session.");
+        if (protocols is not { Count: > 0 }) return;
+        int size = 0;
+        foreach (var item in protocols)
+        {
+            int n = item.Protocol.Length;
+            if (n is < 1 or > 255 || size + 1 + n > 65533) throw Unsupported("invalid ALPN lengths");
+            size += 1 + n;
+        }
+        byte[] encoded = new byte[size];
+        int offset = 0;
+        foreach (var item in protocols)
+        {
+            var bytes = item.Protocol.Span;
+            encoded[offset++] = checked((byte)bytes.Length);
+            bytes.CopyTo(encoded.AsSpan(offset));
+            offset += bytes.Length;
+        }
+        fixed (byte* p = encoded)
+        {
+            int status = Native.wa_tls_set_alpn(_native, p, size);
+            if (status == Native.Unsupported) throw Unsupported("ALPN on this target or protocol names containing NUL");
+            CheckSetup(status);
+        }
+        _hasAlpn = true;
     }
     private unsafe void Certificate(int role, X509Certificate2 cert)
     {
@@ -196,6 +222,14 @@ public sealed partial class StreamPal
         int id = Native.wa_tls_cipher(_native);
         if (id <= 0 || id > ushort.MaxValue) throw new AuthenticationException("Missing negotiated TLS cipher suite.");
         _cipher = (TlsCipherSuite)id;
+        if (_hasAlpn)
+        {
+            byte[] selected = new byte[255];
+            int length;
+            fixed (byte* p = selected) length = Native.wa_tls_get_alpn(_native, p, selected.Length);
+            if (length < 0 || length > selected.Length) throw new AuthenticationException("Invalid ALPN result.");
+            if (length > 0) _alpn = new SslApplicationProtocol(selected[..length]);
+        }
         if (_server)
         {
             byte[] name = new byte[253];

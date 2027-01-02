@@ -37,6 +37,9 @@ WA_SECURITY int32_t wa_chain_der(void*, int32_t index, uint8_t* output, int32_t 
 WA_SECURITY void* wa_tls_create(int32_t server, int32_t versions);
 WA_SECURITY void wa_tls_destroy(void*);
 WA_SECURITY int32_t wa_tls_certificate(void*, int32_t kind, const uint8_t* der, int32_t length);
+// Length-prefixed opaque names, without the outer two-byte TLS list size.
+WA_SECURITY int32_t wa_tls_set_alpn(void*, const uint8_t* protocols, int32_t length);
+WA_SECURITY int32_t wa_tls_get_alpn(void*, uint8_t* protocol, int32_t capacity);
 WA_SECURITY int32_t wa_tls_start(void*, const uint8_t* dns_or_key, int32_t length);
 WA_SECURITY int32_t wa_tls_feed(void*, const uint8_t* data, int32_t length);
 WA_SECURITY int32_t wa_tls_drain(void*, uint8_t* data, int32_t capacity);

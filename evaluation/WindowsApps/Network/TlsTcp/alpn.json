@@ -1,0 +1,113 @@
+[
+  {
+    "model": "uwp",
+    "arch": "x64",
+    "sdk": "10.0.26100.0",
+    "toolset": "v145",
+    "compiler": "d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee",
+    "minimum": "10.0.10240.0",
+    "device": null,
+    "family": "Windows.Universal",
+    "frontend": "cl 19.52.37032",
+    "runtime": {
+      "rid": "win-x64",
+      "origin": "official",
+      "version": "11.0.1",
+      "managedSha256": "ca23f9dd665d43068c342abff00efadb0a2e7add4c1b1fd297df031a110f66c3",
+      "coreLibSha256": "7A814FEC49FEBC8AB284BFEBC59C4CC4BD0CDDA9786099012937B86944A99D44"
+    },
+    "inputSha256": "6EB03057B7EECA78CB09E579316F0C721ECA2E3FED6505E37E95B13B133AFBA7",
+    "winmd": "e4e3552b1032d22276d1b3b029b61c9f10a7d03217e68d8e391d842d391145d5",
+    "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "importLibrariesSha256": "335a1999b37cd0f71fb20009fea0b5ce5f8a3ebbbbff0f8fd8a35c663e5bfbed",
+    "linker": "5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276",
+    "crt": "8c1dc103f983c51efb5b74015413f15a62d1878242f148ab9ccee8672635f5e5",
+    "vclibsSha256": "9c17b521f9d690a1f504da5108ed6eec5669eb3a8fd1331eef43e40d84e74283",
+    "apiList": "SupportedAPIs-x64.xml",
+    "apiListSha256": "5da1ef2248af5b0adfbf44d30e6f3629a60b665fb6c4e0a3ea0aedc779c1c376",
+    "manifestSha256": "be73b537c3e646a480d03ca6498e4bdac9414937aa24524e249baf917473169c",
+    "ordinalNames": {
+      "ws2_32.dll": {
+        "#10": "ioctlsocket",
+        "#115": "WSAStartup",
+        "#116": "WSACleanup",
+        "#16": "recv",
+        "#18": "select",
+        "#19": "send",
+        "#2": "bind",
+        "#21": "setsockopt",
+        "#22": "shutdown",
+        "#3": "closesocket",
+        "#5": "getpeername",
+        "#6": "getsockname",
+        "#7": "getsockopt"
+      }
+    },
+    "machine": "0x8664",
+    "subsystem": "10.0",
+    "dllCharacteristics": "0x9160",
+    "importsSha256": "6ca32e17ab47171f1d8e50723adad6a4bf522c5e1cbef32a0d2a9674d0d5d7b5",
+    "imports": 292,
+    "exeSha256": "bc7baf7941fc0be3eef2110804f6781246fee69d15345fad1179aabe6b2e2b79",
+    "packageSha256": "3b7c2ccc3fb6a47d2faf022c48c564b4d44a8d47bccc89990f3b8d72e342a9c3",
+    "activation": null,
+    "unpackagedControl": {
+      "versions": [
+        "TLSv1.2",
+        "TLSv1.3"
+      ],
+      "sni": "server.example.test",
+      "alpn": "wind-echo/1",
+      "bytesPerDirection": 33001,
+      "closeNotify": true,
+      "exitCode": 73
+    }
+  },
+  {
+    "model": "store",
+    "arch": "x64",
+    "sdk": "8.0",
+    "toolset": "v110",
+    "compiler": "03e9199b6f87683a3c479c2d629bca4bc33e380bc7194e4fcce56fe8163ad275",
+    "minimum": "6.2",
+    "device": null,
+    "family": null,
+    "frontend": "clang-cl 18.1.8",
+    "runtime": {
+      "rid": "win-x64",
+      "origin": "source",
+      "version": "11.0.1-windaot.coreclr.win-x64",
+      "manifestSha256": "C823D8D75B718A4C065C00A67DA9D9A08BE16CE194ED9ABDE26A16518C6BC4F8",
+      "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "inputSha256": "6EB03057B7EECA78CB09E579316F0C721ECA2E3FED6505E37E95B13B133AFBA7",
+    "winmd": "c8dd65c2bbaec992d7ca0a8ca8ce9743dd4621f152594c60f606a7034de63087",
+    "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "importLibrariesSha256": "90c446459dc5568ad20f64c10e7d4ef2ba3bfacb97deb00af13f30bc462c8839",
+    "linker": "efcb69f06b0851121ac1dbc12d08af5a7e20861d4a554b8b5e967ee4213265a3",
+    "crt": "7d1825427315cfe2eab8653be539922eae1073214e212170ac50dd4f836a43ea",
+    "vclibsSha256": "0f518ac2749e5c0f807743fea690fae5e5bcab97c007accabcc94ce366721675",
+    "apiList": "SupportedAPIsXML-6.2.0.xml",
+    "apiListSha256": "0a0a2430db72c4a5a7f64ed16c72ae891fa1feee5765a4fd848aa6ba55c20e69",
+    "manifestSha256": "0f2776a58d4dfee3bdf0435379e01ed9ce1bd69c129f02e0c78c4d7ce8c30c7a",
+    "machine": "0x8664",
+    "subsystem": "6.2",
+    "dllCharacteristics": "0x9160",
+    "importsSha256": "88cddd3d5b10f2988072c25d84768af92bd7a3f304d3fcb766249ae2f11cbd5f",
+    "imports": 223,
+    "exeSha256": "ac51c068c121936c311466616cf1628ff7aba3214cb1d9ce3ce8ac3a73d5702b",
+    "packageSha256": "adc4a58abe986509a8a563a0b0e21198fa78d0b505b9e6f681bb50b21d0f4f8c",
+    "activation": null,
+    "unpackagedControl": {
+      "versions": [
+        "TLSv1.2",
+        "TLSv1.3"
+      ],
+      "sni": "server.example.test",
+      "alpn": "wind-echo/1",
+      "bytesPerDirection": 33001,
+      "closeNotify": true,
+      "exitCode": 73
+    }
+  }
+]

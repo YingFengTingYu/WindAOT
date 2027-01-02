@@ -56,6 +56,12 @@ struct Session {
     mbedtls_ctr_drbg_context rng;
     mbedtls_pk_context key;
     std::string hostname;
+#if defined(DN2CPP_WINDOWS_APP) && defined(MBEDTLS_SSL_ALPN)
+    // Mbed TLS borrows the pointer array and its strings for the lifetime
+    // of the configuration. Neither allocation changes after setup.
+    std::vector<char> protocol_bytes;
+    std::vector<const char*> protocols;
+#endif
     std::vector<uint8_t> incoming, outgoing;
     size_t consumed;
 
@@ -137,6 +143,12 @@ struct Session {
             MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT);
         if (rc) return fail(rc);
         mbedtls_ssl_conf_rng(&config, mbedtls_ctr_drbg_random, &rng);
+#if defined(DN2CPP_WINDOWS_APP) && defined(MBEDTLS_SSL_ALPN)
+        if (!protocols.empty()) {
+            rc = mbedtls_ssl_conf_alpn_protocols(&config, protocols.data());
+            if (rc) return fail(rc);
+        }
+#endif
         mbedtls_ssl_conf_ciphersuites(&config, suites);
         mbedtls_ssl_conf_min_tls_version(&config, versions == 2 ? MBEDTLS_SSL_VERSION_TLS1_3 : MBEDTLS_SSL_VERSION_TLS1_2);
         mbedtls_ssl_conf_max_tls_version(&config, versions == 1 ? MBEDTLS_SSL_VERSION_TLS1_2 : MBEDTLS_SSL_VERSION_TLS1_3);
@@ -232,6 +244,46 @@ int32_t wa_tls_certificate(void* handle, int32_t kind, const uint8_t* der, int32
         return s->fail(WA_INVALID, WA_INVALID);
     int32_t rc = s->certs.add(der, length);
     return rc == WA_SUCCESS ? rc : s->fail(rc, rc);
+}
+int32_t wa_tls_set_alpn(void* handle, const uint8_t* input, int32_t length) {
+    auto* s = static_cast<Session*>(handle);
+    if (!s || s->phase != Session::Fresh || !input || length < 2 || length > 65533) return WA_INVALID;
+#if defined(DN2CPP_WINDOWS_APP) && defined(MBEDTLS_SSL_ALPN)
+    if (!s->protocols.empty()) return WA_INVALID;
+    try {
+        // Replace each length byte by a trailing NUL in our own copy.
+        // Reject embedded NULs instead of silently shortening a protocol.
+        s->protocol_bytes.resize(static_cast<size_t>(length));
+        for (int32_t i = 0; i < length;) {
+            int32_t n = input[i++];
+            if (!n || n > length - i) return s->fail(WA_INVALID, WA_INVALID);
+            if (std::memchr(input + i, 0, n)) return s->fail(WA_UNSUPPORTED, WA_UNSUPPORTED);
+            char* name = s->protocol_bytes.data() + i - 1;
+            std::memcpy(name, input + i, n);
+            name[n] = 0;
+            s->protocols.push_back(name);
+            i += n;
+        }
+        s->protocols.push_back(nullptr);
+        return WA_SUCCESS;
+    } catch (...) { return s->fail(MBEDTLS_ERR_SSL_ALLOC_FAILED); }
+#else
+    return WA_UNSUPPORTED;
+#endif
+}
+int32_t wa_tls_get_alpn(void* handle, uint8_t* output, int32_t capacity) {
+    auto* s = static_cast<Session*>(handle);
+    if (!s || s->phase != Session::Ready || !output || capacity < 0) return WA_INVALID;
+#if defined(DN2CPP_WINDOWS_APP) && defined(MBEDTLS_SSL_ALPN)
+    const char* selected = mbedtls_ssl_get_alpn_protocol(&s->ssl);
+    if (!selected) return 0;
+    const size_t size = std::strlen(selected);
+    if (!size || size > 255 || size > static_cast<size_t>(capacity)) return WA_INVALID;
+    std::memcpy(output, selected, size);
+    return static_cast<int32_t>(size);
+#else
+    return WA_UNSUPPORTED;
+#endif
 }
 int32_t wa_tls_start(void* handle, const uint8_t* arg, int32_t n) {
     auto* s = static_cast<Session*>(handle);

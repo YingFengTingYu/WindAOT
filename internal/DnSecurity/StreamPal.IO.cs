@@ -180,6 +180,8 @@ internal static unsafe partial class Native
     [DllImport(Pal, CallingConvention = CallingConvention.Cdecl)] internal static extern nint wa_tls_create(int server, int versions);
     [DllImport(Pal, CallingConvention = CallingConvention.Cdecl)] internal static extern void wa_tls_destroy(nint session);
     [DllImport(Pal, CallingConvention = CallingConvention.Cdecl)] internal static extern int wa_tls_certificate(nint s, int kind, byte* der, int length);
+    [DllImport(Pal, CallingConvention = CallingConvention.Cdecl)] internal static extern int wa_tls_set_alpn(nint s, byte* protocols, int length);
+    [DllImport(Pal, CallingConvention = CallingConvention.Cdecl)] internal static extern int wa_tls_get_alpn(nint s, byte* protocol, int capacity);
     [DllImport(Pal, CallingConvention = CallingConvention.Cdecl)] internal static extern int wa_tls_start(nint s, byte* dnsOrKey, int length);
     [DllImport(Pal, CallingConvention = CallingConvention.Cdecl)] internal static extern int wa_tls_feed(nint s, byte* input, int length);
     [DllImport(Pal, CallingConvention = CallingConvention.Cdecl)] internal static extern int wa_tls_drain(nint s, byte* output, int capacity);

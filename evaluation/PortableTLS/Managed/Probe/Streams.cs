@@ -21,7 +21,7 @@ internal static partial class Program
         CertificateRevocationCheckMode = X509RevocationMode.NoCheck
     };
 
-    private static void StreamPolicy(bool disabled)
+    private static void StreamPolicy(bool disabled, bool packaged = false)
     {
         if (!_strict && !disabled) throw new ArgumentException("Expected an opt-in or disabled target.");
         using var root = Read("root");
@@ -51,7 +51,10 @@ internal static partial class Program
             throw new InvalidOperationException("callback invoked"));
         Reject("resumption", o => o.AllowTlsResume = true);
         Reject("renegotiation", o => o.AllowRenegotiation = true);
-        Reject("ALPN", o => o.ApplicationProtocols = [SslApplicationProtocol.Http2]);
+        if (packaged)
+            Reject("embedded NUL in ALPN", o => o.ApplicationProtocols = [new SslApplicationProtocol(new byte[] { 104, 0, 50 })]);
+        else
+            Reject("ALPN", o => o.ApplicationProtocols = [SslApplicationProtocol.Http2]);
         Reject("IP identity", o => o.TargetHost = "127.0.0.1");
         Reject("no target host", o => o.TargetHost = "");
         using (var server = new SslStream(transport, true))

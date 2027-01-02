@@ -14,7 +14,7 @@ from evidence import image_record, load
 from windows_tools import require
 
 
-def inspect(folder):
+def inspect(folder, alpn=False):
     project = load(folder / 'windaot.json')
     require(project['app'] == 'AppSecurity', 'Wrong probe')
     row = image_record(folder, False)
@@ -33,6 +33,9 @@ def inspect(folder):
     header = (folder / 'generated/generated.h').read_bytes()
     for name, selected in ((b'wa_chain_verify', chain), (b'wa_tls_start', tls)):
         require((b'dn2cpp_pinvoke_' + name + b'_' in header) == (selected == 'mbedtls'), 'Wrong managed route')
+    if alpn:
+        require(tls == 'mbedtls' and all(b'dn2cpp_pinvoke_wa_tls_' + verb + b'_alpn_' in header
+                                        for verb in (b'set', b'get')), 'Missing application protocol negotiation')
     imports = receipt['image']['imports']
     symbols = {name for names in imports.values() for name in names}
     require(not {'sspicli.dll', 'secur32.dll', 'schannel.dll'} & imports.keys(), 'Desktop SSPI')
@@ -76,6 +79,9 @@ def control(folder, row, args):
     if store:
         mode = 'legacy' if mode == 'portable' else 'legacy-' + mode
     expected = {'framework': 18, 'mbedtls': 27, 'disabled': 1}[chain] + (47 if enabled else 3) + (17 if store else 0)
+    if enabled and args.alpn:
+        mode += '-alpn'
+        expected += 10
     exit_code = 100 + expected if store else 0
     cmd = [sys.executable, '-B', APPS / 'console_host.py', folder, '--argument', mode + ('-proof' if store else '')]
     if store:
@@ -94,10 +100,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('exports', nargs='+', type=Path)
     parser.add_argument('--controls', action='store_true', help='Run trusted x86/x64 PC objects on this host')
+    parser.add_argument('--alpn', action='store_true', help='Include ALPN selection and rejection in TLS controls')
     parser.add_argument('--kits', type=Path)
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
-    records = [inspect(folder) for folder in args.exports]
+    records = [inspect(folder, args.alpn) for folder in args.exports]
     if args.controls:
         for folder, row in zip(args.exports, records):
             if row['model'] in ('uwp', 'store') and row['arch'] in ('x86', 'x64'):

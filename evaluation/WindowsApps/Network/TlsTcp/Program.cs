@@ -28,6 +28,7 @@ foreach (bool useAsync in new[] { false, true })
     var options = new SslClientAuthenticationOptions
     {
         TargetHost = "server.example.test",
+        ApplicationProtocols = [new SslApplicationProtocol("unselected"), new SslApplicationProtocol("wind-echo/1")],
         CertificateChainPolicy = policy,
         EnabledSslProtocols = useAsync ? SslProtocols.Tls13 : SslProtocols.Tls12,
         AllowRenegotiation = false,
@@ -38,6 +39,8 @@ foreach (bool useAsync in new[] { false, true })
     else tls.AuthenticateAsClient(options);
     if (!tls.IsAuthenticated || !tls.IsEncrypted || tls.SslProtocol != options.EnabledSslProtocols)
         throw new Exception("Missing authenticated TLS session.");
+    if (tls.NegotiatedApplicationProtocol != new SslApplicationProtocol("wind-echo/1"))
+        throw new Exception("Missing negotiated echo protocol.");
     byte[] data = new byte[33001], echo = new byte[data.Length];
     for (int i = 0; i < data.Length; ++i) data[i] = (byte)(53 * i + 31);
     if (useAsync) await tls.WriteAsync(data.AsMemory(), token);

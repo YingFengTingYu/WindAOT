@@ -26,6 +26,9 @@ internal static partial class Program
 {
     internal static int RunPackage(string mode)
     {
+        bool alpn = mode.EndsWith("-alpn", StringComparison.Ordinal);
+        string label = mode;
+        if (alpn) mode = mode[..^5];
         if (mode is not ("stock" or "portable" or "disabled" or "legacy" or "legacy-disabled" or "reference"
             or "chain" or "legacy-chain" or "mixed" or "stream" or "legacy-stream"))
             throw new ArgumentException(mode);
@@ -37,7 +40,8 @@ internal static partial class Program
         // Deliberately run the system/disabled chain assertions above and the
         // strict Mbed TLS peer policy below in the same image.
         if (mode is "mixed" or "stream" or "legacy-stream") _strict = true;
-        if (_strict || disabled) StreamPolicy(disabled);
+        if (alpn && (!_strict || disabled)) throw new ArgumentException(label);
+        if (_strict || disabled) StreamPolicy(disabled, packaged: true);
         if (!disabled)
         {
             if (_strict) Keys();
@@ -49,9 +53,15 @@ internal static partial class Program
                 Exchange(protocol, "rsa", false, "root");
                 Exchange(protocol, "rsa", false, "expired");
                 Exchange(protocol, "rsa", true, "eku");
+                if (alpn)
+                {
+                    Exchange(protocol, "rsa", false, "alpn");
+                    Exchange(protocol, "ec", true, "unselected");
+                    Exchange(protocol, "rsa", true, "disjoint");
+                }
             }
         }
-        Console.WriteLine($"PASS {mode} {_checks} security checks");
+        Console.WriteLine($"PASS {label} {_checks} security checks");
         return _checks;
     }
 
@@ -71,6 +81,10 @@ internal static partial class Program
         using var server = new SslStream(new Endpoint(up, down));
         var options = Client(root, protocol);
         if (scenario == "name") options.TargetHost = "wrong.example.test";
+        bool success = scenario is "valid" or "alpn" or "unselected";
+        if (scenario is "alpn" or "unselected" or "disjoint")
+            options.ApplicationProtocols = [SslApplicationProtocol.Http11, SslApplicationProtocol.Http2];
+        var selected = scenario == "alpn" ? SslApplicationProtocol.Http2 : default;
         string label = $"{protocol} {key} {(asyncIO ? "async" : "sync")} {scenario}";
         byte[] payload = new byte[33001];
         for (int i = 0; i < payload.Length; i++) payload[i] = unchecked((byte)(i * 53 + 31));
@@ -80,10 +94,13 @@ internal static partial class Program
             try
             {
                 var config = Server(identity, protocol);
+                if (scenario == "alpn") config.ApplicationProtocols = [SslApplicationProtocol.Http2, SslApplicationProtocol.Http11];
+                if (scenario == "disjoint") config.ApplicationProtocols = [new SslApplicationProtocol("wind-test")];
                 if (asyncIO) server.AuthenticateAsServerAsync(config).GetAwaiter().GetResult();
                 else server.AuthenticateAsServer(config);
-                if (scenario != "valid") return;
+                if (!success) return;
                 if (!server.IsAuthenticated || !server.IsServer || server.SslProtocol != protocol ||
+                    server.NegotiatedApplicationProtocol != selected ||
                     server.TargetHostName != Host) throw new InvalidOperationException("Server " + label);
                 Receive(server);
                 Send(server);
@@ -100,12 +117,12 @@ internal static partial class Program
                 if (asyncIO) client.AuthenticateAsClientAsync(options).GetAwaiter().GetResult();
                 else client.AuthenticateAsClient(options);
             }
-            catch (AuthenticationException e) when (scenario != "valid")
+            catch (AuthenticationException e) when (!success)
             {
                 // A server can reject its own client-only identity before it
                 // presents the certificate. For the remaining cases require
                 // the specific client-side X.509 verification failure.
-                if (_strict && scenario != "eku")
+                if (_strict && scenario is not ("eku" or "disjoint"))
                 {
                     const string marker = "certificate flags ";
                     int i = e.Message.IndexOf(marker, StringComparison.Ordinal);
@@ -118,10 +135,11 @@ internal static partial class Program
                 Check(!client.IsAuthenticated && !client.CanWrite, "rejected " + label + " " + e.Message);
                 return;
             }
-            if (scenario != "valid") throw new InvalidOperationException("Accepted " + label);
+            if (!success) throw new InvalidOperationException("Accepted " + label);
             using var peer = client.RemoteCertificate;
             Check(client.IsAuthenticated && client.IsEncrypted && client.IsSigned && !client.IsServer &&
                   client.SslProtocol == protocol && (int)client.NegotiatedCipherSuite > 0 &&
+                  client.NegotiatedApplicationProtocol == selected &&
                   peer != null && peer.GetRawCertData().AsSpan().SequenceEqual(leaf.RawData), label);
             Send(client);
             Receive(client);
@@ -131,7 +149,9 @@ internal static partial class Program
         {
             up.Dispose();
             if (!worker.Join(30000)) throw new TimeoutException("TLS server " + label);
-            if (serverFailure != null && (scenario == "valid" || serverFailure is not (AuthenticationException or IOException)))
+            if (scenario == "disjoint" && serverFailure is not AuthenticationException)
+                throw new InvalidOperationException("Missing server ALPN rejection", serverFailure);
+            if (serverFailure != null && (success || serverFailure is not (AuthenticationException or IOException)))
                 throw new InvalidOperationException("Server " + label, serverFailure);
         }
 
