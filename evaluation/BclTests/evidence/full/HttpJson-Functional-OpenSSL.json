@@ -1,0 +1,44 @@
+{
+  "project": "src/libraries/System.Net.Http.Json/tests/FunctionalTests/System.Net.Http.Json.Functional.Tests.csproj",
+  "assembly": "System.Net.Http.Json.Functional.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "input_sha256": "99924dfa6e4f4296d73413614d1c0b6fcb2358ba1247581df8c4f550c5ed9ffa",
+  "input_path": "official-runtime/artifacts/bin/System.Net.Http.Json.Functional.Tests/Release/net11.0/publish/System.Net.Http.Json.Functional.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "537e333a440cc580332cd4bb883540dce58460b15b23de30555faa0d39463e32",
+  "method_multiplicity_status_match": true,
+  "state": "native_match",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_changes": "8251ca5f47d2433ba1ca528364eccd5621bd6811",
+  "scope": "All 90 original functional cases pass using explicit OpenSSL PAL; exact case name, method multiplicity and status match CoreCLR. Prior native 80/90 resolved. Default crypto selection remains separate.",
+  "native_provider": "openssl",
+  "native_pal_sha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+  "counts": {
+    "reference": {
+      "total": 90,
+      "passed": 90,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 90,
+      "passed": 90,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "f37598eb22fe7334523b789680f4aeae45d58a9f72c78581fd02c739cbaa1762",
+      "gzip_sha256": "f188c7486e3daf4bf91f217a0cdd1f9fd5657a6a711a660fad4c3fc8a3caaa95"
+    },
+    "native": {
+      "sha256": "797654855aa07fdf3753bda2cd98c76efd7e5fa09f3ebf1ffb2c6a7d13a76e63",
+      "gzip_sha256": "43a0fd64310d0474ecfcfc7317b1564dbad0de1821eb09c0356e10df6c34120e"
+    }
+  },
+  "case_names_status_match": true
+}
