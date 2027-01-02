@@ -3408,7 +3408,7 @@ internal sealed partial class MethodCompiler
                 // Log2 raises the ArgumentOutOfRangeException .NET pins for a
                 // negative input (zero stays the no-throw 0). Float Log2 resolves
                 // to std::log2.
-                case "Log2" or "PopCount" or "LeadingZeroCount" or "TrailingZeroCount" when !isFloat:
+                case "Log2" or "Log10" or "PopCount" or "LeadingZeroCount" or "TrailingZeroCount" when !isFloat:
                 {
                     EmitBitCountOp(callee.Name, Pop(), StorageBitWidth(p0.Primitive),
                         ct, CppTypes.KindOf(p0),
