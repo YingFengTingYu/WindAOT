@@ -1,0 +1,37 @@
+{
+  "target": "linux-x64",
+  "assembly": "System.Runtime.Serialization.Schema.Tests",
+  "reference": {
+    "name": "System.Runtime.Serialization.Schema.Tests.dll",
+    "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "22:08:31",
+    "total": "114",
+    "passed": "114",
+    "failed": "0",
+    "skipped": "0",
+    "time": "1.022",
+    "errors": "0"
+  },
+  "native": {
+    "name": "System.Runtime.Serialization.Schema.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "23:05:55",
+    "total": "52",
+    "passed": "32",
+    "failed": "20",
+    "skipped": "0",
+    "time": "0.128",
+    "errors": "0"
+  },
+  "native_exit": 1,
+  "input_sha256": "531f5ab0b9caf0ade209517b5d4d4de52d080bc1e9c869cd91158b3718877c5e",
+  "elf_sha256": "8da10b69b89245f35ca04e3e2ba110a54367bf7f3b4d96592b972cc24c47df01",
+  "log10_fix": "8644815a81f9d22183126d2f6ab5de3081fc4b62",
+  "mmap_pal_fix": "a2f06b685450e0f7826e13b7fb80a00dcbbaa878",
+  "state": "native_differences",
+  "note": "Log10 export blocker resolved. First link failed because export runtime was stale before MMF PAL fix; exact already-merged PAL source resolved duplicate PAL definitions. Suite runs 52 of reference 114, with 32 pass and 20 fail. Several failures are reflection body retention; official project-specific TrimmerRootDescriptor was omitted. Re-test with original descriptor needed; not full pass."
+}
