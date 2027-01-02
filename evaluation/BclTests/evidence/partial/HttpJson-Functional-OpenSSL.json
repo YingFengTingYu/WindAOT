@@ -1,0 +1,43 @@
+{
+  "project": "src/libraries/System.Net.Http.Json/tests/FunctionalTests/System.Net.Http.Json.Functional.Tests.csproj",
+  "assembly": "System.Net.Http.Json.Functional.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "input_sha256": "99924dfa6e4f4296d73413614d1c0b6fcb2358ba1247581df8c4f550c5ed9ffa",
+  "input_path": "official-runtime/artifacts/bin/System.Net.Http.Json.Functional.Tests/Release/net11.0/publish/System.Net.Http.Json.Functional.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "b91c1769292cc2b3f02c4f18e21508f1311bf17b36463b59b16ba50c1086a3f5",
+  "method_multiplicity_status_match": false,
+  "state": "native_partial",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_changes": "dee8b18dd1843ee3f905b3f88a76c95523e0602a",
+  "scope": "Explicit verified dynamic OpenSSL PAL removes prior 30 initializer failures. Native 80/90 original cases pass, remaining ten missing ObjectDefaultConverter closed constructor or type retention. Original tests unchanged. Default backend remains separately partial.",
+  "native_provider": "openssl",
+  "native_pal_sha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+  "counts": {
+    "reference": {
+      "total": 90,
+      "passed": 90,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 90,
+      "passed": 80,
+      "failed": 10,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "f37598eb22fe7334523b789680f4aeae45d58a9f72c78581fd02c739cbaa1762",
+      "gzip_sha256": "f188c7486e3daf4bf91f217a0cdd1f9fd5657a6a711a660fad4c3fc8a3caaa95"
+    },
+    "native": {
+      "sha256": "4ca34a689298f5afb71fa99fb5563989d7bcc43984cd5f4209b9eaa34f1d7715",
+      "gzip_sha256": "6c3d48b722be3dfa6ac21ff5e242529a520680401b5e4d0c9e7c002e932f1b98"
+    }
+  }
+}
