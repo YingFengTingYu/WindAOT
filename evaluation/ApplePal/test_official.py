@@ -7,14 +7,36 @@ import unittest
 from xml.etree import ElementTree as ET
 
 if __package__:
-    from .check_official import HERE, SUITE, check_xml, invariant_suite
+    from .check_official import HERE, SUITE, check_xml, invariant_suite, launcher_files
 else:
-    from check_official import HERE, SUITE, check_xml, invariant_suite
+    from check_official import HERE, SUITE, check_xml, invariant_suite, launcher_files
 
 from check_probe import input_digest
 
 
 class InvariantProfile(unittest.TestCase):
+    def test_legacy_launcher_uses_the_same_case_digest_and_dependencies(self):
+        source = (HERE.parent / "Apple/LegacyOfficial/Program.cs").read_text()
+        expected = invariant_suite()["common"]
+        self.assertIn(f'NamesSha256 = "{expected["namesSha256"]}"', source)
+        self.assertIn(f'Expected = {expected["count"]};', source)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path in ("test-types.xml", "upstream/default.rd.xml", "upstream/ILLink.Descriptor.xunit.xml",
+                         "managed/OfficialBclRunner.dll", "launcher/OfficialBclRunner.dll", "launcher/LegacyOfficial.dll"):
+                file = root / path
+                file.parent.mkdir(exist_ok=True)
+                file.write_text(file.name)
+            initial = launcher_files(root)
+            (root / "test-types.xml").write_text("different")
+            self.assertNotEqual(launcher_files(root), initial)
+            (root / "launcher/OfficialBclRunner.dll").write_text("old build")
+            with self.assertRaisesRegex(RuntimeError, "differs from the reference"):
+                launcher_files(root)
+            (root / "launcher/Other.dll").touch()
+            with self.assertRaisesRegex(RuntimeError, "assembly set"):
+                launcher_files(root)
+
     def test_same_inputs_for_desktop_and_mobile_without_changing_full_suite(self):
         full = json.loads((HERE / "official.json").read_bytes())
         profile = invariant_suite()

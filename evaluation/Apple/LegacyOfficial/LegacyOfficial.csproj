@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Xml.XmlResolver.IsNetworkingEnabledByDefault" Value="false" />
+    <Reference Include="OfficialBclRunner" HintPath="$(RunnerDir)/OfficialBclRunner.dll" />
+    <Reference Include="xunit.execution.dotnet" HintPath="$(RunnerDir)/xunit.execution.dotnet.dll" />
+  </ItemGroup>
+  <Target Name="CheckRunner" BeforeTargets="ResolveReferences">
+    <Error Condition="'$(RunnerDir)' == '' Or !Exists('$(RunnerDir)/OfficialBclRunner.dll')"
+           Text="Set RunnerDir to the input/managed directory from check_official.py --invariant --prepare-only." />
+  </Target>
+</Project>

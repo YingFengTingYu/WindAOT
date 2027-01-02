@@ -300,6 +300,8 @@ python3 -B evaluation/ApplePal/check_official.py --source "$SOURCE" --packages "
 
 `--prepare-only` 仍会校验源码与依赖并运行 CoreCLR 基准。输出目录下保留 `reference.xml`、`input/managed`、`input/test-types.xml` 和 `input/upstream`。它没有编译或执行原生程序。原生对照可用 `--min-os` 显式指定部署版本，省略时沿用目标默认值。
 
+与 `--invariant` 合用时，脚本还会构建[旧 iOS 图标入口](../Apple/LegacyOfficial/Program.cs)，在 CoreCLR 上不带参数启动并核对 `LegacyOfficial.xml`。生成的 `launcher.json` 记录设备构建所用的 DLL 和裁剪描述文件摘要。见[三种设备切片的构建方法](../Apple/LEGACY.md#从图标运行官方用例)。
+
 对照实验将完整移动清单置于不变区域性下。CoreCLR 的 250 项中有 20 项失败，均为这三个日本纪年类的初始化错误，内部异常为 `CultureNotFoundException`。只对固定的精简清单检查 230 项全部通过，不能由此推断日本纪年可用。完整全球化配置另测 250 项。
 
 ### 协议标识的官方用例

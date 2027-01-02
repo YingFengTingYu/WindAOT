@@ -90,6 +90,44 @@ def check_xml(path, expected):
     return names
 
 
+def launcher_files(work):
+    paths = [work / "test-types.xml", work / "upstream/default.rd.xml",
+             work / "upstream/ILLink.Descriptor.xunit.xml", work / "launcher/LegacyOfficial.dll"]
+    runner = sorted((work / "managed").glob("*.dll"))
+    require((work / "managed" / (NAME + ".dll")) in runner and
+            {p.name for p in (work / "launcher").glob("*.dll")} == {p.name for p in runner} | {"LegacyOfficial.dll"},
+            "Unexpected launcher assembly set")
+    for dll in runner:
+        copy = work / "launcher" / dll.name
+        require(digest(copy) == digest(dll), f"Launcher input differs from the reference: {dll.name}")
+        paths.append(copy)
+    return {p.relative_to(work).as_posix(): digest(p) for p in paths}
+
+
+def prepare_launcher(work, output, suite, expected):
+    # One entry assembly for all legacy slices. Run it without arguments,
+    # just as the iOS home screen will. Do not patch the upstream runner.
+    launcher = work / "launcher"
+    run("dotnet", "build", HERE.parent / "Apple/LegacyOfficial", "-c", "Release", "-m:1", "-nr:false",
+        f"-p:RunnerDir={work / 'managed'}", "--source", work / "empty-feed",
+        "--artifacts-path", work / "launcher-obj", "-o", launcher)
+    result = run("env", f"TEST_RESULTS_DIR={output}", "dotnet", launcher / "LegacyOfficial.dll")
+    count = len(expected)
+    require(f"BCL {count}/{count} verified" in result.stdout and
+            check_xml(output / "LegacyOfficial.xml", suite) == expected, "Launcher differs from CoreCLR")
+    (output / "launcher.json").write_text(json.dumps(launcher_files(work), indent=2) + "\n")
+
+
+def checked_launcher(output):
+    suite = invariant_suite()["common"]
+    work = output.resolve(strict=True) / "input"
+    require(check_xml(output / "LegacyOfficial.xml", suite) == check_xml(output / "reference.xml", suite),
+            "Expected matching invariant reference and launcher results")
+    require(json.loads((output / "launcher.json").read_bytes()) == launcher_files(work),
+            "The prepared launcher or descriptors changed")
+    return work
+
+
 def check_native(bundle, udid, output, suite, expected, mode):
     name = "native-incremental.xml" if mode == 1 else "native.xml"
     command = (["xcrun", "simctl", "spawn", udid, bundle / NAME] if udid
@@ -119,6 +157,8 @@ def check(args, work, output):
     run("dotnet", dll, "-parallel", "none", "-xml", reference)
     expected = check_xml(reference, suite)
     if args.prepare_only:
+        if args.invariant:
+            prepare_launcher(work, output, suite, expected)
         print(f"PASS CoreCLR reference for {len(expected)} cases. Staged {dll}")
         return
     project, build = work / "export", work / "build"

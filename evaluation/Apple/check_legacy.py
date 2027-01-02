@@ -9,6 +9,7 @@ import re
 import shlex
 import shutil
 import struct
+import sys
 import tempfile
 import zipfile
 
@@ -20,6 +21,7 @@ MAC = {"i386": ("osx-x86", 32), "arm64": ("osx-arm64", 64), "x86_64": ("osx-x64"
 LEGACY_APPS = {"armv6": "BclARMv6", "armv7": "BclARMv7", "arm64": "BclARM64"}
 # Single-slice device images: CPU type and base subtype, independent of the RID.
 IOS_CPUS = {"armv6": (12, 6), "armv7": (12, 9), "arm64": (0x0100000c, 0)}
+XML_NETWORK = "System.Xml.XmlResolver.IsNetworkingEnabledByDefault"
 
 
 def check_imports(binary, imports, target, minimum):
@@ -186,8 +188,23 @@ def check(opt, root):
         options = ["--application-id", identifier, "--apple-entry", "console", "--tls-provider", "system"]
         if network:
             options.append("--portable-http")
-    run("dotnet", "build", project, "-c", "Release", "-o", managed,
-        "-m:1", "-nr:false", "--artifacts-path", root / "msbuild", "-p:NuGetAudit=false", *properties)
+    if opt.legacy_official:
+        sys.path.insert(0, str(HERE.parent / "ApplePal"))
+        from check_official import checked_launcher
+        work = checked_launcher(opt.legacy_official)
+        managed = work / "launcher"
+        app_name = "LegacyOfficial"
+        identifier = "org.windaot.tests.official." + opt.target
+        display = LEGACY_APPS[opt.target].replace("Bcl", "Test", 1)
+        custom = root / "Info.plist"
+        custom.write_bytes(plistlib.dumps({"CFBundleDisplayName": display}))
+        options = ["--application-id", identifier, "--apple-entry", "console", "--apple-plist", custom,
+                   "--feature", XML_NETWORK, "false", "--rdxml", work / "upstream/default.rd.xml",
+                   "--descriptor", work / "upstream/ILLink.Descriptor.xunit.xml",
+                   "--descriptor", work / "test-types.xml"]
+    else:
+        run("dotnet", "build", project, "-c", "Release", "-o", managed,
+            "-m:1", "-nr:false", "--artifacts-path", root / "msbuild", "-p:NuGetAudit=false", *properties)
     assembly = managed / (app_name + ".dll")
     original = digest(assembly)
     run(opt.tool.resolve(strict=True), assembly, "--platform", "macos" if mac else "ios",
@@ -214,6 +231,16 @@ def check(opt, root):
         require(apple["product"] == "app" and apple["entry"] == "console" and apple["ipa"]
                 and apple["sign"] == "off" and not (apple["team"] or apple["provision"] or apple["entitlements"]),
                 "Expected an unsigned iOS console app")
+        if opt.legacy_official:
+            require(apple["bundleIdentifier"] == identifier and manifest["invariantGlobalization"]
+                    and manifest["featureSwitches"].get(XML_NETWORK) is False
+                    and manifest["cryptoPolicy"]["nativeTls"] == "system", "Wrong official app settings")
+            for dll in managed.glob("*.dll"):
+                require(input_digest(manifest, dll.stem) == digest(dll), f"Input changed: {dll.name}")
+            pal = set((src / "generated/apple-pal-imports.txt").read_text().splitlines())
+            require("libSystem.Native\tSystemNative_Socket" in pal and
+                    "libSystem.Security.Cryptography.Native.Apple\tAppleCryptoNative_DigestOneShot" in pal,
+                    "Missing socket or test-name digest PAL")
         if opt.legacy_bcl:
             policy = manifest["cryptoPolicy"]
             require(apple["bundleIdentifier"] == identifier and manifest["invariantGlobalization"]
@@ -234,6 +261,9 @@ def check(opt, root):
     for name in ("Armv7Init.cpp", "CheckArmv7.cmake"):
         require((src / "apple" / name).is_file() == armv7_link, f"Unexpected export of {name} for {rid}")
     flags = []
+    if opt.legacy_official:
+        # Match the native test matrix and keep large xUnit builds inexpensive.
+        flags.extend(f"-DCMAKE_{lang}_FLAGS_RELEASE=-O0 -DNDEBUG" for lang in ("C", "CXX"))
     if opt.libcxx:
         headers = opt.libcxx.resolve(strict=True)
         require((headers / "thread").is_file(), "Expected the libc++ include directory")
@@ -258,6 +288,8 @@ def check(opt, root):
             and version(plist["MinimumOSVersion"]) == version(opt.min_os), "Wrong app or deployment metadata")
     if version(sdk_version) < (13, 0, 0):
         require("UIApplicationSceneManifest" not in plist, "Missing UIScene class was advertised")
+    if opt.legacy_official:
+        require(plist.get("CFBundleDisplayName") == display, "Wrong device test display name")
     binary = app / plist["CFBundleExecutable"]
     arch = run("xcrun", "lipo", "-archs", binary).stdout.strip()
     require(arch == opt.target, f"Unexpected Mach-O architecture: {arch}")
@@ -281,7 +313,7 @@ def check(opt, root):
                 and not any(app.rglob(probe.name)), "ARMv7 linker probe leaked into the application")
     imports = run("xcrun", "nm", "-uj", binary).stdout.splitlines()
     require("_UIApplicationMain" in imports, "Missing UIKit entry point")
-    if opt.legacy_bcl:
+    if opt.legacy_bcl or opt.legacy_official:
         check_imports(binary, imports, arch, opt.min_os)
         if opt.legacy_crypto:
             require({"_CC_SHA256_Init", "_CCHmac", "_SecRandomCopyBytes"}.issubset(imports),
@@ -319,6 +351,8 @@ if __name__ == "__main__":
     kind.add_argument("--run-host", action="store_true", help="Link and run the static library on this Mac.")
     kind.add_argument("--legacy-bcl", action="store_true",
                       help="Build the LegacyBcl iOS console probe with networking on ARMv7 and ARM64.")
+    kind.add_argument("--legacy-official", type=Path, metavar="RESULTS",
+                      help="Use the results directory of check_official.py --invariant --prepare-only.")
     parser.add_argument("--legacy-crypto", action="store_true",
                         help="Test the optional --with-crypto PAL in LegacyBcl.")
     parser.add_argument("--legacy-network", action=argparse.BooleanOptionalAction,

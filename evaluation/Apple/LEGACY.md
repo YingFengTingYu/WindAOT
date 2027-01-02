@@ -257,6 +257,40 @@ Mac arm64 和 iOS 27.2 arm64 模拟器两种 GC 分别通过 14 组和 22 组。
 
 在 Mac arm64 和 iPad 模拟器的旧收包对照包上，20 组在两种 GC 下均通过。macOS 10.9 的 x64 网络与密码扩展版在 Rosetta 下两种 GC 各通过 22 组，i386 只完成链接及 ABI 核对。十份模拟器日志另经脚本逐行复核。
 
+### 从图标运行官方用例
+
+可在上述自测之外单独安装 [LegacyOfficial](LegacyOfficial/Program.cs)。它复用 [230 项不变区域性清单](../ApplePal/README.md#精简包的官方用例)及原版运行器。先在 Mac 上用相同输入准备两份 CoreCLR 对照，再为三种架构分别生成未签名 IPA。仍使用上文的 SDK、链接器和带 `--with-io --with-crypto` 的对应外部包。
+
+```bash
+(
+  set -e
+  prepared="$work/official-input"
+  python3 -B evaluation/ApplePal/check_official.py --source "$SOURCE" --packages "$PACKAGES" \
+    --invariant --prepare-only --results "$prepared"
+  export CFLAGS="-Werror=unguarded-availability"
+  export CXXFLAGS="$CFLAGS" OBJCFLAGS="$CFLAGS" OBJCXXFLAGS="$CFLAGS"
+  for arch in arm64 armv7; do
+    if [ "$arch" = armv7 ]; then
+      export LDFLAGS="-mlinker-version=305 -fuse-ld=\"$tc/usr/bin/ld\" -Wl,-sdk_version,9.3"
+    else
+      unset LDFLAGS
+    fi
+    check_legacy --legacy-official "$prepared" --target "$arch" --external "$work/io-$arch" \
+      --sysroot "$sdk9" --libcxx "$tc/usr/include/c++/v1" --min-os 7.0 --save-ipa "$work/test-$arch.ipa"
+  done
+  export CFLAGS="-Werror=unguarded-availability -marm -mfpu=vfpv2"
+  export CXXFLAGS="$CFLAGS" OBJCFLAGS="$CFLAGS" OBJCXXFLAGS="$CFLAGS"
+  ldflags="-mlinker-version=305 -fuse-ld=\"$tc/usr/bin/ld\" -nodefaultlibs"
+  export LDFLAGS="$ldflags -Wl,-dead_strip \"$work/armv6-cxx.a\" -lgcc_s.1 -lSystem"
+  check_legacy --legacy-official "$prepared" --target armv6 --external "$work/io-armv6" \
+    --sysroot "$sdk4" --libcxx "$cxx/include" --min-os 4.0 --save-ipa "$work/test-armv6.ipa"
+)
+```
+
+三份应用在设备上分别显示为 `TestARM64`、`TestARMv7` 和 `TestARMv6`，共用同一份入口 DLL。iOS 点图标启动不会传入 xUnit 的命令行参数。入口显式调用 `SingleFileTestRunner.Main` 并传入 `-parallel none -xml` 和容器内路径，保持与基准相同的调度方式。只给测试入口关闭 XML 的默认网络解析，按本地文件流读取结果。原生验证使用 Release 配置和 C/C++ 的 `-O0 -DNDEBUG`。
+
+通过时屏幕顶部是 `Exit code 0`，末尾有 `PASS <RID> BCL 230/230 verified`。只看退出码可能漏掉零项或跳过。入口核对本次 XML 的汇总、每项状态和排序后的名称摘要，任何差异均返回非零。再次启动会先把已有的 `Documents/LegacyOfficial.xml` 移至 `Documents/LegacyOfficial.previous.xml`。这些文件位于应用沙箱内。记录设备版本、目标、屏幕结果和实际启动方式。
+
 ## iPad mini 4 真机验证
 
 2027 年 1 月 2 日，在一台 iPad mini 4（`iPad5,1`，iOS 10.0.2，14A456）上分别安装三份开发签名的单切片应用。三份应用都使用 [a9792c1a](https://github.com/YingFengTingYu/WindAOT/commit/a9792c1a18cae317580902992a0cc7217f1d5b80) 的同一份 `net11.0` [BclAbi](../BclAbi/Program.cs) 输入、原始 UIKit 控制台入口、各自的 portable CoreLib 和匹配的基础 PAL。通过 `--apple-native` 加入的本地观察代码从进程主映像读取 CPU 类型和子类型，将日志保存到应用的 Documents 目录。
