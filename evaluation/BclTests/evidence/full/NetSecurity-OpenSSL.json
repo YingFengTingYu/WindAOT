@@ -1,0 +1,45 @@
+{
+  "project": "src/libraries/System.Net.Security/tests/UnitTests/System.Net.Security.Unit.Tests.csproj",
+  "assembly": "System.Net.Security.Unit.Tests",
+  "tfm": "net11.0-unix",
+  "target": "linux-x64",
+  "input_sha256": "f4a790b78429bd50a66fc6d6a072c3a7e69d11dc8462449e9032f3fcf8b52bc3",
+  "input_path": "official-runtime/artifacts/bin/System.Net.Security.Unit.Tests/Release/net11.0-unix/publish/System.Net.Security.Unit.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "33f914d368bff98eb73074291f1347959778203cbd2e77263a7620f76acae4f1",
+  "method_multiplicity_status_match": false,
+  "scope": "All 114 applicable upstream original cases pass on explicit OpenSSL crypto/TLS provider; class-level original ActiveIssue excludes NegotiateAuthenticationTests on Linux NativeAOT, comprising 10 CoreCLR passes and 13 skips (23 total). Method counts/status exactly match remaining reference cases. No test modifications; default backend remains partial.",
+  "official_exclusion": "NegotiateAuthenticationTests.cs class ActiveIssue 123472, PlatformDetection.IsNativeAot && IsLinux; original -notrait category=failing filter applies in native runner.",
+  "native_provider": "openssl",
+  "native_pal_sha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+  "eligible_method_status_match": true,
+  "state": "native_match",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_changes": "dee8b18dd1843ee3f905b3f88a76c95523e0602a",
+  "counts": {
+    "reference": {
+      "total": 137,
+      "passed": 124,
+      "failed": 0,
+      "skipped": 13
+    },
+    "native": {
+      "total": 114,
+      "passed": 114,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "bd951d969c952d3e0e735c04d832146f4f6cbe86c6033ae78dfec425171ccbf9",
+      "gzip_sha256": "8343fbea2d2be37e52cc26bec62978648869b2c984903306a3ba360a6ccf227c"
+    },
+    "native": {
+      "sha256": "a10b6265d21e5edea5b85254972693b864ef91a6aa18b961d1c252cbb75c90b8",
+      "gzip_sha256": "55eec46bd8969c4c88110718d95d8d22cfcda04fd679e0eb7d814848ca477a65"
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "project": "src/libraries/System.Net.WebProxy/tests/System.Net.WebProxy.Tests.csproj",
+  "assembly": "System.Net.WebProxy.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "input_sha256": "ffb8c13e25bec9a9a9ca010628b9329740593698dcfced8e3b3c9de1671f90d1",
+  "input_path": "official-runtime/artifacts/bin/System.Net.WebProxy.Tests/Release/net11.0/publish/System.Net.WebProxy.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "b2309160625ed0ab51817070201a75a66860c6c9d5e038995946ff8ab87589d5",
+  "method_multiplicity_status_match": true,
+  "scope": "All original 50 WebProxy unit tests pass; exact case names/status match.",
+  "case_names_status_match": true,
+  "state": "native_match",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_changes": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "counts": {
+    "reference": {
+      "total": 50,
+      "passed": 50,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 50,
+      "passed": 50,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "0b7a1a91c02e96a8d9677ec3038072596e00f1b21cb6a3cad6c8a66d8d47c2cf",
+      "gzip_sha256": "ba0b20219192cf23e826fdeac06ecb392c9c7a5b2b1d2041a4cc394388012eee"
+    },
+    "native": {
+      "sha256": "fba783e8a7dffe6489ae5b8c97d816da406acfbe4d87852edc4ca945daeff588",
+      "gzip_sha256": "9e43d95ca84bb9ddc4bb08023c258dea069e0ac574f7bedeb17c4cd1d5c8f4a1"
+    }
+  }
+}
