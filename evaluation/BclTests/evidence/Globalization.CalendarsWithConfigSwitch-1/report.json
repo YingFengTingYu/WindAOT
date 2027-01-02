@@ -1,0 +1,101 @@
+{
+  "project": "src/libraries/System.Runtime/tests/System.Globalization.Calendars.Tests/CalendarTestWithConfigSwitch/System.Globalization.CalendarsWithConfigSwitch.Tests.csproj",
+  "assembly": "System.Globalization.CalendarsWithConfigSwitch.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 13.73,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 23.95,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 2.14,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 100.91,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 2.83,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 231.36,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.86,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "1403e7dda3c0a86c1b9f1a70987521938d1bcd7d6d728ea50e0adabca2cda409",
+  "input_path": "official-runtime/artifacts/bin/System.Globalization.CalendarsWithConfigSwitch.Tests/Release/net11.0/publish/System.Globalization.CalendarsWithConfigSwitch.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.Globalization.CalendarsWithConfigSwitch.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "22:54:57",
+      "total": "1",
+      "passed": "1",
+      "failed": "0",
+      "skipped": "0",
+      "time": "1.402",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Globalization.Tests.CalendarTests.TestJapaneseCalendarDateParsing": {
+        "Pass": 1
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "driveinfo-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": null
+  },
+  "elf_sha256": "1ccfae0d823653420e7e0036de40d734aaf6e26b2f9bb92f20b6d2533d2acadf",
+  "native": {
+    "assembly": {
+      "name": "System.Globalization.CalendarsWithConfigSwitch.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "23:00:33",
+      "total": "1",
+      "passed": "1",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.696",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Globalization.Tests.CalendarTests.TestJapaneseCalendarDateParsing": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
