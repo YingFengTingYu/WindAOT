@@ -20,6 +20,9 @@ static class Program
             if (File.ReadAllText(file).Trim() != "Apple 构建资源") return 4;
         }
         finally { ReleaseBundlePath(path); }
+        // Exercise the managed writer factory, including its internal OutputEncoding call.
+        if (OperatingSystem.IsIOS() && Console.Out.Encoding.CodePage != 65001) return 5;
+        Console.Out.Flush();
         Console.Error.WriteLine("Apple stderr");
         Console.WriteLine("PASS Apple bundle");
         return 0;

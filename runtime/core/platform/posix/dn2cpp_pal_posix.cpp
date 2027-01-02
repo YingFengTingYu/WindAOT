@@ -465,7 +465,12 @@ void dn2cpp_pal_membarrier_processwide(void)
     std::lock_guard<std::mutex> lk(*mtx);
     static const size_t pageSize = static_cast<size_t>(::sysconf(_SC_PAGESIZE));
     static void* page = []() -> void* {
-        void* p = ::mmap(nullptr, pageSize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+#if defined(__APPLE__) && !defined(MAP_ANONYMOUS)
+        constexpr int anonymous = MAP_ANON;
+#else
+        constexpr int anonymous = MAP_ANONYMOUS;
+#endif
+        void* p = ::mmap(nullptr, pageSize, PROT_NONE, MAP_PRIVATE | anonymous, -1, 0);
         return p == MAP_FAILED ? nullptr : p;
     }();
     if (page == nullptr)
@@ -581,6 +586,13 @@ namespace
             const auto* hdr = static_cast<const Header*>(di.dli_fbase);
             if (hdr->magic != magic)
                 return;
+#ifdef LC_FUNCTION_STARTS
+            constexpr uint32_t functionStarts = LC_FUNCTION_STARTS;
+#else
+            // The linker may emit this Mach-O command even if the SDK
+            // predates its name. An absent command leaves fsSize at zero.
+            constexpr uint32_t functionStarts = 0x26;
+#endif
             uintptr_t textVm = 0, linkVm = 0;
             uint64_t linkFileOff = 0;
             uint64_t fsOff = 0, fsSize = 0;
@@ -612,7 +624,7 @@ namespace
                         haveLink = true;
                     }
                 }
-                else if (lc->cmd == LC_FUNCTION_STARTS)
+                else if (lc->cmd == functionStarts)
                 {
                     const auto* led = reinterpret_cast<const linkedit_data_command*>(p);
                     fsOff = led->dataoff;
@@ -784,9 +796,26 @@ intptr_t dn2cpp_pal_console_stream_open(int32_t stream)
 {
     int handle;
     // A child must not retain a console pipe after its managed wrapper closes.
+#if defined(__APPLE__) && TARGET_OS_IPHONE && !defined(F_DUPFD_CLOEXEC)
+    // Early iOS SDKs lack atomic close-on-exec duplication. This PAL does
+    // not support spawning child processes on iOS. Set the flag before
+    // returning the new descriptor, and close it on any failure.
+    do { handle = fcntl(stream, F_DUPFD, 0); } while (handle < 0 && errno == EINTR);
+    if (handle < 0)
+        dn2cpp_console_throw_errno(errno);
+    int result;
+    do { result = fcntl(handle, F_SETFD, FD_CLOEXEC); } while (result < 0 && errno == EINTR);
+    if (result < 0)
+    {
+        int error = errno;
+        close(handle);
+        dn2cpp_console_throw_errno(error);
+    }
+#else
     do { handle = fcntl(stream, F_DUPFD_CLOEXEC, 0); } while (handle < 0 && errno == EINTR);
     if (handle < 0)
         dn2cpp_console_throw_errno(errno);
+#endif
 #ifdef F_SETNOSIGPIPE
     // Darwin can deliver pipe signals after write returns; suppress them at the fd.
     if (dn2cpp_console_set_no_sigpipe(stream, handle) < 0)

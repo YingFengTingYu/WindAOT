@@ -293,7 +293,12 @@ set(DN2CPP_MAX_STACK_FRAME "4096" CACHE STRING
 if(NOT DEFINED CMAKE_CXX_STANDARD)
     set(CMAKE_CXX_STANDARD 17)
 endif()
-if(CMAKE_CXX_STANDARD EQUAL 11)
+if(APPLE AND CMAKE_OSX_ARCHITECTURES STREQUAL "armv6")
+    # Early iPhoneOS ARM math.h hides C99 llrint/llround declarations
+    # under __STRICT_ANSI__, including in C++11. libc++ needs these overloads.
+    set(CMAKE_CXX_EXTENSIONS ON)
+    set(CMAKE_OBJCXX_EXTENSIONS ON)
+elseif(CMAKE_CXX_STANDARD EQUAL 11)
     set(CMAKE_CXX_EXTENSIONS OFF)
 endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

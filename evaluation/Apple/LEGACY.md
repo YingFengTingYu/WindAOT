@@ -126,6 +126,54 @@ python3 -B evaluation/Apple/check_legacy.py --hosts-only --sysroot "$sysroot" \
 
 UIKit 控制台把两个阻塞读取器和托管入口分配给独立的 `NSThread`，通过主线程更新界面。部署版本早于 iOS 4 时直接把控制器的视图挂载到窗口上。使用 iPhoneOS 9.3 SDK 并启用 `-Werror=unguarded-availability`，ARMv6 的 iOS 2.0、3.1、4.2 两种入口均通过目标文件检查。基础 PAL 需要 `posix_memalign`，最低 iOS 3.0。添加 `--with-io` 还需要 iOS 3.2 引入的 pthread 接口及可链接的 SDK。该 SDK 缺少 ARMv6 链接库。
 
+## ARMv6 的 64 位原子操作
+
+Darwin ARMv6 的 64 位字段可能只按 4 字节对齐。对这些地址使用 Clang 的 64 位原子内建函数，会引入早期 iOS 缺少的 `__atomic_*` 辅助函数。该目标的 `Interlocked` 和 `Volatile` 共用[同一把 pthread 锁](../../runtime/core/intrinsics/dn2cpp_apple_armv6_atomics.inc)，在锁内复制 8 字节对象表示。指针和 32 位操作保持原有实现。
+
+`--archive-only --target armv6` 在原有宿主用例之外加入 [Armv6Atomics](Armv6Atomics/Probe.cs)，检查导出和归档中残留的原子依赖。运行时断言覆盖整数回绕、交换、位运算、负零与 NaN 载荷。独立原生宿主调用 WindAOT 生成的 `Check` 方法，在 [touchHLE 0.3.0](https://github.com/touchHLE/touchHLE/releases/tag/v0.3.0) 下对 4 字节对齐的三个字段执行通过。该宿主使用 [common-3.0.sdk](https://github.com/touchHLE/common-3.0-sdk) 链接 ARMv6 指令集的独立测试程序，最低版本为 iPhone OS 3.0。这项测试未经过完整应用的初始化和导出包装，也未运行 Apple 系统或真机。
+
+## 用 iPhoneOS 4.0 SDK 验证 ARMv6
+
+[Apple Developer 历史下载](https://developer.apple.com/download/all/?q=Xcode%203.2.3) 中的 Xcode 3.2.3 和 iOS SDK 4.0.2 含有独立的 `iPhoneSDK4_0.pkg`。本次使用其设备 SDK，`SDKSettings.plist` 标识为 `iphoneos4.0`，系统版本文件为 4.0.2 (8A400a)。归档命令沿用上面的 `build_pal` 和 `check_legacy`，把 `sysroot` 指向该 SDK 根目录，`headers` 指向独立的 libc++ 头文件目录。
+
+```sh
+build_pal --target ios-armv6 --min-os 4.0 --sysroot "$sysroot" --out "$work/ios40"
+check_legacy --archive-only --external "$work/ios40" --sysroot "$sysroot" \
+  --target armv6 --min-os 4.0 --libcxx "$headers"
+```
+
+Apple Clang 21 配合 Command Line Tools 10.13 的 libc++ 头文件通过归档检查。早期 ARM 头文件在严格 C++ 模式下隐藏一组 C99 数学声明，ARMv6 编译使用 GNU C++ 方言。缺少 `F_DUPFD_CLOEXEC` 的 iOS SDK 使用 `F_DUPFD` 后设置 `FD_CLOEXEC`。该平台的 PAL 不允许启动子进程。
+
+### 链接未签名的 ARMv6 应用
+
+设备 SDK 的 `crt1.3.1.o`、`libSystem`、`libgcc_s.1`、`libstdc++.6`、UIKit、Foundation 和 Security 含 ARMv6 切片。该 SDK 不含 libc++，自带的 libstdc++ 也缺少现代 C++ 异常接口。可以在本机构建一份供 `BclAbi` 使用的 C++ 静态库。它使用 [LLVM 4.0.1](https://releases.llvm.org/4.0.1/) 的 libc++ 和 libc++abi 源码，以及设备 SDK 里的 ARM `unwind.h` 和 `libgcc_s.1`。该目标使用 SjLj 异常处理。
+
+将 `cxx` 和 `abi` 分别设为解包后的 `libcxx-4.0.1.src` 和 `libcxxabi-4.0.1.src` 绝对路径。沿用上面构建的 `ios40` 外部包和独立的 Command Line Tools 10.13 目录 `tc`。测试环境使用 Apple Clang 21 和 ld64-305。无需安装旧 Xcode 或更改 `xcode-select`。
+
+```sh
+(
+  set -e
+  lib="$work/armv6-cxx.a"
+  python3 -B evaluation/Apple/build_armv6_cxx.py --libcxx "$cxx" --libcxxabi "$abi" \
+    --sysroot "$sysroot" --min-os 4.0 --out "$lib"
+  export CFLAGS="-marm -mfpu=vfpv2" CXXFLAGS="-marm -mfpu=vfpv2"
+  export OBJCFLAGS="$CFLAGS" OBJCXXFLAGS="$CXXFLAGS"
+  export LDFLAGS="-mlinker-version=305 -fuse-ld=\"$tc/usr/bin/ld\" -nodefaultlibs -Wl,-dead_strip \"$lib\" -lgcc_s.1 -lSystem"
+  check_legacy --external "$work/ios40" --sysroot "$sysroot" \
+    --target armv6 --min-os 4.0 --libcxx "$cxx/include"
+)
+```
+
+[构建脚本](build_armv6_cxx.py) 从 SDK 本身读取版本，检查两份系统库的 ARMv6 切片，并且只写入新的输出路径。生成的静态库只包含这个探针所需的部分实现，其他程序可能需要补充源文件。它不随工具或运行时包分发。修改最低系统版本时，须同步调整 PAL、C++ 和应用的部署目标并重新检查 SDK 中的 API。
+
+在同一个 SDK 中也验证了 iPhone OS 3.0 部署目标。将上述 `build_pal`、`build_armv6_cxx.py` 和 `check_legacy` 的 `--min-os` 一同改为 `3.0`，PAL 目录与静态库使用新路径。保留原始 SDK 路径，最终镜像的 `LC_VERSION_MIN_IPHONEOS` 应分别报告版本 3.0 和 SDK 4.0。该组合使用 `crt1.o`，4.0 组合使用 `crt1.3.1.o`。
+
+### 运行边界
+
+- 上述命令通过了 UIKit 应用链接和未签名 IPA 检查。另一次使用 Command Line Tools 10.13 的 libc++ 头文件和相同来源的静态库，保留了部署目标为 4.0 的标准应用。该应用在 [touchHLE 0.3.0](https://github.com/touchHLE/touchHLE/releases/tag/v0.3.0) 中启动后，在静态初始化阶段遇到未解析的 `__stack_chk_guard`。单独提供栈保护的宿主在多线程 GC 初始化中还会遇到 `pthread_main_np` 或 `pthread_setcancelstate`。这三个符号都存在于设备 SDK 的 `libSystem`。
+- 另在本地诊断宿主中使用同一份 `BclAbi.dll`，以生成的 `__managed__Main` 进入托管代码。对最低部署版本 3.0 和 4.0 分别编译宿主，在两种 GC 模式下均得到 `abi ptr=4 long=4 nfloat=4 little=True`、`PASS BCL ABI` 和返回值 0。该宿主自行维护栈保护，注册根区，并使用单线程 BDWGC。测试构建将部分原子操作交给 GNU libatomic，避开模拟器[未实现的独占写指令](https://github.com/touchHLE/touchHLE/blob/8eb3418b3343bc1e3d1a330b55cb1d708a015721/src/cpu/dynarmic_wrapper/lib.cpp#L115-L140)。这些设置只用于独立实验。
+- touchHLE 模拟部分系统接口。测试没有启动 Apple 操作系统，也没有走设备签名、安装和 UIKit 生命周期。没有验证真机执行。
+
 ## 线程存储
 
 [Clang 的 Darwin 目标](https://github.com/llvm/llvm-project/blob/main/clang/lib/Basic/Targets/OSTargets.h) 按系统、架构和设备类型分别决定是否支持原生线程局部变量。CMake 使用实际选定的 CPU、部署版本和 SDK 编译、链接一个 `thread_local` 探针。支持时沿用编译器提供的存储。缺少支持时，自带 GC 选择 pthread 接口，运行时与生成的标量 `[ThreadStatic]` 共用[每个映像一个 pthread 键的实现](../../runtime/core/dn2cpp_thread_local.h)。
@@ -141,16 +189,18 @@ python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
 
 ## 本轮记录
 
-首先使用固定的 .NET 11.0.1 源码、各目标自建的 portable CoreLib 和 `--minimal` 生成外部包。iOS 测试使用 iPhoneOS 9.3 SDK，C++11 头文件来自较新的 iPhoneOS SDK。macOS 使用 SDK 27.3，另外使用 SDK 10.13 交叉链接 i386。编译器为 Apple Clang 21。
+首先使用固定的 .NET 11.0.1 源码、各目标自建的 portable CoreLib 和 `--minimal` 生成外部包。除另行注明的 4.0 设备 SDK 外，iOS 测试使用 iPhoneOS 9.3 SDK，另指定兼容的 C++11 头文件。macOS 使用 SDK 27.3，另外使用 SDK 10.13 交叉链接 i386。编译器为 Apple Clang 21。
 
 | CPU 与最低系统 | 编译和归档 | 最终链接 | 实际执行 |
 | --- | --- | --- | --- |
-| ARMv6，iOS 4.2 | 123 个对象通过 | 未链接，SDK 没有对应的系统库，还需要兼容的原子操作实现 | 未运行 |
+| ARMv6，iPhone OS 3.0，SDK 4.0 | 通过 | UIKit 应用、未签名 IPA 和原生宿主通过 | touchHLE 独立诊断宿主双 GC 通过，未执行标准应用 |
+| ARMv6，iOS 4.0，SDK 4.0 | 123 个对象通过 | UIKit 应用、未签名 IPA 和原生宿主通过 | touchHLE 独立诊断宿主双 GC 通过，标准 UIKit 应用未进入托管代码 |
+| ARMv6，iOS 4.2 | 123 个对象通过，无未解析的原子辅助函数 | SDK 9.3 缺少 ARMv6 系统库，完整应用未链接 | 未运行 |
 | i386，macOS 10.9 | 124 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、八个 CLI 通过 | Mojave 10.14.6 模拟环境，两种 GC 均通过 |
 | x64，macOS 10.9 | 136 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、三个 CLI 通过 | Mojave 10.14.6 模拟环境和 macOS 27.2 Rosetta，两种 GC 均通过 |
 | ARMv7，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
 | ARM64，iOS 7.0 | 通过 | UIKit 应用和未签名 IPA 通过 | 未运行 |
-| ARM64，macOS 12.0 | 124 个对象通过 | 仅用导出的 `.a` 和 `.rsp` 链接通过 | macOS 27.2 上原生宿主，两种 GC 均通过 |
+| ARM64，macOS 12.0 | 169 个对象通过 | 仅用导出的 `.a` 和 `.rsp` 链接通过 | macOS 27.2 上原生宿主，两种 GC 均通过 |
 
 还用 `--minimal --with-io` 重建了五种 PAL，包含系统架构查询、环境变量、字符串格式化和目录查询。macOS i386、x64、ARM64 和 iOS ARMv7、ARM64 逐个通过 `-force_load` 全成员链接和 `-Wl,-fatal_warnings` 检查。核对后两者的导入表，均未引用 `fork`、`execve`、`openat`、`mkdirat` 或 `unlinkat`。两种 iOS 架构另用该包完成了 `BclAbi` 的应用链接和未签名 IPA 检查。macOS ARM64 以部署版本 12.0 生成的 `BclAbi` 在主机的两种 GC 下均返回 0。
 
