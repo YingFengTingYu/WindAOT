@@ -1,0 +1,8 @@
+{
+  "main_commit": "dd9aad1301269a4046fa974ae323bba6f6e18bb7",
+  "target": "linux-x64",
+  "exact_stdout": true,
+  "native_exit": 0,
+  "observations": 8,
+  "scope": "direct/reflected static field values and interned identity"
+}

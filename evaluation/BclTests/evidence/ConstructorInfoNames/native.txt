@@ -1,0 +1,8 @@
+.ctor
+.cctor
+True
+True
+ConstructorName:.ctor:True:True
+True
+TypeConstructorName:.cctor:True:True
+True
