@@ -1,0 +1,119 @@
+{
+  "project": "src/libraries/System.Runtime/tests/System.IO.FileSystem.Primitives.Tests/System.IO.FileSystem.Primitives.Tests.csproj",
+  "assembly": "System.IO.FileSystem.Primitives.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 3.37,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 7.89,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.47,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 73.05,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 2.1,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 196.44,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.07,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "849597ae939218b1b9359f30f8aa0f662cec415f7b9c48aae3a035d589fd7beb",
+  "input_path": "official-runtime/artifacts/bin/System.IO.FileSystem.Primitives.Tests/Release/net11.0/publish/System.IO.FileSystem.Primitives.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.IO.FileSystem.Primitives.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "23:08:15",
+      "total": "4",
+      "passed": "4",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.168",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.IO.Tests.FileAttributesTests.ValueTest": {
+        "Pass": 1
+      },
+      "System.IO.Tests.FileAccessTests.ValueTest": {
+        "Pass": 1
+      },
+      "System.IO.Tests.FileModeTests.ValueTest": {
+        "Pass": 1
+      },
+      "System.IO.Tests.FileShareTests.ValueTest": {
+        "Pass": 1
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "driveinfo-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": null
+  },
+  "elf_sha256": "ca298574cc976ac4db863385120d0b339862b9b9666337400d3b08afb143fbc0",
+  "native": {
+    "assembly": {
+      "name": "System.IO.FileSystem.Primitives.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "23:12:47",
+      "total": "4",
+      "passed": "4",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.001",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.IO.Tests.FileShareTests.ValueTest": {
+        "Pass": 1
+      },
+      "System.IO.Tests.FileModeTests.ValueTest": {
+        "Pass": 1
+      },
+      "System.IO.Tests.FileAttributesTests.ValueTest": {
+        "Pass": 1
+      },
+      "System.IO.Tests.FileAccessTests.ValueTest": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
