@@ -187,6 +187,52 @@ Apple Clang 21 配合 Command Line Tools 10.13 的 libc++ 头文件通过归档�
 - 另在本地诊断宿主中使用同一份 `BclAbi.dll`，以生成的 `__managed__Main` 进入托管代码。对最低部署版本 3.0 和 4.0 分别编译宿主，在两种 GC 模式下均得到 `abi ptr=4 long=4 nfloat=4 little=True`、`PASS BCL ABI` 和返回值 0。该宿主自行维护栈保护，注册根区，并使用单线程 BDWGC。测试构建将部分原子操作交给 GNU libatomic，避开模拟器[未实现的独占写指令](https://github.com/touchHLE/touchHLE/blob/8eb3418b3343bc1e3d1a330b55cb1d708a015721/src/cpu/dynarmic_wrapper/lib.cpp#L115-L140)。这些设置只用于独立实验。
 - touchHLE 模拟部分系统接口。这轮实验没有启动 Apple 操作系统，也没有走设备签名、安装和 UIKit 生命周期。下节单独记录标准 UIKit 应用在 iPad 上的运行结果。
 
+## 旧 iOS 的托管 BCL 测试
+
+[LegacyBcl](LegacyBcl/Program.cs) 从 UIKit 控制台进入真实的 .NET 代码。它和下节已经在 iPad 上跑过的 `BclAbi` 是两个应用。这里的三份新 IPA 只完成了编译、链接、打包和静态检查，尚未在 iPad mini 4 的 iOS 10 上运行。
+
+| 应用 | 最低 iOS / SDK | 完整通过时的预期计数 | 本轮检查 |
+| --- | --- | --- | --- |
+| `BclARM64` | 7.0 / 9.3 | 18 OK，0 FAIL，2 SKIP | ARM64，LP64，单切片未签名 IPA |
+| `BclARMv7` | 7.0 / 9.3 | 18 OK，0 FAIL，2 SKIP | ARMv7，ILP32，包含 Thumb 初始化检查 |
+| `BclARMv6` | 4.0 / 4.0 | 12 OK，0 FAIL，3 SKIP | ARMv6，ILP32，pthread 线程存储，无 Socket |
+
+三包共测数字、GUID、安全随机数、日期和时钟、集合与 JSON、GZip、进程自身与受限 API、反射、文件读写和异常、复制覆盖、异步读写、线程与同步、内存映射。ARMv7 和 ARM64 另测 [localhost 解析、TCP、IPv4 和 IPv6 UDP、明文 HTTP 及回环接口](LegacyBcl/Network.cs)。无 IPv6 时多跳过一组并少通过一组。只使用本机回环。精简包按不变区域性导出，单列跳过文化数据、其他密码运算及证书和 TLS。
+
+复用前文的 `build_pal`、`check_legacy`、`tc`、`cxx` 和 `$work/armv6-cxx.a`。将 `sdk4`、`sdk9` 分别指向 iPhoneOS 4.0 和 9.3 的设备 SDK，执行以下 Bash 命令。保存路径必须不存在。脚本对照输入 DLL 哈希、实际导入、目标及最低版本、应用内文件和 IPA 内容后才保存。
+
+```bash
+(
+  set -e
+  export CFLAGS="-Werror=unguarded-availability"
+  export CXXFLAGS="$CFLAGS" OBJCFLAGS="$CFLAGS" OBJCXXFLAGS="$CFLAGS"
+  for arch in arm64 armv7; do
+    if [ "$arch" = armv7 ]; then
+      rid=ios-arm
+      export LDFLAGS="-mlinker-version=305 -fuse-ld=\"$tc/usr/bin/ld\" -Wl,-sdk_version,9.3"
+    else
+      rid=ios-arm64
+      unset LDFLAGS
+    fi
+    build_pal --with-io --target "$rid" --sysroot "$sdk9" --min-os 7.0 --out "$work/io-$arch"
+    check_legacy --legacy-bcl --target "$arch" --external "$work/io-$arch" --sysroot "$sdk9" \
+      --libcxx "$tc/usr/include/c++/v1" --min-os 7.0 --save-ipa "$work/$arch.ipa"
+  done
+  export CFLAGS="-Werror=unguarded-availability -marm -mfpu=vfpv2"
+  export CXXFLAGS="$CFLAGS" OBJCFLAGS="$CFLAGS" OBJCXXFLAGS="$CFLAGS"
+  ldflags="-mlinker-version=305 -fuse-ld=\"$tc/usr/bin/ld\" -nodefaultlibs"
+  export LDFLAGS="$ldflags -lgcc_s.1 -lSystem"
+  build_pal --with-io --target ios-armv6 --sysroot "$sdk4" --min-os 4.0 --out "$work/io-armv6"
+  export LDFLAGS="$ldflags -Wl,-dead_strip \"$work/armv6-cxx.a\" -lgcc_s.1 -lSystem"
+  check_legacy --legacy-bcl --target armv6 --external "$work/io-armv6" --sysroot "$sdk4" \
+    --libcxx "$cxx/include" --min-os 4.0 --save-ipa "$work/armv6.ipa"
+)
+```
+
+用匹配的开发签名分别安装，保留独立的应用 ID 和单切片。建议按 ARM64、ARMv7、ARMv6 的顺序运行。记录 RID、位宽、末行计数和顶部 `Exit code`。通过要求各组符合预期且退出码为 0。出现失败时拍下 `FAIL` 和错误文字。卡住时先记录最后一条 `RUN`，重启后查看顶部的 `Previous run ended at`。每次启动会重写应用容器内的 `Documents/LegacyBcl.log`。只点击图标一次不能当作两种 GC 均通过。
+
+相同测试逻辑还在 iOS 27.2 的 iPad mini 第六代 arm64 模拟器上以独立应用运行。两种 GC 下基础版均通过 12 组，网络版均通过 18 组，核对了日志、上次运行提示及退出状态。macOS 10.9 x64 目标的网络版在 Rosetta 下两种 GC 输出也与 CoreCLR 一致。上述对照均不能替代旧 iOS 实机结果。
+
 ## iPad mini 4 真机验证
 
 2027 年 1 月 2 日，在一台 iPad mini 4（`iPad5,1`，iOS 10.0.2，14A456）上分别安装三份开发签名的单切片应用。三份应用都使用 [a9792c1a](https://github.com/YingFengTingYu/WindAOT/commit/a9792c1a18cae317580902992a0cc7217f1d5b80) 的同一份 `net11.0` [BclAbi](../BclAbi/Program.cs) 输入、原始 UIKit 控制台入口、各自的 portable CoreLib 和匹配的基础 PAL。通过 `--apple-native` 加入的本地观察代码从进程主映像读取 CPU 类型和子类型，将日志保存到应用的 Documents 目录。

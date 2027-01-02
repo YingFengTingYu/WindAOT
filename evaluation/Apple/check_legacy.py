@@ -7,13 +7,73 @@ from pathlib import Path
 import plistlib
 import re
 import shlex
+import shutil
+import struct
 import tempfile
 import zipfile
 
 from check import HERE, JOBS, require, run, version
+from check_probe import digest, input_digest
 
 IOS = {"armv6": ("ios-armv6", 32), "armv7": ("ios-arm", 32), "arm64": ("ios-arm64", 64)}
 MAC = {"i386": ("osx-x86", 32), "arm64": ("osx-arm64", 64), "x86_64": ("osx-x64", 64)}
+LEGACY_APPS = {"armv6": "BclARMv6", "armv7": "BclARMv7", "arm64": "BclARM64"}
+# Single-slice device images: CPU type and base subtype, independent of the RID.
+IOS_CPUS = {"armv6": (12, 6), "armv7": (12, 9), "arm64": (0x0100000c, 0)}
+
+
+def check_imports(binary, imports, target, minimum):
+    # Older headers may omit availability annotations. Treat weak references
+    # separately: they do not require the symbol to be present at load time.
+    floors = {
+        "3.2": ("pthread_setname_np", "pthread_threadid_np"),
+        "4.3": ("arc4random_buf",),
+        "8.0": ("openat", "mkdirat", "unlinkat", "fstatat", "renameat", "readlinkat"),
+        "9.0": ("connectx", "disconnectx"),
+        "10.0": ("clonefile", "clonefileat", "fclonefileat", "clock_gettime", "clock_gettime_nsec_np",
+                 "clock_getres"),
+        "11.0": ("utimensat", "futimens"),
+    }
+    forbidden = {"_fork", "_vfork", "_execve", "_sendfile"}
+    for floor, names in floors.items():
+        if version(minimum) < version(floor):
+            forbidden.update("_" + name for name in names)
+    suspect = {s for s in imports if s.split("$")[0] in forbidden or
+               (target == "armv6" and s.startswith("___atomic_"))}
+    if suspect:
+        details = run("xcrun", "nm", "-um", binary).stdout
+        weak = set(re.findall(r"\(undefined\)\s+weak (?:private )?external\s+(\S+)", details))
+        require(not suspect - weak, f"Unsupported imports for {target} iOS {minimum}: {sorted(suspect - weak)}")
+
+
+def verify_ipa(ipa, app, destination):
+    prefix = f"Payload/{app.name}/"
+    with zipfile.ZipFile(ipa) as archive:
+        names = archive.namelist()
+        require(len(names) == len(set(names)) and archive.testzip() is None, "Duplicate or corrupt IPA entry")
+        files = {n for n in names if not n.endswith("/")}
+        private = (".mobileprovision", ".provisionprofile", ".entitlements", ".p12", ".pfx", ".key", ".pem",
+                   ".private", ".dll")
+        require(not any("/_codesignature/" in n.lower() or n.lower().endswith(private) for n in names),
+                "Unexpected signing data or managed DLL in IPA")
+        for path in app.rglob("*"):
+            if path.is_file():
+                member = prefix + path.relative_to(app).as_posix()
+                require(member in files and archive.read(member) == path.read_bytes(), f"IPA changed {member}")
+                files.remove(member)
+        require(not files, f"Unexpected IPA files: {sorted(files)}")
+    if destination:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        # Publish only a complete, verified copy. link() also rejects a path
+        # created concurrently, including a dangling symbolic link.
+        sha = digest(ipa)
+        with tempfile.NamedTemporaryFile(dir=destination.parent) as stage:
+            with ipa.open("rb") as source:
+                shutil.copyfileobj(source, stage)
+            stage.flush()
+            require(digest(Path(stage.name)) == sha, "Staged IPA differs from verified package")
+            os.link(stage.name, destination)
+        print(f"Saved unsigned {app.name} IPA {destination} SHA-256 {sha}")
 
 
 def hosts(opt, root, sdk, sdk_version):
@@ -112,11 +172,24 @@ def check(opt, root):
     project = HERE.parent / ("WindowsNativeLibrary" if library else "BclAbi")
     if library and opt.target == "armv6":
         project = HERE / "Armv6Atomics"
+    app_name = project.name
+    properties, options = [], []
+    if opt.legacy_bcl:
+        project = HERE / "LegacyBcl"
+        app_name = LEGACY_APPS[opt.target]
+        identifier = "org.windaot.tests.bcl." + opt.target
+        network = opt.target != "armv6"
+        properties = [f"-p:AssemblyName={app_name}", f"-p:LegacyNetwork={str(network).lower()}"]
+        options = ["--application-id", identifier, "--apple-entry", "console", "--tls-provider", "system"]
+        if network:
+            options.append("--portable-http")
     run("dotnet", "build", project, "-c", "Release", "-o", managed,
-        "-m:1", "-nr:false", "--artifacts-path", root / "msbuild", "-p:NuGetAudit=false")
-    run(opt.tool.resolve(strict=True), managed / (project.name + ".dll"), "--platform", "macos" if mac else "ios",
+        "-m:1", "-nr:false", "--artifacts-path", root / "msbuild", "-p:NuGetAudit=false", *properties)
+    assembly = managed / (app_name + ".dll")
+    original = digest(assembly)
+    run(opt.tool.resolve(strict=True), assembly, "--platform", "macos" if mac else "ios",
         "--target", opt.target, "--abi", "macos" if mac else "device", "--apple-sdk", sdk_version,
-        "--apple-output", "static" if library else "app",
+        "--apple-output", "static" if library else "app", *options,
         "--min-os", opt.min_os, "--external-runtime-pack", opt.external.resolve(strict=True),
         "--invariant-globalization", "true", "--apple-sign", "off", "--jobs", JOBS, "-o", src)
     manifest = json.loads((src / "windaot.json").read_text())
@@ -127,6 +200,28 @@ def check(opt, root):
             and profile["nativeArchitecture"] == opt.target and profile["machPlatform"] == (1 if mac else 2)
             and profile["sdk"] == name + sdk_version and not profile["simulator"],
             f"Wrong Apple ABI: {profile}")
+    if not library:
+        apple = manifest["apple"]
+        require(manifest["app"] == app_name and input_digest(manifest, app_name) == original,
+                "Exported assembly differs from the original managed input")
+        require(profile["abi"] == "ios-" + opt.target and profile["byteOrder"] == "little"
+                and profile["dataModel"] == ("ILP32" if bits == 32 else "LP64")
+                and profile["cLongBits"] == profile["nFloatBits"] == bits
+                and version(profile["minOS"]) == version(opt.min_os), "Wrong iOS deployment or data model")
+        require(apple["product"] == "app" and apple["entry"] == "console" and apple["ipa"]
+                and apple["sign"] == "off" and not (apple["team"] or apple["provision"] or apple["entitlements"]),
+                "Expected an unsigned iOS console app")
+        if opt.legacy_bcl:
+            policy = manifest["cryptoPolicy"]
+            require(apple["bundleIdentifier"] == identifier and manifest["invariantGlobalization"]
+                    and policy["nativeTls"] == "system" and policy["chainPal"] == policy["sslStreamPal"] == "framework"
+                    and manifest["httpTransport"] == ("portable" if network else "framework"),
+                    "Wrong LegacyBcl export settings")
+            # A stale no-network input can otherwise still produce a successful IPA.
+            pal = set((src / "generated/apple-pal-imports.txt").read_text().splitlines())
+            for symbol in ("SystemNative_Socket", "SystemNative_GetNativeIPInterfaceStatistics"):
+                require((f"libSystem.Native\t{symbol}" in pal) == network, f"Unexpected {symbol} for {rid}")
+        print(f"Verified {assembly.name} SHA-256 {original}")
     armv7_link = rid == "ios-arm" and not library
     for name in ("Armv7Init.cpp", "CheckArmv7.cmake"):
         require((src / "apple" / name).is_file() == armv7_link, f"Unexpected export of {name} for {rid}")
@@ -146,15 +241,22 @@ def check(opt, root):
         run("cmake", "--build", build, "--target", "app", "--parallel", JOBS)
         return check_archive(opt, build, rid, sdk_version, project)
     run("cmake", "--build", build, "--target", "ipa", "--parallel", JOBS)
-    app = build / "bin/BclAbi.app"
+    app = build / f"bin/{app_name}.app"
     plist = plistlib.loads((app / "Info.plist").read_bytes())
-    require(plist["CFBundleSupportedPlatforms"] == ["iPhoneOS"] and
-            version(plist["MinimumOSVersion"]) == version(opt.min_os), "Wrong deployment metadata")
+    require(plist["CFBundleSupportedPlatforms"] == ["iPhoneOS"] and plist["LSRequiresIPhoneOS"]
+            and plist["CFBundleIdentifier"] == apple["bundleIdentifier"] and plist["CFBundlePackageType"] == "APPL"
+            and plist["CFBundleExecutable"] == plist["CFBundleName"] == app_name
+            and plist["UIDeviceFamily"] == [1, 2] and apple["deviceFamily"] == "1,2"
+            and version(plist["MinimumOSVersion"]) == version(opt.min_os), "Wrong app or deployment metadata")
     if version(sdk_version) < (13, 0, 0):
         require("UIApplicationSceneManifest" not in plist, "Missing UIScene class was advertised")
     binary = app / plist["CFBundleExecutable"]
     arch = run("xcrun", "lipo", "-archs", binary).stdout.strip()
     require(arch == opt.target, f"Unexpected Mach-O architecture: {arch}")
+    with binary.open("rb") as stream:
+        magic, cpu, subtype, filetype = struct.unpack("<4I", stream.read(16))
+    require(magic == (0xfeedface if bits == 32 else 0xfeedfacf) and filetype == 2
+            and (cpu, subtype & 0xffffff) == IOS_CPUS[arch], f"Wrong Mach-O header for {arch}: {cpu}/{subtype}")
     commands = run("xcrun", "otool", "-l", binary).stdout
     if armv7_link:
         probe = build / "native/runtime/armv7-check/wind_armv7_probe"
@@ -169,8 +271,10 @@ def check(opt, root):
         require(f"(__TEXT,{section})" in init, f"Wrong ARMv7 probe instruction set: {init}")
         require("sectname __wind_thumb" not in commands and "sectname __wind_arm" not in commands
                 and not any(app.rglob(probe.name)), "ARMv7 linker probe leaked into the application")
-    imports = run("xcrun", "nm", "-u", binary).stdout.splitlines()
+    imports = run("xcrun", "nm", "-uj", binary).stdout.splitlines()
     require("_UIApplicationMain" in imports, "Missing UIKit entry point")
+    if opt.legacy_bcl:
+        check_imports(binary, imports, arch, opt.min_os)
     if "-DDN2CPP_PTHREAD_TLS" in rules:
         require("-DUSE_PTHREAD_SPECIFIC" in rules and "sectname __thread" not in commands and
                 all(name in imports for name in ("_pthread_key_create", "_pthread_setspecific",
@@ -178,18 +282,15 @@ def check(opt, root):
     match = re.search(r"cmd LC_VERSION_MIN_IPHONEOS\s+cmdsize \d+\s+version ([\d.]+)\s+sdk ([\d.]+)", commands)
     if not match:
         match = re.search(r"cmd LC_BUILD_VERSION\s+cmdsize \d+\s+platform (?:IOS|2)\s+minos ([\d.]+)\s+sdk ([\d.]+)", commands)
-    require(match and version(match[1]) == version(opt.min_os) and version(match[2]) == version(sdk_version),
+    require(len(re.findall(r"\bcmd LC_(?:BUILD_VERSION|VERSION_MIN_\w+)", commands)) == 1 and match
+            and version(match[1]) == version(opt.min_os) and version(match[2]) == version(sdk_version),
             "Incorrect platform, SDK or deployment target")
     if match[0].startswith("cmd LC_VERSION_MIN_") and arch == "arm64":
         # There were no ARM simulators before LC_BUILD_VERSION.
         run("cmake", "-Dimage=" + str(binary), "-Darch=arm64", "-Dplatform=7",
             "-Dminimum=" + opt.min_os, "-Dsdk=" + sdk_version, "-P", src / "apple/CheckMachO.cmake",
             expect_error="Wrong deployment command")
-    with zipfile.ZipFile(build / "ipa/Release/BclAbi.ipa") as archive:
-        require(archive.testzip() is None and "Payload/BclAbi.app/embedded.mobileprovision" not in archive.namelist(),
-                "Invalid or provisioned IPA")
-        for item in (binary, app / "Info.plist"):
-            require(archive.read("Payload/BclAbi.app/" + item.name) == item.read_bytes(), "IPA payload changed")
+    verify_ipa(build / f"ipa/Release/{app_name}.ipa", app, opt.save_ipa)
     storage = "pthread" if "-DDN2CPP_PTHREAD_TLS" in rules else "native"
     print(f"PASS {rid}, iOS {opt.min_os}, SDK {sdk_version}, {storage} thread storage, unsigned IPA only")
 
@@ -201,6 +302,9 @@ if __name__ == "__main__":
     kind.add_argument("--archive-only", action="store_true", help="Build a static library without a final link.")
     kind.add_argument("--link-host", type=Path, metavar="NEW_FILE", help="Link and save a macOS host without running it.")
     kind.add_argument("--run-host", action="store_true", help="Link and run the static library on this Mac.")
+    kind.add_argument("--legacy-bcl", action="store_true",
+                      help="Build the LegacyBcl iOS console probe with networking on ARMv7 and ARM64.")
+    parser.add_argument("--save-ipa", type=Path, metavar="NEW_FILE", help="Save the verified unsigned iOS IPA.")
     parser.add_argument("--tool", type=Path)
     parser.add_argument("--external", type=Path)
     parser.add_argument("--sysroot", type=Path, required=True)
@@ -208,6 +312,11 @@ if __name__ == "__main__":
     parser.add_argument("--target", choices=IOS.keys() | MAC.keys(), required=True)
     parser.add_argument("--min-os", required=True)
     args = parser.parse_args()
+    if args.save_ipa:
+        if args.hosts_only or args.archive_only or args.link_host or args.run_host or args.target not in IOS:
+            parser.error("--save-ipa requires an iOS app build")
+        if os.path.lexists(args.save_ipa):
+            parser.error("--save-ipa requires a new output path")
     if not args.hosts_only and not (args.tool and args.external):
         parser.error("Building an IPA or archive requires --tool and --external")
     with tempfile.TemporaryDirectory(prefix="wind-apple-legacy-") as tmp:

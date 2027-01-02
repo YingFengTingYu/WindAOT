@@ -50,31 +50,45 @@ internal static partial class Program
     private static void Synchronization()
     {
         EventNames();
-        using var entered = new SemaphoreSlim(0, 1);
-        using var local = new ThreadLocal<int>(() => 17);
+        var entered = new SemaphoreSlim(0, 1);
+        var local = new ThreadLocal<int>(() => 17);
         var gate = new object();
         bool done = false;
         int observed = 0;
+        Exception? failure = null;
         local.Value = 23;
         var worker = new Thread(() =>
         {
-            lock (gate)
+            try
             {
-                observed = local.Value;
-                local.Value = 42;
-                entered.Release();
-                while (!done && Monitor.Wait(gate, 10000)) { }
-                if (done) observed += local.Value;
+                lock (gate)
+                {
+                    observed = local.Value;
+                    local.Value = 42;
+                    entered.Release();
+                    while (!done && Monitor.Wait(gate, 10000)) { }
+                    if (done) observed += local.Value;
+                }
             }
+            catch (Exception error) { failure = error; }
         });
         worker.Start();
-        Check(entered.Wait(10000) && !entered.Wait(0), "semaphore handoff");
+        bool signaled = entered.Wait(10000) && !entered.Wait(0);
         lock (gate)
         {
             done = true;
             Monitor.Pulse(gate);
         }
-        Check(worker.Join(10000) && local.Value == 23 && observed == 59, "monitor and thread-local state");
+        // Avoid disposing state still in use by a timed-out worker. Report a
+        // worker exception from the test thread so the other groups can run.
+        Check(worker.Join(10000), "worker join");
+        using (entered)
+        using (local)
+        {
+            if (failure != null) throw failure;
+            Check(signaled, "semaphore handoff");
+            Check(local.Value == 23 && observed == 59, "monitor and thread-local state");
+        }
         Console.WriteLine("PASS SemaphoreSlim Monitor ThreadLocal");
     }
 }
