@@ -747,6 +747,11 @@ internal static class CoreIntrinsicTypeMaps
     internal static bool UseWindowsPlatform(string? targetOS) =>
         string.IsNullOrEmpty(targetOS) ? OperatingSystem.IsWindows() : targetOS is "windows" or "win";
 
+    // Linux has the native System.Native mapping PAL. Prefer the official
+    // managed SafeMemoryMappedFileHandle ownership and view implementation there.
+    internal static bool UsePortableMemoryMaps(string? targetOS) =>
+        !UseWindowsPlatform(targetOS) && targetOS != "linux";
+
     // Win32 framework assemblies implement named mappings, SafeHandle lifetimes
     // and stream views. On Unix the C++ shapes and reflection registry must
     // select exactly the same set of runtime handles.
