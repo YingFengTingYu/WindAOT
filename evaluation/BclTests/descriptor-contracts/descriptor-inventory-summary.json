@@ -1,0 +1,374 @@
+{
+  "projects_evaluated": 262,
+  "states": {
+    "evaluated": 262
+  },
+  "extra_project_count": 24,
+  "extra_projects": [
+    {
+      "assembly": "Microsoft.Extensions.Configuration.Binder.Tests",
+      "project": "src/libraries/Microsoft.Extensions.Configuration.Binder/tests/UnitTests/Microsoft.Extensions.Configuration.Binder.Tests.csproj",
+      "baseline_state": "export_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "src/libraries/Microsoft.Extensions.Configuration.Binder/tests/UnitTests/ILLink.Descriptors.xml",
+          "sha256": "4b7864afa8b10dd052527924a20176e5b8b1499bbb41fbefee178e0c2288ad02",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "Microsoft.Extensions.Configuration.FileExtensions.Tests",
+      "project": "src/libraries/Microsoft.Extensions.Configuration.FileExtensions/tests/Microsoft.Extensions.Configuration.FileExtensions.Tests.csproj",
+      "baseline_state": "managed_restore_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Castle.xml",
+          "sha256": "66d4945165db121294d08bf5008cb5ce41e4d249bd9c4178fedb81fb1d595d8d",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "Microsoft.Extensions.Configuration.Tests",
+      "project": "src/libraries/Microsoft.Extensions.Configuration/tests/Microsoft.Extensions.Configuration.Tests.csproj",
+      "baseline_state": "managed_restore_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Castle.xml",
+          "sha256": "66d4945165db121294d08bf5008cb5ce41e4d249bd9c4178fedb81fb1d595d8d",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "Microsoft.Extensions.FileProviders.Composite.Tests",
+      "project": "src/libraries/Microsoft.Extensions.FileProviders.Composite/tests/Microsoft.Extensions.FileProviders.Composite.Tests.csproj",
+      "baseline_state": "managed_restore_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Castle.xml",
+          "sha256": "66d4945165db121294d08bf5008cb5ce41e4d249bd9c4178fedb81fb1d595d8d",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "Microsoft.Extensions.FileProviders.Physical.Tests",
+      "project": "src/libraries/Microsoft.Extensions.FileProviders.Physical/tests/Microsoft.Extensions.FileProviders.Physical.Tests.csproj",
+      "baseline_state": "managed_restore_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Castle.xml",
+          "sha256": "66d4945165db121294d08bf5008cb5ce41e4d249bd9c4178fedb81fb1d595d8d",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "Microsoft.Extensions.Hosting.Unit.Tests",
+      "project": "src/libraries/Microsoft.Extensions.Hosting/tests/UnitTests/Microsoft.Extensions.Hosting.Unit.Tests.csproj",
+      "baseline_state": "managed_restore_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Castle.xml",
+          "sha256": "66d4945165db121294d08bf5008cb5ce41e4d249bd9c4178fedb81fb1d595d8d",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "Microsoft.Extensions.Http.Tests",
+      "project": "src/libraries/Microsoft.Extensions.Http/tests/Microsoft.Extensions.Http.Tests/Microsoft.Extensions.Http.Tests.csproj",
+      "baseline_state": "managed_restore_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Castle.xml",
+          "sha256": "66d4945165db121294d08bf5008cb5ce41e4d249bd9c4178fedb81fb1d595d8d",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "Microsoft.Extensions.Logging.Tests",
+      "project": "src/libraries/Microsoft.Extensions.Logging/tests/Common/Microsoft.Extensions.Logging.Tests.csproj",
+      "baseline_state": "managed_restore_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Castle.xml",
+          "sha256": "66d4945165db121294d08bf5008cb5ce41e4d249bd9c4178fedb81fb1d595d8d",
+          "state": "available"
+        },
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "src/libraries/Microsoft.Extensions.Logging/tests/ILLink.Descriptors.xml",
+          "sha256": "b5694a3e6bb070e991cac14bc6eaf05d77717a24029a160d79e081bcf4c68a2f",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "Microsoft.Extensions.Primitives.Tests",
+      "project": "src/libraries/Microsoft.Extensions.Primitives/tests/Microsoft.Extensions.Primitives.Tests.csproj",
+      "baseline_state": "managed_restore_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Castle.xml",
+          "sha256": "66d4945165db121294d08bf5008cb5ce41e4d249bd9c4178fedb81fb1d595d8d",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.ComponentModel.TypeConverter.Tests",
+      "project": "src/libraries/System.ComponentModel.TypeConverter/tests/System.ComponentModel.TypeConverter.Tests.csproj",
+      "baseline_state": "managed_restore_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Castle.xml",
+          "sha256": "66d4945165db121294d08bf5008cb5ce41e4d249bd9c4178fedb81fb1d595d8d",
+          "state": "available"
+        },
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "src/libraries/System.ComponentModel.TypeConverter/tests/ILLink.Descriptors.xml",
+          "sha256": "e3d7628b56fe67f1653b3aa2aed332da6346d3670afbe942a6659031793d93da",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Private.Xml.Tests",
+      "project": "src/libraries/System.Private.Xml/tests/System.Private.Xml.Tests.csproj",
+      "baseline_state": "environment_network_blocked",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Serialization.xml",
+          "sha256": "a137988523b66e2b484d21d77022c277f1ae04551fa5176a0ff4eeb7ac64a72b",
+          "state": "available"
+        },
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "src/libraries/System.Private.Xml/tests/ILLink.Descriptors.ModuleCore.xml",
+          "sha256": "9d35699f3f438d930c7cdb08fded2059019fb1953bad61731f07d3c033c90ba4",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Xml.XmlSerializer.ReflectionOnly.Tests",
+      "project": "src/libraries/System.Private.Xml/tests/XmlSerializer/ReflectionOnly/System.Xml.XmlSerializer.ReflectionOnly.Tests.csproj",
+      "baseline_state": "export_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Serialization.xml",
+          "sha256": "a137988523b66e2b484d21d77022c277f1ae04551fa5176a0ff4eeb7ac64a72b",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Runtime.Caching.Tests",
+      "project": "src/libraries/System.Runtime.Caching/tests/System.Runtime.Caching.Tests.csproj",
+      "baseline_state": "managed_build_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "src/libraries/System.Runtime.Caching/tests/ILLink.Descriptors.xml",
+          "sha256": "cdf90db35f9b289871a743a6b34789484a4e6f32914fbd1bb237c2f9afaacefd",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Runtime.Serialization.Json.ReflectionOnly.Tests",
+      "project": "src/libraries/System.Runtime.Serialization.Json/tests/ReflectionOnly/System.Runtime.Serialization.Json.ReflectionOnly.Tests.csproj",
+      "baseline_state": "export_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Serialization.xml",
+          "sha256": "a137988523b66e2b484d21d77022c277f1ae04551fa5176a0ff4eeb7ac64a72b",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Runtime.Serialization.Json.Tests",
+      "project": "src/libraries/System.Runtime.Serialization.Json/tests/System.Runtime.Serialization.Json.Tests.csproj",
+      "baseline_state": "export_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Serialization.xml",
+          "sha256": "a137988523b66e2b484d21d77022c277f1ae04551fa5176a0ff4eeb7ac64a72b",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Runtime.Serialization.Schema.Tests",
+      "project": "src/libraries/System.Runtime.Serialization.Schema/tests/System.Runtime.Serialization.Schema.Tests.csproj",
+      "baseline_state": "export_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "src/libraries/System.Runtime.Serialization.Schema/tests/ILLink.Descriptors.xml",
+          "sha256": "c953e355178db8ed3a1965fb5adbaff10d59366cbad23babe90d0a7ffac6fc25",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Runtime.Serialization.Xml.ReflectionOnly.Tests",
+      "project": "src/libraries/System.Runtime.Serialization.Xml/tests/ReflectionOnly/System.Runtime.Serialization.Xml.ReflectionOnly.Tests.csproj",
+      "baseline_state": "export_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Serialization.xml",
+          "sha256": "a137988523b66e2b484d21d77022c277f1ae04551fa5176a0ff4eeb7ac64a72b",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Runtime.Serialization.Xml.Tests",
+      "project": "src/libraries/System.Runtime.Serialization.Xml/tests/System.Runtime.Serialization.Xml.Tests.csproj",
+      "baseline_state": "export_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Serialization.xml",
+          "sha256": "a137988523b66e2b484d21d77022c277f1ae04551fa5176a0ff4eeb7ac64a72b",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Reflection.CoreCLR.Tests",
+      "project": "src/libraries/System.Runtime/tests/System.Reflection.Tests/CoreCLR/System.Reflection.CoreCLR.Tests.csproj",
+      "baseline_state": "not_started",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "src/libraries/System.Runtime/tests/System.Reflection.Tests/CoreCLR/ILLink.Descriptors.CoreCLR.xml",
+          "sha256": "e5dfae86ccbce1f5ecfd3463e4ca576bfb9f05089999101b5a48fdaee6140dd2",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Reflection.Tests",
+      "project": "src/libraries/System.Runtime/tests/System.Reflection.Tests/System.Reflection.Tests.csproj",
+      "baseline_state": "not_started",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "src/libraries/System.Runtime/tests/System.Reflection.Tests/ILLink.Descriptors.xml",
+          "sha256": "8144aaa68ccb3c2ed1ab9f37a3811aa7faf3caba1502662811c49ef4d1949530",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Runtime.Extensions.Tests",
+      "project": "src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System.Runtime.Extensions.Tests.csproj",
+      "baseline_state": "export_failed",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/ILLink.Descriptors.xml",
+          "sha256": "db52631e82521ae13c42a00b8b006c754ed5c364b6814b32128bf83ab3fa9f78",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Runtime.Tests",
+      "project": "src/libraries/System.Runtime/tests/System.Runtime.Tests/System.Runtime.Tests.csproj",
+      "baseline_state": "not_started",
+      "extra_descriptors": [
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "eng/testing/ILLinkDescriptors/ILLink.Descriptors.Castle.xml",
+          "sha256": "66d4945165db121294d08bf5008cb5ce41e4d249bd9c4178fedb81fb1d595d8d",
+          "state": "available"
+        },
+        {
+          "item": "TrimmerRootDescriptor",
+          "option": "--descriptor",
+          "path": "src/libraries/System.Runtime/tests/System.Runtime.Tests/ILLink.Descriptors.xml",
+          "sha256": "a7a4f95cd267ba225d415c4ac34f04dd7d6444592ab7f58449eafcdae31b1d6a",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Text.Json.SourceGeneration.Roslyn3.11.Tests",
+      "project": "src/libraries/System.Text.Json/tests/System.Text.Json.SourceGeneration.Tests/System.Text.Json.SourceGeneration.Roslyn3.11.Tests.csproj",
+      "baseline_state": "not_started",
+      "extra_descriptors": [
+        {
+          "item": "RdXmlFile",
+          "option": "--rdxml",
+          "path": "src/libraries/System.Text.Json/tests/System.Text.Json.SourceGeneration.Tests/roslyn3.11.rd.xml",
+          "sha256": "950efe5ec33cb1ce5ed4f880dc16463bf8a015e14bb8d905441c4ff2cbba489a",
+          "state": "available"
+        }
+      ]
+    },
+    {
+      "assembly": "System.Text.Json.SourceGeneration.Roslyn4.4.Tests",
+      "project": "src/libraries/System.Text.Json/tests/System.Text.Json.SourceGeneration.Tests/System.Text.Json.SourceGeneration.Roslyn4.4.Tests.csproj",
+      "baseline_state": "not_started",
+      "extra_descriptors": [
+        {
+          "item": "RdXmlFile",
+          "option": "--rdxml",
+          "path": "src/libraries/System.Text.Json/tests/System.Text.Json.SourceGeneration.Tests/roslyn4.4.rd.xml",
+          "sha256": "9302d8d9b008060af2d09014a63c902ef3939c30202c1c0304268ae061454732",
+          "state": "available"
+        }
+      ]
+    }
+  ],
+  "note": "Additional descriptor relative to v12 default descriptors; existing exact full pass remains baseline evidence. Nonpassing additional descriptor projects need targeted retest, not source assertion modifications."
+}
