@@ -27,6 +27,8 @@ py -3 -B "$apps/evidence.py" --export $export --activation $out --output "$out/r
 
 当前签名流程还在激活返回的进程上查询 `TokenIsAppContainer`。查询失败或值为 0 时停止测试。回执中的 `tokenIsAppContainer=true` 表明实际读取了该标志。此前仅核实包身份的旧回执不补写该值。
 
+签名的非窗口测试在激活返回后立即打开进程，使用同一个句柄查询令牌和包名、等待结束并读取退出码。若短程序在取得句柄前已退出，即使留下 `Main=0` 也不能证明包身份。Store 8.0 x86 的 `TlsReentry` 首次运行曾在按 PID 枚举时错过进程，改用句柄后复测取得身份、令牌和 16 项断言，进程退出码为 1。
+
 ## 本轮结果
 
 [Windows 11 10.0.26300.0 的八份签名激活记录](signed-pc.json)均验证了包身份、测试输出、`Main=0` 和卸载。八次进程退出码均为 1，`cleanExit=false`。入口和进程结果分开保留，不能据此确认进程正常退出。可对照[窗口生命周期记录](WindowClose.md)。这些是现代 Windows 上的兼容运行，未覆盖原生 8.x 操作系统。

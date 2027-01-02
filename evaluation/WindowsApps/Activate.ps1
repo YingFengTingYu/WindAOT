@@ -93,6 +93,38 @@ public static class WindActivation {
     static extern bool GetTokenInformation(IntPtr token, int kind, out uint value, uint size, out uint used);
     [DllImport("kernel32.dll")]
     static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll", SetLastError=true)]
+    static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll", SetLastError=true)]
+    static extern uint WaitForSingleObject(IntPtr process, uint timeout);
+    [DllImport("kernel32.dll", SetLastError=true)]
+    static extern bool GetExitCodeProcess(IntPtr process, out int code);
+    // Keep the original process object alive even if it exits before
+    // Process.GetProcessById would enumerate it. Never re-open a PID.
+    public sealed class TestProcess : IDisposable {
+        readonly IntPtr handle;
+        bool closed;
+        public readonly uint Id;
+        public TestProcess(uint id, IntPtr process) { Id=id; handle=process; }
+        public bool WaitForExit(int timeout) {
+            if (closed) throw new ObjectDisposedException("TestProcess");
+            uint status=WaitForSingleObject(handle, checked((uint)timeout));
+            if (status == 0) return true;
+            if (status == 258) return false;
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
+        public bool HasExited { get { return WaitForExit(0); } }
+        public int ExitCode {
+            get {
+                if (!HasExited) throw new InvalidOperationException("Process is still running.");
+                int code;
+                if (!GetExitCodeProcess(handle, out code))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                return code;
+            }
+        }
+        public void Dispose() { if (!closed) { closed=true; CloseHandle(handle); } }
+    }
     static bool IsAppContainer(IntPtr process) {
         const uint TokenQuery = 8;
         const int TokenIsAppContainer = 29;
@@ -113,10 +145,23 @@ public static class WindActivation {
         if(error!=0) throw new System.ComponentModel.Win32Exception(error);
         return name.ToString();
     }
-    public static System.Diagnostics.Process Launch(string id, string args, out string identity, bool requireSandbox) {
+    public static object Launch(string id, string args, out string identity, bool requireSandbox, bool view) {
         var mgr=(IActivationManager)new ActivationManager();
         uint pid;
         Marshal.ThrowExceptionForHR(mgr.ActivateApplication(id, args, 2, out pid));
+        if(requireSandbox && !view) {
+            const uint SynchronizeAndQueryLimited = 0x101000;
+            IntPtr handle = OpenProcess(SynchronizeAndQueryLimited, false, pid);
+            if(handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            try {
+                if(!IsAppContainer(handle)) throw new InvalidOperationException("Expected an AppContainer token.");
+                identity = Identity(handle);
+                return new TestProcess(pid, handle);
+            } catch {
+                CloseHandle(handle);
+                throw;
+            }
+        }
         // Query the returned process immediately. A short-lived Main can
         // exit during a PowerShell pipeline between activation and lookup.
         var process = System.Diagnostics.Process.GetProcessById(checked((int)pid));
@@ -202,7 +247,7 @@ try {
     if (Test-Path -LiteralPath $result) { throw 'Stale result file.' }
     $started = [DateTime]::UtcNow
     $identity = $null
-    $process = [WindActivation]::Launch($aumid, $Arguments, [ref]$identity, [bool]$TestSign)
+    $process = [WindActivation]::Launch($aumid, $Arguments, [ref]$identity, [bool]$TestSign, [bool]$View)
     if ($TestSign) { $run.tokenIsAppContainer = $true }
     $processId = $process.Id
     $run.activated = $true
