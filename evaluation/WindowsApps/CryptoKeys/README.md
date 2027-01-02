@@ -2,6 +2,8 @@
 
 [Program.cs](Program.cs) 的标准构建仅调用 .NET API。探针生成临时密钥，断言私钥与公钥的编码往返、签名验签、篡改签名拒绝、公钥不能导出私钥以及释放后的行为。RSA 还检查公钥加密、私钥解密、空消息、最大合法长度、原位解密、短目标、超长消息和不匹配的 OAEP 哈希。密钥仅在内存中使用。无需证书库、网络、包激活或安装。
 
+对三条 NIST 曲线，探针都会在命名曲线上额外设置显式字段 `A`，要求 `ECDsa.Create(ECCurve)`、`ECDsa.Create(ECParameters)`、`GenerateKey` 和 `ImportParameters` 抛出 `CryptographicException`。还会尝试导入不完整的公钥点，检查失败后公钥编码保持不变，并用原公钥验证后续签名。
+
 ## 独立互操作检查
 
 在装有 .NET 11、Visual Studio x64 C++ 工具、Windows SDK 和 Python 3.11 以上的 Windows x64 上，从仓库根目录运行以下命令。
@@ -41,9 +43,13 @@ py -B evaluation/WindowsApps/console_host.py "$out/store-keys" --kits $storeKits
 - RSA 支持 2048、3072、4096 位。签名支持 PKCS#1 v1.5 和 PSS。加解密使用 Mbed TLS 的 OAEP 或 PKCS#1 v1.5，OAEP 接受 SHA-1、SHA-256、SHA-384 和 SHA-512。解密先写入独立临时缓冲区，再拷贝成功结果。调用结束会清空临时缓冲区。
 - ECDsa 支持命名曲线 NIST P-256、P-384、P-521，私钥导入需要相符的公钥点。其余曲线和显式 EC 参数不在当前适配范围内。签名测试覆盖 SHA-256、SHA-384 和 SHA-512。
 
+无参 `ECDsa.Create()` 在 8.x 便携实现上默认使用 P-256，Windows .NET 11.0.1 系统实现默认使用 P-521。需要固定曲线时应显式指定，例如 `ECDsa.Create(ECCurve.NamedCurves.nistP256)`。适配器调用 .NET 的 `ECCurve.Validate()` 和 `ECParameters.Validate()` 后才向 Mbed TLS 传入曲线大小及密钥字段。
+
 ## 2027-01-02 本机证据
 
 Windows 11 x64 上，.NET 11.0.1 的标准探针和 `check.py` 互操作测试通过。下表为显式启用 Mbed TLS 的未签名包。核对 `build-*/package.json` 中的 PE 导入表和 `program.map`，确认没有直接 `bcrypt.dll` 或 `ncrypt.dll` 导入，且包含 `wa_key_create`、`wa_key_rsa_crypt` 和 `wa_mbed_threading_ready`。
+
+新增 EC 参数检查后，Windows .NET 11.0.1 的标准探针通过，原适配器在 `ECDsa.Create(ECCurve)` 错误接受混合参数。补上框架校验后，使用相同探针的 `check.py` 通过。下表记录此前的包验证，新增检查的本机结果单独统计。
 
 | 目标 | 构建与核验 | 运行证据 |
 | --- | --- | --- |
@@ -51,4 +57,6 @@ Windows 11 x64 上，.NET 11.0.1 的标准探针和 `check.py` 互操作测试�
 | Store 8.1 x86 | 全新导出，AppX 静态检查通过 | 控制台无托管标准输出，同一包带 `proof` 返回 73，无参返回 0 |
 | Store 8.0 ARM32 | 全新导出，交叉编译与 AppX 静态检查通过 | 未运行 |
 
-探针使用 RSA 2048 和 NIST P-256、P-384、P-521。Store 8.1 x86 早期测试曾在拒绝超长 RSA 输入后发生访问冲突。临时缓冲区改为固定长度的托管数组后，同一异常路径和其余断言均通过。本次未激活任何应用包。
+探针使用 RSA 2048 和 NIST P-256、P-384、P-521。Store 8.1 x86 早期测试曾在拒绝超长 RSA 输入后发生访问冲突。临时缓冲区改为固定长度的托管数组后，同一异常路径和其余断言均通过。上表限于桌面入口和静态检查。
+
+新增校验后的 [10 份构建及 4 份签名激活记录](ec-validation.json)覆盖 Store 8.0、8.1 各 x86、x64、ARM32 和 Phone 8.0、8.1 各 x86、ARM32。输入程序集相同，均指定 `--crypto-backend portable`。Windows 11 10.0.26300.0 上两代 Store 的 x86、x64 包均取得匹配的包身份及 AppContainer 令牌，输出全部三组通过信息，`Main=0`，进程码为 1，已卸载。其余六个目标仅交叉构建。

@@ -350,10 +350,17 @@ public static unsafe class AppKeys
             return curve.Oid.Value switch { P256 => 256, P384 => 384, P521 => 521, _ => throw UnsupportedCurve() };
         }
 
-        public override void GenerateKey(ECCurve curve) => _state.Replace(Size(curve), null);
+        public override void GenerateKey(ECCurve curve)
+        {
+            // Validate before reducing a named curve to a size. Explicit
+            // fields on a named curve would otherwise be silently discarded.
+            curve.Validate();
+            _state.Replace(Size(curve), null);
+        }
 
         public override void ImportParameters(ECParameters parameters)
         {
+            parameters.Validate();
             int bits = Size(parameters.Curve);
             int n = (bits + 7) / 8;
             byte[] fields = new byte[1 + (parameters.D == null ? 2 : 3) * n];

@@ -4,14 +4,40 @@ using System.Security.Cryptography;
 using WindAOT.Security;
 static RSA NewRsa() => AppKeys.CreateRSA();
 static ECDsa NewEc() => AppKeys.CreateECDsa();
+static ECDsa FromCurve(ECCurve curve) => AppKeys.CreateECDsa(curve);
+static ECDsa FromParameters(ECParameters parameters) => AppKeys.CreateECDsa(parameters);
 #else
 static RSA NewRsa() => RSA.Create();
 static ECDsa NewEc() => ECDsa.Create();
+static ECDsa FromCurve(ECCurve curve) => ECDsa.Create(curve);
+static ECDsa FromParameters(ECParameters parameters) => ECDsa.Create(parameters);
 #endif
 
 static void Check(bool ok, string name)
 {
     if (!ok) throw new CryptographicException(name);
+}
+
+static void RejectInvalidEc(ECDsa active)
+{
+    static void Reject(Action operation, string name)
+    {
+        try { operation(); }
+        catch (CryptographicException) { return; }
+        throw new CryptographicException("Accepted invalid " + name);
+    }
+
+    byte[] before = active.ExportSubjectPublicKeyInfo();
+    ECParameters mixed = active.ExportParameters(false);
+    mixed.Curve.A = new byte[] { 1 }; // A named curve cannot carry explicit fields.
+    Reject(() => { using var key = FromCurve(mixed.Curve); }, "ECDsa.Create(curve)");
+    Reject(() => { using var key = FromParameters(mixed); }, "ECDsa.Create(parameters)");
+    Reject(() => active.GenerateKey(mixed.Curve), "GenerateKey curve");
+    Reject(() => active.ImportParameters(mixed), "ImportParameters curve");
+    ECParameters incomplete = active.ExportParameters(false);
+    incomplete.Q.Y = null;
+    Reject(() => active.ImportParameters(incomplete), "incomplete public point");
+    Check(active.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(before), "failed EC replacement changed key");
 }
 
 static void RoundTrip(AsymmetricAlgorithm source, AsymmetricAlgorithm copy, AsymmetricAlgorithm verifier)
@@ -159,6 +185,8 @@ foreach (int bits in new[] { 256, 384, 521 })
         Check(consumed == secret.Length, "SEC1 private key length");
     }
     finally { CryptographicOperations.ZeroMemory(secret); }
+    RejectInvalidEc(second);
+    // The original private key must still sign for the previously exported public key.
     byte[] sig = second.SignData(data, HashAlgorithmName.SHA256);
     Check(sig.Length == 2 * width && verifier.VerifyData(data, sig, HashAlgorithmName.SHA256), "ECDSA signature");
     sig[0] ^= 1;
