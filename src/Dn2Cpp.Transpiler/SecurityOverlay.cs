@@ -6,7 +6,7 @@ namespace Dn2Cpp;
 // Apply an opt-in adapter to already verified framework modules, before
 // either ILDiet or the untrimmed compilation. No runtime-pack file is edited.
 // An alternate BCL must implement the same private .NET 11 contract.
-internal sealed class SecurityOverlay : IDisposable
+internal sealed partial class SecurityOverlay : IDisposable
 {
     private const string Adapter = "DnSecurity";
     private const string Crypto = "System.Security.Cryptography";
@@ -14,20 +14,25 @@ internal sealed class SecurityOverlay : IDisposable
     private const string X509 = Crypto + ".X509Certificates.";
     private readonly string _directory;
     private readonly string _adapter;
+    private readonly bool _portableAppCrypto;
+    private readonly bool _managedTls;
     private readonly List<string> _files = new();
 
-    private SecurityOverlay(string directory)
+    private SecurityOverlay(string directory, TargetFrameworkSelection framework)
     {
         _directory = directory;
         _adapter = Path.Combine(directory, Adapter + ".dll");
+        _portableAppCrypto = framework.UsePortableAppCrypto;
+        _managedTls = framework.Tls == ManagedCryptoRoute.MbedTls;
     }
 
     internal static SecurityOverlay? Prepare(TargetFrameworkSelection? framework, List<string> paths)
     {
-        if (framework?.Tls != ManagedCryptoRoute.MbedTls) return null;
+        if (framework == null || (!framework.UsePortableAppCrypto && framework.Tls != ManagedCryptoRoute.MbedTls))
+            return null;
         using Stream payload = typeof(SecurityOverlay).Assembly.GetManifestResourceStream("WindAOT.Security.Adapter")
             ?? throw new InvalidDataException("Missing embedded WindAOT TLS adapter.");
-        var result = new SecurityOverlay(Directory.CreateTempSubdirectory("windaot-security-").FullName);
+        var result = new SecurityOverlay(Directory.CreateTempSubdirectory("windaot-security-").FullName, framework);
         try
         {
             result._files.Add(result._adapter);
@@ -53,8 +58,12 @@ internal sealed class SecurityOverlay : IDisposable
             throw new InvalidDataException($"The {Adapter} assembly is reserved for the verified TLS adapter.");
         using var resolver = new Resolver(set);
         var adapter = resolver.Load(adapterIndex).MainModule;
-        Bind(Crypto, PatchChain);
-        Bind(Security, PatchStream);
+        Bind(Crypto, (module, pal) =>
+        {
+            if (_portableAppCrypto) PatchAppKeys(module, pal);
+            if (_managedTls) PatchChain(module, pal);
+        });
+        if (_managedTls) Bind(Security, PatchStream);
 
         void Bind(string name, Action<ModuleDefinition, ModuleDefinition> patch)
         {

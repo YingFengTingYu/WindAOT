@@ -55,6 +55,16 @@ extern "C" time_t wa_mbed_time(time_t* out) {
     return value;
 }
 
+#if defined(MBEDTLS_THREADING_ALT)
+// A key-only static link may not otherwise reference the certificate clock
+// above. Keep the initializer in the image and never generate a key if the
+// threading callbacks have not actually been installed.
+extern "C" bool wa_mbed_threading_ready() {
+    return mbedtls_mutex_init == init_mutex && mbedtls_mutex_free == free_mutex &&
+           mbedtls_mutex_lock == lock_mutex && mbedtls_mutex_unlock == unlock_mutex;
+}
+#endif
+
 namespace wa_security {
 VerificationTime::VerificationTime(int64_t seconds)
     : previous_active(override_active), previous_value(verification_time), valid(false) {

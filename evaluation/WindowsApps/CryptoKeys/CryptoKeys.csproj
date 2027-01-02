@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants Condition="'$(AdapterTest)' == 'true'">$(DefineConstants);ADAPTER_TEST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(AdapterTest)' == 'true'">
+    <ProjectReference Include="../../../internal/DnSecurity/DnSecurity.csproj" />
+  </ItemGroup>
+</Project>

@@ -2,6 +2,8 @@
 
 [Program.cs](Program.cs) 只使用 .NET 公共 API。无命令行参数。断言失败会抛异常。通过时依次输出各组检查结果并正常返回。
 
+8.x 的可选 Mbed TLS 提供程序还支持 [RSA 和 ECDsa 密钥、编码与签名](../CryptoKeys/README.md)，均通过原版框架的工厂和编码路径。仅启用密码原语或密钥不会改变 `SslStream` 和 `X509Chain` 的默认禁用状态。
+
 | 目标 | 托管构建选项 | 覆盖范围 |
 | --- | --- | --- |
 | UWP 系统 BCrypt | 默认 | 全量。仅在系统报告支持时检查 SHA3-256 和 HMAC-SHA3-256 |

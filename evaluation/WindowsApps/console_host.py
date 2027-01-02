@@ -55,7 +55,12 @@ def run(args):
                         '/out:control.exe', 'ConsoleHost.obj', *objects, *archives, *tools.link],
                        cwd=root, env=tools.env, check=True)
         print(f'Unpackaged {arch} control for {receipt["sha256"]}', flush=True)
-        subprocess.run([host, *args.argument], cwd=root, timeout=args.timeout, check=True)
+        result = subprocess.run([host, *args.argument], cwd=root, timeout=args.timeout)
+        expected = getattr(args, 'expected_exit_code', 0)
+        if result.returncode != expected:
+            result.check_returncode()
+            raise ValueError(f'Control exited with {result.returncode}, expected {expected}.')
+        print(f'PASS control exit code {result.returncode}', flush=True)
 
 
 if __name__ == '__main__':
@@ -63,6 +68,8 @@ if __name__ == '__main__':
     parser.add_argument('export', type=Path)
     parser.add_argument('--argument', action='append', default=[])
     parser.add_argument('--timeout', type=int, default=120)
+    parser.add_argument('--expected-exit-code', type=int, default=0, choices=range(256), metavar='0..255',
+                        help='Require an explicit success marker for probes without stdout')
     parser.add_argument('--api-list', type=Path)
     tool_arguments(parser)
     run(parser.parse_args())

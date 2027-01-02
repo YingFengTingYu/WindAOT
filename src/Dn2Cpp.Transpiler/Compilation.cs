@@ -617,6 +617,7 @@ internal sealed partial class Compilation
             throw new NotSupportedException("Framework HTTP requires a target with a socket PAL.");
         _useFrameworkHttp = options.UseFrameworkHttp;
         _tlsRoute = options.VerifiedFramework?.Tls ?? ManagedCryptoRoute.Framework;
+        _portableAppCrypto = options.VerifiedFramework?.UsePortableAppCrypto == true;
         ClosureReport = options.ClosureReport;
         _backend = options.Backend;
         if (options.TypeMapEntryAssembly != null || options.UnmanagedEntryPointAssemblies.Count != 0)
@@ -7591,7 +7592,7 @@ internal sealed partial class Compilation
             && method.DeclaringClass.FullName == "Dn2Cpp.Runtime.WindowsDns")
             return true;
         if (pinv.ModuleName == "dn2cpp_security")
-            return _tlsRoute == ManagedCryptoRoute.MbedTls && assembly == "DnSecurity";
+            return (_tlsRoute == ManagedCryptoRoute.MbedTls || _portableAppCrypto) && assembly == "DnSecurity";
         bool framework = IsFrameworkAssemblyName(assembly)
             || assembly is "DnZlib" or "DnBrotli" or "DnZstd" or "DnHttp";
         if (TargetsApple && method.Module.IsTargetFramework)
@@ -7973,6 +7974,7 @@ internal sealed partial class Compilation
     private readonly HashSet<MethodInfo> _intrinsicTypeTranspiled = new();
 
     private readonly ManagedCryptoRoute _tlsRoute;
+    private readonly bool _portableAppCrypto;
 
     // Keep the public BCL entry points, including their argument validation. Stop
     // at the verified framework's dispatch boundary before the OpenSSL-specific

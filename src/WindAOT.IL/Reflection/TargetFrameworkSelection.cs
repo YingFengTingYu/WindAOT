@@ -15,6 +15,8 @@ public sealed class TargetFrameworkSelection
     internal TargetCpu Cpu { get; init; }
     internal bool AppleSimulator { get; init; }
     internal string? WindowsAppModel { get; }
+    internal bool UsePortableAppCrypto => WindowsAppModel is "store" or "phone80" or "phone81"
+        && Crypto == CryptoProvider.MbedTls;
     internal CryptoProvider Crypto { get; }
     internal ManagedCryptoRoute Tls { get; }
 

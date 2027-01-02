@@ -86,6 +86,9 @@ function(dn2cpp_add_security_pal target)
             # managed I/O. No desktop Winsock or file-system APIs are needed.
             target_compile_definitions(${target} PRIVATE MBEDTLS_TEST_SW_INET_PTON)
             if(NOT WIND_WINDOWS_MODEL STREQUAL "uwp")
+                if(DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
+                    target_sources(${target} PRIVATE "${src}/app_keys.cpp")
+                endif()
                 target_compile_definitions(${target} PUBLIC
                     MBEDTLS_NO_PLATFORM_ENTROPY MBEDTLS_ENTROPY_HARDWARE_ALT)
                 target_sources(${target} PRIVATE "${src}/windows_app_entropy.c")
