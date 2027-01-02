@@ -48,6 +48,22 @@
       "accepted": 28,
       "certificateRejections": 60,
       "alpnRejections": 4
+    },
+    {
+      "rid": "iossimulator-x64",
+      "minimum": "15.0",
+      "sdk": "27.3",
+      "bits": 64,
+      "runtime": "26.5",
+      "imageSha256": {
+        "system": "473a182c8d22d278c3d4c35b3804bed621dc45917c2a04f44299788c4d2d7424",
+        "mbedtls": "e9e7284473c9fa9cf0d63ff593de83a2529ae0eb23258573fa8a82f6f7e533b7",
+        "portable": "1c4449713ea9a99bc4a7f919049fd348ee94bafdde3ac327eaae8bb966c8d499"
+      },
+      "installedAppChecks": 92,
+      "accepted": 28,
+      "certificateRejections": 60,
+      "alpnRejections": 4
     }
   ],
   "legacyArchiveChecks": [

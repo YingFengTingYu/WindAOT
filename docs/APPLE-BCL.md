@@ -318,9 +318,9 @@ macOS arm64 的下列原生程序均与 CoreCLR 输出逐行相同。
 | 系统 SslStream | 通过 | 默认设置下两种身份通过、五组证书拒绝通过 | 仅在客户端显式启用 Network.framework 后两种身份通过、五组证书拒绝通过 |
 | 托管 Mbed TLS | 通过 | ALPN 不受支持，明确拒绝 | ALPN 不受支持，明确拒绝 |
 
-系统组与 CoreCLR 的 15 项输出一致。拒绝分别要求链不完整或根不受信、名称不匹配、时间无效和用途错误。Mbed TLS 组要求 `PlatformNotSupportedException` 提及 ALPN，服务端未完成握手，未收到请求。两组均无版本降级。单独保留系统原始环境的对照中，客户端允许 TLS 1.2 和 1.3，连接仅提供 TLS 1.3 的服务端时报告 `bad protocol version`。该组原版 .NET 和 WindAOT 行为一致，未计作证书验证通过。未改变系统开关默认值，未在移动应用中测试 HTTP/2。
+系统组与 CoreCLR 的 15 项输出一致。拒绝分别要求链不完整或根不受信、名称不匹配、时间无效和用途错误。Mbed TLS 组要求 `PlatformNotSupportedException` 提及 ALPN，服务端未完成握手，未收到请求。两组均无版本降级。单独保留系统原始环境的对照中，客户端允许 TLS 1.2 和 1.3，连接仅提供 TLS 1.3 的服务端时报告 `bad protocol version`。该组原版 .NET 和 WindAOT 行为一致，未计作证书验证通过。未改变系统开关默认值。
 
-[iPad 模拟器应用](../evaluation/ApplePal/README.md#从已安装的模拟器应用验证-http)复用上述断言，核对容器中实际使用的公开根与进程 GC 模式。iOS 27.2 arm64 上，两种 GC 共 [92 项](../evaluation/Apple/HttpResults.json)，其中系统框架 30 项、托管 Mbed TLS 6 项、精简包 curl 56 项。服务端在 28 项中收到正确请求，在 60 项证书错误和 4 项 ALPN 拒绝中均未收到 HTTP 请求。该组未在真机运行。
+[iPad 模拟器应用](../evaluation/ApplePal/README.md#从已安装的模拟器应用验证-http)复用上述断言，核对容器中实际使用的公开根与进程 GC 模式。iOS 27.2 arm64 和 iOS 26.5 x86_64（Rosetta）在两种 GC 下各通过 [92 项](../evaluation/Apple/HttpResults.json)。每个目标包括系统框架 30 项、托管 Mbed TLS 6 项、精简包 curl 56 项。服务端各收到 28 个正确请求，60 项证书错误和 4 项 ALPN 拒绝均未发出 HTTP 请求。该组未在真机运行。
 
 ### 可选 curl 传输
 
