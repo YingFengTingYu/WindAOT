@@ -55,6 +55,11 @@ internal static partial class Program
         var gate = new object();
         bool done = false;
         int observed = 0;
+        // Carry across bit 32, then compare values differing only in the high word.
+        const long initial = 0x12345678_FFFFFFFEL;
+        const long added = 0x12345679_00000001L;
+        const long reply = unchecked((long)0xFEDCBA98_76543210UL);
+        long shared = 0;
         Exception? failure = null;
         local.Value = 23;
         var worker = new Thread(() =>
@@ -65,17 +70,26 @@ internal static partial class Program
                 {
                     observed = local.Value;
                     local.Value = 42;
+                    Volatile.Write(ref shared, initial);
                     entered.Release();
                     while (!done && Monitor.Wait(gate, 10000)) { }
-                    if (done) observed += local.Value;
+                    if (done)
+                    {
+                        observed += local.Value;
+                        Check(Volatile.Read(ref shared) == added, "64-bit volatile read");
+                        Check(Interlocked.CompareExchange(ref shared, reply, added ^ (1L << 32)) == added &&
+                            Interlocked.CompareExchange(ref shared, reply, added) == added, "64-bit compare exchange");
+                    }
                 }
             }
             catch (Exception error) { failure = error; }
         });
         worker.Start();
         bool signaled = entered.Wait(10000) && !entered.Wait(0);
+        long sum;
         lock (gate)
         {
+            sum = Interlocked.Add(ref shared, 3);
             done = true;
             Monitor.Pulse(gate);
         }
@@ -88,6 +102,7 @@ internal static partial class Program
             if (failure != null) throw failure;
             Check(signaled, "semaphore handoff");
             Check(local.Value == 23 && observed == 59, "monitor and thread-local state");
+            Check(sum == added && Interlocked.Read(ref shared) == reply, "64-bit add and read");
         }
         Console.WriteLine("PASS SemaphoreSlim Monitor ThreadLocal");
     }

@@ -198,6 +198,8 @@ Mac Catalyst arm64 运行 56 项通过。iOS 27.2 arm64 模拟器进程运行同
 
 ILDiet 与代码生成在选择映射和日历实现时，统一处理内部平台名 `macos`、`osx` 和 `darwin`。CLI、目标包身份与 ILDiet 的请求摘要保持原约定。RuntimePacks 的别名、托管密码与 TLS 路由、Apple 包和 Mach-O 对象检查以及 TargetProfiles 通过。对照下述五组跨平台导出，固定包括 Dn2Cpp.Runtime 在内的内置依赖程序集，生成目录仍逐字节一致。
 
+[跨页用例](../evaluation/ApplePal/Mappings.cs)还在三页文件的第二个边界建立读写和写时复制视图，验证非零文件映射偏移，并回读第一个边界的标记，排除误写前一页。精简包在 Mac arm64 和 Rosetta x64 两种 GC 下各通过三次。32 位程序额外要求创建映射、访问器和流时分别拒绝 4 GiB 的容量或长度并给出正确的参数名。i386、ARMv6、ARMv7 仅完成编译和链接，这三条拒绝路径尚未执行。
+
 范围限本进程可写临时目录。未测试跨应用共享、超大文件或可执行映射。
 
 ## 文件与目录
@@ -264,6 +266,8 @@ Unix 的 `EventWaitHandle` 带名称构造重载在 Apple 目标上曾无法导�
 | macOS arm64 和 x64 | [同步用例](../evaluation/ApplePal/Synchronization.cs) 验证派生事件、自动与手动复位、WaitAny、WaitAll、输出槽、SemaphoreSlim、Monitor、ThreadLocal。arm64 两种 GC 各启动 30 次通过，x64 关闭 ILDiet 在 Rosetta 下通过 |
 | watchOS 27.3 arm64 模拟器 | 安装应用中上述同步用例与线程优先级、GC 栈根检查在两种 GC 下均通过 |
 | macOS arm64 命名互斥锁 | 使用 [UnixWaitHandles](../evaluation/UnixWaitHandles) 和 [named_waits](../evaluation/check_linux.py) 在两种 GC 下检查 WindAOT 与 CoreCLR 互换持有者和竞争者的全部四种组合，竞争超时、递归打开和释放后复用均通过。未验证沙箱间共享 |
+
+精简包新增了两个线程间的 64 位读写、低 32 位加法进位、仅高位不匹配和匹配时的比较交换及负数读回。Mac arm64 和 Rosetta x64 两种 GC 各通过三次。静态核对本次独立自测的 ARMv7 产物时，闭包字段位于对象偏移 16，读写调用 libSystem 的原子函数，加法按比较交换的结果重试。ARMv6 的对应操作使用同一把运行时互斥锁。尚未实测两个 32 位切片的线程调度。
 
 公共路径另与分支起点 `71c73705` 构建的独立工具比较。固定同一份应用 IL、官方包和内置依赖 DLL 后，Windows x64 的 LegacyEvents、Linux x64 的 LinuxNamedEventOverloads 以及 Windows x64、Linux x64、Android arm64 的文件编码程序，均产生逐字节相同的 `generated` 目录。Windows 桌面把 Linux 专项程序的带选项重载当成不支持的构造，两版均拒绝导出。上述对照未在其他操作系统运行。
 
