@@ -1,0 +1,133 @@
+{
+  "project": "src/libraries/System.Net.Http.Json/tests/FunctionalTests/System.Net.Http.Json.Functional.Tests.csproj",
+  "assembly": "System.Net.Http.Json.Functional.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_differences",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 3.54,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 12.47,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 2.28,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 135.0,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 1,
+      "elapsed": 1.84,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "configure-shared-runtime-1": {
+      "exit": 1,
+      "elapsed": 0.43,
+      "log": "configure-shared-runtime-1.log"
+    },
+    "configure-shared-runtime-2": {
+      "exit": 1,
+      "elapsed": 0.37,
+      "log": "configure-shared-runtime-2.log"
+    },
+    "configure-shared-runtime-3": {
+      "exit": 1,
+      "elapsed": 0.77,
+      "log": "configure-shared-runtime-3.log"
+    },
+    "configure-shared-runtime-4": {
+      "exit": 1,
+      "elapsed": 0.99,
+      "log": "configure-shared-runtime-4.log"
+    },
+    "configure": {
+      "exit": 0,
+      "elapsed": 22.8,
+      "log": "configure.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 989.77,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 1,
+      "elapsed": 0.32,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "99924dfa6e4f4296d73413614d1c0b6fcb2358ba1247581df8c4f550c5ed9ffa",
+  "input_path": "official-runtime/artifacts/bin/System.Net.Http.Json.Functional.Tests/Release/net11.0/publish/System.Net.Http.Json.Functional.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "be5e08c635aec649e3f6eff3578492f30923ad87bc792a9d4e3d6d95704481bc",
+  "method_multiplicity_status_match": false,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_main": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "scope": "Original native and CoreCLR run, partial results. Do not count as complete; OpenSsl type initialization and JSON reflection generic construction require further diagnosis.",
+  "reference": {
+    "assembly": {
+      "name": "System.Net.Http.Json.Functional.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "16:04:37",
+      "total": "90",
+      "passed": "90",
+      "failed": "0",
+      "skipped": "0",
+      "time": "1.963",
+      "errors": "0"
+    },
+    "sha256": "f37598eb22fe7334523b789680f4aeae45d58a9f72c78581fd02c739cbaa1762"
+  },
+  "native": {
+    "assembly": {
+      "name": "System.Net.Http.Json.Functional.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "16:23:51",
+      "total": "90",
+      "passed": "50",
+      "failed": "40",
+      "skipped": "0",
+      "time": "0.157",
+      "errors": "0"
+    },
+    "sha256": "a9e69018df6a9c599bbc3a48887c7e87e0697c97436c93d0954a8a1e519ef319"
+  },
+  "failure_clusters": [
+    {
+      "exception": "System.TypeInitializationException",
+      "message": "System.TypeInitializationException : The type initializer for 'OpenSsl' threw an exception.",
+      "count": 30
+    },
+    {
+      "exception": "System.PlatformNotSupportedException",
+      "message": "System.PlatformNotSupportedException : System.Text.Json.Serialization.Converters.ObjectDefaultConverter`1[System.Net.Http.Json.Functional.Tests.JsonContentTestsBase+Foo]::.ctor in System.Text.Json: its constructors were not retained; fix: [Preserve] on the target, or link.xml <assembly fullname=\\\"System.Text.Json\\\"><type fullname=\\\"System.Text.Json.Serialization.Converters.ObjectDefaultConverter`1\\\"><method name=\\\".ctor\\\" /></type></assembly>",
+      "count": 8
+    },
+    {
+      "exception": "System.PlatformNotSupportedException",
+      "message": "System.PlatformNotSupportedException : System.Text.Json.Serialization.Converters.ObjectDefaultConverter`1[<HttpClientJsonExtensionsTests>F30F8E5F668F19389F25CDAFBA454AF61D27289C4B5E48DBD5C90F30716E29CDE__TestModel] in System.Text.Json: this closed generic instantiation has no compiled code; fix: name the closed generic instantiation statically",
+      "count": 2
+    }
+  ]
+}

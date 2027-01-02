@@ -1,0 +1,28 @@
+{
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_patch": "a84eb1c120d7d4b9efa6171c19c07f8374fb4681",
+  "source_context": "Cloud compiler with same guarded resolution change, not full Apple branch merge",
+  "native": {
+    "name": "System.Memory.Data.Tests.dll",
+    "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+    "test-framework": "xUnit.net 2.9.3.0",
+    "run-date": "2027-01-01",
+    "run-time": "16:24:54",
+    "total": "87",
+    "passed": "81",
+    "failed": "0",
+    "skipped": "6",
+    "time": "0.016",
+    "errors": "0"
+  },
+  "identical_previous_native_cases_and_statuses": true,
+  "native_xml_sha256": "5df5d6d3a638efc2c1e38d7679e233337f14c3a3d134d8cc0cbe9b0f4e5290f0",
+  "same_cli_flags": "-parallel none -notrait category=failing",
+  "fixture_sha256": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e",
+  "phases": {
+    "native-build": 0,
+    "native": 0,
+    "export": 0,
+    "configure": 0
+  }
+}
