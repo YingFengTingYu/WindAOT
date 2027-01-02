@@ -90,6 +90,15 @@ view and for same-bitness queries. An unsupported filter or an all-modules
 query from x64 into WOW64 fails explicitly in that fallback. The basic
 working set setter on XP x86 has no equivalent for extended limit flags.
 
+`LegacyProcessIO` uses bounded child processes to exercise the .NET 11
+output readers. It checks that a timeout returns before the child exits,
+that a line iterator can be disposed on another thread, and that repeated
+reads preserve output and error bytes through EOF. On XP the event-based
+pipe reads suppress IOCP using the low bit of the event handle. The PAL
+issues each pending operation on its own thread so that CancelIo targets
+only that operation, then retires it on a terminal GetOverlappedResult.
+This does not add general cancellation of synchronous I/O on XP.
+
 `LegacyProtectedMemory` appends, edits, copies and clears a `SecureString`
 with public sample text across multiple protection blocks. It compares the
 unmarshalled result with the expected text and checks the original copy.

@@ -11,7 +11,7 @@ namespace
 {
 // XP CancelIo is scoped to the issuing thread, not the OVERLAPPED. Give
 // each pending BCL pipe or socket request its own issuer. It does no other I/O
-// and stays alive until the real IOCP callback retires the request.
+// and stays alive until IOCP or GetOverlappedResult retires the request.
 struct PendingIo
 {
     HANDLE file;
@@ -127,13 +127,30 @@ BOOL transfer(intptr_t file, void* buffer, int32_t size, intptr_t count, void* o
         return write ? ::WriteFile(handle, buffer, size, transferred, operation)
                      : ::ReadFile(handle, buffer, size, transferred, operation);
     };
-    // Only the BCL's IOCP pipe path guarantees a completion callback.
-    // Leave synchronous, event-based and disk requests with the caller.
+    // Process multiplexing and RandomAccess mark the low bit of hEvent
+    // to suppress IOCP. They observe terminal status via GetOverlappedResult,
+    // including when a line iterator is disposed on a different thread.
+    // An ordinary event does not guarantee either retirement path.
     DN2CPP_LOCAL_STATIC(auto, cancel, dn2cpp_xp::kernel<FARPROC>("CancelIoEx"));
-    if (cancel || !operation || operation->hEvent || ::GetFileType(handle) != FILE_TYPE_PIPE)
+    if (cancel || !operation || (operation->hEvent && !(reinterpret_cast<uintptr_t>(operation->hEvent) & 1))
+        || ::GetFileType(handle) != FILE_TYPE_PIPE)
         return start();
     return dn2cpp_xp::issue_io(handle, operation, start);
 }
+}
+
+extern "C" int32_t WINAPI dn2cpp_win_GetOverlappedResult(intptr_t file, void* overlapped,
+    void* count, int32_t wait)
+{
+    auto operation = static_cast<OVERLAPPED*>(overlapped);
+    BOOL result = ::GetOverlappedResult(reinterpret_cast<HANDLE>(file), operation,
+        static_cast<LPDWORD>(count), wait);
+    DWORD error = ::GetLastError();
+    if (operation && (reinterpret_cast<uintptr_t>(operation->hEvent) & 1)
+        && (result || (error != ERROR_IO_INCOMPLETE && HasOverlappedIoCompleted(operation))))
+        dn2cpp_xp::complete_io(operation);
+    ::SetLastError(error);
+    return result;
 }
 
 extern "C" int32_t WINAPI dn2cpp_win_ReadFile(intptr_t file, void* buffer, int32_t size,

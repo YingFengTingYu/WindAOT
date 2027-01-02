@@ -164,6 +164,7 @@ internal sealed partial class CppEmitter
             "GetFinalPathNameByHandleW" => ret == "uint32_t" &&
                 ps is ["intptr_t", "void*", "uint32_t", "uint32_t"],
             "CancelIoEx" => ret == "int32_t" && ps is ["intptr_t", "void*"],
+            "GetOverlappedResult" => ret == "int32_t" && ps is ["intptr_t", "void*", "void*", "int32_t"],
             "ReadFile" or "WriteFile" => ret == "int32_t" &&
                 ps is ["intptr_t", "void*", "int32_t", "intptr_t", "void*"],
             "ConnectNamedPipe" => ret == "int32_t" && ps is ["intptr_t", "void*"],
