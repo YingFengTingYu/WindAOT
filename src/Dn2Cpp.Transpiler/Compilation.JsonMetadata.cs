@@ -17,8 +17,23 @@ internal sealed partial class Compilation
     // and Activator calls. Resolve their static inputs during reachability.
     private void NoteJsonMetadata(MethodInfo caller, MethodInfo api, List<Instruction> code, int index, BranchLiveness? live)
     {
-        if (!IsUserModule(caller.Module) || api.Module.AssemblyName != "System.Text.Json"
-            || api.DeclaringClass.FullName != "System.Text.Json.JsonSerializer") return;
+        if (!IsUserModule(caller.Module)) return;
+        // The HTTP JSON helpers consume the same reflection contracts through
+        // the options overloads, while the closed model is known at the user call.
+        bool serializer = api.Module.AssemblyName == "System.Text.Json"
+            && api.DeclaringClass.FullName == "System.Text.Json.JsonSerializer";
+        bool httpJson = api.Module.AssemblyName == "System.Net.Http.Json"
+            && api.DeclaringClass.FullName switch
+            {
+                "System.Net.Http.Json.JsonContent" => api.Name == "Create",
+                "System.Net.Http.Json.HttpClientJsonExtensions" => api.Name is "GetFromJsonAsync" or "GetFromJsonAsAsyncEnumerable"
+                    or "PostAsJsonAsync" or "PutAsJsonAsync" or "PatchAsJsonAsync" or "DeleteFromJsonAsync",
+                "System.Net.Http.Json.HttpContentJsonExtensions" => api.Name is "ReadFromJsonAsync" or "ReadFromJsonAsAsyncEnumerable",
+                _ => false,
+            };
+        if (!serializer && !httpJson) return;
+        Module? json = serializer ? api.Module : Modules.FirstOrDefault(m => m.AssemblyName == "System.Text.Json");
+        if (json is null) return;
         api.EnsureSignature();
         if (!api.Signature.ParameterTypes.Any(t => t.Class?.FullName == "System.Text.Json.JsonSerializerOptions"))
             return;
@@ -30,6 +45,7 @@ internal sealed partial class Compilation
             // The non-generic overload accepts an explicit typeof(T) followed
             // by an options load. An arbitrary earlier type token could belong
             // to another expression, so match only the direct argument here.
+            if (!serializer) return;
             var parameters = api.Signature.ParameterTypes;
             if (parameters.Length < 2 || parameters[^2].Class?.FullName != "System.Type" || index < 3
                 || code[index - 1].OpCode is not (ILOpCode.Ldnull or ILOpCode.Ldsfld
@@ -42,7 +58,7 @@ internal sealed partial class Compilation
             root = SignatureForm(declared);
         }
         var visited = new HashSet<(Module, TypeDefinitionHandle)>();
-        ReachJsonContract(root, api.Module, visited);
+        ReachJsonContract(root, json, visited);
         if (!ContainsObject(root) || !_jsonDynamicCallers.Add(caller)) return;
         // Values boxed into an object or an object array may never appear as
         // the argument of a generic serializer call. Retain the concrete data
@@ -55,14 +71,14 @@ internal sealed partial class Compilation
             if (insn.OpCode == ILOpCode.Newobj)
             {
                 if (ResolveCallTarget(caller.Module, token, caller.Context) is { } ctor)
-                    ReachJsonContract(TypeDesc.MakeClass(ctor.DeclaringClass), api.Module, visited);
+                    ReachJsonContract(TypeDesc.MakeClass(ctor.DeclaringClass), json, visited);
             }
             else if (ResolveTypeTokenForScan(caller.Module, token, caller.Context) is { } element)
             {
                 // newarr names a TypeRef, while MakeGenericType uses the
                 // signature form of the element, including nested SZ arrays.
                 var actual = SignatureForm(element);
-                ReachJsonContract(insn.OpCode == ILOpCode.Newarr ? TypeDesc.MakeSZArray(actual) : actual, api.Module, visited);
+                ReachJsonContract(insn.OpCode == ILOpCode.Newarr ? TypeDesc.MakeSZArray(actual) : actual, json, visited);
             }
         }
 

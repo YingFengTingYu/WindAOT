@@ -7390,7 +7390,11 @@ internal sealed partial class Compilation
                             return;
                         if (t is { DeclaringClass.IsInterface: true } && NoteMissingInterfaceMethod(m, handle, t, insn.Offset))
                             return;
-                        if (t?.Name is "Serialize" or "Deserialize" or "SerializeToUtf8Bytes" or "SerializeToElement" or "SerializeToNode")
+                        if (t?.Name is "Serialize" or "Deserialize" or "SerializeToUtf8Bytes" or "SerializeToElement" or "SerializeToNode"
+                            || t?.Module.AssemblyName == "System.Net.Http.Json" && t.Name is
+                                ("Create" or "GetFromJsonAsync" or "GetFromJsonAsAsyncEnumerable" or "PostAsJsonAsync"
+                                or "PutAsJsonAsync" or "PatchAsJsonAsync" or "DeleteFromJsonAsync"
+                                or "ReadFromJsonAsync" or "ReadFromJsonAsAsyncEnumerable"))
                             NoteJsonMetadata(m, t, insns, index, liveness);
                         if (t is { ConstantMode: not ConstantMode.None }
                             && TryFoldConstantCall(m, t, insns, index, body, constrained is not null, ref entries, ref folds))
