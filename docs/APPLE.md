@@ -276,9 +276,13 @@ rmdir "$work"
 
 历史目标用于移植实验。macOS `--target x86` 对应 `osx-x86` 和 i386，iOS 设备 `--target armv7` 或 `arm32` 对应 `ios-arm`，`--target armv6` 对应 `ios-armv6`。这些 RID 的源码包提供 32 位 CoreLib IL。可以从同一份 .NET 源码构建[基础 PAL](../evaluation/Apple/LEGACY.md#从固定源码构建基础-pal)，默认包含内存、errno、随机数和自动释放池接口。用 `--minimal --with-io` 可增加文件和控制台等接口。更大的应用仍需与其导入匹配的外部 PAL。使用独立 SDK 时，在导出时显式选择 `--apple-sdk` 版本，在 CMake 配置时指定 `-DCMAKE_OSX_SYSROOT` 绝对路径。CMake 按 SDK 自身的元数据校验平台和版本。
 
-在 iPhoneOS 9.3 SDK 上，使用基础 PAL 和另一组现有历史 PAL 分别将普通 `net11.0` 探针编译、链接成最低 iOS 7.0 的 ARMv7 和 ARM64 应用。此时 Clang 不支持原生 `thread_local`，CMake 自动为运行时、生成代码和 GC 选择 pthread 存储。IPA 均未签名、未实机运行。
+在 [iPad mini 4 真机验证](../evaluation/Apple/LEGACY.md#ipad-mini-4-真机验证)中，普通 `net11.0` 的 `BclAbi` 以 ARMv6、ARMv7 和 ARM64 三份单切片应用在 iOS 10.0.2 启动，停顿式与增量 GC 均通过。ARMv6 使用 iPhoneOS 4.0 SDK、最低 iOS 4.0 和独立的 C++ 库。ARMv7、ARM64 使用 iPhoneOS 9.3 SDK 和最低 iOS 7.0，在该部署配置下 CMake 自动为运行时、生成代码和 GC 选择 pthread 存储。未在 iOS 4.0 或 7.0 实跑。
 
-对缺少兼容系统库的工具链，可以组合使用 `--apple-output static` 与 `-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`，只编译并检查归档。iOS 4.2 ARMv6 已完成这一步。使用 [iPhoneOS 4.0 SDK](../evaluation/Apple/LEGACY.md#用-iphoneos-40-sdk-验证-armv6) 和独立构建的 C++ 库已完成 ARMv6 UIKit 应用链接和未签名 IPA 检查。touchHLE 已执行独立的[原子操作探针](../evaluation/Apple/LEGACY.md#armv6-的-64-位原子操作)和两种 GC 下的 `BclAbi` 托管入口。该[诊断宿主](../evaluation/Apple/LEGACY.md#运行边界)使用单线程 GC，标准 UIKit 应用仍在初始化时停止。在 macOS 上另用包含 i386 系统库的 SDK 10.13 和 ld64-305 [链接 32 位原生宿主](../evaluation/Apple/LEGACY.md#在新-mac-上交叉链接-i386)，最低部署版本设为 10.9。该宿主和八个命令行程序已在 [Mojave 10.14.6 模拟环境](../evaluation/Apple/LEGACY.md#macos-i386-实跑)下运行，两种 GC 均通过。
+ARMv7 应用和动态库会先检查所选链接器能否保留初始化函数的 ARM/Thumb 指令集位。即使 SDK 和 CPU 正确，丢失 Thumb 位也可能使进程在 `main` 前收到 `SIGILL`。若构建报告 `Invalid ARMv7 initializer pointer`，请按[历史 SDK 配置](../evaluation/Apple/LEGACY.md#构建检查)选择兼容的链接器并重新配置。ARMv7 真机通过的组合使用 Apple Clang 21 和 ld64-305，ARM64 使用同一编译器和 ld-27200。
+
+对缺少兼容系统库的工具链，可以组合使用 `--apple-output static` 与 `-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`，只编译并检查归档。使用 9.3 SDK 的 iOS 4.2 ARMv6 组合只完成了这一步。使用 [iPhoneOS 4.0 SDK](../evaluation/Apple/LEGACY.md#用-iphoneos-40-sdk-验证-armv6) 的另一轮实验中，touchHLE 执行了独立的[原子操作探针](../evaluation/Apple/LEGACY.md#armv6-的-64-位原子操作)和两种 GC 下的 `BclAbi` 托管入口。该[诊断宿主](../evaluation/Apple/LEGACY.md#运行边界)使用单线程 GC，标准 UIKit 应用在 touchHLE 中止于初始化。
+
+在 macOS 上另用包含 i386 系统库的 SDK 10.13 和 ld64-305 [链接 32 位原生宿主](../evaluation/Apple/LEGACY.md#在新-mac-上交叉链接-i386)，最低部署版本设为 10.9。该宿主和八个命令行程序已在 [Mojave 10.14.6 模拟环境](../evaluation/Apple/LEGACY.md#macos-i386-实跑)下运行，两种 GC 均通过。
 
 ## 代码与验证入口
 
