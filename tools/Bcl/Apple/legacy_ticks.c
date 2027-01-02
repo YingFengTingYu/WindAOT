@@ -1,4 +1,4 @@
-// The watchOS 2 and tvOS 9 SDKs predate clock_gettime. Supply the two monotonic
+// Earlier Darwin releases predate clock_gettime. Supply the two monotonic
 // minipal functions used by the pinned System.Native/pal_time.c.
 #include <mach/mach_time.h>
 #include <minipal/time.h>

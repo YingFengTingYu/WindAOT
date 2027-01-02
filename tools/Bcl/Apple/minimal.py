@@ -58,6 +58,23 @@ def configure_io(native, work, root, platform, arch, minimum, tools):
                 text = text.replace(uncached, "#if 1")
             (dest / name).write_text(text)
         thread = dest / "thread.c"
+    if not (probes / "thread-id").read_text().strip():
+        # iPhoneOS 4.0's pthread.h declares pthread_threadid_np for Intel
+        # only. Ask Mach for the kernel thread ID, not a Mach port number.
+        # pthread_mach_thread_np returns a borrowed port.
+        text = thread.read_text()
+        query = "    pthread_threadid_np(pthread_self(), &thread_id);"
+        require(text.count(query) == 1, "Recheck the pinned minipal thread ID query")
+        text = text.replace(query, """    thread_identifier_info_data_t info;
+    mach_msg_type_number_t count = THREAD_IDENTIFIER_INFO_COUNT;
+    if (thread_info(pthread_mach_thread_np(pthread_self()), THREAD_IDENTIFIER_INFO,
+                    (thread_info_t)&info, &count) != KERN_SUCCESS)
+        return 0;
+    thread_id = info.thread_id;""")
+        # Keep the local "thread.h" first when the cache was disabled.
+        thread = work / "minipal/thread.c"
+        thread.parent.mkdir(exist_ok=True)
+        thread.write_text("#include <mach/mach.h>\n" + text)
 
     # Follow System.Native's separate Apple desktop and mobile sources.
     files = [io, api / "pal_uid.c", api / "pal_process.c", api / "pal_signal.c",
@@ -70,29 +87,35 @@ def configure_io(native, work, root, platform, arch, minimum, tools):
     else:
         files.append(api / "pal_log.m")
     mini_files = [mini / "getexepath.c", thread]
-    if platform.system in ("watchOS", "tvOS"):
-        # The early watchOS and tvOS SDKs expose Berkeley sockets,
-        # DNS, kqueue and pthreads. They predate CryptoKit and Network.
-        network = api / "pal_networking.c"
-        if not (root / "usr/include/sys/socketvar.h").exists():
-            # Some old device SDKs omit the kernel xsocket declaration.
-            # The pinned PAL only uses it to assert the size of so_linger.
-            # Keep its conservative signed-short bound and public socket API.
-            text = network.read_text()
-            for old, new in (("#include <sys/socketvar.h>", ""),
-                             ("c_static_assert(sizeof_member(xsocket, so_linger) == 2);",
-                              "c_static_assert(sizeof(short) == 2);")):
-                require(text.count(old) == 1, "Recheck the pinned Darwin socket linger bound")
-                text = text.replace(old, new)
-            network = work / network.name
-            network.write_text(text)
-        files.extend([network, api / "pal_networkchange.c", api / "pal_threading.c", api / "pal_time.c",
-                      api / "pal_dynamicload.c", api / "pal_mount.c", api / "pal_datetime.m",
-                      api / "pal_sysctl.c", api / "pal_crossprocessmutex_unsupported.c",
-                      api / "pal_iossupportversion.c"])
-        if (root / "usr/include/net/if_types.h").exists():
-            files.extend([api / "pal_interfaceaddresses.c", api / "pal_maphardwaretype.c"])
-        mini_files.append(Path(__file__).with_name("legacy_ticks.c"))
+    files.extend([api / "pal_threading.c", api / "pal_time.c",
+                  api / "pal_dynamicload.c", api / "pal_mount.c", api / "pal_datetime.c", api / "pal_datetime.m",
+                  api / "pal_sysctl.c", api / "pal_crossprocessmutex_unsupported.c",
+                  api / ("pal_iossupportversion.m" if platform.suffix == "-macabi" else "pal_iossupportversion.c")])
+    mini_files.append(Path(__file__).with_name("legacy_ticks.c"))
+    if not (probes / "sockets").read_text().strip():
+        print(f"Skipping socket PAL for {root.name} without the required packet and interface APIs", flush=True)
+        return files, mini_files
+
+    network = api / "pal_networking.c"
+    text = network.read_text()
+    if not (root / "usr/include/sys/socketvar.h").exists():
+        # Some old device SDKs omit the kernel xsocket declaration.
+        # The pinned PAL only uses it to assert the size of so_linger.
+        # Keep its conservative signed-short bound and public socket API.
+        for old, new in (("#include <sys/socketvar.h>", ""),
+                         ("c_static_assert(sizeof_member(xsocket, so_linger) == 2);",
+                          "c_static_assert(sizeof(short) == 2);")):
+            require(text.count(old) == 1, "Recheck the pinned Darwin socket linger bound")
+            text = text.replace(old, new)
+    # The upstream fallback resets the pointer itself, leaving its caller
+    # with an undefined byte count. Plain connect sends no initial data.
+    old = "    sent = 0;\n    return SystemNative_Connect("
+    require(text.count(old) == 1, "Recheck the pinned plain connect fallback")
+    network = work / network.name
+    network.write_text(text.replace(old, old.replace("sent =", "*sent =")))
+    files.extend([network, api / "pal_networkchange.c"])
+    if (root / "usr/include/net/if_types.h").exists():
+        files.extend([api / "pal_interfaceaddresses.c", api / "pal_maphardwaretype.c"])
     return files, mini_files
 
 
@@ -123,8 +146,7 @@ def build(source, work, root, platform, arch, minimum, have_buf, tools, sdk_vers
             command.append("-DTARGET_MACCATALYST")
         else:
             command.append("-DTARGET_" + platform.system.upper())
-        if platform.system in ("watchOS", "tvOS"):
-            command.append("-D__APPLE_USE_RFC_3542")
+        command.append("-D__APPLE_USE_RFC_3542")
     else:
         (work / "pal_config.h").write_text("#define HAVE_POSIX_MEMALIGN 1\n#define HAVE_MALLOC_SIZE 1\n")
     (work / "minipalconfig.h").write_text(f"#define HAVE_ARC4RANDOM_BUF {int(have_buf)}\n")
@@ -151,7 +173,8 @@ def build(source, work, root, platform, arch, minimum, have_buf, tools, sdk_vers
     }.items():
         objects = []
         for path in sources:
-            obj = work / (path.stem + ".o")
+            # pal_datetime.c and pal_datetime.m implement distinct exports.
+            obj = work / ((path.name if path.stem == "pal_datetime" else path.stem) + ".o")
             flags = []
             if (platform.os == "macos" and path.name == "pal_process.c" and
                     not (work / "probes/spawn-flags").read_text().strip()):

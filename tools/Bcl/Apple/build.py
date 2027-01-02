@@ -125,7 +125,8 @@ def sdk_info(rid, options):
         if name == "macosx" or platform.system == "iOS":
             floor = max(floor, "10.7" if name == "macosx" else "3.0", key=version)
         if options.with_io and name == "iphoneos":
-            # minipal/thread.c calls pthread_threadid_np and pthread_setname_np.
+            # minipal/thread.c needs pthread_setname_np even on SDKs where
+            # the thread ID has to be read via Mach.
             floor = max(floor, "3.2", key=version)
         limit = {"ios-armv6": "5.0", "ios-arm": "11.0", "osx-x86": "10.15",
                  "watchos-armv7k": "9.0"}.get(rid)
@@ -279,13 +280,28 @@ def build(rid, options, source, target, root, actual):
         path.unlink()
     for path in archives:
         check_versions(sdk, path, options.min_os, actual, profile, arch)
-        if profile.os != "macos" and path.name == "libSystem.Native.a":
-            imports = set(xcrun(sdk, "nm", "-uj", path).splitlines())
-            forbidden = {"_fork", "_vfork", "_execve"}
-            if name != "iosmac":
-                forbidden.add("_sendfile")
+        if path.name == "libSystem.Native.a":
+            imports = {symbol.split("$")[0] for symbol in xcrun(sdk, "nm", "-uj", path).splitlines()}
+            forbidden = set()
+            if profile.os != "macos":
+                forbidden.update(("_fork", "_vfork", "_execve"))
+                if name != "iosmac":
+                    forbidden.add("_sendfile")
+            if options.minimal and options.with_io:
+                # Some old SDKs omit availability annotations. Check the
+                # actual object imports as well as the configuration probes.
+                floors = {"Darwin": ("10.11", "10.12", "10.13"), "iOS": ("9.0", "10.0", "11.0"),
+                          "tvOS": ("9.0", "10.0", "11.0"), "watchOS": ("2.0", "3.0", "4.0")}
+                if profile.system in floors:
+                    connection, clock, times = floors[profile.system]
+                    if version(options.min_os) < version(connection):
+                        forbidden.update(("_connectx", "_disconnectx"))
+                    if version(options.min_os) < version(clock):
+                        forbidden.update(("_clock_gettime", "_clock_gettime_nsec_np"))
+                    if version(options.min_os) < version(times):
+                        forbidden.update(("_utimensat", "_futimens"))
             require(not imports.intersection(forbidden),
-                    f"Unsupported Apple mobile imports in {rid}: {sorted(imports.intersection(forbidden))}")
+                    f"Unsupported Apple imports in {rid}: {sorted(imports.intersection(forbidden))}")
         if arch == "x86_64" and path.name == "libSystem.Net.Security.Native.a":
             imports = xcrun(sdk, "nm", "-uj", path).splitlines()
             require("___gss_krb5_nt_principal_name_oid_desc" in imports,
@@ -311,7 +327,7 @@ def main():
     parser.add_argument("--minimal", action="store_true",
                         help="Only build the System.Native memory, errno, random and autorelease pool APIs")
     parser.add_argument("--with-io", action="store_true",
-                        help="Include I/O, process and user APIs, plus networking and time on watchOS and tvOS")
+                        help="Include I/O, process, user, time and threading APIs, plus networking on capable SDKs")
     parser.add_argument("--sysroot", type=Path, help="Standalone Apple SDK root")
     parser.add_argument("--icu-include", type=Path, action="append", help="macOS ICU header root, repeatable")
     parser.add_argument("--out", required=True, type=Path, help="New archive or external pack directory")

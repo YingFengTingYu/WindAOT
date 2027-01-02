@@ -74,11 +74,15 @@ x64 上的 `gss_OID_desc` 结构在偏移 4 处存放指针。[上游的 GSS 实
 
 要移植到旧 SDK，`--minimal` 可单独重建内存、errno、随机数和自动释放池接口。结果包只有 `libSystem.Native.a` 与 `libaotminipal.a` 两个原生归档，来源标识包括 `minimal-security-random`。`ios-armv6`、`ios-arm`、`osx-x86`、`watchos-armv7k` 和 `watchossimulator-x86` 使用这一模式。旧版目标需要在输入包中先生成各自的 portable CoreLib。
 
-需要文件、用户信息、进程、终端、环境变量、字符串格式化和系统架构查询时，可在 `--minimal` 后加 `--with-io`。macOS 和 iOS 4.0 起的移动目标还包含 Foundation 的目录查询。
+需要文件、用户信息、进程、终端、环境变量、字符串格式化、系统架构、线程和时间查询时，可在 `--minimal` 后加 `--with-io`。macOS 和 iOS 4.0 起的移动目标还包含 Foundation 的目录查询。
 
-脚本运行[上游 LibsNative 探测](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/configure.cmake)，以目标 SDK 和部署版本编译对应的 System.Native 和 minipal 源文件。交叉编译时还需要 CMake、Ninja 和能链接目标程序的工具链。macOS 使用桌面控制台与信号处理，iOS 使用 Foundation 日志并禁用 `fork`。缺少编译器线程存储时，minipal 通过 `pthread_threadid_np` 逐次取得线程 ID，不缓存。如果 macOS SDK 缺少进程创建所需的 `posix_spawn` 选项，使用上游 POSIX 进程实现。打包前会强制链接两个归档的所有对象，检查重复的实现和未解析的符号。对于早于 `openat`、`mkdirat` 和 `unlinkat` 的部署目标，临时编译副本移除对应的三个导出，避免把缺失的系统调用带进应用。依赖这些导出的程序会在 WindAOT 导出时报告缺少的符号。
+脚本运行[上游 LibsNative 探测](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/configure.cmake)，以目标 SDK 和部署版本编译对应的 System.Native 和 minipal 源文件。交叉编译时还需要 CMake、Ninja 和能链接目标程序的工具链。macOS 使用桌面控制台与信号处理，iOS 使用 Foundation 日志并禁用 `fork`。缺少编译器线程存储时，minipal 逐次查询线程 ID。若目标 SDK 不提供 `pthread_threadid_np` 声明，使用 `thread_info` 的 `THREAD_IDENTIFIER_INFO`，读取内核线程 ID。如果 macOS SDK 缺少进程创建所需的 `posix_spawn` 选项，使用上游 POSIX 进程实现。打包前会强制链接两个归档的所有对象，检查重复的实现和未解析的符号。对于早于 `openat`、`mkdirat` 和 `unlinkat` 的部署目标，临时编译副本移除对应的三个导出，避免把缺失的系统调用带进应用。依赖这些导出的程序会在 WindAOT 导出时报告缺少的符号。
 
-请参阅[基础 PAL 的构建与验证命令](../../../evaluation/Apple/LEGACY.md#从固定源码构建基础-pal)。这两种精简配置都不包含全球化、完整的文件和网络支持、证书或 TLS。SDK 未声明目标 CPU 或部署版本时，构建脚本允许尝试编译基础归档并发出提示。最终链接仍需兼容的系统库。
+同一配置还会探测 kqueue、网络接口和 IPv6 数据包信息，具备所需 API 的 SDK 加入上游 Socket、DNS 及网络变更接口。在缺少 `net/if_types.h` 时不加入接口地址及硬件类型查询。iPhoneOS 4.0 SDK 不满足必要条件，省略整组网络接口。应用需要的符号缺失时，导出会报错。
+
+脚本按部署目标检查 `connectx` 和 `disconnectx` 的引入版本，早于 macOS 10.11 或 iOS 9.0 时改用普通连接，并在临时副本中修正回传的首包字节数。另以实际调用探测文件时间、实时时钟和纳秒时钟。保留 [Mach 单调时钟](legacy_ticks.c)，低版本使用 `gettimeofday` 和微秒精度的文件时间回退。强制链接后另查导入表。详见[旧 SDK 测试记录](../../../docs/APPLE-BCL.md#精简-io-pal)。
+
+请参阅[基础 PAL 的构建与验证命令](../../../evaluation/Apple/LEGACY.md#从固定源码构建基础-pal)。两种精简配置都不包含全球化、Apple 加密、证书或托管 TLS。仅带 I/O 的配置支持上述网络接口。SDK 未声明目标 CPU 或部署版本时，构建脚本允许尝试编译基础归档并发出提示。最终链接仍需兼容的系统库。
 
 ### watchOS 2 设备与历史模拟器
 
