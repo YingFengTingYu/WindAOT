@@ -1,0 +1,233 @@
+{
+  "project": "src/libraries/System.Runtime/tests/System.Security.SecureString.Tests/System.Security.SecureString.Tests.csproj",
+  "assembly": "System.Security.SecureString.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 4.93,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 11.09,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 6.81,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 88.1,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 1.85,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 248.6,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 5.29,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "fe6f4106682e14581c0e91f5c13f2d8aa3af1e9c9cd3e69faec2d979150c3d85",
+  "input_path": "official-runtime/artifacts/bin/System.Security.SecureString.Tests/Release/net11.0/publish/System.Security.SecureString.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.Security.SecureString.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-02",
+      "run-time": "00:13:51",
+      "total": "43",
+      "passed": "43",
+      "failed": "0",
+      "skipped": "0",
+      "time": "5.417",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Security.Tests.SecureStringTests.SecureStringMarshal_NullArgsAllowed_IntPtrZero": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.GrowAndContract_Small": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.RemoveAt_Invalid_Throws": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.Grow_Large": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.Ctor_CharInt_Invalid": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.InsertAt": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.SecureStringMarshal_Ansi_Roundtrip": {
+        "Pass": 8
+      },
+      "System.Security.Tests.SecureStringTests.SecureStringMarshal_Unicode_Roundtrip": {
+        "Pass": 8
+      },
+      "System.Security.Tests.SecureStringTests.AppendChar_TooLong_Throws": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.SetAt": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.AppendChar": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.Ctor": {
+        "Pass": 4
+      },
+      "System.Security.Tests.SecureStringTests.MakeReadOnly_ReadingSucceeds_AllOtherModificationsThrow": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.Copy": {
+        "Pass": 3
+      },
+      "System.Security.Tests.SecureStringTests.RemoveAt_Largest": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.RemoveAt": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.ThreadSafe_Stress": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.Clear": {
+        "Pass": 2
+      },
+      "System.Security.Tests.SecureStringTests.SetAt_Invalid_Throws": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.InsertAt_LongString": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.RepeatedCtorDispose": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.InsertAt_Invalid_Throws": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.Dispose_AllOtherOperationsThrow": {
+        "Pass": 1
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "driveinfo-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": null
+  },
+  "elf_sha256": "b5151627f7462b98b24c8a78a1a0b11b60e3e1e63b3649741b5ccda28e3977f4",
+  "native": {
+    "assembly": {
+      "name": "System.Security.SecureString.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-02",
+      "run-time": "00:19:36",
+      "total": "43",
+      "passed": "43",
+      "failed": "0",
+      "skipped": "0",
+      "time": "5.206",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Security.Tests.SecureStringTests.SecureStringMarshal_NullArgsAllowed_IntPtrZero": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.GrowAndContract_Small": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.RemoveAt_Invalid_Throws": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.Grow_Large": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.Ctor_CharInt_Invalid": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.InsertAt": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.SecureStringMarshal_Ansi_Roundtrip": {
+        "Pass": 8
+      },
+      "System.Security.Tests.SecureStringTests.SecureStringMarshal_Unicode_Roundtrip": {
+        "Pass": 8
+      },
+      "System.Security.Tests.SecureStringTests.AppendChar_TooLong_Throws": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.SetAt": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.AppendChar": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.Ctor": {
+        "Pass": 4
+      },
+      "System.Security.Tests.SecureStringTests.MakeReadOnly_ReadingSucceeds_AllOtherModificationsThrow": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.Copy": {
+        "Pass": 3
+      },
+      "System.Security.Tests.SecureStringTests.RemoveAt_Largest": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.RemoveAt": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.ThreadSafe_Stress": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.Clear": {
+        "Pass": 2
+      },
+      "System.Security.Tests.SecureStringTests.SetAt_Invalid_Throws": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.InsertAt_LongString": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.RepeatedCtorDispose": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.InsertAt_Invalid_Throws": {
+        "Pass": 1
+      },
+      "System.Security.Tests.SecureStringTests.Dispose_AllOtherOperationsThrow": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
