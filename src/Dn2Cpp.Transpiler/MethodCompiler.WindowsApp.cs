@@ -2,10 +2,19 @@ namespace Dn2Cpp;
 
 internal sealed partial class MethodCompiler
 {
+    private const string PhoneClockUnavailable =
+        "Windows Phone 8.0 apps cannot query uptime excluding sleep. Use Stopwatch for elapsed time.";
+
     // Only reached for verified implementation assemblies of packaged apps.
     // Refuse the call before entering native code, including ldftn forwarders.
     private string? WindowsAppImportRefusal(MethodInfo method, PInvokeInfo import)
     {
+        // The locked CoreLib getter can also be retained for reflection.
+        // The Phone 8.0 header declares this, but neither architecture has a
+        // matching public import. GetTickCount64 includes suspended time.
+        if (_c.WindowsAppModel == "phone80" && import.EntryPoint == "QueryUnbiasedInterruptTime"
+            && import.ModuleName.Equals("kernel32.dll", StringComparison.OrdinalIgnoreCase))
+            return PhoneClockUnavailable;
         if (import.ModuleName.Equals("dnsapi.dll", StringComparison.OrdinalIgnoreCase) &&
             (import.EntryPoint is "DnsQueryEx" or "DnsCancelQuery" ||
              (_c.WindowsAppModel != "uwp" && import.EntryPoint == "DnsFree")))

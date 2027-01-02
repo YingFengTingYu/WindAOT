@@ -3550,9 +3550,22 @@ void dn2cpp_dependenthandle_free(Dn2CppDependentHandle* h)
 
 int64_t dn2cpp_tickcount64()
 {
+#if defined(DN2CPP_WINDOWS_HOST) && defined(WIND_PHONE80)
+    // Internal timeout/age calculations only. The public .NET 11 uptime
+    // getters require an unbiased clock unavailable in this partition.
+    return static_cast<int64_t>(GetTickCount64());
+#elif defined(DN2CPP_WINDOWS_HOST)
+    // Match the retained Windows CoreLib getter. In particular the VC11
+    // steady_clock inherits system_clock, which can jump with wall time.
+    ULONGLONG time;
+    if (!QueryUnbiasedInterruptTime(&time))
+        dn2cpp_throw_invalid_operation_msg("Unable to query unbiased interrupt time.");
+    return static_cast<int64_t>(time / 10000);
+#else
     return std::chrono::duration_cast<std::chrono::milliseconds>(
                std::chrono::steady_clock::now().time_since_epoch())
         .count();
+#endif
 }
 
 int32_t dn2cpp_current_processor_id()

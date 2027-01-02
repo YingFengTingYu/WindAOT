@@ -102,6 +102,7 @@
     "QueryPerformanceCounter": "HLA HLA HL? HL? HLA HLA HLA HLA HLA HLA HLA HLA HLA HLA",
     "QueryPerformanceFrequency": "HLA HLA HL? HL? HLA HLA HLA HLA HLA HLA HLA HLA HLA HLA",
     "GetTickCount64": "HLA HLA HL? HL? HLA HLA HLA HLA HLA HLA HLA HLA HLA HLA",
+    "QueryUnbiasedInterruptTime": "HLA HLA HL? HL? HLA HLA HLA HLA HLA HLA H-- H-- HLA HLA",
     "GetDynamicTimeZoneInformation": "HLA HLA HL? HL? HLA HLA HLA HLA HLA HLA HLA HLA HLA HLA",
     "GetTimeZoneInformationForYear": "HLA HLA HL? HL? HLA HLA HLA HLA HLA HLA HLA HLA HLA HLA",
     "EnumDynamicTimeZoneInformation": "HLA HLA HL? HL? H-n H-n H-n H-n H-n H-n HLA HLA HLA HLA",

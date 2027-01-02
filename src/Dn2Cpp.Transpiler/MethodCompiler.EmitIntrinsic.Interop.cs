@@ -1919,6 +1919,15 @@ internal sealed partial class MethodCompiler
             }
             case ("System.Environment", "get_TickCount64")
                 when callee.IsStatic && callee.Signature.ParameterTypes.Length == 0:
+                // Phone 8.0 can measure internal timeouts but cannot supply
+                // .NET 11's public unbiased uptime (including the 32-bit getter).
+                if (_c.WindowsAppModel == "phone80" &&
+                    (!_module.IsTargetFramework || _method.DeclaringClass.FullName == "System.Environment"))
+                {
+                    Emit($"dn2cpp_throw_platform_not_supported(\"{PhoneClockUnavailable}\");");
+                    Push(StackKind.I8, "int64_t", "0");
+                    return true;
+                }
                 Push(StackKind.I8, "int64_t", "dn2cpp_tickcount64()");
                 return true;
             case ("System.Buffers.Utilities", "GetMemoryPressure")

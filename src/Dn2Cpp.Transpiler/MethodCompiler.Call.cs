@@ -670,6 +670,16 @@ internal sealed partial class MethodCompiler
                     if (TryEmitMethodDefIntercept(CoreIntrinsics.MdAbstractTypeQuery, callee))
                         return;
                 }
+                // SharedArrayPool.Trim uses the low 32 bits for relative age,
+                // even on Phone 8.0 where public unbiased uptime is unavailable.
+                if (_c.WindowsAppModel == "phone80" && callee.Name == "get_TickCount"
+                    && _module is { IsTargetFramework: true, AssemblyName: "System.Private.CoreLib" }
+                    && callee.DeclaringClass.FullName == "System.Environment"
+                    && callee.IsStatic && callee.Signature.ParameterTypes.Length == 0)
+                {
+                    Push(StackKind.I4, "int32_t", "(int32_t)dn2cpp_tickcount64()");
+                    return;
+                }
                 if (TryEmitMethodDefIntercept(CoreIntrinsics.MdRuntimePrimitive, callee))
                     return;
                 if (TryEmitMethodDefIntercept(CoreIntrinsics.MdEventSourceIsEnabled, callee))
