@@ -1,0 +1,249 @@
+{
+  "verificationDateUtc": "2027-01-02",
+  "runtimeCommit": "9d8210d7886199fd504deb077cfbe635b22f702d",
+  "palTestCommit": "ab51147146be2e621218b1fb26ee88976906106f",
+  "host": {
+    "cpu": "arm64",
+    "macOS": "27.2",
+    "xcode": "27.3",
+    "dotnetSdk": "11.0.101",
+    "dotnetRuntime": "11.0.1"
+  },
+  "assemblySha256": "0b481fa98494077fb1833ebd4f220783dfa03827a31cb229835cb8a56b086ae1",
+  "configuration": "Release, Ninja, SDK 27.3",
+  "scope": "Regression after Darwin ThreadPool.WaitOne compensation and minimum counts. Before the legacy OS version dispatch change. Same SDK, deployment, ABI, CoreLib and PAL inputs as BclResults.json. No official or physical device reruns counted here.",
+  "checks": [
+    "RuntimeFeature flags, getter and delegate, property and MethodInfo",
+    "ThreadPool minimums, byref and reflection",
+    "File.Copy collision and overwrite",
+    "ApplePal full application with platform TLS 1.2 or optional Mbed TLS 1.2 and 1.3"
+  ],
+  "generatedImports": "Equal to BclResults.json on macOS and Mac Catalyst. The other 12 RIDs add just SystemNative_CopyFile for each provider.",
+  "modes": {
+    "system": "default",
+    "mbedtls": "opt-in, platform keys"
+  },
+  "collectors": [
+    "stop-the-world",
+    "incremental"
+  ],
+  "targets": [
+    {
+      "rid": "osx-arm64",
+      "bits": 64,
+      "minimum": "14.0",
+      "imageSha256": {
+        "system": "2c9b91b3772b10744c25cacdf1db02844c30e24a02bcea2e5ccf8d86bc33fdba",
+        "mbedtls": "a93884862b4c5226d772312b9d62c44a35866957a239937496318e045dc4ca8e"
+      },
+      "execution": "desktop",
+      "osVersion": "27.2.0",
+      "runs": 4,
+      "additionalWatcherRuns": 6
+    },
+    {
+      "rid": "osx-x64",
+      "bits": 64,
+      "minimum": "14.0",
+      "imageSha256": {
+        "system": "ebbc97d2a045c8b2a86110ee2af9a0734a330757a9401a0b56297ac6236e5f14",
+        "mbedtls": "30296eb9b13e966fd25eaa48545e3bc5ab1dc01dc29a11021f1f83b0923ab8f7"
+      },
+      "execution": "desktop",
+      "osVersion": "27.2.0",
+      "runs": 4,
+      "additionalWatcherRuns": 2
+    },
+    {
+      "rid": "maccatalyst-arm64",
+      "bits": 64,
+      "minimum": "17.0",
+      "imageSha256": {
+        "system": "cccfb7547aac46ad14b10f8d0c7027d00ef56a66efc6abd637338799224613db",
+        "mbedtls": "a95c2eec18a7953d0464ecd537a0e0eae5072736abd76946745c68d89b4b38ca"
+      },
+      "execution": "desktop",
+      "osVersion": "27.2.0",
+      "runs": 4,
+      "additionalWatcherRuns": 6
+    },
+    {
+      "rid": "maccatalyst-x64",
+      "bits": 64,
+      "minimum": "17.0",
+      "imageSha256": {
+        "system": "9190e9b35348a4b65e19723febe3fb1be6b236032193e26faa98706b94b8b6c0",
+        "mbedtls": "519d5168d10196682eeeed0546f002d94668847b7ea6d220dce34b9f96e70156"
+      },
+      "execution": "desktop",
+      "osVersion": "27.2.0",
+      "runs": 4,
+      "additionalWatcherRuns": 2
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "bits": 64,
+      "minimum": "15.0",
+      "imageSha256": {
+        "system": "cae72f74fab1ea6660f4b455661b0e4892e26d9aef4c703ae6d4da5daa341dbd",
+        "mbedtls": "0e3e2d8be54b15377d3938c4a4e04746b210c57951849ccd9d3c27ef878d0585"
+      },
+      "execution": "installed-simulator",
+      "osVersion": "27.2.0",
+      "runs": 4
+    },
+    {
+      "rid": "iossimulator-x64",
+      "bits": 64,
+      "minimum": "15.0",
+      "imageSha256": {
+        "system": "05817545ed79d64def1efec9328962fa44a716def5b6f9b973bf330a1e995dfb",
+        "mbedtls": "04c48a2ef2eebefff05b38fa6eb8e7386dfdd3a190e18e1936d11a96b3446819"
+      },
+      "execution": "installed-simulator",
+      "osVersion": "26.5.0",
+      "runs": 4
+    },
+    {
+      "rid": "tvossimulator-arm64",
+      "bits": 64,
+      "minimum": "15.0",
+      "imageSha256": {
+        "system": "a0ed953495fdf7c8b2ee18d2d65ac2ec4cc82a4c6465b2755ff55ec87c7f2360",
+        "mbedtls": "fc08e06ce435d5b260d0a9aa365fa9160c6b04fa535d76971c44b5188b02e36d"
+      },
+      "execution": "installed-simulator",
+      "osVersion": "27.2.0",
+      "runs": 4
+    },
+    {
+      "rid": "tvossimulator-x64",
+      "bits": 64,
+      "minimum": "15.0",
+      "imageSha256": {
+        "system": "1c181c9eba71b1203f450c93115d07efaf59bf73b58093b6a1909ddb38402933",
+        "mbedtls": "8dda42d09942055dd7048448e94f2dcf40526995d04bb23516f9aa3ec71d514d"
+      },
+      "execution": "installed-simulator",
+      "osVersion": "26.5.0",
+      "runs": 4
+    },
+    {
+      "rid": "watchossimulator-arm64",
+      "bits": 64,
+      "minimum": "9.0",
+      "imageSha256": {
+        "system": "74ced04b6e4ecd74c401282ea764bd84ab8ad1fb42821a9e85f075e8d5608caf",
+        "mbedtls": "8382e58528ebe443021be494dc323c5eab36b85777faeb2434df5b1d6a842e68"
+      },
+      "execution": "installed-simulator",
+      "osVersion": "27.3.0",
+      "runs": 4
+    },
+    {
+      "rid": "watchossimulator-x64",
+      "bits": 64,
+      "minimum": "9.0",
+      "imageSha256": {
+        "system": "2b1acc0661f224174406dc6c14a85bbc5820553dcc3afd42938dd26216efc6ae",
+        "mbedtls": "0a0dd60911256433f08ca65232e16ab834e629ba857b3e0ea5df9403289c9813"
+      },
+      "execution": "installed-simulator",
+      "osVersion": "26.5.0",
+      "runs": 4
+    },
+    {
+      "rid": "visionossimulator-arm64",
+      "bits": 64,
+      "minimum": "1.0",
+      "imageSha256": {
+        "system": "40417f9583a824b3232821dc9a71c802239cb35f92bf3a4b560c3a04c320be45",
+        "mbedtls": "526c9a7e969faca834aecbb907fecdb73bc7256e8e54b22604d2fd3927e04f50"
+      },
+      "execution": "installed-simulator",
+      "osVersion": "27.3.0",
+      "runs": 4
+    },
+    {
+      "rid": "ios-arm64",
+      "bits": 64,
+      "minimum": "15.0",
+      "imageSha256": {
+        "system": "f4b5bacdc5cd993e739c56b739ab16b7087fbbec7cfc5623dfbff58ad62f4556",
+        "mbedtls": "d19c305a961397189fd03d9808bc0b9d9b56fe87354a9508bca5feee641addc8"
+      },
+      "execution": "unsigned IPA checks only",
+      "runs": 0,
+      "ipaSha256": {
+        "system": "c8b73a3dbdbf2f5ae3f6f777d45b0ad29801e7eb59ccf5054b00c45c20b2a347",
+        "mbedtls": "18089d39bbe15760bb7a4142e27d10d07660f5689954af212e2e4f199c2a78fa"
+      }
+    },
+    {
+      "rid": "tvos-arm64",
+      "bits": 64,
+      "minimum": "15.0",
+      "imageSha256": {
+        "system": "1db84436d7e5fcd58ad7b6806f7487c5db8256267a8836e485ad36a06b165f2f",
+        "mbedtls": "e97e163a017130a544b325eeebdc81c09d1ec8c1b09b9f48cb23f250c15b7d19"
+      },
+      "execution": "unsigned IPA checks only",
+      "runs": 0,
+      "ipaSha256": {
+        "system": "825c96e56803272e62b356453e5246e6f3adb059acc9e6c59ddd2b51947c7e07",
+        "mbedtls": "71c382a124f6de305aacf2ad262c2fd2319cfe3f2e04c091e69527e619fa3fe4"
+      }
+    },
+    {
+      "rid": "watchos-arm64_32",
+      "bits": 32,
+      "minimum": "9.0",
+      "imageSha256": {
+        "system": "293bd09f730c0b436e2baa0af7be6dabdac58014a9254f53f252217845158560",
+        "mbedtls": "c51186bc421958df87901c43b4454a89a28b4dbaced89cc53082a5a32485ab4e"
+      },
+      "execution": "unsigned IPA checks only",
+      "runs": 0,
+      "ipaSha256": {
+        "system": "5c4dd39be48c8f5d5441406ff3d00dd4c11fb3fe26818c29c2d60e68947e1ac1",
+        "mbedtls": "f2bc5d2a64a3d53963528315193493493960ac0079b8b142675f2786feb8dc2d"
+      }
+    },
+    {
+      "rid": "watchos-arm64",
+      "bits": 64,
+      "minimum": "26.0",
+      "imageSha256": {
+        "system": "7d964efe9f5c5f370f8a25eda89edc14bbb479d348adb1e5bd6529a756edb31f",
+        "mbedtls": "62ed1d57ac52f43038ed0bbfeabe5c66417bccc6f8ad37712b46a49e8a28d711"
+      },
+      "execution": "unsigned IPA checks only",
+      "runs": 0,
+      "ipaSha256": {
+        "system": "ff64174301923b0826a29048d3f07e7405519ed8950858c36f72a92589bc3946",
+        "mbedtls": "83416d3d4a2ed48bf904d4b1ef8f96fbb727e799d694a82d610334c657413adb"
+      }
+    },
+    {
+      "rid": "visionos-arm64",
+      "bits": 64,
+      "minimum": "1.0",
+      "imageSha256": {
+        "system": "c858db67264a93b7b8ca964b2e29a02406e778bfe59c869f4078be7980552df2",
+        "mbedtls": "2e602a1f9b53a16cff5bab34e31b8fb154c555bbc27e251f4fc0d5ef65cb0458"
+      },
+      "execution": "unsigned IPA checks only",
+      "runs": 0,
+      "ipaSha256": {
+        "system": "75e6a1965bd01716cd3043ab01d5a0029fbb6467a00076db7649cb1ba4eb6293",
+        "mbedtls": "10ae6a837329e4da7ea4d9873234e6ce3e4c9ac75c4aa8d2a5e7b615f26cc373"
+      }
+    }
+  ],
+  "totals": {
+    "linkedImages": 32,
+    "fullRuns": 44,
+    "additionalWatcherRuns": 16,
+    "unsignedDeviceIpas": 10
+  }
+}
