@@ -1,0 +1,35 @@
+{
+  "target": "linux-x64",
+  "assembly": "System.IO.Tests",
+  "reference": {
+    "Pass": 3183,
+    "Fail": 8
+  },
+  "native": {
+    "Pass": 3182,
+    "Skip": 1,
+    "Fail": 8
+  },
+  "all_method_multiplicity_match": true,
+  "environment_failures_identical": [
+    "System.IO.Tests.StreamReaderWithBufferedStream_Tests.ReadAsync_Canceled_ThrowsException(method: 0, precanceled: False)",
+    "System.IO.Tests.StreamReaderWithBufferedStream_Tests.ReadAsync_Canceled_ThrowsException(method: 0, precanceled: True)",
+    "System.IO.Tests.StreamReaderWithBufferedStream_Tests.ReadAsync_Canceled_ThrowsException(method: 1, precanceled: False)",
+    "System.IO.Tests.StreamReaderWithBufferedStream_Tests.ReadAsync_Canceled_ThrowsException(method: 1, precanceled: True)",
+    "System.IO.Tests.StreamReaderTests.ReadAsync_Canceled_ThrowsException(method: 0, precanceled: False)",
+    "System.IO.Tests.StreamReaderTests.ReadAsync_Canceled_ThrowsException(method: 0, precanceled: True)",
+    "System.IO.Tests.StreamReaderTests.ReadAsync_Canceled_ThrowsException(method: 1, precanceled: False)",
+    "System.IO.Tests.StreamReaderTests.ReadAsync_Canceled_ThrowsException(method: 1, precanceled: True)"
+  ],
+  "native_only_skip": "System.IO.Tests.TextWriterTests.CreateBroadcasting_AllMethodsOverridden: IsNotBuiltWithAggressiveTrimming",
+  "capacity_boundary": [
+    {
+      "method": "MemoryStream_CapacityBoundaryChecks",
+      "result": "Pass"
+    }
+  ],
+  "compiler_main_includes": "3d56158c8f3dc77df8f59a3273cd238ff96b4544",
+  "input_sha256": "b45fa2535bbf050e2b68db4d7943544ed5e5306349eab8d26cd46dfdc185e90e",
+  "elf_sha256": "5edf2ce7248b8d2c47df1aac294af1a12215056af0591020b2adf886a0d45a6b",
+  "scope": "Original suite 3191 cases, explicit base-test preservation; no altered assertions. Eight AF_UNIX SocketException permission failures also present on CoreCLR; one native official condition skip."
+}
