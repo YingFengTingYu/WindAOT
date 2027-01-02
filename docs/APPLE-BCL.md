@@ -263,7 +263,7 @@ Unix 的 `EventWaitHandle` 带名称构造重载在 Apple 目标上曾无法导�
 
 [旧系统版本读取](../runtime/core/platform/apple/dn2cpp_apple_os_version.inc)只处理 CoreLib 的 `NSProcessInfo.operatingSystemVersion`。该选择子在 iOS 8 和 macOS 10.10 之前不可用，检查 Mach-O 导入无法发现这种缺口。低部署目标先查询接收方支持的选择子。有该方法时继续走原始消息发送及回调，没有时在 iOS 上读取 `UIDevice.systemVersion`，在旧 Mac 上查询 CoreServices 的三个 Gestalt 产品版本分量。查询失败为 0.0.0，不以 Darwin 内核版本推断 API 是否可用。应用自己的 Objective-C 导入不变。
 
-[原生回归](../evaluation/ApplePal/legacy_os_version.cpp)用同一对象的已实现和未实现选择子检查普通结构体返回及显式输出缓冲区。Mac arm64 和 Rosetta x64 均先由工作线程查询、再由主线程查询，强制走旧版查询均得到 27.2.0。托管 `Environment.OSVersion` 和版本比较的 macOS 10.9 目标 x64 在 Rosetta 上两种 GC 均通过。i386、iOS 4 armv6 和 iOS 7 armv7、arm64 仅完成原生测试及托管程序的编译、链接与 ABI 核对。旧系统实跑待补。[LegacyBcl](../evaluation/Apple/LegacyBcl/Program.cs) 在原有时间组中显式读取版本并检查版本比较。
+[原生回归](../evaluation/ApplePal/legacy_os_version.cpp)用同一对象的已实现和未实现选择子检查普通结构体返回及显式输出缓冲区。Mac arm64 和 Rosetta x64 均先由工作线程查询、再由主线程查询，强制走旧版查询均得到 27.2.0。iPad 模拟器也强制走了 UIDevice 回退。工作线程和主线程均读到预期版本，在 arm64 为 27.2.0，在 x86_64 为 26.5.0。托管 `Environment.OSVersion` 和版本比较的 macOS 10.9 目标 x64 在 Rosetta 上两种 GC 均通过。i386、iOS 4 armv6 和 iOS 7 armv7、arm64 仅完成原生测试及托管程序的编译、链接与 ABI 核对。旧系统实跑待补。[LegacyBcl](../evaluation/Apple/LegacyBcl/Program.cs) 在原有时间组中显式读取版本并检查版本比较。
 
 ```sh
 xcrun clang++ -std=c++17 -Wall -Wextra -Werror -Iruntime/core \
@@ -348,7 +348,7 @@ macOS arm64 的 GenericReflectionCalls（显式传入项目的 `rd.xml`）、Ref
 
 ## 精简 I/O PAL
 
-[旧 iOS 合包测试](../evaluation/Apple/LEGACY.md#一个应用检查两组结果)将带网络与 CommonCrypto 的自测和 230 项官方用例放在同一应用中。三份输入分别在 CoreCLR 上完成两轮，macOS arm64 原生程序在两种 GC 下均通过 22 组自测及全部官方用例。分别让日志、XML 和总记录不可写，再分别阻止三个旧文件备份，CoreCLR 和原生程序均拒绝这六种故障。三份未签名 IPA 的完整性、导入、SDK 及 ABI 已核对，ARMv7 的 11 个初始化指针均保留 Thumb 位。尚未在旧 iOS 真机运行。此前的 [iPad mini 4 验证](../evaluation/Apple/LEGACY.md#ipad-mini-4-真机验证)覆盖 BclAbi。
+[旧 iOS 合包测试](../evaluation/Apple/LEGACY.md#一个应用检查两组结果)将带网络与 CommonCrypto 的自测和 230 项官方用例放在同一应用中。三份输入分别在 CoreCLR 上完成两轮。[合包记录](../evaluation/Apple/LegacySuiteResults.json)中，Mac 和 iPad 模拟器复用相同托管输入编译到各自的 64 位目标。17 次原生运行各通过 20 或 22 组自测及 230 项官方用例，含三次未额外设置环境变量的模拟器启动。macOS i386 通过链接与 ABI 检查。分别让日志、XML 和总记录不可写，再分别阻止三个旧文件备份，CoreCLR 和原生程序均拒绝这六种故障。三份未签名 IPA 的完整性、导入、SDK 及 ABI 已核对，ARMv7 的 11 个初始化指针均保留 Thumb 位。尚未在旧 iOS 真机运行。此前的 [iPad mini 4 验证](../evaluation/Apple/LEGACY.md#ipad-mini-4-真机验证)覆盖 BclAbi。
 
 [机器可读记录](../evaluation/Apple/LegacyBclResults.json)区分设备、模拟器、Mac 与原生检查。应用输入、目标映像、未签名包和日志的摘要分别记录。
 

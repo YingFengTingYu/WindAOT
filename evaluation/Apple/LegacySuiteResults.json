@@ -1,0 +1,338 @@
+{
+  "verificationDateUtc": "2027-01-02",
+  "testSources": "156e94acf046dcdc3e23abbc85196cea82fc481b",
+  "cliInformationalVersion": "0.3.0-preview.2+262348b558b5531080a47c703f0e5b15a6df0d40",
+  "toolSha256": {
+    "Dn2Cpp.Runtime.dll": "ce5ad1a6e0828af7f3c00f9709cba145509d11f1dfd0497b22e0c710238d1070",
+    "Dn2Cpp.Transpiler.dll": "9f83147e9402f1ed8c9ee51e251b0a8d5009bed9bab832edfeac02efd22302d0",
+    "ILDiet.Core.dll": "e4ee86e5c39161335cf057c3d3f0a66bea116ef9351a314b7b49ad96ee602032",
+    "WindAOT.IL.dll": "9f629319be4ba0591f2a6fbcc50b2ee3636b469d8de5aa4108f8b096db5ab615",
+    "windaot.dll": "92c6901191a2383eb5342c2b3777d78d2aea1efc5db007bdd3ee9b8e8735026d"
+  },
+  "host": "macOS 27.2 arm64, Xcode 27.3, .NET 11.0.1",
+  "dotnetRuntime": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "scope": "Self-tests plus the invariant official cases in one process. The three device IPAs are unsigned. Comparisons reuse each exact managed input and recompile for the indicated native RID. No legacy iOS execution is claimed.",
+  "settings": {
+    "invariantGlobalization": true,
+    "xmlResolverNetworking": false,
+    "arguments": [
+      "-parallel",
+      "none",
+      "-xml",
+      "<app container>/LegacyOfficial.xml"
+    ],
+    "deviceEntry": "console",
+    "optimized": false,
+    "selfTestNetwork": "loopback",
+    "portableHttp": true,
+    "selfTestSkips": [
+      "named culture data",
+      "X509 and TLS"
+    ]
+  },
+  "profile": {
+    "count": 230,
+    "namesSha256": "03f0ebd90c6d3aac35ffba775a6f3cd11f5b1a80c13be9f5d4a787305c9d5daf",
+    "types": 23,
+    "manifestSha256": "9f6ce50a27e2fa6a967a7f32ebc85ac1a0337379d02e545580d41f82e702e84b"
+  },
+  "inputs": {
+    "test-types.xml": "5c97b56cfcda37972f3f7d5eb9277c6f624ded8146e7fcd68b952f4051bec141",
+    "upstream/default.rd.xml": "9c89679e98ed7305f35ffa297af87ba4b882fb089792b6a2763cf91214adf69e",
+    "upstream/ILLink.Descriptor.xunit.xml": "86f125fd98557919a7a711948a9f1e5f050d3c9f016e08212a9f9cb94abdc8e4",
+    "launcher/LegacyOfficial.dll": "f852087df41b76eeeabb65c5a3a250da3cd31cc417052009029e69bf639ccc8c",
+    "launcher/OfficialBclRunner.dll": "cfc6048a697434186bb6c86f0a13aa69af18402da5111a6acec192ee390f38e9",
+    "launcher/xunit.abstractions.dll": "3166dc70323fb30ccf1cedb0fe86f2ad122c46d254542342d90386efc4c9285c",
+    "launcher/xunit.assert.dll": "b96b9214f6e1e24013848ce729153c0f0751d9673fdb22fbe1dab3516a0ce0f6",
+    "launcher/xunit.core.dll": "2f7feeec8c6dec7df684c25fb80aadb292b963d09723460f03d53c5ad2088acc",
+    "launcher/xunit.execution.dotnet.dll": "e70febe547c15f8155db3e2d95c3ba4445a59cbc21a3e7541ab22ed49d3dcf7b",
+    "launcher/xunit.runner.utility.netcoreapp10.dll": "7434b81cf1dfbd50397c1f3c5f8f32e7e6d008d745b1a4bf5718393ab4e3bbae"
+  },
+  "devicePackages": [
+    {
+      "name": "RunARM64",
+      "rid": "ios-arm64",
+      "cpu": 16777228,
+      "cpuSubtype": 0,
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "invariant": true,
+      "entry": "console",
+      "launcherSha256": "f852087df41b76eeeabb65c5a3a250da3cd31cc417052009029e69bf639ccc8c",
+      "runnerSha256": "cfc6048a697434186bb6c86f0a13aa69af18402da5111a6acec192ee390f38e9",
+      "applicationId": "org.windaot.tests.suite.arm64",
+      "ipaSha256": "7e0a5ce2cbb79af5958a6823c2c2c839e9edaaf9202f8be28c307d661d2dd886",
+      "assemblySha256": "28aa2e29f0d1150a8530e9be2845b095dbb20752e963426259a62135a114c5ef",
+      "imageSha256": "199855122470417ce1aa249fa21b1f00cb9301d994e74f4aca829bac634809e9",
+      "palSha256": {
+        "libSystem.Native.a": "9d56232e099224ebf95c807cbef610ff271a68e89ae5e7eed7fec3cf0d1dcaa0",
+        "libSystem.Security.Cryptography.Native.Apple.a": "b4730719a31dff58582c722775ccf1a22b326093ad3536edb8be4588b35b380a",
+        "libaotminipal.a": "59c43042ca539f98221209bd46a0571cb6cec6bf6b6fc572e066680900febf19"
+      },
+      "linker": "ld-27200",
+      "signed": false,
+      "ran": false,
+      "assemblyInformationalRevision": "262348b558b5531080a47c703f0e5b15a6df0d40",
+      "crypto": "extended",
+      "expectedSelfPass": 22,
+      "coreClrComparisonRuns": 2
+    },
+    {
+      "name": "RunARMv7",
+      "rid": "ios-arm",
+      "cpu": 12,
+      "cpuSubtype": 9,
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "invariant": true,
+      "entry": "console",
+      "launcherSha256": "f852087df41b76eeeabb65c5a3a250da3cd31cc417052009029e69bf639ccc8c",
+      "runnerSha256": "cfc6048a697434186bb6c86f0a13aa69af18402da5111a6acec192ee390f38e9",
+      "applicationId": "org.windaot.tests.suite.armv7",
+      "ipaSha256": "ffbd373a6b1eb05c06d9b2051bf3a09f9882a3358dcbe3115c716b0dd6a213d4",
+      "assemblySha256": "876d5c5d698d6ba20962248695fcc9cdf58480e044f96007d43bb0a287f74e75",
+      "imageSha256": "5623703133ba9a135a4896504a1465100d2a06fca5e6b231ba76a0b0fc7c1fae",
+      "palSha256": {
+        "libSystem.Native.a": "04b73e844a6546cb66eceea5901f03ff7b8ea879d75f4cc31f6ebe0ef50ff0b7",
+        "libSystem.Security.Cryptography.Native.Apple.a": "409bc0be0366167f66400c8210b675f907ef686f65c88008be2a47d286420cfe",
+        "libaotminipal.a": "176d2da5fcdf79ffbbf392526fa441a0ea25780617984b5c4d0841d4303df79d"
+      },
+      "linker": "ld64-305",
+      "signed": false,
+      "ran": false,
+      "thumbInitializers": 11,
+      "assemblyInformationalRevision": "262348b558b5531080a47c703f0e5b15a6df0d40",
+      "crypto": "extended",
+      "expectedSelfPass": 22,
+      "coreClrComparisonRuns": 2
+    },
+    {
+      "name": "RunARMv6",
+      "rid": "ios-armv6",
+      "cpu": 12,
+      "cpuSubtype": 6,
+      "minimum": "4.0",
+      "sdk": "4.0",
+      "invariant": true,
+      "entry": "console",
+      "launcherSha256": "f852087df41b76eeeabb65c5a3a250da3cd31cc417052009029e69bf639ccc8c",
+      "runnerSha256": "cfc6048a697434186bb6c86f0a13aa69af18402da5111a6acec192ee390f38e9",
+      "applicationId": "org.windaot.tests.suite.armv6",
+      "ipaSha256": "7931590ae5c52988749e8c2e4b60d36415149f9700b4b37b3cc016cb55e84a51",
+      "assemblySha256": "fff034ab71c7e3a6c133a616ec66885f5fa8be3f9a9d2e67ae176044d75c78da",
+      "imageSha256": "bee87366610258fdaa612a0d11eccf7eecaaa05533f58b5646d4fafd61bd3324",
+      "palSha256": {
+        "libSystem.Native.a": "153ef1ef51183665fd6aeff9e574713f3401bb1150572976301dcbc54de1a18a",
+        "libSystem.Security.Cryptography.Native.Apple.a": "5505a09e7959fbff45be38d22ac9da9cf294f63e0c1471ad92026dc5971e163f",
+        "libaotminipal.a": "5fefdfc5971e3464ac318ad953286bd157be4b8a80ba6c3fb8c4e8b7ba799eef"
+      },
+      "linker": "ld64-305",
+      "signed": false,
+      "ran": false,
+      "assemblyInformationalRevision": "004399a4e8aeaa9052c4113e68cde204eb88c556",
+      "crypto": "basic",
+      "expectedSelfPass": 20,
+      "coreClrComparisonRuns": 2
+    }
+  ],
+  "comparisons": [
+    {
+      "rid": "osx-arm64",
+      "arch": "arm64",
+      "app": "RunARM64",
+      "minimum": "14.0",
+      "sdk": "27.3",
+      "imageSha256": "2b8948648b1b0732209bfaf43bbc335b174628ac6baeec13728433dc944700c8",
+      "ran": true,
+      "osVersion": "27.2.0",
+      "execution": "native arm64",
+      "modes": [
+        "stop-the-world",
+        "incremental"
+      ],
+      "selfPassedPerRun": 22,
+      "selfSkippedPerRun": 2,
+      "officialPassedPerRun": 230,
+      "officialSkippedPerRun": 0,
+      "additionalMemoryRuns": 6,
+      "maximumResidentBytes": 168951808,
+      "peakFootprintBytes": 150569632
+    },
+    {
+      "rid": "osx-arm64",
+      "arch": "arm64",
+      "app": "RunARMv6",
+      "minimum": "14.0",
+      "sdk": "27.3",
+      "imageSha256": "693e4b652b1f26ae4ce98a5512a8b71421d39fc6ca841ef19e4de69ee48c3c0b",
+      "ran": true,
+      "osVersion": "27.2.0",
+      "execution": "native arm64",
+      "modes": [
+        "stop-the-world",
+        "incremental"
+      ],
+      "selfPassedPerRun": 20,
+      "selfSkippedPerRun": 2,
+      "officialPassedPerRun": 230,
+      "officialSkippedPerRun": 0,
+      "additionalMemoryRuns": 6,
+      "maximumResidentBytes": 168345600,
+      "peakFootprintBytes": 150094496
+    },
+    {
+      "rid": "osx-arm64",
+      "arch": "arm64",
+      "app": "RunARMv7",
+      "minimum": "14.0",
+      "sdk": "27.3",
+      "imageSha256": "e830fd4f7fd4930ca0e6e452d682fe1692fd6da9af0bb46becbd7a3e7c494d35",
+      "ran": true,
+      "osVersion": "27.2.0",
+      "execution": "native arm64",
+      "modes": [
+        "stop-the-world",
+        "incremental"
+      ],
+      "selfPassedPerRun": 22,
+      "selfSkippedPerRun": 2,
+      "officialPassedPerRun": 230,
+      "officialSkippedPerRun": 0,
+      "additionalMemoryRuns": 6,
+      "maximumResidentBytes": 165445632,
+      "peakFootprintBytes": 147063456
+    },
+    {
+      "rid": "osx-x64",
+      "arch": "x86_64",
+      "app": "RunARMv7",
+      "minimum": "10.9",
+      "sdk": "10.13",
+      "imageSha256": "683c66d28e7a3c72f21bafb8f95bc7dba9db6451ae3ea0080e43290063e08d71",
+      "ran": true,
+      "osVersion": "27.2.0",
+      "execution": "Rosetta",
+      "modes": [
+        "stop-the-world",
+        "incremental"
+      ],
+      "selfPassedPerRun": 22,
+      "selfSkippedPerRun": 2,
+      "officialPassedPerRun": 230,
+      "officialSkippedPerRun": 0,
+      "additionalMemoryRuns": 6,
+      "maximumResidentBytes": 168476672,
+      "peakFootprintBytes": 158295792
+    },
+    {
+      "rid": "osx-x86",
+      "arch": "i386",
+      "app": "RunARMv7",
+      "minimum": "10.9",
+      "sdk": "10.13",
+      "imageSha256": "2e2243607b283dd96603823ff725fe8a2bbb106aa7184d167d9e28d559890905",
+      "ran": false
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "arch": "arm64",
+      "app": "RunARM64",
+      "minimum": "15.0",
+      "sdk": "27.3",
+      "imageSha256": "94f6be79edb83b36c8def08c2e101300d793c7d7ab850ac2b4e3552d0c453367",
+      "ran": true,
+      "osVersion": "27.2.0",
+      "execution": "iPad simulator",
+      "modes": [
+        "stop-the-world",
+        "incremental",
+        "no additional environment"
+      ],
+      "selfPassedPerRun": 22,
+      "selfSkippedPerRun": 2,
+      "officialPassedPerRun": 230,
+      "officialSkippedPerRun": 0
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "arch": "arm64",
+      "app": "RunARMv6",
+      "minimum": "15.0",
+      "sdk": "27.3",
+      "imageSha256": "f9f4f9a3b523932eeea3e27618ecfb87491e3288d0d4b23f94958ab722fbbcda",
+      "ran": true,
+      "osVersion": "27.2.0",
+      "execution": "iPad simulator",
+      "modes": [
+        "stop-the-world",
+        "incremental",
+        "no additional environment"
+      ],
+      "selfPassedPerRun": 20,
+      "selfSkippedPerRun": 2,
+      "officialPassedPerRun": 230,
+      "officialSkippedPerRun": 0
+    },
+    {
+      "rid": "iossimulator-x64",
+      "arch": "x86_64",
+      "app": "RunARMv7",
+      "minimum": "15.0",
+      "sdk": "27.3",
+      "imageSha256": "f0af752a6a9aecf249a560f45e1bcadcce4e3a09303c7312194111389eaf2905",
+      "ran": true,
+      "osVersion": "26.5.0",
+      "execution": "iPad simulator, translated",
+      "modes": [
+        "stop-the-world",
+        "incremental",
+        "no additional environment"
+      ],
+      "selfPassedPerRun": 22,
+      "selfSkippedPerRun": 2,
+      "officialPassedPerRun": 230,
+      "officialSkippedPerRun": 0
+    }
+  ],
+  "failureChecks": {
+    "executions": [
+      "CoreCLR",
+      "macOS arm64 native"
+    ],
+    "unwritableOutput": [
+      {
+        "invalid": "LegacyBcl.log",
+        "exit": 1,
+        "otherRan": true
+      },
+      {
+        "invalid": "LegacyOfficial.xml",
+        "exit": 1,
+        "otherRan": true
+      },
+      {
+        "invalid": "LegacyRun.log",
+        "exit": 1,
+        "otherRan": false
+      }
+    ],
+    "unwritablePrevious": [
+      {
+        "invalid": "LegacyRun",
+        "exit": 1,
+        "stale": false
+      },
+      {
+        "invalid": "LegacyOfficial",
+        "exit": 1,
+        "stale": false
+      },
+      {
+        "invalid": "LegacyBcl",
+        "exit": 1,
+        "stale": false
+      }
+    ]
+  },
+  "memoryMeasure": "Mac only. /usr/bin/time -l, three additional cold launches per GC per native executable, all results verified. The two maxima are independent. Not estimates of physical iPad usage."
+}

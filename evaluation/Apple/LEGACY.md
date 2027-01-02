@@ -307,7 +307,7 @@ x86 系列由相同源码单独构建，保留了独立的输入摘要。各运�
 
 ### 一个应用检查两组结果
 
-在 iOS 10 上每种架构只需安装一个[合包测试](LegacyBcl/Suite.cs)。应用先运行带网络与密码的自测，再用同一进程运行 230 项官方用例。三个单切片有不同的应用 ID，可单独安装。两个原有入口继续用于分别冷启动、排查原生崩溃或卡住的位置。
+要在 iOS 10 上验证 BCL，可先只装 ARM64，再按需用另两份单切片对照。每种架构只需安装一个[合包测试](LegacyBcl/Suite.cs)。应用先运行带网络与密码的自测，再用同一进程运行 230 项官方用例。三个单切片有不同的应用 ID，可单独安装。两个原有入口继续用于分别冷启动、排查原生崩溃或卡住的位置。
 
 用本分支的 `check_official.py --invariant --prepare-only` 在空目录重新准备输入，旧版入口没有供合包调用的 `LegacyOfficial.Run`。沿用[独立官方包的构建命令](#从图标运行官方用例)，两处 `--legacy-official "$prepared"` 改为 `--legacy-suite "$prepared"`，另选新的 `--save-ipa` 输出路径。ARMv6 必须有新版收包支持。三者都使用 `--minimal --with-io --with-crypto` 的外部包和 `--portable-http`。导出前对照 CoreCLR 基线、入口和依赖摘要，导出后逐个核实托管输入。映射测试临时目录以稳定 PDB 路径，不更改产品默认设置。
 
@@ -319,7 +319,7 @@ x86 系列由相同源码单独构建，保留了独立的输入摘要。各运�
 
 无 IPv6 时少通过一组、多跳过一组。两个固定跳过项是命名文化数据及 X509/TLS。ARMv6 的 iOS 4 配置没有编入 AES-CBC 与 PBKDF2。网络只在本机回环。不会安装系统根或修改信任设置。
 
-用匹配的开发签名安装，点图标启动。核对本次屏幕顶部的 `Exit code 0`、末尾的系统版本、`SELF PASS` 计数、`OFFICIAL PASS 230/230 verified` 和 `OVERALL PASS` 对应的 RID 及位宽。即使自测出现托管异常，仍会尝试官方用例，总判定保持失败。若发生原生崩溃，记录最后一条 `RUN`。如果在托管入口之前退出，磁盘上可能只有旧结果。
+用匹配的开发签名安装，点图标启动，测试结束前保持前台并避免锁屏。核对本次退出状态和屏幕末尾的系统版本、`SELF PASS` 计数、`OFFICIAL PASS 230/230 verified` 和 `OVERALL PASS` 对应的 RID 及位宽。退出成功时控制台输出 `[WindAOT] Main returned 0`。部分系统还会在导航栏显示 `Exit code 0`。从后台恢复仍是同一次运行，需先结束进程再点图标才能复测。即使自测出现托管异常，仍会尝试官方用例，总判定保持失败。若发生原生崩溃，记录最后一条 `RUN`。如果在托管入口之前退出，磁盘上可能只有旧结果。
 
 应用的 Documents 中保留本轮 `LegacyBcl.log`、`LegacyOfficial.xml` 和 `LegacyRun.log`，以及可用时的 `.previous` 备份。最后一份日志记录启动阶段及前两份文件的摘要。复制三份本轮原始文件后，在仓库根目录运行下列命令，校验组别、跳过原因、XML 每项名称、文件摘要和合并判定。需保留仓库内的 ApplePal 清单和校验模块。其他部署版本按编译时配置显式传 `--crypto basic`（低于 iOS 5）或 `--crypto extended`。
 
@@ -328,6 +328,20 @@ python3 -B evaluation/Apple/check_legacy_log.py --suite --rid ios-arm64 "$result
 python3 -B evaluation/Apple/check_legacy_log.py --suite --rid ios-arm "$results/RunARMv7"
 python3 -B evaluation/Apple/check_legacy_log.py --suite --rid ios-armv6 "$results/RunARMv6"
 ```
+
+[逐目标验证记录](LegacySuiteResults.json)列出自测、官方运行器和三个未签名设备包的摘要，尚无本轮 iOS 10 实机成绩。控制组使用相同的托管输入，为实际运行环境重新编译。图标上的 ARM 名称用于识别输入配置，比较时以进程输出的 RID 和位宽为准。
+
+| 运行目标 | 输入 | 结果 |
+| --- | --- | --- |
+| macOS 27.2 arm64 | 三份 | 每份两种 GC 通过 |
+| macOS 27.2 Rosetta，10.9 部署目标 | RunARMv7 | 两种 GC 通过 |
+| iPad mini 第六代模拟器，iOS 27.2 arm64 | RunARM64、RunARMv6 | 每份两种 GC 及一次不附加环境变量的启动通过 |
+| 同型号模拟器，iOS 26.5 x86_64 | RunARMv7 | 两种 GC 及一次不附加环境变量的启动通过 |
+| macOS i386，10.9 部署目标 | RunARMv7 | 编译、链接及 ABI 检查，未运行 |
+
+17 次原生启动均达到上表自测计数，官方用例每次 230 项逐项匹配，无跳过。模拟器均核对本轮三个文件和上轮备份。Mac 另用 `/usr/bin/time -l` 对四个原生程序的两种 GC 各冷启动三次，24 次均通过。最高常驻内存约为 161.1 MiB。这个数不能预测旧设备的内存上限。
+
+官方 `TranslateVeryLongExpression` 会创建一千万个字符的字符串。如果停在 `RUN OFFICIAL 230` 后应用退出，应保留本轮阶段记录，检查系统终止原因，再用[独立官方包](#从图标运行官方用例)冷启动区分。若只是网卡组失败，还要区分接口枚举、路由和统计权限与 TCP、UDP 收发。不能把中断、缺失结果或旧备份算作通过。
 
 ## iPad mini 4 真机验证
 
