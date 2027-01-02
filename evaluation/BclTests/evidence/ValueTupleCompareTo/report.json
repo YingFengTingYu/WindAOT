@@ -1,0 +1,9 @@
+{
+  "target": "linux-x64",
+  "production_commit": "3d56158c8f3dc77df8f59a3273cd238ff96b4544",
+  "managed_exit": 0,
+  "native_exit": 0,
+  "byte_exact": true,
+  "checks": 12,
+  "scope": "Ten invalid IComparable and IStructuralComparable comparisons preserve actual tuple type and other param name; equal and null comparison controls. Original 97-test project retest separately in progress."
+}
