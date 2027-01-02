@@ -2,6 +2,31 @@
 
 [测试程序](Program.cs)用包含汉字和代理对的文件名 `映射🌿.bin`。首个视图从偏移 1 开始，写入后显式刷新。测试随后逐字节核对文件，重新创建只读视图，并检查空文件以 `OpenOrCreate` 和零容量打开失败时不会留下新文件。Phone 版本要求打开时抛出 `PlatformNotSupportedException` 并保留原始数据。
 
+## 创建模式
+
+桌面和应用入口还会在同一目录运行以下检查。应用入口使用 `ApplicationData.LocalFolder`，Phone 保留原有的拒绝路径。这里测试的是 `MemoryMappedFile.CreateFromFile` 的 `FileMode` 参数，不涉及 `MemoryMappedFile.CreateNew` 工厂或命名映射。
+
+| 失败码 | 检查 |
+| --- | --- |
+| 10–13 | `CreateNew`、`Create` 与只读访问组合抛出 `ArgumentException`，参数名为 `access`。新建零容量映射失败时不留下文件 |
+| 14–19 | 新建 4096 字节的文件，重复 `CreateNew` 抛出 `IOException`。`Truncate` 在零容量和正容量下均被拒绝，`Append` 也被拒绝，异常参数均为 `mode`。只读 `Create` 同样受检。原文件的长度和首尾字节必须保持不变 |
+| 20–23 | `Create` 覆盖已有文件并将其重设为 1024 字节。`OpenOrCreate` 保留之后写入的内容。对已有文件请求零容量 `Create` 时文件被截断但保留。对不存在的文件请求 512 字节 `Create` 时成功新建 |
+
+上述断言参考[仓库内的创建模式对照](../../BclTests/MemoryMappedFileModes/Program.cs)、锁定版本的 [.NET 实现](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.IO.MemoryMappedFiles/src/System/IO/MemoryMappedFiles/MemoryMappedFile.cs#L95-L146)和[上游参数测试](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.IO.MemoryMappedFiles/tests/MemoryMappedFile.CreateFromFile.Tests.cs#L58-L80)。此处运行自有探针。Store 8.x 的[映射实现](../../../runtime/core/platform/windows/dn2cpp_mmap_windows.cpp)用 [CreateFile2](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfile2) 的 `CREATE_NEW` 或 `CREATE_ALWAYS` 打开，允许其他读取者共享。`CREATE_ALWAYS` 通过打开时的错误码区分新建和覆盖，使失败清理只针对本次创建的文件。
+
+本轮 Windows x64 的 .NET SDK 11.0.101 编译了三个入口。CoreCLR 11.0.1 运行桌面入口三次，均退出 0 且没有残留文件。预置同名文件时返回 2 并保留内容。Store 8.0、8.1 的 x86、x64、ARM32 均已核对新增路径的 CRT 导出并通过独立语法检查。[创建模式的签名实测](creation.json)中，UWP 和两代 Store 的 x86、x64 在 Windows 11 10.0.26300.0 AppContainer 上都返回 `Main=0`，以下两行输出逐条匹配。UWP x64 的进程码为 1，另外五包为 0。核实了包身份和卸载。两代 Phone 及全部 ARM 包只做交叉编译和 PE 检查。
+
+```text
+PASS WindowsMapping Unicode
+PASS WindowsMapping creation modes
+```
+
+复核新记录时，向 `check.py` 传入所有导出目录，并为每个[签名回执](../Signed.md)追加一次 `--activation <目录>`。再用 `--out` 指定保存路径。Store 签名包额外要求对应的文件创建和扩容入口。
+
+## 早期构建和桌面对照
+
+下表和 `mapping.json` 对应加入创建模式用例之前的探针。
+
 | 构建 | 检查内容 | 本次结果 |
 | --- | --- | --- |
 | UWP 10.0.26100.0 x64 | 框架映射和 `CreateFileMappingW`、`MapViewOfFile` | 通过静态打包 |

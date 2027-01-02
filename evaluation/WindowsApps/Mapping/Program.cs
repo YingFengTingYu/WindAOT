@@ -42,6 +42,70 @@ internal static unsafe class Program
     }
 #endif
 
+#if !PHONE
+    private static bool Rejected(string file, FileMode mode, long capacity, MemoryMappedFileAccess access,
+                                 string? parameter)
+    {
+        try
+        {
+            using var map = MemoryMappedFile.CreateFromFile(file, mode, null, capacity, access);
+            return false;
+        }
+        catch (ArgumentException ex)
+        {
+            return ex.GetType() == typeof(ArgumentException) && ex.ParamName == parameter;
+        }
+    }
+
+    private static int CreationModes(string file)
+    {
+        const MemoryMappedFileAccess rw = MemoryMappedFileAccess.ReadWrite;
+        const MemoryMappedFileAccess read = MemoryMappedFileAccess.Read;
+        if (!Rejected(file, FileMode.CreateNew, 4096, read, "access") || File.Exists(file)) return 10;
+        if (!Rejected(file, FileMode.Create, 4096, read, "access") || File.Exists(file)) return 11;
+        if (!Rejected(file, FileMode.CreateNew, 0, rw, null) || File.Exists(file)) return 12;
+        if (!Rejected(file, FileMode.Create, 0, rw, null) || File.Exists(file)) return 13;
+        using (var map = MemoryMappedFile.CreateFromFile(file, FileMode.CreateNew, null, 4096))
+        using (var view = map.CreateViewAccessor())
+        {
+            view.Write(0, (byte)91);
+            view.Write(4095, (byte)73);
+            view.Flush();
+        }
+        try
+        {
+            using var duplicate = MemoryMappedFile.CreateFromFile(file, FileMode.CreateNew, null, 8192);
+            return 14;
+        }
+        catch (IOException) { }
+        if (!Rejected(file, FileMode.Truncate, 0, rw, "mode")) return 15;
+        if (!Rejected(file, FileMode.Truncate, 4096, rw, "mode")) return 16;
+        if (!Rejected(file, FileMode.Append, 4096, rw, "mode")) return 17;
+        if (!Rejected(file, FileMode.Create, 1024, read, "access")) return 18;
+        byte[] bytes = File.ReadAllBytes(file);
+        if (bytes.Length != 4096 || bytes[0] != 91 || bytes[4095] != 73) return 19;
+
+        using (var map = MemoryMappedFile.CreateFromFile(file, FileMode.Create, null, 1024))
+        using (var view = map.CreateViewAccessor())
+        {
+            if (view.ReadByte(0) != 0) return 20;
+            view.Write(0, (byte)19);
+            view.Flush();
+        }
+        using (MemoryMappedFile.CreateFromFile(file, FileMode.OpenOrCreate, null, 0)) { }
+        bytes = File.ReadAllBytes(file);
+        if (bytes.Length != 1024 || bytes[0] != 19) return 21;
+        // Create truncates before capacity validation, but only a newly
+        // created file should be removed when that validation fails.
+        if (!Rejected(file, FileMode.Create, 0, rw, null) || File.ReadAllBytes(file).Length != 0) return 22;
+        File.Delete(file);
+        using (MemoryMappedFile.CreateFromFile(file, FileMode.Create, null, 512)) { }
+        if (File.ReadAllBytes(file).Length != 512) return 23;
+        Console.WriteLine("PASS WindowsMapping creation modes");
+        return 0;
+    }
+#endif
+
     private static int Main(string[] args)
     {
 #if PACKAGED
@@ -93,6 +157,8 @@ internal static unsafe class Program
                 if (File.Exists(file)) return 9;
             }
             Console.WriteLine("PASS WindowsMapping Unicode");
+            int status = CreationModes(file);
+            if (status != 0) return status;
 #endif
             return 0;
         }

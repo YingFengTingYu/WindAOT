@@ -8,14 +8,15 @@ import tempfile
 
 APPS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APPS))
-from evidence import image_record, load
+from evidence import image_record, load, summarize
 from windows_tools import require
 
 
-def inspect(folder, control=False):
+def inspect(folder, control=False, row=None):
     project = load(folder / 'windaot.json')
     require(project['app'] == 'WindowsMapping', 'Wrong probe')
-    row = image_record(folder, False)
+    if row is None:
+        row = image_record(folder, False)
     model = row['model']
     if control:
         require(model == 'store' and row['arch'] in ('x86', 'x64'), 'Expected a PC Store control')
@@ -37,6 +38,13 @@ def inspect(folder, control=False):
     require(found == expected[model], f'Wrong {model} mapping imports: {found}')
     if model == 'store':
         require({'_wsopen_s', '_wunlink'} <= symbols, 'Missing UTF-16 CRT imports')
+        if row.get('activation'):
+            require({'CreateFile2', '_open_osfhandle', '_chsize_s'} <= symbols,
+                    'Missing Store file creation support')
+    if run := row.get('activation'):
+        require(run.get('tokenIsAppContainer') and run.get('packageRemoved') and
+                run['stdout'] == ['PASS WindowsMapping Unicode', 'PASS WindowsMapping creation modes'],
+                'Expected both LocalFolder checks in a signed app')
     row['mappingImports'] = sorted(found)
     row['portableMapping'] = portable
     return row
@@ -46,10 +54,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('exports', type=Path, nargs='+')
     parser.add_argument('--control', type=Path, action='append', default=[])
+    parser.add_argument('--activation', type=Path, action='append', default=[])
     parser.add_argument('--kits', type=Path, help='Store kits for desktop controls')
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
-    report = {'packages': [inspect(folder) for folder in args.exports], 'desktopControls': []}
+    records = summarize([], args.exports, args.activation)['windaot']
+    by_hash = {row['packageSha256']: row for row in records}
+    report = {'packages': [], 'desktopControls': []}
+    for folder in args.exports:
+        build = folder / ('build-' + load(folder / 'windaot.json')['target'])
+        key = load(build / 'package.json')['sha256'].lower()
+        require(key in by_hash, 'Missing or duplicate mapping export')
+        report['packages'].append(inspect(folder, row=by_hash.pop(key)))
     for folder in args.control:
         require(args.kits, 'Use --kits with --control')
         row = inspect(folder, True)

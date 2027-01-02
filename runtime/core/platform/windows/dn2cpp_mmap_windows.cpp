@@ -3,8 +3,8 @@
 // Mirrors platform/posix/dn2cpp_mmap_posix.cpp's contract (see the struct comments in
 // dn2cpp_core.h), except where Windows .NET itself differs from Unix .NET, and uses
 // Win32 + Microsoft CRT calls instead of POSIX mmap:
-// CreateFromFile opens the file via the CRT (`_wsopen_s`, tracked as the same int32_t
-// fd the cross-platform Dn2CppMappedFile carries) and sizes it via `_filelengthi64`/
+// CreateFromFile keeps a CRT descriptor (from `_wsopen_s` or a Store CreateFile2
+// handle owned by `_open_osfhandle`) and sizes it via `_filelengthi64`/
 // `_chsize_s`; CreateViewAccessor maps a (allocation-granularity-aligned) range via
 // CreateFileMapping + MapViewOfFile; Flush maps to FlushViewOfFile; Dispose maps to
 // UnmapViewOfFile / `_close`.
@@ -19,7 +19,7 @@
 // `_get_osfhandle`, looked up only at mapping time) is the only handle that
 // outlives a single call, and it already has a home: Dn2CppMappedFile.fd.
 //
-// Named maps / cross-process / CreateNew / non-null mapName / CreateViewStream
+// Named maps / cross-process / MemoryMappedFile.CreateNew / CreateViewStream
 // are carve-outs (loud NotSupportedException), same as the POSIX file.
 // Semantics probed against real .NET on this target — see
 // gates/build-and-run-mmap-file.sh.
@@ -56,31 +56,43 @@ static int64_t dn2cpp_mmap_allocation_granularity()
     return granularity;
 }
 
-Dn2CppMappedFile* dn2cpp_mmap_create_from_file(Dn2CppString* path, Dn2CppString* mapName,
-                                              int32_t fileMode, int32_t access, int64_t capacity)
+static int dn2cpp_mmap_open_path(Dn2CppString* path, const wchar_t* name, int32_t fileMode,
+                                 int32_t access, bool& created)
 {
-    dn2cpp_mmap_validate_path_create(path, fileMode, mapName, capacity, access);
-#ifdef DN2CPP_WINDOWS_PHONE
-    dn2cpp_throw_platform_not_supported("The Phone API partition does not provide file mapping.");
-#endif
-    // Named sections are outside the file-backed subset on Windows.
-    if (mapName != nullptr)
-        dn2cpp_throw_of(&dn2cpp_not_supported_exception_type);
-    if (access != 0 && access != 1)
-        dn2cpp_throw_of(&dn2cpp_not_supported_exception_type);
-    if (fileMode != 3 && fileMode != 4) // Open=3, OpenOrCreate=4
-        dn2cpp_throw_of(&dn2cpp_not_supported_exception_type);
-
-    path = dn2cpp_path_get_full_path(path);
-    // Preserve UTF-16 code units even when the CRT uses a legacy code page.
-    const std::wstring p(path->chars, path->chars + path->length);
-    auto* f = dn2cpp_mmap_file_new();
     const int oflag = _O_BINARY | ((access == 1) ? _O_RDONLY : _O_RDWR);
     int fd = -1;
+#if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
+    if (fileMode == 1 || fileMode == 2) // CreateNew, Create
+    {
+        if (access == 1)
+        {
+            Dn2CppString* args[] = {
+                fileMode == 1 ? dn2cpp_string_from_utf8("CreateNew", 9) : dn2cpp_string_from_utf8("Create", 6),
+                dn2cpp_string_from_utf8("Read", 4)
+            };
+            dn2cpp_throw_argument_message(dn2cpp_sr_message("Argument_InvalidFileModeAndAccessCombo", args, 2), "access");
+        }
+        // Match File.OpenHandle's FileShare.Read. CREATE_ALWAYS reports whether
+        // it truncated an existing file, without a separate existence check.
+        HANDLE handle = ::CreateFile2(name, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
+            fileMode == 1 ? CREATE_NEW : CREATE_ALWAYS, nullptr);
+        DWORD error = ::GetLastError();
+        if (handle == INVALID_HANDLE_VALUE)
+        {
+            if (error == ERROR_ACCESS_DENIED) dn2cpp_file_throw_open_failure(EACCES, path);
+            if (error == ERROR_PATH_NOT_FOUND || error == ERROR_FILE_NOT_FOUND)
+                dn2cpp_file_throw_open_failure(ENOENT, path);
+            dn2cpp_throw_of(&dn2cpp_io_exception_type);
+        }
+        created = fileMode == 1 || error == ERROR_SUCCESS;
+        fd = ::_open_osfhandle(reinterpret_cast<intptr_t>(handle), oflag);
+        if (fd < 0) ::CloseHandle(handle);
+        return fd;
+    }
+#endif
     auto openFile = [&](int flags) {
-        return ::_wsopen_s(&fd, p.c_str(), oflag | flags, _SH_DENYNO, _S_IREAD | _S_IWRITE);
+        return ::_wsopen_s(&fd, name, oflag | flags, _SH_DENYNO, _S_IREAD | _S_IWRITE);
     };
-    bool created = false;
     errno_t opened = openFile(0);
     if (fileMode == 4 && opened == ENOENT)
     {
@@ -89,39 +101,49 @@ Dn2CppMappedFile* dn2cpp_mmap_create_from_file(Dn2CppString* path, Dn2CppString*
         created = opened == 0;
         if (opened == EEXIST) opened = openFile(0);
     }
-    if (fd < 0)
-    {
-        dn2cpp_file_throw_open_failure(static_cast<int>(opened), path);
-    }
+    if (fd < 0) dn2cpp_file_throw_open_failure(static_cast<int>(opened), path);
+    return fd;
+}
 
-    int64_t len = ::_filelengthi64(fd);
-    if (len < 0)
-    {
-        ::_close(fd);
-        dn2cpp_throw_of(&dn2cpp_io_exception_type);
-    }
+Dn2CppMappedFile* dn2cpp_mmap_create_from_file(Dn2CppString* path, Dn2CppString* mapName,
+                                              int32_t fileMode, int32_t access, int64_t capacity)
+{
+    dn2cpp_mmap_validate_path_create(path, fileMode, mapName, capacity, access);
+#ifdef DN2CPP_WINDOWS_PHONE
+    dn2cpp_throw_platform_not_supported("The Phone API partition does not provide file mapping.");
+#endif
+    // Named sections are outside the file-backed subset on Windows.
+    if (mapName != nullptr || (access != 0 && access != 1))
+        dn2cpp_throw_of(&dn2cpp_not_supported_exception_type);
+#if !defined(DN2CPP_WINDOWS_APP) || !defined(DN2CPP_LEGACY_WINDOWS)
+    if (fileMode != 3 && fileMode != 4) // Open=3, OpenOrCreate=4
+        dn2cpp_throw_of(&dn2cpp_not_supported_exception_type);
+#endif
+    path = dn2cpp_path_get_full_path(path);
+    // Preserve UTF-16 code units even when the CRT uses a legacy code page.
+    const std::wstring p(path->chars, path->chars + path->length);
+    auto* f = dn2cpp_mmap_file_new();
+    bool created = false;
+    int fd = dn2cpp_mmap_open_path(path, p.c_str(), fileMode, access, created);
+    int64_t len;
     try
     {
+        if (fd < 0) dn2cpp_throw_of(&dn2cpp_io_exception_type);
+        len = ::_filelengthi64(fd);
+        if (len < 0) dn2cpp_throw_of(&dn2cpp_io_exception_type);
         dn2cpp_mmap_validate_capacity(len, capacity, access, 0);
+        if (access == 0 && capacity > len)
+        {
+            if (::_chsize_s(fd, capacity) != 0)
+                dn2cpp_throw_of(&dn2cpp_io_exception_type);
+            len = capacity;
+        }
     }
     catch (...)
     {
-        ::_close(fd);
-        if (created)
-            ::_wunlink(p.c_str());
+        if (fd >= 0) ::_close(fd);
+        if (created) ::_wunlink(p.c_str());
         throw;
-    }
-
-    // A ReadWrite map with an explicit capacity larger than the file grows the file
-    // (the backing range must exist for the mapping). Read access cannot grow it.
-    if (access == 0 && capacity > len)
-    {
-        if (::_chsize_s(fd, capacity) != 0)
-        {
-            ::_close(fd);
-            dn2cpp_throw_of(&dn2cpp_io_exception_type);
-        }
-        len = capacity;
     }
 
     f->fd = fd;
