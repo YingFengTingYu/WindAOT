@@ -1,0 +1,33 @@
+{
+  "project": "src/libraries/System.Private.Xml/tests/System.Private.Xml.Tests.csproj",
+  "assembly": "System.Private.Xml.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "environment_network_blocked",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 10.64,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 1,
+      "elapsed": 10.89,
+      "log": "managed-build.log"
+    },
+    "build-support-projects": {
+      "exit": 0,
+      "elapsed": 70.64,
+      "log": "build-support-projects.log"
+    },
+    "managed-build-retry": {
+      "exit": 0,
+      "elapsed": 42.8,
+      "log": "managed-build-retry.log"
+    }
+  },
+  "input_sha256": "68dff6429458fa586b57fbc42dd0ebb449df1b5c9d0b5035e7e96acef23e109f",
+  "blocker": "Managed reference run was terminated by sandbox network policy while running original XML tests. Full project explicitly deferred; do not retry the blocked network access.",
+  "reference_log_sha256": "8f33fea007ae4201ce15632d1e217d53d5ee9b49298db8290c6a10a8622f2289",
+  "reference_xml_complete": false
+}
