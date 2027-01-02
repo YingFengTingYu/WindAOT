@@ -3082,7 +3082,7 @@ struct Dn2CppHandleSlot
 struct Dn2CppGCHandleCell : Dn2CppHandleSlot
 {
     void* dataAddr;    // Pinned data address, or next free slot while pooled
-    intptr_t weakCell; // Public weak handle's underlying disappearing-link slot
+    intptr_t weakCell; // Pooled weak handle's underlying disappearing-link slot
     Dn2CppNativeTaskClaim* claim; // protected by g_gchandle_pool_mtx
 #if defined(__APPLE__) && defined(DN2CPP_USE_BOEHM_GC)
     bool objcTracking; // survives Target = null, which clears the peer in dataAddr
@@ -3133,13 +3133,19 @@ void* dn2cpp_weakcell_read_locked(void* p)
 // slot reads and writes take the same lock as InternalCompareExchange.
 std::mutex& g_internal_handle_mtx = dn2cpp_never_destroyed<std::mutex>();
 
-Dn2CppObject* dn2cpp_weakcell_read(const Dn2CppHandleSlot* cell)
+// GCHandle and WeakGCHandle<T> exchange the same stable token. Its pooled
+// cell owns a separate atomic slot. A WeakReference already holds that slot.
+Dn2CppHandleSlot* dn2cpp_weakcell_slot(Dn2CppHandleSlot* cell)
 {
+    return cell->pooled
+        ? reinterpret_cast<Dn2CppHandleSlot*>(static_cast<Dn2CppGCHandleCell*>(cell)->weakCell)
+        : cell;
+}
+
+Dn2CppObject* dn2cpp_weakcell_read(Dn2CppHandleSlot* cell)
+{
+    cell = dn2cpp_weakcell_slot(cell);
 #ifdef DN2CPP_USE_BOEHM_GC
-#ifdef __APPLE__
-    if (cell->pooled && static_cast<const Dn2CppGCHandleCell*>(cell)->objcTracking)
-        cell = reinterpret_cast<const Dn2CppHandleSlot*>(static_cast<const Dn2CppGCHandleCell*>(cell)->weakCell);
-#endif
     // Boehm's documented contract for disappearing links (gc.h): a disguised
     // pointer must be accessed under the allocator lock — otherwise the
     // collector can decide the referent is dead between our load of the
@@ -3147,7 +3153,7 @@ Dn2CppObject* dn2cpp_weakcell_read(const Dn2CppHandleSlot* cell)
     // memory. Holding the lock stalls collection until the revealed pointer
     // is a visible strong reference on this (registered, scanned) stack.
     return static_cast<Dn2CppObject*>(GC_call_with_alloc_lock(
-        dn2cpp_weakcell_read_locked, const_cast<Dn2CppHandleSlot*>(cell)));
+        dn2cpp_weakcell_read_locked, cell));
 #else
     return reinterpret_cast<Dn2CppObject*>(cell->hiddenTarget);
 #endif
@@ -3200,23 +3206,13 @@ void dn2cpp_weakcell_unlink(Dn2CppHandleSlot* cell)
 }
 } // namespace
 
-static Dn2CppGCHandleCell* dn2cpp_gchandle_cell_take();
-
 intptr_t dn2cpp_gchandle_internal_alloc(Dn2CppObject* target, int32_t handleType)
 {
     const auto kind = dn2cpp_handle_kind(handleType);
-    if (kind == Dn2CppHandleKind::Normal || kind == Dn2CppHandleKind::Pinned)
-    {
-        void* dataAddr = kind == Dn2CppHandleKind::Pinned ? dn2cpp_pinned_data_addr(target) : nullptr;
-        auto h = dn2cpp_gchandle_alloc(target, dataAddr, handleType);
-        return reinterpret_cast<intptr_t>(static_cast<Dn2CppHandleSlot*>(h.cell));
-    }
-    if (!dn2cpp_handle_is_weak(kind))
+    if (kind != Dn2CppHandleKind::Normal && kind != Dn2CppHandleKind::Pinned && !dn2cpp_handle_is_weak(kind))
         dn2cpp_fail("GCHandle.InternalAlloc: invalid handle type");
-    Dn2CppHandleSlot* slot = dn2cpp_gchandle_cell_take();
-    slot->kind = kind;
-    dn2cpp_weakcell_write_and_link(slot, target);
-    return reinterpret_cast<intptr_t>(slot);
+    void* dataAddr = kind == Dn2CppHandleKind::Pinned ? dn2cpp_pinned_data_addr(target) : nullptr;
+    return dn2cpp_gchandle_to_intptr(dn2cpp_gchandle_alloc(target, dataAddr, handleType));
 }
 
 intptr_t dn2cpp_weakslot_alloc(Dn2CppObject* target, int32_t handleType)
@@ -3253,7 +3249,7 @@ Dn2CppObject* dn2cpp_gchandle_internal_get_bridge_wait(intptr_t handle)
     auto* slot = reinterpret_cast<Dn2CppHandleSlot*>(handle);
     if (slot && dn2cpp_handle_is_weak(slot->kind))
         return static_cast<Dn2CppObject*>(
-            dn2cpp_java_read_after_bridge(dn2cpp_weakcell_read_locked, slot));
+            dn2cpp_java_read_after_bridge(dn2cpp_weakcell_read_locked, dn2cpp_weakcell_slot(slot)));
 #endif
     return dn2cpp_gchandle_internal_get(handle);
 }
@@ -3268,9 +3264,9 @@ static void dn2cpp_handle_slot_set_locked(Dn2CppHandleSlot* cell, Dn2CppObject* 
         {
             auto* handle = static_cast<Dn2CppGCHandleCell*>(cell);
             dn2cpp_objc::retarget(handle->dataAddr, target);
-            cell = reinterpret_cast<Dn2CppHandleSlot*>(handle->weakCell);
         }
 #endif
+        cell = dn2cpp_weakcell_slot(cell);
         dn2cpp_weakcell_unlink(cell);
         dn2cpp_weakcell_write_and_link(cell, target);
     }
@@ -3300,14 +3296,15 @@ void dn2cpp_gchandle_internal_free(intptr_t handle)
     auto* cell = reinterpret_cast<Dn2CppHandleSlot*>(handle);
     if (cell == nullptr)
         return;
-    if (dn2cpp_handle_is_weak(cell->kind))
-    {
-        std::lock_guard<std::mutex> lk(g_internal_handle_mtx);
-        dn2cpp_weakcell_unlink(cell);
-        cell->hiddenTarget = 0;
-    }
     if (cell->pooled)
+    {
+        // Release detaches the weak slot before making the token reusable.
         dn2cpp_gchandle_free_value({static_cast<Dn2CppGCHandleCell*>(cell)});
+        return;
+    }
+    std::lock_guard<std::mutex> lk(g_internal_handle_mtx);
+    dn2cpp_weakcell_unlink(cell);
+    cell->hiddenTarget = 0;
 }
 
 Dn2CppObject* dn2cpp_gchandle_internal_compare_exchange(intptr_t handle, Dn2CppObject* value, Dn2CppObject* oldValue)
@@ -3869,7 +3866,7 @@ Dn2CppObject* dn2cpp_gchandle_target(Dn2CppGCHandle h)
     if (cell == nullptr)
         dn2cpp_gchandle_throw_not_initialized(); // default(GCHandle) / the copy Free zeroed
     if (dn2cpp_handle_is_weak(cell->kind))
-        return dn2cpp_gchandle_internal_get(cell->weakCell);
+        return dn2cpp_weakcell_read(cell);
 #ifdef DN2CPP_JAVA_MARSHAL
     if (cell->kind == Dn2CppHandleKind::CrossReference)
         return dn2cpp_java_target(reinterpret_cast<intptr_t>(cell));
@@ -3903,16 +3900,8 @@ void dn2cpp_gchandle_set_target(Dn2CppGCHandle h, Dn2CppObject* value)
 #endif
     if (dn2cpp_handle_is_weak(cell->kind))
     {
-#if defined(__APPLE__) && defined(DN2CPP_USE_BOEHM_GC)
-        // Keep the old and new tracking counts serialized with the weak
-        // slot update, including InternalCompareExchange through the token.
-        if (cell->objcTracking)
-        {
-            dn2cpp_gchandle_internal_set(reinterpret_cast<intptr_t>(static_cast<Dn2CppHandleSlot*>(cell)), value);
-            return;
-        }
-#endif
-        dn2cpp_gchandle_internal_set(cell->weakCell, value);
+        // Share the retarget lock with InternalCompareExchange and Objective-C tracking.
+        dn2cpp_gchandle_internal_set(dn2cpp_gchandle_to_intptr(h), value);
         return;
     }
     if (cell->kind == Dn2CppHandleKind::Pinned)
