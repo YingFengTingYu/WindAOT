@@ -1230,6 +1230,8 @@ internal sealed partial class CppEmitter
         o.Header.AppendLine("#pragma once");
         o.Header.AppendLine($"#include \"{_backend.RuntimeHeader}\"");
         o.Header.AppendLine("#include \"dn2cpp_endian.h\"");
+        if (_c.TargetsX86Desktop)
+            o.Header.AppendLine("#include \"platform/windows/dn2cpp_desktop_float.h\"");
         if (!_c.TargetsApple && _c.Modules.Any(m => m.MethodOrder is not null))
         {
             o.Header.AppendLine("#if defined(_MSC_VER)");

@@ -37,6 +37,11 @@ linked executable. `ScalarFrames` runs with `--dispatch-trace` on the host and
 guest to check the original frames after repeated and nested exception
 dispatch. Collection requires both argument records from the current guest
 runner. All four probes require the full .NET 11 transcript.
+`LegacyFloatOrder` checks both value-producing and branching comparisons
+of Single and Double, including unordered operands, infinities and signed
+zero. Run it with optimization enabled. MSVC 19.16 on x86 can fold an
+ordered comparison into the negation of its opposite under `/O2 /fp:strict`,
+which yields the wrong result for NaN.
 `LegacyImports` checks that
 application P/Invokes with the same entry point as a framework import
 remain bound to the requested module, even when XP lacks that entry point.

@@ -195,7 +195,7 @@ internal sealed partial class MethodCompiler
     /// floats as unordered-or; otherwise the comparison is ordered. Equality
     /// keeps the ordinary IEEE NaN behavior.</item>
     /// </list></summary>
-    private static string CompareCond(StackEntry a, StackEntry b, string op, bool unsigned)
+    private string CompareCond(StackEntry a, StackEntry b, string op, bool unsigned)
     {
         if (a.Kind == StackKind.Ref || b.Kind == StackKind.Ref)
         {
@@ -216,19 +216,25 @@ internal sealed partial class MethodCompiler
                 : (a.Kind == StackKind.I8 || b.Kind == StackKind.I8) ? "uint64_t" : "uint32_t";
             return $"(({ut}){a.Expr}) {op} (({ut}){b.Expr})";
         }
-        if (unsigned && (a.Kind == StackKind.R8 || b.Kind == StackKind.R8)
-            && op is "<" or ">" or "<=" or ">=")
+        if ((a.Kind == StackKind.R8 || b.Kind == StackKind.R8) && op is "<" or ">" or "<=" or ">=")
         {
             // Floating-point .un includes unordered pairs. Negating the inverse
             // ordered relation makes NaN true without converting either operand.
-            string inverseOp = op switch
+            string ordered = !unsigned ? op : op switch
             {
                 "<" => ">=",
                 ">" => "<=",
                 "<=" => ">",
                 _ => "<"
             };
-            return $"!({a.Expr} {inverseOp} {b.Expr})";
+            if (_c.TargetsX86Desktop && ordered is "<=" or ">=")
+            {
+                // The v141 x86 workaround is selected by the native compiler.
+                if (ordered == ">=") (a, b) = (b, a);
+                return $"{(unsigned ? "!" : "")}dn2cpp_win_fp_le({a.Expr}, {b.Expr})";
+            }
+            string condition = $"{a.Expr} {ordered} {b.Expr}";
+            return unsigned ? $"!({condition})" : condition;
         }
         // A SIGNED ordered IL compare (clt/cgt / blt/bgt/ble/bge, no `.un`) over an
         // operand whose C++ storage type is unsigned. Signedness lives only in the

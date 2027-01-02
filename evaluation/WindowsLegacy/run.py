@@ -25,7 +25,8 @@ APP_CONTEXT = ("AppContextActivitySwitch", "AppContextRuntimeProperties")
 RUNTIME_CONTRACTS = ("TaskWaitAllArray", "UnmanagedCallbackReachability", "InheritedStreamMemberRef",
                      "ScalarFrames")
 ARGUMENTS = {"ScalarFrames": ("--dispatch-trace",)}
-COMPARE = (*NUMERIC, *REFLECTION, *APP_CONTEXT, *RUNTIME_CONTRACTS, "LegacyProviders", "LegacyProtectedMemory")
+COMPARE = (*NUMERIC, *REFLECTION, *APP_CONTEXT, *RUNTIME_CONTRACTS,
+           "LegacyProviders", "LegacyProtectedMemory", "LegacyFloatOrder")
 SMOKE = dict((p.split("/")[-1], p) for p in (
     "FrameworkStrings/Baseline", "Exceptions/Exceptions", "UnitTests/UnitTests",
     "Reflection/Reflection", "DynamicGenerics/DynamicGenerics",
@@ -43,7 +44,7 @@ NAMED_EXPORTS = {
 }
 BCL = (
     "LegacyStorage", "LegacyCrypto", "LegacyCipher", "LegacyCancellation", "LegacyImports", "LegacyProviders",
-    "LegacyProtectedMemory", "GenericDispatch", "GenericReflectionCalls",
+    "LegacyProtectedMemory", "LegacyFloatOrder", "GenericDispatch", "GenericReflectionCalls",
     "ExceptionEvents", "AtomicCounters", "AsyncWaits", "RegisteredWaits", "BlockingPool",
     "TaskContracts", "NamedMutexHandles", "WindowsPipes", "MappedFiles", "MappedFilePortable",
     "WindowsOverlappedFiles", "WindowsFilePaths", "AsyncFiles", "ProcessTimes",
