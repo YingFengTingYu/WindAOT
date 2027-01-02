@@ -21,7 +21,7 @@ PROBE = ("PASS ABI and P/Invoke", "PASS exceptions, generics and reflection",
          "PASS threads, thread statics and GC", "PASS bundle resource and file I/O",
          "PASS TCP loopback", "PASS WindAOT Apple probe")
 PAL = ("PASS Unicode normalization", "PASS priority processors=", "PASS threads GC reflection exceptions",
-       "PASS files timestamps", "PASS memory maps shared private anonymous lifetime",
+       "PASS files timestamps", "PASS files BOM bytes exceptions", "PASS memory maps shared private anonymous lifetime",
        "PASS German Swedish Chinese Japanese dates collation timezone",
        "PASS SHA-256 HMAC PBKDF2 HKDF", "PASS AES-GCM", "PASS ChaCha20-Poly1305", "PASS AES key wrap",
        "PASS DNS RSA X509 trust SslStream HttpClient Tls12", "PASS Apple PAL")
@@ -125,12 +125,15 @@ def run(bundle, platform, rid, mode, work, test, udid):
     env[prefix + "DN2CPP_GC_INCREMENTAL"] = str(mode)
     env[prefix + "NSUnbufferedIO"] = "YES"
     game = test == "flipside"
-    markers = {"flipside": REPLAY, "pal": PAL, "pal-mbedtls": PAL_MBEDTLS, "probe": PROBE}[test]
+    watch = "PASS Mac Catalyst FileSystemWatcher" if platform == 6 else "PASS macOS FileSystemWatcher"
+    markers = {"flipside": REPLAY, "pal": PAL, "pal-mbedtls": PAL_MBEDTLS, "pal-watch": (watch,), "probe": PROBE}[test]
     label = f"{rid}-{test}-gc{mode}"
     log = work / (label + ".log")
     command = [*SIM, "launch", "--console-pty", udid, identifier] if udid else [image]
     if test == "pal-mbedtls":
         command.append("--mbedtls")
+    elif test == "pal-watch":
+        command.append("--watch")
     deadline = time.monotonic() + (300 if game else 50)
     shot = False
     print("Launching", label, flush=True)
@@ -169,10 +172,12 @@ def run(bundle, platform, rid, mode, work, test, udid):
     if game:
         if not re.search(r"\[REPLAY\] effects gpu=True panes=[1-9]\d* glow=[1-9]\d* lighten=[1-9]\d* fallback=0\b", trace):
             raise RuntimeError(f"Missing GPU effects or unexpected software fallback in {log}")
-    elif test in ("pal", "pal-mbedtls"):
+    elif test in ("pal", "pal-mbedtls", "pal-watch"):
         collector = "incremental" if mode else "stop-the-world"
         if f"PASS {rid} " not in trace or f"GC mode: {collector}" not in trace:
             raise RuntimeError(f"Unexpected process target or collector in {log}")
+        if udid and "PASS mobile FileSystemWatcher unavailable" not in trace:
+            raise RuntimeError(f"Missing mobile watcher check in {log}")
     else:
         width = 4 if rid.endswith("-x86") else 8
         if not re.search(rf"Apple probe {re.escape(rid)} platform={platform} ptr={width} arch=\w+ gc={mode}", trace):
@@ -190,6 +195,7 @@ def main():
     test.add_argument("--flipside", dest="test", action="store_const", const="flipside")
     test.add_argument("--pal", dest="test", action="store_const", const="pal")
     test.add_argument("--pal-mbedtls", dest="test", action="store_const", const="pal-mbedtls")
+    test.add_argument("--pal-watch", dest="test", action="store_const", const="pal-watch")
     parser.set_defaults(test="probe")
     parser.add_argument("--runtime", help="Optional simctl runtime identifier")
     parser.add_argument("--device-type", help="Optional simctl device type identifier")
@@ -200,6 +206,8 @@ def main():
     if os_name not in PLATFORMS:
         parser.error("Expected a simulator, osx or maccatalyst RID")
     platform = PLATFORMS[os_name]
+    if args.test == "pal-watch" and os_name not in ("osx", "maccatalyst"):
+        parser.error("--pal-watch requires macOS or Mac Catalyst")
     bundle = args.bundle.resolve(strict=True)
     args.work.mkdir(parents=True, exist_ok=True)
     context = simulator(platform, arch, args.runtime, args.device_type) if platform in RUNTIMES else nullcontext()

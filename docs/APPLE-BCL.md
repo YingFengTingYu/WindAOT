@@ -94,3 +94,17 @@ Mac Catalyst arm64 运行 56 项通过。iOS 27.2 arm64 模拟器进程运行同
 | macOS 10.9 目标，SDK 10.13 | 用精简 I/O PAL 交叉链接 i386 和 x86_64 的 MappedOpenExisting，检查部署版本、SDK 和架构。x86_64 在当前 macOS 的 Rosetta 下通过两种 GC，未在 10.9 上执行 |
 
 范围限本进程可写临时目录。未测试跨应用共享、超大文件或可执行映射。
+
+## 文件与目录
+
+默认 `File.ReadAllText` 原先在读取带 UTF-16 字节序标记的文件时返回了错误文本。现在 Apple 目标的 File.Exists、Delete、ReadAllText、WriteAllText、ReadAllBytes 和 WriteAllBytes 通过目标 CoreLib 调用 I/O PAL。直接调用与方法委托采用同一选择。
+
+| 能力 | 运行证据与边界 |
+| --- | --- |
+| [编码与异常](../evaluation/ApplePal/FileContents.cs) | macOS arm64 原生程序和关闭 ILDiet 的 macOS x64 在 Rosetta 下均与 CoreCLR 一致。覆盖 UTF-8、两种端序的 UTF-16 和 UTF-32、默认无 BOM 写入、嵌入空字符、截断序列、空文件、目录误用、缺失文件与父目录 |
+| 应用内文件和时间戳 | macOS 与 Mac Catalyst arm64 的系统、Mbed TLS 两种构建及 iOS 27.2 arm64 模拟器安装应用的 Mbed TLS 构建均通过两种 GC。在临时目录检查路径、内容、路径及句柄时间戳和清理 |
+| 异步和链接 | macOS arm64 的 [AsyncFiles](../evaluation/AsyncFiles) 和 [UnixLinks](../evaluation/UnixLinks) 逐行匹配 CoreCLR。覆盖异步流、随机读写、取消、硬链接、符号链接、失效链接和清理 |
+| [文件监听](../evaluation/ApplePal/README.md#文件与监听) | macOS 和 Mac Catalyst arm64 每端两种 GC 各 3 轮，均通过超时恢复、创建、修改、重命名和删除。iOS 27.2 模拟器应用在两种 GC 下均按预期拒绝构造 FileSystemWatcher |
+| 旧系统与公共代码 | macOS 10.9 部署、10.13 SDK 的 i386 和 x86_64 用精简 I/O PAL 链接编码与异常测试，后者在 Rosetta 上两种 GC 均通过。Windows x64、Linux x64 和 Android arm64 的相同 IL 在官方包上完成 C++ 导出，核对保留原有 File 路径，未在这三个系统运行 |
+
+未申请额外文件权限，未验证跨应用容器、iCloud 或文件提供器。旧 SDK 的精简包需要 `--with-io`。

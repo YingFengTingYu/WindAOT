@@ -39,6 +39,7 @@ internal static partial class Program
     {
         string rid = RuntimeInformation.RuntimeIdentifier;
         string family = rid.Split('-')[0].Replace("simulator", "");
+#pragma warning disable CA1418 // WindAOT also supplies the visionOS platform identifier.
         Check(family is "osx" or "ios" or "maccatalyst" or "tvos" or "watchos" or "visionos" &&
             OperatingSystem.IsMacOS() == (family == "osx") &&
             OperatingSystem.IsMacCatalyst() == (family == "maccatalyst") &&
@@ -46,6 +47,7 @@ internal static partial class Program
             OperatingSystem.IsTvOS() == (family == "tvos") &&
             OperatingSystem.IsWatchOS() == (family == "watchos") &&
             OperatingSystem.IsOSPlatform("visionos") == (family == "visionos"), "Apple OS / RID");
+#pragma warning restore CA1418
         Check(GetPid() == Environment.ProcessId, "libc getpid");
         nint libc = NativeLibrary.Load("libc");
         try
@@ -243,8 +245,9 @@ internal static partial class Program
     {
         try
         {
-            if (args is ["--watch"] && OperatingSystem.IsMacOS())
+            if (args is ["--watch"] && (OperatingSystem.IsMacOS() || OperatingSystem.IsMacCatalyst()))
             {
+                Platform();
                 Watch();
                 return 0;
             }
@@ -255,6 +258,14 @@ internal static partial class Program
             ConsoleCapabilities();
             Runtime();
             Files();
+            FileContents();
+            if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsMacCatalyst())
+            {
+#pragma warning disable CA1416 // The mobile watcher assembly rejects construction.
+                Unsupported(() => new FileSystemWatcher(Path.GetTempPath()).Dispose(), "FileSystemWatcher");
+#pragma warning restore CA1416
+                Console.WriteLine("PASS mobile FileSystemWatcher unavailable");
+            }
             Mappings();
             Cultures();
             Primitives();

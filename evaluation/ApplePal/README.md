@@ -1,6 +1,6 @@
 # Apple PAL 回归
 
-这个普通 `net11.0` 程序先调用 CoreLib 规范化 API，再检查 RID、libc、线程优先级、GC 栈根、异常栈、反射、UTF-8 路径、文件与句柄的创建时间、德语与瑞典语排序以及中日文日期往返。最后在回环地址上运行一次 `HttpClient` 到 `SslStream` 的 HTTPS 请求。测试先确认系统不信任新生成的自签名身份，再仅在本次请求的 `X509ChainPolicy` 中指定锚点。测试不会更改系统信任库。
+这个普通 `net11.0` 程序先调用 CoreLib 规范化 API，再检查 RID、libc、线程优先级、GC 栈根、异常栈、反射、UTF-8 路径、文件与句柄的创建时间、德语与瑞典语排序以及中日文日期往返。还会检查文件编码与异常、内存映射、密码运算，以及从 `HttpClient` 到 `SslStream` 的 HTTPS 回环请求。默认系统模式先确认不信任新生成的自签名身份，再仅在本次请求的 `X509ChainPolicy` 中指定锚点。选用 Mbed TLS 时使用独立的签发 CA。测试不会更改系统信任库。
 
 ## 扩展平台
 
@@ -76,6 +76,16 @@ xcrun simctl spawn "$UDID" "$sim"
 ```
 
 成功时最后一行是 `PASS Apple PAL`。模拟器测试依赖 `simctl spawn` 能访问的宿主路径。真机需要对应的 SDK、签名与设备，跨编译不能验证实际运行。
+
+## 文件与监听
+
+完整程序会验证 [文件编码和异常](FileContents.cs)、[内存映射](Mappings.cs) 和创建时间。iOS、tvOS、watchOS 和 visionOS 还应拒绝创建文件监听器。要在 macOS 或 Mac Catalyst 测试 FSEvents，在导出时指定 `--apple-output app`，将 `APP` 设为构建出的 ApplePal.app 目录。分别选择两个平台的 RID，按每种 GC 三次运行。
+
+```sh
+python3 -B evaluation/Apple/run_app.py "$RID" "$APP" --work "$work/watch-$RID" --pal-watch --repeat 3
+```
+
+脚本检查目标 RID、实际 GC、超时恢复和四种文件事件。Mac Catalyst 会在托管入口返回后保留事件循环，脚本等到宿主打印返回码再结束自己的测试进程。未开启监听时，完整程序不会等待文件事件。
 
 ## 进程与终端
 

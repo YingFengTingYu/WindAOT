@@ -7,6 +7,7 @@ internal static partial class Program
     // scheduled. Start from an empty directory and create each file only
     // after the corresponding watcher has been enabled.
     [SupportedOSPlatform("macos")]
+    [SupportedOSPlatform("maccatalyst")]
     private static void Watch()
     {
         string folder = Directory.CreateTempSubdirectory("wind-apple-watch-").FullName;
@@ -66,6 +67,7 @@ internal static partial class Program
             Expect(WatcherChangeTypes.Deleted, "renamed.probe");
         }
         finally { Directory.Delete(folder, true); }
-        Console.WriteLine("PASS macOS FileSystemWatcher");
+        Console.WriteLine(OperatingSystem.IsMacCatalyst() ?
+            "PASS Mac Catalyst FileSystemWatcher" : "PASS macOS FileSystemWatcher");
     }
 }
