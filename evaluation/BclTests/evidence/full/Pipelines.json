@@ -1,0 +1,51 @@
+{
+  "project": "src/libraries/System.IO.Pipelines/tests/System.IO.Pipelines.Tests.csproj",
+  "assembly": "System.IO.Pipelines.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "input_sha256": "0fa7138a6b7fcd19de452b193bb3e1519c87c485d40b11c5f562bab9ffb31ccb",
+  "input_path": "official-runtime/artifacts/bin/System.IO.Pipelines.Tests/Release/net11.0/publish/System.IO.Pipelines.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "state": "native_match",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_changes": "dee8b18dd1843ee3f905b3f88a76c95523e0602a",
+  "scope": "All 598 original tests run and pass in both CoreCLR and native. Method multiplicity and status exactly match. 21 display names differ because native reflection formats delegate/Object arguments differently; no tests or assertions modified. All inherited tests restored by preserving StreamConformanceTests. Native XML was empty on first successful run, second repeat produced full XML.",
+  "counts": {
+    "reference": {
+      "total": 598,
+      "passed": 598,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 598,
+      "passed": 598,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "method_multiplicity_status_match": true,
+  "case_name_status_difference": 21,
+  "xml": {
+    "reference": {
+      "sha256": "478cadbc54d962f60def3e245111deb85c308243fabf6d10d27258def67bca4e",
+      "gzip_sha256": "cc536cfa6af522d79a6e295116d032056ec88246cf340650aa1c1eff4892f0e3"
+    },
+    "native": {
+      "sha256": "03de44852b03a7e6af9f423d4d4fbde644c020f22a560c8d95d6cf03eec31960",
+      "gzip_sha256": "5a62a9c71fdefc6c53cb4c0fc0b80954d246e4242e7a4afd59b22be2d04d9ce1"
+    }
+  },
+  "elf_sha256": "014e059b6058ac2d368be6840c5bd2e07cb34b1ab9e5cf8d695ce4ffa662937b",
+  "runner_args": [
+    "-parallel",
+    "none",
+    "-notrait",
+    "category=failing",
+    "-verbose",
+    "-xml",
+    "native-correct-2.xml"
+  ]
+}
