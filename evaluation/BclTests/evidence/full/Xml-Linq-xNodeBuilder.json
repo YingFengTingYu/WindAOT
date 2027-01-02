@@ -1,0 +1,161 @@
+{
+  "project": "src/libraries/System.Private.Xml.Linq/tests/xNodeBuilder/System.Xml.Linq.xNodeBuilder.Tests.csproj",
+  "assembly": "System.Xml.Linq.xNodeBuilder.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 7.24,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 9.83,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 1.45,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 150.01,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 1,
+      "elapsed": 3.85,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "configure-shared-runtime-1": {
+      "exit": 0,
+      "elapsed": 0.88,
+      "log": "configure-shared-runtime-1.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 546.95,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.02,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 6.59,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "5a58b6a51645ff4e0812ebe9769db5f7695d4e792541ba538747c653cd3b0890",
+  "input_path": "official-runtime/artifacts/bin/System.Xml.Linq.xNodeBuilder.Tests/Release/net11.0/publish/System.Xml.Linq.xNodeBuilder.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.Xml.Linq.xNodeBuilder.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "20:15:15",
+      "total": "20",
+      "passed": "20",
+      "failed": "0",
+      "skipped": "0",
+      "time": "1.026",
+      "errors": "0"
+    },
+    "by_method": {
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+TCCData.WriteCDataWithTwoClosingBrackets_5": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests.RunTests": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+TCComment.WriteCommentWithDoubleHyphensInValue": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+NamespacehandlingSaveOptions.XElementConflictsNSRedefinitionToString": {
+        "Pass": 4
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+NamespacehandlingSaveOptions.XDocumentConflictsNSRedefinitionSaveToStringWriterAndGetContent": {
+        "Pass": 4
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+NamespacehandlingSaveOptions.XElementConflictsNSRedefinitionSaveToStringWriterAndGetContent": {
+        "Pass": 4
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+NamespacehandlingSaveOptions.XDocumentConflictsNSRedefinitionToString": {
+        "Pass": 4
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+TCPI.IncludePIEndTagAsPartOfTextValue": {
+        "Pass": 1
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "asn1-bounded-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+  },
+  "elf_sha256": "32b9d139d663c6223ba21683f0707440596bae904e4d7896430d69e4d5a4f47c",
+  "native": {
+    "assembly": {
+      "name": "System.Xml.Linq.xNodeBuilder.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "20:26:59",
+      "total": "20",
+      "passed": "20",
+      "failed": "0",
+      "skipped": "0",
+      "time": "5.990",
+      "errors": "0"
+    },
+    "by_method": {
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+TCCData.WriteCDataWithTwoClosingBrackets_5": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests.RunTests": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+NamespacehandlingSaveOptions.XElementConflictsNSRedefinitionToString": {
+        "Pass": 4
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+NamespacehandlingSaveOptions.XDocumentConflictsNSRedefinitionSaveToStringWriterAndGetContent": {
+        "Pass": 4
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+NamespacehandlingSaveOptions.XElementConflictsNSRedefinitionSaveToStringWriterAndGetContent": {
+        "Pass": 4
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+NamespacehandlingSaveOptions.XDocumentConflictsNSRedefinitionToString": {
+        "Pass": 4
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+TCPI.IncludePIEndTagAsPartOfTextValue": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.XNodeBuilderFunctionalTests+XNodeBuilderTests+TCComment.WriteCommentWithDoubleHyphensInValue": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true,
+  "case_names_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_changes": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "xml": {
+    "reference": {
+      "sha256": "16cac1a6fcbc31ffcddf39dcf28336782fdcc8f9e543b447583e6d6d179fc311",
+      "gzip_sha256": "e1501cdf751128a15e880185107e0f2f477cb1aba40c3107ce64e98c6ac3f98c"
+    },
+    "native": {
+      "sha256": "3a4e0d5c469b38c907af4ee2d3ddc44a2d382ceac9df9ebf39b239d83cc2338a",
+      "gzip_sha256": "ed7bdfe9b67cdbc60df11d50000c5cd02e834d5ce566f7ae0b063ec3bc49c594"
+    }
+  }
+}
