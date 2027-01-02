@@ -21,7 +21,7 @@ def obtain(root, name, url, sha):
         return checked(response.read(), sha, name)
 
 
-def stage(work, source, packages):
+def stage(work, source, packages, crypto_only=False):
     revision = MANIFEST['revision']
     if revision != PILOT['revision']:
         raise ValueError('Mismatched BclTests revision')
@@ -32,6 +32,8 @@ def stage(work, source, packages):
     (work / 'empty-feed').mkdir()
     for entry in MANIFEST['sources']:
         path = entry['path']
+        if crypto_only and not path.startswith('src/libraries/System.Security.Cryptography/'):
+            continue
         data = obtain(source, path, f'https://raw.githubusercontent.com/dotnet/runtime/{revision}/{path}',
                       entry['sha256'])
         lines = data.splitlines(keepends=True)
@@ -62,6 +64,8 @@ def stage(work, source, packages):
     calls = []
     for case in MANIFEST['cases']:
         target = case['type']
+        if crypto_only and not target.startswith('System.Security.Cryptography.'):
+            continue
         if case.get('instance'):
             target = f'new {target}()'
         awaiter = '.GetAwaiter().GetResult()' if case.get('async') else ''
@@ -77,5 +81,6 @@ if __name__ == '__main__':
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--source', type=Path, help='Local runtime checkout with original LF line endings')
     parser.add_argument('--packages', type=Path, help='Local directory of pinned nupkg files')
+    parser.add_argument('--crypto-only', action='store_true', help='Stage the eight offline cryptography Facts')
     args = parser.parse_args()
-    stage(args.work, args.source, args.packages)
+    stage(args.work, args.source, args.packages, args.crypto_only)

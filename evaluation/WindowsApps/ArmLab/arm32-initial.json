@@ -1,0 +1,891 @@
+{
+  "windows": "10.0.15035",
+  "arch": "arm32",
+  "runtime": {
+    "rid": "win-arm",
+    "origin": "source",
+    "version": "11.0.1-windaot.coreclr.win-arm",
+    "manifestSha256": "C823D8D75B718A4C065C00A67DA9D9A08BE16CE194ED9ABDE26A16518C6BC4F8",
+    "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
+  },
+  "runnerSha256": "a3419ee9231da9395840b01b71b61dec2e0deca1ed85114f23799f88e601f39b",
+  "runLogSha256": "6a89a3b3094f0bfbfc43285d7af825ec97aaeff3dece918ee53f249ba5d8fd7c",
+  "tests": [
+    {
+      "id": "Lbasic",
+      "app": "BclBehavior",
+      "argument": "",
+      "model": "uwp",
+      "sdk": "10.0.22621.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "22C0070679A599CF2803CF6F0BAFFC819A3832BF28F14586829F64D23A28EA8D",
+      "manifestSha256": "21f4157258a0a0427135c322cd26e770a456dddb0ae94a3fcf0efd07e5a017ff",
+      "exeSha256": "4c736972d3fb892491d2428efc9a94c5272c2a33ceb932f7f1aff047187bf0c7",
+      "imports": 202,
+      "importsSha256": "1b8c513cf001009a91bd410a0d10be12aef88eeb634d038ab3a3153ac2c5a719",
+      "packageSha256": "e53019116856bb9a56002e446b01782e323bf86ba391115fe330a82c18aac366",
+      "signedSha256": "4843e97d42cf25e1136c489947cebfdd2f5ca42540b2547bbe7b27f418a1f346",
+      "activation": {
+        "pid": 3404,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 0,
+        "mainResult": 0,
+        "runnerStatus": 0,
+        "removed": true,
+        "strictPass": true,
+        "stdout": [
+          "PASS monitor, thread statics, task and event",
+          "PASS invariant globalization",
+          "PASS reflection and dynamic code policy"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "9b6b82e484039135b99c3939da546f289c7f5996f57fbfe4d348def17d7a1e5c",
+        "stdoutSha256": "96946d51f2a8fab7062ddb76bc36eb951018458db5528121a4d5828cc1e9f980",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "Lcore80",
+      "app": "BclBehavior",
+      "argument": "",
+      "model": "store",
+      "sdk": "8.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "22C0070679A599CF2803CF6F0BAFFC819A3832BF28F14586829F64D23A28EA8D",
+      "manifestSha256": "9e801acf44985e747f82977f327840c1d192d027b5d019c8a71a1e1a904cacbc",
+      "exeSha256": "bbffec188e1fc21f383888cfb268a600da1c84de02b18e2b33e39fc3fb0983a0",
+      "imports": 202,
+      "importsSha256": "828c377db5d38a6555eb2ea01e414a1e90f642b56dbd827a5e66dc316df845b5",
+      "packageSha256": "45d98987d598b3125885baf42233e5631e939639099cd65a1369c897388b86e5",
+      "signedSha256": "4af01c30a7e473471a27a65f9466fab673de57672f14603e58d036ef8a6893dd",
+      "activation": {
+        "pid": 3788,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": null,
+        "exitCode": null,
+        "mainResult": 0,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "PASS monitor, thread statics, task and event",
+          "PASS invariant globalization",
+          "PASS reflection and dynamic code policy"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "149fe4625400d7070083748e2b35bc82462f51e39d5ac3c141172cb5cb96d123",
+        "stdoutSha256": "96946d51f2a8fab7062ddb76bc36eb951018458db5528121a4d5828cc1e9f980",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "processLookupError": "0x80070057"
+      }
+    },
+    {
+      "id": "Lcore81",
+      "app": "BclBehavior",
+      "argument": "",
+      "model": "store",
+      "sdk": "8.1",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "22C0070679A599CF2803CF6F0BAFFC819A3832BF28F14586829F64D23A28EA8D",
+      "manifestSha256": "332513cc6977e57cc57ccd9545b6224183c4c0d29189293141742567cfe1712b",
+      "exeSha256": "7f740ba9ee8e502c55413e8e68d714dbefcfc5385cf2ee5f6c45a552bd1ebc1a",
+      "imports": 201,
+      "importsSha256": "9849452923fc1c89b1ed1df06956d421c8dc193b37649193fca4b8f1b82e1eda",
+      "packageSha256": "43a750d44153b9fa96aa4f97c83329331aafdeafc46d242223d4c8608ea0b345",
+      "signedSha256": "95ddf4d2ed662086df125976e4ad3c81e11002123b0b3f4dc12a768bb10f9551",
+      "activation": {
+        "pid": 4020,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": null,
+        "exitCode": null,
+        "mainResult": 0,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "PASS monitor, thread statics, task and event",
+          "PASS invariant globalization",
+          "PASS reflection and dynamic code policy"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "1a2e5fe9378c10c6736fbfae07bbeb46e7b7968b24329638f77a5e31a146798d",
+        "stdoutSha256": "96946d51f2a8fab7062ddb76bc36eb951018458db5528121a4d5828cc1e9f980",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "processLookupError": "0x80070057"
+      }
+    },
+    {
+      "id": "Lchain",
+      "app": "SystemChain",
+      "argument": "",
+      "model": "uwp",
+      "sdk": "10.0.22621.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "framework",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "C3ADB84DF1AE817285C61FB559014FCF826551909AA022659B2A343E03EC416D",
+      "manifestSha256": "44e2ec708ed894f4653148abe05733e549f72db5f2d901b91b639fcada56dc69",
+      "exeSha256": "ddf7ecca9a9317f265ed8cd62c1b89c5ae7c4e416f529bc5867f188ffc3ac1ec",
+      "imports": 245,
+      "importsSha256": "b45bcabb44df09c8c3e2777d21a5593e1bf1e9234d120c0fa9130fe5da5824e9",
+      "packageSha256": "4c9c67294650ed1204a4cf59aea3700b9377dea93285c826f01f53f5e827976f",
+      "signedSha256": "de04ae2efa3f26394c0afa5819d079ee59045d368fb7f83c3413dacb28f8ba5e",
+      "activation": {
+        "pid": 2740,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 0,
+        "mainResult": 0,
+        "runnerStatus": 0,
+        "removed": true,
+        "strictPass": true,
+        "stdout": [
+          "PASS SystemChain 28"
+        ],
+        "stderrPassCount": 28,
+        "processLogSha256": "bcf5a14333245557e2030ee50c8710f4dc2f27168194352d7a65262ba85c82d2",
+        "stdoutSha256": "31756840d3f1e3e4a1e82497d7807ae55c370fb361e728525f38171f908cd94b",
+        "stderrSha256": "c8ea78715e555ebc82efac27d5334f49ad8121b4899a23c3871a67903595289b"
+      }
+    },
+    {
+      "id": "Ldisabled",
+      "app": "AppSecurity",
+      "argument": "disabled",
+      "model": "uwp",
+      "sdk": "10.0.22621.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "DF5E834AFC817B82F1152FEFD6DA378244A518E48FEF93EEC555E30025DBDAE0",
+      "manifestSha256": "e8459b3bee339252cc90cd0067acd32c41031299eb26872b701fc1893b59c392",
+      "exeSha256": "989b858fd752f23a2d4c6d1b0c3b9837ca43047e25991dc5f44fe1eadfdca009",
+      "imports": 320,
+      "importsSha256": "a770f229a25857d0347586db4d8bac13bdce24a0744c144f286f929ec1d0df1c",
+      "packageSha256": "41b26fbb57b502ac02d399f80225bed92d3b33befea6e8b83255cc66efe5da6c",
+      "signedSha256": "2445e29d8574e2978e82d9ff8ae6fcc9c86f985334e13c70b225cad1abea9b16",
+      "activation": {
+        "pid": 3152,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 0,
+        "mainResult": 0,
+        "runnerStatus": 0,
+        "removed": true,
+        "strictPass": true,
+        "stdout": [
+          "PASS disabled 4 security checks"
+        ],
+        "stderrPassCount": 4,
+        "processLogSha256": "f4a0e69c2ec628ed511015475fa9f8915efebad66c3a93c5681c519a5100dc4a",
+        "stdoutSha256": "b7621c4967f98188dd71e3b79bd4c85b333395ee4e00dbceaa69d78ceb9fe567",
+        "stderrSha256": "733d447ac34680c7a70b4cce54b88dd7165afaa18234bebc0006cde7bb074800"
+      }
+    },
+    {
+      "id": "Lfacts",
+      "app": "OfficialFacts",
+      "argument": "",
+      "model": "uwp",
+      "sdk": "10.0.22621.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "215E0678F363FB880F3D0FF314593798F7D6327F5BA5CAB0D29E49A81DB87E42",
+      "manifestSha256": "a4290585d692e0ce1e740c953769bddaf4118c63636d00132e33b2ec4f77de87",
+      "exeSha256": "c53ec4a8932fd6b2a7b31e3592a26c4437397d16069077a9decc1bb9fc45fb25",
+      "imports": 203,
+      "importsSha256": "ac075a4884ec86c6619dc38ae39228bbbd04fae883a2107d0b3982a19191dde0",
+      "packageSha256": "2f372b9e0f46cf8806ea44c0fd548c0d4e6e118cd27e2d411c09bf1a2777de11",
+      "signedSha256": "f611a0b3f3bb27c09e2f81a848adbb667083805cd4532c11a0946fa22a31685a",
+      "activation": {
+        "pid": 2768,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 0,
+        "mainResult": 0,
+        "runnerStatus": 0,
+        "removed": true,
+        "strictPass": true,
+        "stdout": [
+          "PASS AppendDataAfterHashClose",
+          "PASS AppendDataAfterHMACClose",
+          "PASS GetHashTwice",
+          "PASS GetHMACTwice",
+          "PASS ModifyAfterHashDispose",
+          "PASS ModifyAfterHMACDispose",
+          "PASS DefaultCtorState",
+          "PASS SetVerificationTimeClearsIgnored"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "3b517e11542601511c36fcb80d281829f30fe461c14af66aa79a54927cea1018",
+        "stdoutSha256": "095acc1d99be2720cf40f1eafcf8d6ee797eb43438d293285df3fff93e06bd27",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "Lfacts80",
+      "app": "OfficialFacts",
+      "argument": "",
+      "model": "store",
+      "sdk": "8.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "215E0678F363FB880F3D0FF314593798F7D6327F5BA5CAB0D29E49A81DB87E42",
+      "manifestSha256": "263b55f9682b67b8bddbd91cd8b56c04cd151838e341ef1daaac04478e05eee8",
+      "exeSha256": "801f145e5ab353d225fc673af31fa112eaf6d3d8b4f49e3ba064359079872954",
+      "imports": 198,
+      "importsSha256": "036afcc9c3117a95543eb17a6240b2feabd756e20d7cec6e8a4c1fafb47fe8aa",
+      "packageSha256": "9c135a8a4db9ed893c3be1c8b438a0bb4aad411e8c273ea1f9ef0f43aa25cf9a",
+      "signedSha256": "ec688fab1e3df145cd85861f29a46995fb690ea927e36b649b28e3e2c462b32c",
+      "activation": {
+        "pid": 3592,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 2,
+        "mainResult": 2,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "PASS AppendDataAfterHashClose",
+          "FAIL AppendDataAfterHMACClose System.Security.Cryptography.CryptographicException Unknown error (0xc1000001)",
+          "PASS GetHashTwice",
+          "FAIL GetHMACTwice System.Security.Cryptography.CryptographicException Unknown error (0xc1000001)",
+          "PASS ModifyAfterHashDispose",
+          "PASS ModifyAfterHMACDispose",
+          "PASS DefaultCtorState",
+          "PASS SetVerificationTimeClearsIgnored"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "f8c8096ba283d551baa1b86b122ffdbbac38dd42848034f677db787348e4d382",
+        "stdoutSha256": "d346ac7e8d8ddbbdaa0575d7fbc5b0103975460ea71d76ea636592ce0f4cdb48",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "exceptions": []
+      }
+    },
+    {
+      "id": "Lfacts81",
+      "app": "OfficialFacts",
+      "argument": "",
+      "model": "store",
+      "sdk": "8.1",
+      "cryptoPolicy": {
+        "provider": "mbedtls",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "215E0678F363FB880F3D0FF314593798F7D6327F5BA5CAB0D29E49A81DB87E42",
+      "manifestSha256": "9709920f43263c696ca71966a6ade454c7531599a75259c528ffa95ef96694c2",
+      "exeSha256": "83789f61d8134a8b5ac026b0a0e6493412b5dbb2bc567249c839df269bd8964b",
+      "imports": 196,
+      "importsSha256": "1a14d5fe2db2eaf0643267f6895a466c68cf2fbcae10c20226f1c68b138adcb4",
+      "packageSha256": "354175b846c742fbf6cfae67b840bfb5b610dbafb14606bdb3c7163fe0b18f96",
+      "signedSha256": "3752cfe8e61702a70528c9fdea4c27b5317cc8ab51d1577cc59b430e3df48a59",
+      "activation": {
+        "pid": 2848,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 0,
+        "mainResult": 0,
+        "runnerStatus": 0,
+        "removed": true,
+        "strictPass": true,
+        "stdout": [
+          "PASS AppendDataAfterHashClose",
+          "PASS AppendDataAfterHMACClose",
+          "PASS GetHashTwice",
+          "PASS GetHMACTwice",
+          "PASS ModifyAfterHashDispose",
+          "PASS ModifyAfterHMACDispose",
+          "PASS DefaultCtorState",
+          "PASS SetVerificationTimeClearsIgnored"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "584f31c29eb80fbef721d5e0286ef3fcdaa8499b965dbdd523510e68740c5886",
+        "stdoutSha256": "095acc1d99be2720cf40f1eafcf8d6ee797eb43438d293285df3fff93e06bd27",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "Lmap",
+      "app": "WindowsMapping",
+      "argument": "",
+      "model": "uwp",
+      "sdk": "10.0.22621.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "A6ACF06469075E1F82BDB2BADB49CE859D98E767E4E30B359BB6AF4B59679912",
+      "manifestSha256": "ccfee6f3611b71c8bdaf492db62921f2d47e763f37b98fca75303594ff7b8353",
+      "exeSha256": "785ec94c877fed2c5a40b211aaa5297b503014e0562b2f68becca0b99e8972a7",
+      "imports": 220,
+      "importsSha256": "e6bc8472530eeee4304574bf39e079aa26b46bba99a6df9f4e1ae1e2e1f01a23",
+      "packageSha256": "4c6c3028a3398f39045b18f1d16a835f30bab12aef193cee69314ff3a39cf4c4",
+      "signedSha256": "95519bb3c9bcd14fea895d76fa374ca008913701553c9adecee4e55176d1324c",
+      "activation": {
+        "pid": 2448,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 0,
+        "mainResult": 0,
+        "runnerStatus": 0,
+        "removed": true,
+        "strictPass": true,
+        "stdout": [
+          "PASS WindowsMapping Unicode"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "7d9b2d4002052253918fe06f845beee51770315b55109e80891be55af33cf5ff",
+        "stdoutSha256": "d01a5c0567a80c1ca08b19ed87727dd569c36f176a7b613a351711ec2563e95e",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "Lmap80",
+      "app": "WindowsMapping",
+      "argument": "",
+      "model": "store",
+      "sdk": "8.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "A6ACF06469075E1F82BDB2BADB49CE859D98E767E4E30B359BB6AF4B59679912",
+      "manifestSha256": "dba4b739be9c2825bbe0f6089a9fed5216de6ce049fa03d33c09218a15699fe1",
+      "exeSha256": "6f9b9cdc848d39b73bda6920ed5f02c0f337ba2ed8528a0e37662406414553cd",
+      "imports": 220,
+      "importsSha256": "082d1998927855e8a5e7f42d10eb6674f80de4cf9017bb98e23328fef74f7b28",
+      "packageSha256": "213dc1d49414c64e7d2dd6a23c4290899774574faf3cf99ca1c1f42fe5b2e88b",
+      "signedSha256": "887dc73af0a430c94ea51de0e86eb0e61cafe8d3060058c23c1967b62cb92514",
+      "activation": {
+        "pid": 2052,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": null,
+        "exitCode": null,
+        "mainResult": 0,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "PASS WindowsMapping Unicode"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "77903133a835738de06bb1918a46a2910ce6b9b2c2f2c13e091e226775fcb461",
+        "stdoutSha256": "d01a5c0567a80c1ca08b19ed87727dd569c36f176a7b613a351711ec2563e95e",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "processLookupError": "0x80070057"
+      }
+    },
+    {
+      "id": "Lmap81",
+      "app": "WindowsMapping",
+      "argument": "",
+      "model": "store",
+      "sdk": "8.1",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "A6ACF06469075E1F82BDB2BADB49CE859D98E767E4E30B359BB6AF4B59679912",
+      "manifestSha256": "beca6906dbd2d6b695cf62a3bf2c1f524b0e98c622236bd0089d326329d292a3",
+      "exeSha256": "dcd3d569cbf08654d2b3ef3b2667ce4c6b6b5c67dcd096f83310337261232564",
+      "imports": 218,
+      "importsSha256": "d639964fa9d971c2771669646aed69915e28b3c7b31b744e36917e848dee7b30",
+      "packageSha256": "74624c468785709f9307e39973471d51dada0a67d34cdf27c48a84c474401804",
+      "signedSha256": "3c7a95675c9524f322ffd0ecf493cd82d0250df8b25fc271684c84ddbb317811",
+      "activation": {
+        "pid": 2968,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 0,
+        "mainResult": 0,
+        "runnerStatus": 0,
+        "removed": true,
+        "strictPass": true,
+        "stdout": [
+          "PASS WindowsMapping Unicode"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "24f90fc0fc60ed143d0f7d81f01a8704033df8e8d3a96c082f912e081f02236c",
+        "stdoutSha256": "d01a5c0567a80c1ca08b19ed87727dd569c36f176a7b613a351711ec2563e95e",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "Lfiles",
+      "app": "UwpFiles",
+      "argument": "",
+      "model": "uwp",
+      "sdk": "10.0.22621.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "1056FF224F593EA1371E861C0F3932793388E02FC5CBE4CC68C75B07424C8FF4",
+      "manifestSha256": "7b046b2447beb71ff6f7cdd2ddb8ea10bc44baa05da051685694aa3eda85b696",
+      "exeSha256": "a159b71058c0e342461368cf937ec5f92cd38c8bec93860f0b5a41a6bf27a9e3",
+      "imports": 218,
+      "importsSha256": "6e8471608d3d5d65742d61368d6b54356a0f0f444574d3d109857598e30db2da",
+      "packageSha256": "1a052d43c0ec181e5576a7c69d2f11515a3d0d0b321f11b20f437ff11958478d",
+      "signedSha256": "9e079eae6cb4c7c8f310d61bcd31a09c6855ff3a0c6aef21aede6015ee66c827",
+      "activation": {
+        "pid": 3172,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 1,
+        "mainResult": 1,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "WinRT LocalFolder and OSVersion OK",
+          "File read and write OK"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "48eb4da76819d4127e5b5d4858624b583ae239f4e4eaa3479dae315fc606c765",
+        "stdoutSha256": "6cc9f158927b3ee9777ba5edc23b1a8144936f32100d3243bd5dc77f65281135",
+        "stderrSha256": "af9b7d6a9c0df2ae9602ca439dce49b5602b99f4a30ab5f0f30448e0126268be",
+        "exceptions": [
+          "Unhandled exception. System.UnauthorizedAccessException"
+        ]
+      }
+    },
+    {
+      "id": "Lf80",
+      "app": "UwpFiles",
+      "argument": "",
+      "model": "store",
+      "sdk": "8.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "1056FF224F593EA1371E861C0F3932793388E02FC5CBE4CC68C75B07424C8FF4",
+      "manifestSha256": "e9b00f0ef3a4beb586a37fe8193e533f985dec62d13d0df9ec1d7adf8be52632",
+      "exeSha256": "124ea1aea4bf0ecf5a29fd7eb76533caa80776dc96a0d03b038a8be0b1fec402",
+      "imports": 217,
+      "importsSha256": "2399a661f3d445022c27f801d3b9124a87852dfeaa55ceacadebd895136cc5a1",
+      "packageSha256": "446e4242a879008b9d88e7b370119b56e4814a61016bc654638e4aaf05a2cc30",
+      "signedSha256": "8fde0f4e12730666ef63bfa5ed15c50815b4cf7cdf233b8864695c92c5fd8234",
+      "activation": {
+        "pid": 3648,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 1,
+        "mainResult": 0,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "WinRT LocalFolder and OSVersion OK",
+          "File read and write OK",
+          "Recursive directory enumeration and filtering OK",
+          "PASS UwpFiles"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "0ada052048284f39b438ac6ebb75c247455b0ffde232a6f0892806c7a1a55593",
+        "stdoutSha256": "0a372601f07273042f5a11731a9db6aed75596b8c03e3cc9cd8b2f2a3e7495a0",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "Lf81",
+      "app": "UwpFiles",
+      "argument": "",
+      "model": "store",
+      "sdk": "8.1",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "1056FF224F593EA1371E861C0F3932793388E02FC5CBE4CC68C75B07424C8FF4",
+      "manifestSha256": "62421561375cec3a921883a5af8c53fff45b3458f03560b741c7f433f923ddc6",
+      "exeSha256": "45cc73c8d150dd2c5882219a1ef5bb56135d721bda626c313f3e99afdddf9af9",
+      "imports": 215,
+      "importsSha256": "c3c6bd8d352123efb8a44d21cef767ddc5fa28beb70e0304129f0c4848fcd2c5",
+      "packageSha256": "34d635a6e94fa9014a25d2ed5ee345347df3c4277d65eb4c76942c0758986e8a",
+      "signedSha256": "d6be4dd33493ccfe05258bc536497930696efc76060268db94b631d2954f2698",
+      "activation": {
+        "pid": 2728,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 1,
+        "mainResult": 0,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "WinRT LocalFolder and OSVersion OK",
+          "File read and write OK",
+          "Recursive directory enumeration and filtering OK",
+          "PASS UwpFiles"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "fe5a34ade5ffcebccee54a7994b6b6175aa8b7eb8992f91fd4d2265b025da467",
+        "stdoutSha256": "0a372601f07273042f5a11731a9db6aed75596b8c03e3cc9cd8b2f2a3e7495a0",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "Lucrypto",
+      "app": "Crypto",
+      "argument": "",
+      "model": "uwp",
+      "sdk": "10.0.22621.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "40C5E80812D7821783FAEF2C8A97E86E8E53DECF23695D356821E762FCD805E8",
+      "manifestSha256": "d2edc91d528c32278195e0907edf74d7f7064601cd9b3c2528a69651f0f0bc9b",
+      "exeSha256": "d273feccef824b5892d8360a9e830b34bfe49907405acf3f086db74d8ae9562d",
+      "imports": 206,
+      "importsSha256": "959286f9b793b4a5c6c4048205d5dc3f6e78c99ba0ccffa13850ec82f4709e5f",
+      "packageSha256": "8c5dd3ad94e2fb06e0d7388a7a4d319f01f8b9e9224a5af8a57d2909897afad7",
+      "signedSha256": "c93921ec82bf609233e13168de8f643c1faa1d7fdeba60e2e420af3e2ef6938f",
+      "activation": {
+        "pid": 3284,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 0,
+        "mainResult": 0,
+        "runnerStatus": 0,
+        "removed": true,
+        "strictPass": true,
+        "stdout": [
+          "System RNG passed",
+          "SHA-256 and HMAC-SHA256 passed",
+          "AES block modes passed",
+          "AES GCM and CCM passed",
+          "PBKDF2 passed"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "67d6be30bec7196b3b99fb16e20a2f0c4ec91b99953f18f5cee7c6810df66fe5",
+        "stdoutSha256": "b1ea8e0e8e1526496c1fd673b4af230527776bf54ef1e5fc31d6fc2f14556b32",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "Lv80",
+      "app": "Crypto",
+      "argument": "",
+      "model": "store",
+      "sdk": "8.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "B8558E93FE5664F8A8D4621C29B1E3440A793A7C9202CC0147B0EC6B8DEE5013",
+      "manifestSha256": "22131c13740d06ffbea05c69730d84a2213c75975b6afcf720e78ffd11d9053c",
+      "exeSha256": "9fced525a2731c17634d544a176ae3968488afcf24987baac7310dc5f1a36bf7",
+      "imports": 198,
+      "importsSha256": "1d494136cd3b894b9733b164a6f9313f3f82cf6c5a9c8735549d386a1588c6e8",
+      "packageSha256": "5d97017480720c501c333065eb6d8442d620f6d92b65c01a0137f448bef5b657",
+      "signedSha256": "7c06dfdec9310bbb0055ee4e7a0f8b0bfccbed64f2bdd02b702a8a56522bfd0e",
+      "activation": {
+        "pid": 712,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 1,
+        "mainResult": 1,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "System RNG passed",
+          "SHA-256 and HMAC-SHA256 passed",
+          "AES block modes passed"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "fbf31da663192cf92879c9fc05e982cc0ada47997654b998f5af74ab8aff2450",
+        "stdoutSha256": "b3bddf65c7cd74a23d66c3106f4649f840f82ad2c24c6727df6105a6e6ad8712",
+        "stderrSha256": "ed198596151d7bd5177e3e512de8a1dcc80dfdcc6b5490bc9a2b313da5d69ba3",
+        "exceptions": [
+          "Unhandled exception. System.Security.Cryptography.CryptographicException"
+        ]
+      }
+    },
+    {
+      "id": "Lv81",
+      "app": "Crypto",
+      "argument": "",
+      "model": "store",
+      "sdk": "8.1",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "B8558E93FE5664F8A8D4621C29B1E3440A793A7C9202CC0147B0EC6B8DEE5013",
+      "manifestSha256": "172bb9fe01b3d53ed289d71683f50de8f1a6a1bca09f2965c9a4638221f75ad5",
+      "exeSha256": "2236ccef3d87fae6d1bf4e7f403bf126b404e84f692da5e7b0d22231b6688c6b",
+      "imports": 196,
+      "importsSha256": "c5843172c68e15acf38bcf8d3366ef420495beaa4ccc6b217fd199a3b30a4f49",
+      "packageSha256": "faac6500fcb7140746ee65dcd9885bb4ef70c1e869d00f8c2b81d4dc9c49c3d7",
+      "signedSha256": "d20c01e5a020313b87c885796d20e7a6fbc6a3541722fae657cb5b97504b1536",
+      "activation": {
+        "pid": 3900,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 1,
+        "mainResult": 1,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "System RNG passed",
+          "SHA-256 and HMAC-SHA256 passed",
+          "AES block modes passed"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "33b8d39f5daa461bcc32b629878bdec13e82d74c6344d5ad96433ce0adefbb31",
+        "stdoutSha256": "b3bddf65c7cd74a23d66c3106f4649f840f82ad2c24c6727df6105a6e6ad8712",
+        "stderrSha256": "ed198596151d7bd5177e3e512de8a1dcc80dfdcc6b5490bc9a2b313da5d69ba3",
+        "exceptions": [
+          "Unhandled exception. System.Security.Cryptography.CryptographicException"
+        ]
+      }
+    },
+    {
+      "id": "Lportable",
+      "app": "Crypto",
+      "argument": "",
+      "model": "store",
+      "sdk": "8.0",
+      "cryptoPolicy": {
+        "provider": "mbedtls",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "40C5E80812D7821783FAEF2C8A97E86E8E53DECF23695D356821E762FCD805E8",
+      "manifestSha256": "ab44d6c229fe545b5c745a5bc2b87cced18c691e3172e32e13f6d07ce5ae1416",
+      "exeSha256": "212dc47e4ab08f306069c15728117a5fbc801a9d7e91f9bfffe3a6e58218e2c2",
+      "imports": 198,
+      "importsSha256": "a5ef6c25811d361565bc147db59024001c82cdd1cddffdd60128d3e8f280daf3",
+      "packageSha256": "265088f7bcd592a2f72021e78f7ea5743dbc3acc924ec958ac2bf16a2488100b",
+      "signedSha256": "6db232254c2c39cab99be6c724be67db0292ebf6c16a421ab0d660e94e7f137d",
+      "activation": {
+        "pid": 2936,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 1,
+        "mainResult": 0,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "System RNG passed",
+          "SHA-256 and HMAC-SHA256 passed",
+          "SHA3-256 and HMAC-SHA3-256 passed",
+          "AES block modes passed",
+          "AES GCM and CCM passed",
+          "PBKDF2 passed"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "ae412b3de0e0dfd2bfc33759246747343ca1a93742837d9aa404712370b2ce65",
+        "stdoutSha256": "2b435b758fc263ecc9e04089380621f8c996eaed0ca5ce4d3ae7f9f0af00f346",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "Lkeys",
+      "app": "CryptoKeys",
+      "argument": "",
+      "model": "store",
+      "sdk": "8.1",
+      "cryptoPolicy": {
+        "provider": "mbedtls",
+        "chainPal": "disabled",
+        "sslStreamPal": "disabled",
+        "nativeTls": "disabled"
+      },
+      "inputSha256": "02849EBA748325DA53DD79267881C13E9DC2179EDA62EC0F1DFD431D3AD903EF",
+      "manifestSha256": "1bd3fdaa8e935dd3d5a3872ac7f394ba688dc55ad1116b188e954af8563b0bbb",
+      "exeSha256": "bbe471cad21c4744256ba9e0a64e1183567f1247050af0fc683510a901d63eb1",
+      "imports": 196,
+      "importsSha256": "f1dd10e5da7580cbb89021e81e5cbd76671735a05fcd049e17af417421273a41",
+      "packageSha256": "b44118502bcdd737972a18efc0006180d77e5f4d76137d950a31611c4fb84604",
+      "signedSha256": "88e4e43f01d69ae00ff45e665cc154f8bab0d8eacb831020c5af7450efae625d",
+      "activation": {
+        "pid": 3156,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 1,
+        "mainResult": 0,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "RSA PKCS#8, SPKI, PKCS#1, OAEP and PSS passed",
+          "ECDSA P-256, P-384 and P-521 PKCS#8, SEC1, SPKI and signatures passed",
+          "Key disposal passed"
+        ],
+        "stderrPassCount": 0,
+        "processLogSha256": "f5cf5dc06de71c76036f0bb2e8952373eca39e179b623f1d6863b7a225fd118c",
+        "stdoutSha256": "1bad0bb8810d130890748404cb533ce5b7076d7884669ce877d958ecacbf9d6b",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "Luwp",
+      "app": "AppSecurity",
+      "argument": "portable",
+      "model": "uwp",
+      "sdk": "10.0.22621.0",
+      "cryptoPolicy": {
+        "provider": "platform",
+        "chainPal": "mbedtls",
+        "sslStreamPal": "mbedtls",
+        "nativeTls": "mbedtls"
+      },
+      "inputSha256": "DF5E834AFC817B82F1152FEFD6DA378244A518E48FEF93EEC555E30025DBDAE0",
+      "manifestSha256": "1652b2c877715f9a31685491d808ff9ca42601aff0782ebb6aab5399cfee16a0",
+      "exeSha256": "7543de9f494aa0521e47a241ed165b4161b2e0f246b4d118f118ae1f01003596",
+      "imports": 305,
+      "importsSha256": "8589018f2339bc6da61466f780ffa1173cb8e1f36a92b29524a9c1b900dfa64a",
+      "packageSha256": "d0a551b44c568ec1b6a61e7fc08bedf234c8aea8cbf77a9879a85019a2803388",
+      "signedSha256": "b2b2785ed3dec051f4023d01ad3314fd6685a47f5c81bbdf7667c1542ddff13f",
+      "activation": {
+        "pid": 3296,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 0,
+        "mainResult": 0,
+        "runnerStatus": 0,
+        "removed": true,
+        "strictPass": true,
+        "stdout": [
+          "PASS portable 74 security checks"
+        ],
+        "stderrPassCount": 74,
+        "processLogSha256": "9a7587a3cbbaa7fb06dbc47cb8f623c84989e9e4af17135d3bccd85289ee772d",
+        "stdoutSha256": "848d2367a2491b90a3f51c2858483e93284e5a00126886dc78e58dfd4023ec6d",
+        "stderrSha256": "9bf30650b106be343905b1d54b39dc7b71876c6a4726d7984a89bbeb20ce07fb"
+      }
+    },
+    {
+      "id": "Ls80",
+      "app": "AppSecurity",
+      "argument": "legacy",
+      "model": "store",
+      "sdk": "8.0",
+      "cryptoPolicy": {
+        "provider": "mbedtls",
+        "chainPal": "mbedtls",
+        "sslStreamPal": "mbedtls",
+        "nativeTls": "mbedtls"
+      },
+      "inputSha256": "DF5E834AFC817B82F1152FEFD6DA378244A518E48FEF93EEC555E30025DBDAE0",
+      "manifestSha256": "cd57b2423ab221165b03bc8e081492fc08a6160ffc2a228bdc169f8fb588a2cd",
+      "exeSha256": "5d16b335253230dbef4c21cbf32c64bd61ab8bd751cdac1c745aab82fe68cab5",
+      "imports": 223,
+      "importsSha256": "4a7938aaefae2bec676201c801d0781d2ef8e5bc1730c6f92ec3c969ad02ed26",
+      "packageSha256": "6b9bcca7958fa3bbfaffb879deb24e6cc23f89e86b00bb761201fde98f448b22",
+      "signedSha256": "c0cab4d54f0b069d1b2c1049f73552286131bae4a5f677cabcaad8236ce00d78",
+      "activation": {
+        "pid": 2244,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 1,
+        "mainResult": 0,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "PASS legacy 91 security checks"
+        ],
+        "stderrPassCount": 91,
+        "processLogSha256": "1c75dd90bcd1c53e438f5669b0223bb4abca7c1c02506ce4ae812309baeaa9f9",
+        "stdoutSha256": "fbb5e5cbe53ba24779f41ef4dc38f93622526da6c70160c00b77143153caee51",
+        "stderrSha256": "f99ee4af2354b158badac4f3418ebc0a207d1c55c40f090985b2a513fba253ac"
+      }
+    },
+    {
+      "id": "Ls81",
+      "app": "AppSecurity",
+      "argument": "legacy",
+      "model": "store",
+      "sdk": "8.1",
+      "cryptoPolicy": {
+        "provider": "mbedtls",
+        "chainPal": "mbedtls",
+        "sslStreamPal": "mbedtls",
+        "nativeTls": "mbedtls"
+      },
+      "inputSha256": "DF5E834AFC817B82F1152FEFD6DA378244A518E48FEF93EEC555E30025DBDAE0",
+      "manifestSha256": "25bce613eee560ade8d119ee740cdb7469a43a7131d97783e1ad0f54f9040904",
+      "exeSha256": "515933eeea3f4d369b27eba586f6065da7a68cf386a7bf3920cf2ba3f7bc31d4",
+      "imports": 222,
+      "importsSha256": "d67b1cada3610883f6a83d696067aa49224e8638089d7b5d32362399690eaae9",
+      "packageSha256": "28598081c97d3c2941492279ea6a9c75da1a7e3276887ce50a9417c6089db9f4",
+      "signedSha256": "b32f8878f235acf81a3f88775e87091ded3bcb9266c0ad53726268edc95bf875",
+      "activation": {
+        "pid": 360,
+        "packageIdentityChecked": false,
+        "tokenIsAppContainer": 1,
+        "exitCode": 1,
+        "mainResult": 0,
+        "runnerStatus": 7,
+        "removed": true,
+        "strictPass": false,
+        "stdout": [
+          "PASS legacy 91 security checks"
+        ],
+        "stderrPassCount": 91,
+        "processLogSha256": "a8ca1c256599cc4d5d2f0326588d4a41978184ced215d043115edeec4235dcfb",
+        "stdoutSha256": "fbb5e5cbe53ba24779f41ef4dc38f93622526da6c70160c00b77143153caee51",
+        "stderrSha256": "f99ee4af2354b158badac4f3418ebc0a207d1c55c40f090985b2a513fba253ac"
+      }
+    }
+  ]
+}

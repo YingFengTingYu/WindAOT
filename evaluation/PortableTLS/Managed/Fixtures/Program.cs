@@ -1,11 +1,15 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-if (args.Length != 1 || Directory.Exists(args[0]))
-    throw new ArgumentException("Supply a new local directory for disposable certificate fixtures.");
+if (args is not ([_] or [_, "--offline-lab"]) || Directory.Exists(args[0]))
+    throw new ArgumentException("Supply a new local directory for disposable certificate fixtures and optionally --offline-lab.");
 string output = Directory.CreateDirectory(args[0]).FullName;
 var now = DateTimeOffset.UtcNow;
-var start = now.AddYears(-2);
+// The offline ARM lab's firmware clock can predate the build host. Keep
+// its clock unchanged and make the negative fixture expire before either
+// clock. Never install these generated roots or distribute the identities.
+var epoch = args.Length == 2 ? new DateTimeOffset(2012, 1, 1, 0, 0, 0, TimeSpan.Zero) : now;
+var start = epoch.AddYears(-2);
 var end = now.AddYears(2);
 
 CertificateRequest Request(string cn, AsymmetricAlgorithm key, bool ca, bool server = true)
@@ -64,15 +68,15 @@ using var leafKey = RSA.Create(2048);
 using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 foreach (var (name, key) in new (string, AsymmetricAlgorithm)[] { ("rsa", leafKey), ("ec", ec) })
 {
-    using var leaf = Issue(Request("server.example.test", key, false), issuer, now.AddDays(-4), now.AddMonths(6));
-    using var direct = Issue(Request("server.example.test", key, false), root, now.AddDays(-4), now.AddMonths(6));
+    using var leaf = Issue(Request("server.example.test", key, false), issuer, epoch.AddDays(-4), now.AddMonths(6));
+    using var direct = Issue(Request("server.example.test", key, false), root, epoch.AddDays(-4), now.AddMonths(6));
     Write(name + ".der", leaf.RawData);
     Write(name + "-direct.der", direct.RawData);
     Key(name, key);
     if (name == "rsa") Damaged("bad-leaf", leaf);
 }
-using var expired = Issue(Request("server.example.test", leafKey, false), root, now.AddMonths(-6), now.AddDays(-2));
-using var wrong = Issue(Request("server.example.test", leafKey, false, server: false), root, now.AddDays(-1), now.AddDays(2));
+using var expired = Issue(Request("server.example.test", leafKey, false), root, epoch.AddMonths(-6), epoch.AddDays(-2));
+using var wrong = Issue(Request("server.example.test", leafKey, false, server: false), root, epoch.AddDays(-1), now.AddDays(2));
 Write("expired.der", expired.RawData);
 Write("client-only.der", wrong.RawData);
 Console.WriteLine("Generated disposable RSA and EC identities, two roots and an intermediate.");
