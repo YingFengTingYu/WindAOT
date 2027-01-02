@@ -1,0 +1,13 @@
+{
+  "revision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "common": {
+    "count": 230,
+    "namesSha256": "03f0ebd90c6d3aac35ffba775a6f3cd11f5b1a80c13be9f5d4a787305c9d5daf"
+  },
+  "excluded": [
+    "System.Globalization.Tests.JapaneseCalendarAddMonths",
+    "System.Globalization.Tests.JapaneseCalendarToFourDigitYear",
+    "System.Globalization.Tests.JapaneseCalendarTwoDigitYearMax",
+    "System.IO.Tests.ErrorEventArgsTests"
+  ]
+}

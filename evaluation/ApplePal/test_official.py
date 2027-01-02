@@ -1,16 +1,41 @@
 """Keep the Apple xUnit checks strict even for repeated theory display names."""
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
 from xml.etree import ElementTree as ET
 
 if __package__:
-    from .check_official import check_xml
+    from .check_official import HERE, SUITE, check_xml, invariant_suite
 else:
-    from check_official import check_xml
+    from check_official import HERE, SUITE, check_xml, invariant_suite
 
 from check_probe import input_digest
+
+
+class InvariantProfile(unittest.TestCase):
+    def test_same_inputs_for_desktop_and_mobile_without_changing_full_suite(self):
+        full = json.loads((HERE / "official.json").read_bytes())
+        profile = invariant_suite()
+        self.assertEqual(SUITE, full)
+        self.assertEqual(profile["revision"], full["revision"])
+        self.assertIs(profile["invariant"], True)
+        self.assertEqual((full["desktop"]["count"], full["mobile"]["count"]), (252, 250))
+        self.assertEqual(profile["common"]["count"], 230)
+        self.assertEqual(len(profile["sources"]), 21)
+        omitted = {spec["type"] for path, spec in full["sources"].items()
+                   if path not in profile["sources"]}
+        self.assertEqual(profile["excluded"], sorted(omitted))
+        self.assertEqual(omitted, {
+            "System.IO.Tests.ErrorEventArgsTests",
+            "System.Globalization.Tests.JapaneseCalendarAddMonths",
+            "System.Globalization.Tests.JapaneseCalendarToFourDigitYear",
+            "System.Globalization.Tests.JapaneseCalendarTwoDigitYearMax",
+        })
+        for path, spec in profile["sources"].items():
+            self.assertEqual(spec, full["sources"][path])
+            self.assertNotIn("platforms", spec)
 
 
 class ExportInput(unittest.TestCase):

@@ -284,6 +284,24 @@ python3 -B evaluation/ApplePal/check_official.py --source "$SOURCE" --packages "
 
 上游的 `System.IO.FileSystem.Watcher.Tests.csproj` 在 Apple 目标中仅选择 macOS 和 Mac Catalyst。两端使用 252 项清单。其余目标默认在编译前排除依赖该程序集的 `Args.ErrorEventArgs.cs`，使用独立的 250 项清单和摘要，报告列出排除的类。额外指定 `--include-watcher` 可复现移动目标运行桌面集合时的两项失败。此时原始 XML 会保留，脚本按失败退出。
 
+### 精简包的官方用例
+
+`--invariant` 同时给 CoreCLR 和 WindAOT 指定不变区域性。它在编译前从[普通清单](official.json)去掉桌面限定的 `ErrorEventArgsTests` 和三个依赖具名文化的日本纪年类，保留两类试点用例。这样所有精简目标使用相同的 [23 类、230 项清单](official-invariant.json)。常规的 252 项和 250 项仍使用原有配置和摘要。
+
+在 macOS arm64 上用带 I/O 和基础密码接口的精简包比较两种 GC，或准备一份供独立设备工具链使用的输入。每次选择新的输出目录。
+
+```sh
+python3 -B evaluation/ApplePal/check_official.py --source "$SOURCE" --packages "$PACKAGES" \
+  --invariant --tool "$WINDAOT" --external "$MINIMAL" --rid osx-arm64 --min-os 14.0 \
+  --both-gcs --results artifacts/apple-invariant-mac
+python3 -B evaluation/ApplePal/check_official.py --source "$SOURCE" --packages "$PACKAGES" \
+  --invariant --prepare-only --results artifacts/apple-invariant-input
+```
+
+`--prepare-only` 仍会校验源码与依赖并运行 CoreCLR 基准。输出目录下保留 `reference.xml`、`input/managed`、`input/test-types.xml` 和 `input/upstream`。它没有编译或执行原生程序。原生对照可用 `--min-os` 显式指定部署版本，省略时沿用目标默认值。
+
+对照实验将完整移动清单置于不变区域性下。CoreCLR 的 250 项中有 20 项失败，均为这三个日本纪年类的初始化错误，内部异常为 `CultureNotFoundException`。只对固定的精简清单检查 230 项全部通过，不能由此推断日本纪年可用。完整全球化配置另测 250 项。
+
 ### 协议标识的官方用例
 
 另用 `--protocols` 选择 [SslApplicationProtocol 独立清单](official-protocols.json)。它复用原版运行器的 5 个试点用例，再加入 26 个协议标识用例。测试覆盖常量、构造和长度校验、相等性、哈希及显示文本。实际的 ALPN 协商与拒绝由上文的 HTTP/2 对端验证。

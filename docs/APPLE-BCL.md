@@ -143,6 +143,8 @@ macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS�
 
 另用 [协议标识独立清单](../evaluation/ApplePal/README.md#协议标识的官方用例)对照 `SslApplicationProtocol` 的 26 项协议标识及 5 项复用的试点用例。macOS arm64 与 visionOS 27.3 arm64 模拟器原生进程在两种 GC 下均通过 31 项，与 macOS CoreCLR 逐项一致，零错误、失败或跳过。四个同名的相等性测试各自计数，所需次数和完整名称列表摘要均固定。此组检查协议值的行为，不计作 TLS 握手。
 
+精简包另用[不变区域性的 230 项清单](../evaluation/ApplePal/README.md#精简包的官方用例)。在 macOS arm64 的精简 I/O 和密码包上，两种 GC 运行都逐项匹配 CoreCLR。普通移动清单的 20 项日本纪年用例在不变区域性的 CoreCLR 对照中失败，精简清单在编译前单列排除这些类。没有将失败或跳过算作通过。
+
 ### 首轮基准与修复
 
 首轮包含 18 个上游测试类、56 个展开后的用例。2027-01-02 的 macOS arm64 CoreCLR 及 WindAOT Release 均为 56 项通过、零错误、零失败、零跳过，两份 xUnit XML 的用例名称和结果逐项一致。覆盖集合、DNS 主机名、套接字句柄及关闭、HTTP 消息调用、认证异常、密码操作清零和元数据、HMAC 属性、时钟、日历、进程退出状态结构、文件事件参数及线程。仅验证命中的 API。例如退出状态结构的测试不启动进程，文件事件参数测试不监听文件。

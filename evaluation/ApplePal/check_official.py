@@ -22,10 +22,27 @@ SUITE = json.loads((HERE / "official.json").read_bytes())
 NAME = "OfficialBclRunner"
 
 
+def invariant_suite():
+    # Share the mobile/desktop intersection. Omit entire classes which require
+    # named cultures. Never turn a failure or skip into a passing XML result.
+    profile = json.loads((HERE / "official-invariant.json").read_bytes())
+    require(profile["revision"] == SUITE["revision"], "Invariant source revision differs")
+    excluded = profile["excluded"]
+    sources = {}
+    omitted = []
+    for path, spec in SUITE["sources"].items():
+        if spec["type"] in excluded:
+            omitted.append(spec["type"])
+        else:
+            sources[path] = spec
+    require(sorted(omitted) == sorted(excluded), "Unexpected invariant source selection")
+    return dict(profile, sources=sources, invariant=True)
+
+
 def stage(source, packages, work, family, include_watcher, manifest=SUITE):
     require(manifest["revision"] == upstream.CONFIG["revision"] == upstream.MANIFEST["revision"],
             "Apple, runner and pilot source revisions differ")
-    upstream.stage(source, packages, packages, work, False)
+    upstream.stage(source, packages, packages, work, manifest.get("invariant", False))
     roots = work / "test-types.xml"
     upstream.preserve_test_types(roots)
     tree = ET.parse(roots)
@@ -89,19 +106,28 @@ def check_native(bundle, udid, output, suite, expected, mode):
 
 def check(args, work, output):
     family, cpu = args.rid.split("-")
-    manifest = json.loads((HERE / "official-protocols.json").read_bytes()) if args.protocols else SUITE
+    manifest = invariant_suite() if args.invariant else SUITE
+    if args.protocols:
+        manifest = json.loads((HERE / "official-protocols.json").read_bytes())
     dll, roots, excluded = stage(args.source, args.packages, work, family, args.include_watcher, manifest)
-    suite = manifest["common"] if args.protocols else manifest["mobile" if excluded else "desktop"]
+    suite = manifest["common"] if "common" in manifest else manifest["mobile" if excluded else "desktop"]
+    if args.invariant:
+        print("Outside the shared invariant profile:", ", ".join(manifest["excluded"]), flush=True)
     if excluded:
         print("Outside upstream target frameworks:", ", ".join(excluded), flush=True)
     reference = output / "reference.xml"
     run("dotnet", dll, "-parallel", "none", "-xml", reference)
     expected = check_xml(reference, suite)
+    if args.prepare_only:
+        print(f"PASS CoreCLR reference for {len(expected)} cases. Staged {dll}")
+        return
     project, build = work / "export", work / "build"
     run(args.tool, dll, "--platform", family, "--abi", args.rid, "--apple-output", "app",
         "--apple-entry", "managed", "--runtime-pack" if args.pack else "--external-runtime-pack",
         args.pack or args.external, "--rdxml", work / "upstream/default.rd.xml", "--descriptor",
-        work / "upstream/ILLink.Descriptor.xunit.xml", "--descriptor", roots, "--jobs", JOBS, "-o", project)
+        work / "upstream/ILLink.Descriptor.xunit.xml", "--descriptor", roots, "--jobs", JOBS,
+        *(["--invariant-globalization", "true"] if args.invariant else []),
+        *(["--min-os", args.min_os] if args.min_os else []), "-o", project)
     run("cmake", "-G", "Ninja", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release")
     run("cmake", "--build", build, "--target", "app", "--parallel", JOBS)
     report, bundle, _ = inspect_product(project, build, args.rid, NAME)
@@ -115,6 +141,8 @@ def check(args, work, output):
     report.update(ran=True, revision=manifest["revision"], passed=len(expected),
                   namesSha256=suite["namesSha256"], outsideTargetFrameworks=excluded,
                   runnerPackages=upstream.CONFIG["dependency_note"])
+    if args.invariant:
+        report.update(invariantGlobalization=True, outsideInvariantProfile=manifest["excluded"])
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"PASS {args.rid} {len(expected)} matching upstream cases, zero errors/failures/skips")
 
@@ -123,24 +151,37 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True, help="Extracted dotnet/runtime source root")
     parser.add_argument("--packages", type=Path, required=True, help="Directory with runner and assert nupkgs")
-    parser.add_argument("--tool", type=Path, required=True)
-    packs = parser.add_mutually_exclusive_group(required=True)
+    parser.add_argument("--tool", type=Path)
+    packs = parser.add_mutually_exclusive_group()
     packs.add_argument("--pack", type=Path)
     packs.add_argument("--external", type=Path)
     parser.add_argument("--rid", default="osx-arm64")
+    parser.add_argument("--min-os", help="Override the deployment version for a native run")
+    parser.add_argument("--prepare-only", action="store_true",
+                        help="Keep the verified CoreCLR input and descriptors for a separate toolchain or device build.")
     cases = parser.add_mutually_exclusive_group()
     cases.add_argument("--include-watcher", action="store_true",
                        help="Also run the desktop FileSystemWatcher cases on an unsupported mobile BCL.")
     cases.add_argument("--protocols", action="store_true",
                        help="Run the separate SslApplicationProtocol subset with the two pilot classes.")
+    cases.add_argument("--invariant", action="store_true",
+                       help="Use the shared 230-case invariant profile for minimal Apple packs.")
     parser.add_argument("--both-gcs", action="store_true", help="Run and verify both native collectors in sequence.")
     parser.add_argument("--results", type=Path, required=True, help="New directory for XML files and report")
     args = parser.parse_args()
+    if args.prepare_only:
+        if args.tool or args.pack or args.external or args.min_os or args.both_gcs:
+            parser.error("--prepare-only does not run WindAOT or native collectors")
+    elif not args.tool or not (args.pack or args.external):
+        parser.error("Native comparisons require --tool and one of --pack or --external")
     if args.rid.partition("-")[0] not in PLATFORMS or not args.source.is_dir():
         parser.error("Choose an Apple desktop/simulator RID and a source directory")
     os.environ.setdefault("DOTNET_PROCESSOR_COUNT", "2")
     output = args.results.resolve()
     output.mkdir(parents=True)
+    if args.prepare_only:
+        check(args, output / "input", output)
+        return
     with tempfile.TemporaryDirectory(prefix="WindAOT-AppleBcl-") as tmp:
         check(args, Path(tmp).resolve(), output)
 
