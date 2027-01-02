@@ -185,6 +185,19 @@ python3 -B "$suite/check_http.py" "$work/curl-off/Http/build/bin/Http"
 
 `curl-only` 保留托管 `system`，其 Mbed TLS 归档不含托管 PAL 的线程配置。直接链接此归档测试时需要 `-DWIND_CURL_ONLY`，以保证熵上下文的布局一致。旧系统计时器回退启用时，另加 `-DMBEDTLS_PLATFORM_MS_TIME_ALT`。
 
+### 静态库宿主
+
+在 macOS arm64 上使用默认 macOS 14.0 PAL，导出 [HttpLibrary](../Apple/HttpLibrary) 并只把生成的静态库和链接响应文件交给原生宿主。[检查脚本](../Apple/HttpLibrary/check.py)验证两种模式下的框架依赖和链接结果，再对 `system` 宿主运行两种 GC 的 HTTP/2 测试。依赖 Security 取熵的旧 PAL 即使禁用 TLS 也需要这个框架，不能用此处的计数断言。
+
+```bash
+for mode in system disabled; do
+    build_apple_probe evaluation/Apple/HttpLibrary "lib-$mode" --platform macos \
+        --apple-output static --portable-http --tls-provider "$mode"
+done
+python3 -B evaluation/Apple/HttpLibrary/check.py "$work/lib-system/HttpLibrary/build/bin" \
+    "$work/lib-disabled/HttpLibrary/build/bin" "$work/fixtures/Fixtures.dll"
+```
+
 ### 验证框架 HTTP/2
 
 使用独立的 [FrameworkHttp](../Apple/FrameworkHttp) 客户端，和 curl 使用同一个回环服务、一次性签发的证书及二进制报文校验。客户端限定 TCP 目的地为 127.0.0.1，通过 Host 指定待验证的 DNS 名，只在本次请求的策略中加入测试根。省略根、错误根、名称、日期、证书用途分别检查认证错误原因。以下命令沿用上文的构建函数和 Fixtures.dll。

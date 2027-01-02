@@ -268,6 +268,8 @@ macOS arm64 的下列原生程序均与 CoreCLR 输出逐行相同。
 
 进一步使用同一个 Http.dll 对比三组 curl 客户端。arm64 保留默认托管后端和显式选用 Mbed TLS 各一组，10.9 x86_64 目标经 Rosetta 运行默认组。每组在两种 GC 下分别通过 HTTP/1.1 的 14 项与 HTTP/2 的 14 项。后者要求实际协商 `h2`，双向传送并逐字节核对 98,317 字节正文，十个证书错误均在服务端收到请求前中止。此处 ALPN 由 curl 使用，托管 Mbed TLS 的 `SslStream` 仍不接受 ALPN 设置。未测多路复用。
 
+[静态库宿主](../evaluation/ApplePal/README.md#静态库宿主)曾因响应文件遗漏 Security 和 SystemConfiguration 而链接失败。现在从实际选中的 curl 与 Mbed TLS 目标传递框架，源码构建和导入已有运行库的清单一致。在 macOS arm64 默认包上，`system` 和 `disabled` 各用 `.a` 和 `.rsp` 链接成功，前者在两种 GC 下各通过 14 项 HTTP/2 正反例。此项未测移动静态库宿主。
+
 ## 反射与裁剪
 
 [应用内反射检查](../evaluation/ApplePal/Reflection.cs)构造闭合泛型，读取自定义特性，实例化对象，调用泛型方法和委托，复用 `MethodInvoker`。被调用方法会触发 GC，检查按引用参数写回及溢出时 `TargetInvocationException` 的内部异常。独立程序的输出与 CoreCLR 一致，macOS arm64 应用通过两种 GC。

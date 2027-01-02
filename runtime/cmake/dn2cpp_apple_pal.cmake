@@ -125,6 +125,21 @@ function(dn2cpp_apple_pal target)
        "libSystem.Security.Cryptography.Native.Apple" IN_LIST _needed)
         target_link_libraries(${target} PRIVATE "-framework Security")
     endif()
+    # StaticLibrary.cmake merges these archives but reads only direct system
+    # flags. Keep curl's SDK-specific frameworks and Mbed TLS's entropy provider
+    # in the consumer response file, including when managed TLS uses the system.
+    get_target_property(_type ${target} TYPE)
+    if(_type STREQUAL "STATIC_LIBRARY")
+        foreach(_lib IN ITEMS libcurl_static dn2cpp::libcurl_static dn2cpp_mbedtls dn2cpp::dn2cpp_mbedtls)
+            if(TARGET ${_lib})
+                get_target_property(_frameworks ${_lib} INTERFACE_LINK_LIBRARIES)
+                list(FILTER _frameworks INCLUDE REGEX "^-framework [A-Za-z0-9_]+$")
+                if(_frameworks)
+                    target_link_libraries(${target} PRIVATE ${_frameworks})
+                endif()
+            endif()
+        endforeach()
+    endif()
     if("libSystem.Security.Cryptography.Native.Apple" IN_LIST _needed)
         # The .NET Apple PAL uses Security, Network.framework and Swift
         # CryptoKit bindings. clang++ does not add the SDK Swift library path.
