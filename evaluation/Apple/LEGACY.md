@@ -132,6 +132,22 @@ Darwin ARMv6 的 64 位字段可能只按 4 字节对齐。对这些地址使用
 
 `--archive-only --target armv6` 在原有宿主用例之外加入 [Armv6Atomics](Armv6Atomics/Probe.cs)，检查导出和归档中残留的原子依赖。运行时断言覆盖整数回绕、交换、位运算、负零与 NaN 载荷。独立原生宿主调用 WindAOT 生成的 `Check` 方法，在 [touchHLE 0.3.0](https://github.com/touchHLE/touchHLE/releases/tag/v0.3.0) 下对 4 字节对齐的三个字段执行通过。该宿主使用 [common-3.0.sdk](https://github.com/touchHLE/common-3.0-sdk) 链接 ARMv6 指令集的独立测试程序，最低版本为 iPhone OS 3.0。这项测试未经过完整应用的初始化和导出包装，也未运行 Apple 系统或真机。
 
+## 用 iPhoneOS 4.0 SDK 验证 ARMv6
+
+[Apple Developer 历史下载](https://developer.apple.com/download/all/?q=Xcode%203.2.3) 中的 Xcode 3.2.3 和 iOS SDK 4.0.2 含有独立的 `iPhoneSDK4_0.pkg`。本次使用其设备 SDK，`SDKSettings.plist` 标识为 `iphoneos4.0`，系统版本文件为 4.0.2 (8A400a)。归档命令沿用上面的 `build_pal` 和 `check_legacy`，把 `sysroot` 指向该 SDK 根目录，`headers` 指向独立的 libc++ 头文件目录。
+
+```sh
+build_pal --target ios-armv6 --min-os 4.0 --sysroot "$sysroot" --out "$work/ios40"
+check_legacy --archive-only --external "$work/ios40" --sysroot "$sysroot" \
+  --target armv6 --min-os 4.0 --libcxx "$headers"
+```
+
+Apple Clang 21 配合 Command Line Tools 10.13 的 libc++ 头文件通过归档检查。早期 ARM 头文件在严格 C++ 模式下隐藏一组 C99 数学声明，ARMv6 编译使用 GNU C++ 方言。缺少 `F_DUPFD_CLOEXEC` 的 iOS SDK 使用 `F_DUPFD` 后设置 `FD_CLOEXEC`。该平台的 PAL 不允许启动子进程。
+
+设备 SDK 的 `crt1.3.1.o`、`libSystem`、`libgcc_s.1`、`libstdc++.6`、Foundation 和 Security 含 ARMv6 切片。它没有 libc++。另用 [LLVM 4.0.1 的 libc++ 源码](https://releases.llvm.org/4.0.1/) 和 SDK 内的 libstdc++ ABI 构建 ARMv6 静态库，以 Apple ld64-305 手动链接一个调用托管导出的原生宿主，部署版本和链接 SDK 均为 4.0。这个额外的链接步骤需要兼容的 C++ 标准库，普通的 `--archive-only` 不会代为提供。
+
+touchHLE 0.3.0 能执行独立宿主调用的 ARMv6 方法。完整宿主在静态初始化时遇到未解析的 `__stack_chk_guard`。单独提供栈保护的测试宿主进入了托管导出包装，在运行时初始化时遇到未实现的 `pthread_main_np`。这两项都未进入托管方法体。设备 SDK 的 `libSystem` 提供这两个符号。没有验证真机执行。
+
 ## 线程存储
 
 [Clang 的 Darwin 目标](https://github.com/llvm/llvm-project/blob/main/clang/lib/Basic/Targets/OSTargets.h) 按系统、架构和设备类型分别决定是否支持原生线程局部变量。CMake 使用实际选定的 CPU、部署版本和 SDK 编译、链接一个 `thread_local` 探针。支持时沿用编译器提供的存储。缺少支持时，自带 GC 选择 pthread 接口，运行时与生成的标量 `[ThreadStatic]` 共用[每个映像一个 pthread 键的实现](../../runtime/core/dn2cpp_thread_local.h)。
@@ -147,10 +163,11 @@ python3 -B evaluation/Apple/check.py --tool "$tool" --pack "$modern" \
 
 ## 本轮记录
 
-首先使用固定的 .NET 11.0.1 源码、各目标自建的 portable CoreLib 和 `--minimal` 生成外部包。iOS 测试使用 iPhoneOS 9.3 SDK，C++11 头文件来自较新的 iPhoneOS SDK。macOS 使用 SDK 27.3，另外使用 SDK 10.13 交叉链接 i386。编译器为 Apple Clang 21。
+首先使用固定的 .NET 11.0.1 源码、各目标自建的 portable CoreLib 和 `--minimal` 生成外部包。除另行注明的 4.0 设备 SDK 外，iOS 测试使用 iPhoneOS 9.3 SDK，另指定兼容的 C++11 头文件。macOS 使用 SDK 27.3，另外使用 SDK 10.13 交叉链接 i386。编译器为 Apple Clang 21。
 
 | CPU 与最低系统 | 编译和归档 | 最终链接 | 实际执行 |
 | --- | --- | --- | --- |
+| ARMv6，iOS 4.0，SDK 4.0 | 123 个对象通过 | 独立原生宿主和完整导出宿主均已链接 | touchHLE 独立方法通过，完整初始化未通过 |
 | ARMv6，iOS 4.2 | 123 个对象通过，无未解析的原子辅助函数 | SDK 9.3 缺少 ARMv6 系统库，完整应用未链接 | 未运行 |
 | i386，macOS 10.9 | 124 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、八个 CLI 通过 | Mojave 10.14.6 模拟环境，两种 GC 均通过 |
 | x64，macOS 10.9 | 136 个对象通过 | SDK 10.13 和 ld64-305 链接宿主、三个 CLI 通过 | Mojave 10.14.6 模拟环境和 macOS 27.2 Rosetta，两种 GC 均通过 |
