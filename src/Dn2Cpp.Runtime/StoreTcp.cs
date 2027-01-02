@@ -143,19 +143,24 @@ internal static class StoreTcp
         if (Connections.TryGetValue(socket, out Connection? connection)) connection.Stop();
     }
 
-    internal static void Dispose(Socket socket)
-    {
-        Dispose(socket, true);
-        GC.SuppressFinalize(socket);
-    }
-
-    internal static void Close(Socket socket) => Dispose(socket);
-
-    internal static void Close(Socket socket, int timeout)
+    private static void CheckCloseTimeout(int timeout)
     {
         if (timeout < -1) throw new ArgumentOutOfRangeException(nameof(timeout));
         if (timeout > 0) throw new PlatformNotSupportedException("StreamSocket does not support timed close.");
-        Dispose(socket);
+    }
+
+    internal static void Close(Socket socket, int timeout)
+    {
+        CheckCloseTimeout(timeout);
+        socket.Dispose();
+    }
+
+    internal static void Close(NetworkStream stream, int timeout)
+    {
+        // NetworkStream.Dispose(bool) calls InternalShutdown before Socket.Close.
+        // Reject unsupported timeouts before either object changes state.
+        CheckCloseTimeout(timeout);
+        stream.Dispose();
     }
 
     internal static void InternalShutdown(Socket socket, SocketShutdown how)

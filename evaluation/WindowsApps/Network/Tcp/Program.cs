@@ -14,6 +14,20 @@ NativeLibrary.SetDllImportResolver(typeof(StoreTcp).Assembly,
 #endif
 
 int port = int.Parse(args[0]), refused = int.Parse(args[1]);
+foreach (int method in new[] { 0, 1, 2 })
+{
+    var tracked = new TrackedSocket();
+    Socket owner = tracked;
+    if (method == 0) owner.Dispose();
+    else if (method == 1) owner.Close();
+#if HOST_PROBE
+    else StoreTcp.Close(owner, 0);
+#else
+    else owner.Close(0);
+#endif
+    if (tracked.DisposeCount != 1) throw new Exception("Socket close skipped or repeated derived disposal.");
+}
+
 const int Size = 49153;
 byte[] input = new byte[Size + 2];
 for (int i = 0; i < Size; i++) input[i + 1] = (byte)(i * 31 + 7);
@@ -61,8 +75,17 @@ foreach (bool useAsync in new[] { false, true })
     if (stream.CanTimeout) throw new Exception("Reported unavailable socket timeout support.");
     try { client.Client.Close(1000); throw new Exception("Timed close not rejected."); }
     catch (PlatformNotSupportedException) { }
-    if (!client.Connected) throw new Exception("Rejected close terminated the connection.");
+    try { network.Close(1000); throw new Exception("Timed stream close not rejected."); }
+    catch (PlatformNotSupportedException) { }
+    try { network.Close(TimeSpan.FromSeconds(1)); throw new Exception("Timed stream close not rejected."); }
+    catch (PlatformNotSupportedException) { }
 #endif
+    try { network.Close(-2); throw new Exception("Accepted a negative timeout."); }
+    catch (ArgumentOutOfRangeException ex) when (ex.ParamName == "timeout") { }
+    try { network.Close(TimeSpan.FromMilliseconds((long)int.MaxValue + 1)); throw new Exception("Accepted an oversized timeout."); }
+    catch (ArgumentOutOfRangeException ex) when (ex.ParamName == "timeout") { }
+    if (!client.Connected || !network.CanRead || !network.CanWrite)
+        throw new Exception("Rejected close terminated the connection.");
     if (useAsync)
     {
         var pending = stream.ReadAsync(output.AsMemory(1, Size), token);
@@ -78,6 +101,9 @@ foreach (bool useAsync in new[] { false, true })
         read += n;
     }
     if (stream.ReadByte() != -1) throw new Exception("Missing EOF.");
+    if (useAsync) network.Close(TimeSpan.Zero);
+    else network.Close(-1);
+    if (network.CanRead || network.CanWrite) throw new Exception("Stream remained open.");
     client.Close();
     try { stream.ReadByte(); throw new Exception("Read after close."); }
     catch (ObjectDisposedException) { }
@@ -139,7 +165,7 @@ using (var client = new TcpClient())
 try { using var udp = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp); throw new Exception("Accepted UDP."); }
 catch (PlatformNotSupportedException) { }
 #endif
-Console.WriteLine("PASS TCP sync, duplex async, EOF, cancellation, close, refusal");
+Console.WriteLine("PASS TCP sync, duplex async, EOF, cancellation, close, refusal and derived disposal");
 return args.Length == 3 && args[2] == "--verify-exit" ? 73 : 0;
 
 #if HOST_PROBE
@@ -151,3 +177,15 @@ static Socket Owner()
     return socket;
 }
 #endif
+
+sealed class TrackedSocket : Socket
+{
+    internal TrackedSocket() : base(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { }
+    internal int DisposeCount;
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) ++DisposeCount;
+        base.Dispose(disposing);
+    }
+}

@@ -1,3 +1,5 @@
+using System.Reflection.Metadata;
+
 namespace Dn2Cpp;
 
 internal sealed partial class Compilation
@@ -11,9 +13,15 @@ internal sealed partial class Compilation
     {
         if (!UsesStoreTcp || !m.Module.IsTargetFramework || m.Module.AssemblyName != "System.Net.Sockets") return false;
         if (m.DeclaringClass.FullName == "System.Net.Sockets.NetworkStream")
-            return !m.IsStatic && m.Name == "get_CanTimeout";
+            // Keep the framework's TimeSpan conversion and range checks. It
+            // forwards to Close(int), before the stream marks itself disposed.
+            return !m.IsStatic && (m.Name == "get_CanTimeout" || m.Name == "Close"
+                && m.Signature.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]);
         if (m.DeclaringClass.FullName != "System.Net.Sockets.Socket") return false;
         if (m.IsStatic) return m.IsPublic && m.Name is "ConnectAsync" or "Select" or "CancelConnectAsync";
+        // Socket.Close() calls Dispose(), which dispatches virtual Dispose(bool)
+        // before suppressing finalization. Let derived sockets run their cleanup.
+        if (m.Name is "Dispose" or "Close" && m.Signature.ParameterTypes.IsEmpty) return false;
         // NetworkStream uses internal overloads for disposal, timeout settings
         // and asynchronous I/O. TcpClient itself calls the public methods.
         return m.IsPublic || m.Name is ".ctor" or "Dispose" or "InternalShutdown" or "ReceiveAsync"
