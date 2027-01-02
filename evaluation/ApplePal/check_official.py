@@ -105,13 +105,14 @@ def check(args, work, output):
     run("cmake", "-G", "Ninja", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release")
     run("cmake", "--build", build, "--target", "app", "--parallel", JOBS)
     report, bundle, _ = inspect_product(project, build, args.rid, NAME)
+    require(report["inputSha256"] == digest(dll), "Exported assembly differs from the CoreCLR test input")
     device = simulator(PLATFORMS[family], cpu, None, None) if family.endswith("simulator") else nullcontext()
     with device as udid:
         for mode in ((0, 1) if args.both_gcs else (None,)):
             check_native(bundle, udid, output, suite, expected, mode)
     if args.both_gcs:
         report["gcModes"] = [0, 1]
-    report.update(ran=True, inputSha256=digest(dll), revision=manifest["revision"], passed=len(expected),
+    report.update(ran=True, revision=manifest["revision"], passed=len(expected),
                   namesSha256=suite["namesSha256"], outsideTargetFrameworks=excluded,
                   runnerPackages=upstream.CONFIG["dependency_note"])
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")

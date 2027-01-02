@@ -52,6 +52,13 @@ def digest(path):
         return sha.hexdigest()
 
 
+def input_digest(manifest, name):
+    hashes = [item.get("Sha256") for item in manifest["assemblies"] if item["Name"] == name]
+    require(len(hashes) == 1 and isinstance(hashes[0], str) and re.fullmatch(r"[0-9a-fA-F]{64}", hashes[0]),
+            f"Missing, invalid or duplicate export digest for {name}")
+    return hashes[0].lower()
+
+
 def check_crypto_abi(project):
     # Linking checks symbol names only. In particular, a C declaration
     # for a throwing Swift function can link and then crash at runtime.
@@ -173,6 +180,7 @@ def inspect_product(project, build, rid, name, root=None):
     pack = info["runtimePack"]
     report = dict(rid=rid, machPlatform=platform, machHeader=header, bits=bits, sdk=actual, minimum=minimum,
                   compiled=True, linked=True, ran=False, ipa=False, imageSha256=digest(image),
+                  inputSha256=input_digest(info, name),
                   bcl=pack["origin"], coreLibSha256=pack["coreLibSha256"], palSha256=pack["palSha256"])
     if device:
         apple = info["apple"]
@@ -225,6 +233,7 @@ def check_probe(args, work):
         }
         run("dotnet", "msbuild", csproj, "-restore", "-m:1", "-nr:false",
             "-t:WindAOT", *[f"-p:{k}={v}" for k, v in settings.items() if v is not None])
+        assembly, = (work / "msbuild/bin").rglob(fixture.name + ".dll")
     else:
         if args.assembly:
             assembly = args.assembly.resolve(strict=True)
@@ -264,8 +273,7 @@ def check_probe(args, work):
         report["swiftCryptoImports"] = check_crypto_abi(project)
     else:
         report, bundle = inspect_bundle(project, build, args.rid, args.sysroot)
-    if not args.msbuild:
-        report["inputSha256"] = digest(assembly)
+    require(report["inputSha256"] == digest(assembly), "Exported assembly differs from the probe input")
     if args.min_os:
         require(version(report["minimum"]) == version(args.min_os), "Overridden minimum ignored")
     if args.sdk:

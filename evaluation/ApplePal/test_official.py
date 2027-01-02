@@ -10,6 +10,18 @@ if __package__:
 else:
     from check_official import check_xml
 
+from check_probe import input_digest
+
+
+class ExportInput(unittest.TestCase):
+    def test_one_digest_for_the_selected_entry_assembly(self):
+        entry = {"Name": "Probe", "Sha256": "AB" * 32}
+        other = {"Name": "Other", "Sha256": "12" * 32}
+        self.assertEqual(input_digest({"assemblies": [other, entry]}, "Probe"), "ab" * 32)
+        for records in ([other], [entry, entry], [{"Name": "Probe"}], [dict(entry, Sha256="a" * 63)]):
+            with self.subTest(records=records), self.assertRaisesRegex(RuntimeError, "export digest"):
+                input_digest({"assemblies": records}, "Probe")
+
 
 class CaseNames(unittest.TestCase):
     def setUp(self):

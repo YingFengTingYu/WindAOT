@@ -87,6 +87,17 @@ macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS�
 
 [ApplePal 应用](../evaluation/ApplePal/README.md#在应用内验证-mbed-tls)使用 `SocketsHttpHandler`、`HttpClient` 和 `SslStream`。macOS arm64 的 CLI 和 MSBuild 导出、iOS 27.2 arm64 模拟器安装应用都在两种 GC 下完成了显式 CA 签发、证书链、SNI、TLS 1.2 和 1.3 的 HTTPS 请求。macOS arm64 另在两种 GC 下通过默认系统 TLS 1.2、自签证书默认拒绝和显式信任。该检查限于本机 HTTP/1.1 回环，不覆盖外部 DNS、代理、HTTP/2、HTTP/3 和公网信任。
 
+### iPhone 真机
+
+2027-01-02 在 iPhone 16e、iOS 27.2 上运行了同一份 ApplePal.dll 的两个开发签名应用。Xcode 27.3，arm64，最低 iOS 15.0。分别核验导出清单中的输入摘要、Mach-O、Swift 导入和开发签名。两次构建依次使用同一个专用探针标识。安装和开发者信任就绪后，用 `devicectl` 启动应用并捕获输出，最后卸载探针并确认设备未保留该应用。
+
+| 真机应用 | 全停顿 GC | 增量 GC | HTTPS 请求 |
+| --- | --- | --- | --- |
+| 系统 TLS | 通过 | 通过 | TLS 1.2，系统信任拒绝新自签身份，显式根通过 |
+| 可选 Mbed TLS | 通过 | 通过 | TLS 1.2 和 1.3，离线显式 CA、双元素链和 SNI |
+
+四次均核对了目标 RID、GC、分项输出、`PASS Apple PAL` 和 `Main returned 0`。覆盖应用容器内文件与映射、IPv4 / IPv6 回环、线程同步、时区、反射、系统密码运算以及移动端不可用的 Unix 域套接字和文件监听。未测试其他真机、外部网络或后台运行。这里的运行结果属于签名构建，不能作为另行生成的未签名 IPA 的运行记录。
+
 ### 旧系统上的时间和线程
 
 根据所选 SDK、架构及最低系统版本进行编译探测。缺少可用的 `clock_gettime` 时，协议计时器使用 `mach_absolute_time`。证书有效期仍按墙钟计算。缺少原生线程局部存储的目标通过运行时的 pthread 槽隔离显式验证时间。macOS arm64 在正常路径及强制两项回退时都通过了嵌套、无效时间、跨线程隔离与计时递增检查。强制回退的完整程序也通过了上述 58 项链、策略和密钥检查及 108 项握手检查。

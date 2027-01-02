@@ -28,7 +28,7 @@ python3 -B evaluation/Apple/check_probe.py --tool "$WINDAOT" --external "$WATCH_
   --xcode --report artifacts/pal-results/watch-device.json
 ```
 
-每份报告包含输入、目标 CoreLib、原生归档和 Mach-O 的 SHA-256，可用来确认不同目标复用同一个程序集、各自选用匹配的底层实现。还可省略 `--assembly` 临时编译程序集，或改用 `--msbuild` 验证项目集成。详见[扩展平台结果](../Apple/EXPANDED.md#输入和执行)。
+每份报告包含输入、目标 CoreLib、原生归档和 Mach-O 的 SHA-256。CLI 和 MSBuild 都要求导出清单中只有一条对应的入口程序集记录，并将其摘要与本次实际编译或传入的 DLL 核对。需要逐字节相同的跨目标输入时，先编译一次并复用 `--assembly`。还可省略 `--assembly` 临时编译程序集，或改用 `--msbuild` 验证项目集成。详见[扩展平台结果](../Apple/EXPANDED.md#输入和执行)。
 
 ### 在应用内验证 Mbed TLS
 
@@ -44,6 +44,20 @@ python3 -B evaluation/Apple/check_probe.py --tool "$WINDAOT" --pack "$PACK" \
 ```
 
 手动导出时使用 `--tls-provider mbedtls`，启动应用时传入测试参数 `--mbedtls`。使用 `run_app.py` 时选 `--pal-mbedtls`。程序参数只选择断言，无法更改编译时的提供程序。
+
+### 签名设备验证
+
+`check_probe.py` 的设备检查只生成和验证无签名 IPA。要重现[iPhone 实测](../../docs/APPLE-BCL.md#iphone-真机)，请另用[已配置的开发签名](../../docs/APPLE.md)和未占用的探针标识导出应用，不把设备 ID、证书或描述文件写入报告。下面以 Mbed TLS 为例。切换到系统后端时使用新目录，移除导出时的 `--tls-provider mbedtls` 和启动参数 `--mbedtls`。
+
+```sh
+"$WINDAOT" artifacts/pal-input/ApplePal.dll --runtime-pack "$PACK" \
+  --platform ios --abi ios-arm64 --apple-output app --apple-entry console \
+  --application-id "$PROBE_ID" --apple-sign automatic --apple-team "$TEAM" \
+  --tls-provider mbedtls --xcode-project artifacts/iphone-pal
+cmake --build artifacts/iphone-pal/xcode --config Release --target app --parallel 2
+```
+
+部署前使用 `codesign --verify --strict --deep` 检查带描述文件的应用。分别设置进程环境 `DN2CPP_GC_STATS=1` 及 `DN2CPP_GC_INCREMENTAL=0`、`1`，核对实际 GC、[分项输出](../Apple/run_app.py)和应用返回值。设备的开发者信任设置与被测的 HTTPS 证书链相互独立，测试不安装根证书。
 
 ## 构建与执行
 
