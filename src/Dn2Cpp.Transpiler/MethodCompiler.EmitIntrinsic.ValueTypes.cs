@@ -1507,11 +1507,15 @@ internal sealed partial class MethodCompiler
     }
 
     /// <summary>Pops a DateOnly ctor's args (pushed left-to-right) and returns the C++
-    /// expression constructing the Dn2CppDateOnly. Only (year, month, day) is supported;
-    /// the Calendar overload is a carve-out (NotSupported).</summary>
+    /// expression constructing the Dn2CppDateOnly. The Calendar overload delegates to
+    /// the same managed Calendar.ToDateTime path as DateTime, matching CoreLib.</summary>
     private string EmitDateOnlyCtorExpr(MethodSignature<TypeDesc> sig)
     {
         var ps = sig.ParameterTypes;
+        if (ps.Length == 4 && ps.Take(3).All(t => t is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 })
+            && ps[3] is { Kind: TypeKind.Class, Class: { FullName: "System.Globalization.Calendar",
+                Module.AssemblyName: "System.Private.CoreLib" } })
+            return $"dn2cpp_dateonly_from_datetime({EmitDateTimeCtorExpr(sig)})";
         var args = new StackEntry[ps.Length];
         for (int i = ps.Length - 1; i >= 0; i--) args[i] = Pop();
         string I(int i) => $"(int32_t)({args[i].Expr})";
