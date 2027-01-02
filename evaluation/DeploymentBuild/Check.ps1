@@ -67,6 +67,13 @@ Test-Arguments windowsChain @($output, "-p:WindAOTRuntimePack=$path", '-p:WindAO
     '-p:WindAOTChainProvider=System', '-p:WindAOTTlsProvider=mbedtls') @(
     '-o', $path, '--platform', 'windows', '--tls-provider', 'mbedtls', '--chain-provider', 'System',
     '--target', 'x64', '--windows-model', 'uwp', '--runtime-pack', $path)
+Test-Arguments windowsInternet @($output, "-p:WindAOTRuntimePack=$path", '-p:WindAOTPlatform=windows',
+    '-p:WindAOTWindowsModel=phone80', '-p:WindAOTWindowsInternetClient=True') @(
+    '-o', $path, '--platform', 'windows', '--windows-model', 'phone80', '--windows-internet-client', '--runtime-pack', $path)
+Test-Arguments windowsOffline @($output, "-p:WindAOTRuntimePack=$path", '-p:WindAOTPlatform=windows',
+    '-p:WindAOTWindowsModel=store', '-p:WindAOTWindowsInternetClient=false') @(
+    '-o', $path, '--platform', 'windows', '--windows-model', 'store', '--runtime-pack', $path)
+Test-Arguments badInternet @($output, '-p:WindAOTWindowsInternetClient=1') -Diagnostic 'WindAOTWindowsInternetClient to true or false'
 Test-Arguments appleHttp @($output, '-p:WindAOTPlatform=macos', '-p:WindAOTPortableHttp=True') @(
     '-o', $path, '--platform', 'macos', '--portable-http')
 Test-Arguments androidTls @($gradle, '-p:WindAOTTlsProvider=disabled', '-p:WindAOTPortableHttp=true') @(

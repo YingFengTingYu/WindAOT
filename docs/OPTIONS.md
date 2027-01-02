@@ -59,7 +59,7 @@ dotnet msbuild evaluation/Portability/Portability.csproj -restore -t:WindAOT `
 | `--windows-family`、`--winmd` | `WindAOTWindowsFamily`、`WindAOTWinMD` | UWP 设备系列和打包应用的 WinRT 元数据 |
 | `--windows-package`、`--windows-publisher` | `WindAOTWindowsPackage`、`WindAOTWindowsPublisher` | 包名和发布者 |
 | `--windows-version`、`--windows-product-id` | `WindAOTWindowsVersion`、`WindAOTWindowsProductId` | 四段包版本和手机产品 GUID |
-| `--windows-internet-client` | 仅 CLI | 在生成的 UWP、Store 或 Phone 8.1 AppX 中声明 `internetClient`，在 Phone 8.0 XAP 中声明 `ID_CAP_NETWORKING`。已有 UWP 项目自行配置清单 |
+| `--windows-internet-client` | `WindAOTWindowsInternetClient=true` | 在生成的 UWP、Store 或 Phone 8.1 AppX 中声明 `internetClient`，在 Phone 8.0 XAP 中声明 `ID_CAP_NETWORKING`。默认不添加。已有 UWP 项目自行配置清单 |
 | `--windows-library`、`--custom-native-main` | 仅 CLI | x64 桌面类库导出，或选择 `executable`、`shared` 自定义原生入口。两种模式互斥 |
 | `--uwp-configuration`、`--uwp-msbuild` | 仅 CLI | 指定 UWP 原项目的配置和 MSBuild 路径 |
 | `--uwp-manifest`、`--uwp-assets`、`--uwp-resources` | 仅 CLI | 指定 UWP 清单、资源目录或资源文件列表，可用 `@属性名` 引用项目求值结果 |
