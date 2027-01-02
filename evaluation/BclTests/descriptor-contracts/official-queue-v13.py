@@ -41,6 +41,7 @@ def item(row):
  catalog=json.loads(catalog_path.read_text())
  if catalog.get('state')!='evaluated':print('DEFERRED descriptor evaluation',project,flush=True);return
  old_path=previous/key/'report.json'
+ if '--retest-only' in sys.argv and not old_path.exists():return
  if old_path.exists():
   baseline=json.loads(old_path.read_text())
   # The first pass remains evidence; only rerun genuine missing descriptor
@@ -161,7 +162,7 @@ def item(row):
  if not configured:restore_pal()
  if not configured and phase('configure',cfg+['-DDN2CPP_RUNTIME_EXPORT='],timeout=300)!=0:
   save('configure_failed');return
- if phase('native-build',['cmake','--build',w/'build','-j','4'],timeout=1800)!=0:save('native_build_failed');return
+ if phase('native-build',['cmake','--build',w/'build','-j','2'],timeout=1800)!=0:save('native_build_failed');return
  exe=w/'build/bin'/name
  d['elf_sha256']=hashlib.sha256(exe.read_bytes()).hexdigest() if exe.exists() else None
  phase('elf',['readelf','-h',exe],timeout=30)
