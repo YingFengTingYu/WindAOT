@@ -81,3 +81,16 @@ Mac Catalyst arm64 运行 56 项通过。iOS 27.2 arm64 模拟器进程运行同
 [原生对照程序](../evaluation/ApplePal/portable_crypto.c) 对随托管 TLS 构建的 Mbed TLS 运行 SHA-256、PKCS5、AES、GCM、CCM、KW 和 ChaChaPoly 自测，另用和 ApplePal 相同的 HMAC-SHA256、PBKDF2、HKDF、AES-GCM 向量检查输出、错误标签和失败后的清零。macOS arm64 的两种计时配置、应用实际使用的静态归档，以及 macOS 10.9 x86_64 目标在 Rosetta 上均通过。上文旧系统表中另外八种组合完成了编译、链接和 Mach-O 版本检查，未执行。
 
 这些结果支持今后按算法选择基于字节输入的适配器。对接前仍须验证状态克隆、短缓冲区、错误及清零语义，并保持 Swift 与 C 的调用约定独立。当前 Apple BCL 仍通过系统接口做上述运算，Mbed TLS 自测通过不会打开托管 CCM。Linux 的 `--crypto-backend portable` 使用另一组本机接口，不能直接替代 Apple 的钥匙串、SecKey 或证书对象。该选项仍限 Linux。
+
+## 内存映射
+
+原来的文件映射子集无法转译 `MemoryMappedFile.OpenExisting`。现在六个 Apple 平台通过目标框架 IL 和 System.Native 实现文件映射、匿名映射、流与访问器。Unix BCL 在校验参数后对合法的命名映射请求抛出 `PlatformNotSupportedException`。旧包须包含 I/O PAL。
+
+| 环境 | 结果 |
+| --- | --- |
+| macOS arm64 | [MappedOpenExisting](../evaluation/MappedOpenExisting/Program.cs) 的 12 组参数及异常、文件视图生命周期，以及 MappedFilePortable、MemoryMappedFileModes、MemoryMappedFileOverloads 的输出逐行匹配 CoreCLR |
+| macOS x64 | 关闭 ILDiet 的 MappedOpenExisting 在 Rosetta 下与 CoreCLR 一致 |
+| macOS arm64、iOS 27.2 arm64 模拟器安装应用 | 两种 GC 均通过 [ApplePal](../evaluation/ApplePal/Mappings.cs) 的非对齐跨页视图、写回、写时复制、匿名映射共享、只读流、释放映射后继续读取及 `leaveOpen` |
+| macOS 10.9 目标，SDK 10.13 | 用精简 I/O PAL 交叉链接 i386 和 x86_64 的 MappedOpenExisting，检查部署版本、SDK 和架构。x86_64 在当前 macOS 的 Rosetta 下通过两种 GC，未在 10.9 上执行 |
+
+范围限本进程可写临时目录。未测试跨应用共享、超大文件或可执行映射。

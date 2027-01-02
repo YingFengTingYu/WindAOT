@@ -255,6 +255,7 @@ internal static partial class Program
             ConsoleCapabilities();
             Runtime();
             Files();
+            Mappings();
             Cultures();
             Primitives();
             Transport(args.Contains("--mbedtls"));

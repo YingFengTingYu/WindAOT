@@ -223,6 +223,10 @@ foreach (string rid in new[] { "osx-arm64", "osx-x64", "ios-arm64", "iossimulato
     "watchossimulator-arm64" })
     profiles.Add(RuntimePack.ExternalProfile(rid));
 
+foreach (var profile in profiles)
+    Require(CoreIntrinsicTypeMaps.UsePortableMemoryMaps(profile.RidOS) == (profile.System == TargetSystem.Android),
+        "Wrong memory mapping implementation for " + profile.RidOS);
+
 const string Manifest = "windaot-runtime.json";
 var win = Desktop("windows", "x64");
 var arm = Android("arm64-v8a");

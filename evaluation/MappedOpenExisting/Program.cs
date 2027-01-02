@@ -2,7 +2,7 @@ using System.IO.MemoryMappedFiles;
 
 static class Program
 {
-    // The Windows-only annotation is exactly the behavior under test on Linux.
+    // The Windows-only annotation is exactly the behavior under test on Unix.
 #pragma warning disable CA1416
     static void Reject(int overload, string? name, MemoryMappedFileRights rights,
         HandleInheritability inherit, string expected)
@@ -25,13 +25,17 @@ static class Program
             if (ex is PlatformNotSupportedException) Console.WriteLine(ex.Message);
             return;
         }
-        throw new Exception("A named map opened on Linux.");
+        throw new Exception("A named map opened on Unix.");
     }
 #pragma warning restore CA1416
 
     static void Main()
     {
-        if (!OperatingSystem.IsLinux()) return;
+#pragma warning disable CA1418 // WindAOT also supplies the visionOS platform identifier.
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() && !OperatingSystem.IsIOS() &&
+            !OperatingSystem.IsMacCatalyst() && !OperatingSystem.IsTvOS() && !OperatingSystem.IsWatchOS() &&
+            !OperatingSystem.IsOSPlatform("visionos")) return;
+#pragma warning restore CA1418
         const string unsupported = "PlatformNotSupportedException";
         const string invalidRights = "ArgumentOutOfRangeException:desiredAccessRights";
         const string invalidInherit = "ArgumentOutOfRangeException:inheritability";
@@ -49,7 +53,7 @@ static class Program
         Reject(3, map, 0, 0, unsupported);
         Reject(3, " ", MemoryMappedFileRights.FullControl, HandleInheritability.Inheritable, unsupported);
 
-        // The portable file-backed path on the same platform must still map and write.
+        // The file-backed path on the same platform must still map and write.
         string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite,
             FileShare.ReadWrite, 4096, FileOptions.DeleteOnClose);

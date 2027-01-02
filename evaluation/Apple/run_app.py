@@ -21,7 +21,8 @@ PROBE = ("PASS ABI and P/Invoke", "PASS exceptions, generics and reflection",
          "PASS threads, thread statics and GC", "PASS bundle resource and file I/O",
          "PASS TCP loopback", "PASS WindAOT Apple probe")
 PAL = ("PASS Unicode normalization", "PASS priority processors=", "PASS threads GC reflection exceptions",
-       "PASS files timestamps", "PASS German Swedish Chinese Japanese dates collation timezone",
+       "PASS files timestamps", "PASS memory maps shared private anonymous lifetime",
+       "PASS German Swedish Chinese Japanese dates collation timezone",
        "PASS SHA-256 HMAC PBKDF2 HKDF", "PASS AES-GCM", "PASS ChaCha20-Poly1305", "PASS AES key wrap",
        "PASS DNS RSA X509 trust SslStream HttpClient Tls12", "PASS Apple PAL")
 PAL_MBEDTLS = (*PAL[:-1], "PASS DNS RSA X509 trust SslStream HttpClient Tls13", PAL[-1])
