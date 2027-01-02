@@ -142,6 +142,10 @@ internal sealed partial class CppEmitter
         if (pinv.EntryPoint == "SetThreadErrorMode" && ret == "int32_t" && ps is ["uint32_t", "void*"] ||
             pinv.EntryPoint == "K32EnumProcesses" && ret == "int32_t" && ps is ["void*", "int32_t", "void*"] ||
             pinv.EntryPoint == "K32GetProcessMemoryInfo" && ret == "int32_t" && ps is ["intptr_t", "void*", "uint32_t"] ||
+            pinv.EntryPoint == "K32EnumProcessModulesEx" && ret == "int32_t" &&
+                ps is ["intptr_t", "void*", "int32_t", "void*", "int32_t"] ||
+            (pinv.EntryPoint is "K32GetModuleBaseNameW" or "K32GetModuleFileNameExW" or "K32GetModuleInformation") &&
+                ret == "int32_t" && ps is ["intptr_t", "intptr_t", "void*", "int32_t"] ||
             pinv.EntryPoint == "QueryUnbiasedInterruptTime" && ret == "int32_t" && ps is ["void*"] ||
             pinv.EntryPoint == "FindFirstFileExW" && ret == "intptr_t" &&
             ps is ["void*", "uint32_t", "void*", "uint32_t", "intptr_t", "int32_t"])
@@ -164,6 +168,8 @@ internal sealed partial class CppEmitter
                 ps is ["intptr_t", "void*", "int32_t", "intptr_t", "void*"],
             "ConnectNamedPipe" => ret == "int32_t" && ps is ["intptr_t", "void*"],
             "OpenProcess" => ret == "intptr_t" && ps is ["int32_t", "int32_t", "int32_t"],
+            "GetProcessWorkingSetSizeEx" => ret == "int32_t" && ps is ["intptr_t", "void*", "void*", "void*"],
+            "SetProcessWorkingSetSizeEx" => ret == "int32_t" && ps is ["intptr_t", "intptr_t", "intptr_t", "int32_t"],
             "QueryFullProcessImageNameW" => ret == "int32_t" && ps is ["intptr_t", "uint32_t", "void*", "void*"],
             "InitializeProcThreadAttributeList" => ret == "int32_t" && ps is ["void*", "int32_t", "int32_t", "void*"],
             "UpdateProcThreadAttribute" => ret == "int32_t" &&

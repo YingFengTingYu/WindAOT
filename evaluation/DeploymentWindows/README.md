@@ -99,6 +99,14 @@ rarely calls. The fixture checks both direct and delay imports, and verifies the
 Windows 8 floor for
 [BCryptKeyDerivation](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptkeyderivation).
 
+The `limits` fixtures compare the actual exports for
+[GetProcessWorkingSetSizeEx](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-getprocessworkingsetsizeex)
+and [SetProcessWorkingSetSizeEx](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-setprocessworkingsetsizeex).
+Both are present in Kernel32 on XP Professional x64 SP2 and absent on XP
+SP3 x86. The desktop runtime probes the extended operations on XP and
+uses the basic operations for ordinary limits. The `legacy` fixture checks
+that the Kernel32 aliases of the four Psapi module queries require Windows 7.
+
 Unknown imports, ordinal-only imports and unresolved version qualifications produce
 warnings. For example, Microsoft documents
 [RtlCaptureStackBackTrace](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlcapturestackbacktrace)

@@ -120,7 +120,12 @@ foreach(machine x64 x86)
     endif()
     import_fixture(unwind kernel32.dll RtlLookupFunctionEntry RtlPcToFileHeader RtlUnwindEx RtlVirtualUnwind)
     import_fixture(memory crypt32.dll CryptProtectMemory CryptUnprotectMemory)
+    import_fixture(limits kernel32.dll GetProcessWorkingSetSizeEx SetProcessWorkingSetSizeEx)
 endforeach()
+expect(limits-x64.dll x64 5.2 pass "direct 2, delay 0, unverified 0")
+expect(limits-x86.dll x86 5.1 fail "GetProcessWorkingSetSizeEx requires Windows 5.2"
+    "SetProcessWorkingSetSizeEx requires Windows 5.2")
+expect(limits-x86.dll x86 6.0 pass "direct 2, delay 0, unverified 0")
 expect(memory-x64.dll x64 5.2 pass "direct 2, delay 0, unverified 0")
 expect(memory-x86.dll x86 5.1 fail "CryptProtectMemory requires Windows 5.2" "CryptUnprotectMemory requires Windows 5.2")
 expect(memory-x86.dll x86 6.0 pass "direct 2, delay 0, unverified 0")
@@ -153,8 +158,12 @@ expect(legacy.exe x64 5.2 fail "direct kernel32.dll!CreateMutexExW requires Wind
     "direct kernel32.dll!CreateThreadpoolWork requires Windows 6.0")
 expect(legacy.exe x64 6.0 fail "direct kernel32.dll!ResolveLocaleName requires Windows 6.1"
     "direct kernel32.dll!K32GetProcessMemoryInfo requires Windows 6.1"
+    "direct kernel32.dll!K32EnumProcessModulesEx requires Windows 6.1"
+    "direct kernel32.dll!K32GetModuleBaseNameW requires Windows 6.1"
+    "direct kernel32.dll!K32GetModuleFileNameExW requires Windows 6.1"
+    "direct kernel32.dll!K32GetModuleInformation requires Windows 6.1"
     "direct ole32.dll!CoGetApartmentType requires Windows 6.1")
-expect(legacy.exe x64 6.1 pass "direct 13, delay 0, unverified 0")
+expect(legacy.exe x64 6.1 pass "direct 17, delay 0, unverified 0")
 
 link_probe(xp XP_IMPORTS /NODEFAULTLIB /ENTRY:main /OSVERSION:5.2
     kernel32.lib ole32.lib advapi32.lib ws2_32.lib)

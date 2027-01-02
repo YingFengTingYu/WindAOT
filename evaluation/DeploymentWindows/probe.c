@@ -41,6 +41,10 @@ int main(void)
     target = (FARPROC)CreateThreadpoolWork;
     target = (FARPROC)GetLogicalProcessorInformation;
     target = (FARPROC)K32GetProcessMemoryInfo;
+    target = (FARPROC)K32EnumProcessModulesEx;
+    target = (FARPROC)K32GetModuleBaseNameW;
+    target = (FARPROC)K32GetModuleFileNameExW;
+    target = (FARPROC)K32GetModuleInformation;
 #elif defined(XP_IMPORTS)
     FARPROC volatile target = (FARPROC)GetAddrInfoW;
     target = (FARPROC)FreeAddrInfoW;

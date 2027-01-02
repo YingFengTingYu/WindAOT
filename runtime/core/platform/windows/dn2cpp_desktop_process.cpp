@@ -12,6 +12,7 @@ extern "C" intptr_t WINAPI dn2cpp_win_LoadLibraryExW(void* filename, intptr_t fi
 #endif
 
 #if !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0601
+#include <psapi.h>
 namespace
 {
 HMODULE psapi_module()
@@ -47,6 +48,67 @@ extern "C" int32_t WINAPI dn2cpp_win_K32GetProcessMemoryInfo(intptr_t process, v
     return FALSE;
 }
 
+extern "C" int32_t WINAPI dn2cpp_win_K32EnumProcessModulesEx(intptr_t process, void* modules,
+    int32_t bytes, void* needed, int32_t filter)
+{
+    using Extended = BOOL (WINAPI*)(HANDLE, HMODULE*, DWORD, DWORD*, DWORD);
+    using Basic = BOOL (WINAPI*)(HANDLE, HMODULE*, DWORD, DWORD*);
+    DN2CPP_LOCAL_STATIC(auto, extended, psapi<Extended>("EnumProcessModulesEx"));
+    auto handle = reinterpret_cast<HANDLE>(process);
+    auto result = static_cast<HMODULE*>(modules);
+    auto size = static_cast<DWORD*>(needed);
+    if (extended) return extended(handle, result, bytes, size, filter);
+
+    // Process.Modules requests LIST_MODULES_ALL. The original PSAPI operation
+    // has only one view. Do not return a partial list for a mixed WOW64 target.
+    if (filter != 0 && filter != 3) { ::SetLastError(ERROR_NOT_SUPPORTED); return FALSE; }
+#ifdef _WIN64
+    if (filter == 3)
+    {
+        BOOL wow64;
+        if (!::IsWow64Process(handle, &wow64)) return FALSE;
+        if (wow64) { ::SetLastError(ERROR_NOT_SUPPORTED); return FALSE; }
+    }
+#endif
+    DN2CPP_LOCAL_STATIC(auto, basic, psapi<Basic>("EnumProcessModules"));
+    if (basic) return basic(handle, result, bytes, size);
+    ::SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+extern "C" int32_t WINAPI dn2cpp_win_K32GetModuleBaseNameW(intptr_t process, intptr_t module,
+    void* buffer, int32_t length)
+{
+    using Query = DWORD (WINAPI*)(HANDLE, HMODULE, LPWSTR, DWORD);
+    DN2CPP_LOCAL_STATIC(auto, query, psapi<Query>("GetModuleBaseNameW"));
+    if (query) return query(reinterpret_cast<HANDLE>(process), reinterpret_cast<HMODULE>(module),
+        static_cast<LPWSTR>(buffer), length);
+    ::SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return 0;
+}
+
+extern "C" int32_t WINAPI dn2cpp_win_K32GetModuleFileNameExW(intptr_t process, intptr_t module,
+    void* buffer, int32_t length)
+{
+    using Query = DWORD (WINAPI*)(HANDLE, HMODULE, LPWSTR, DWORD);
+    DN2CPP_LOCAL_STATIC(auto, query, psapi<Query>("GetModuleFileNameExW"));
+    if (query) return query(reinterpret_cast<HANDLE>(process), reinterpret_cast<HMODULE>(module),
+        static_cast<LPWSTR>(buffer), length);
+    ::SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return 0;
+}
+
+extern "C" int32_t WINAPI dn2cpp_win_K32GetModuleInformation(intptr_t process, intptr_t module,
+    void* info, int32_t length)
+{
+    using Query = BOOL (WINAPI*)(HANDLE, HMODULE, LPMODULEINFO, DWORD);
+    DN2CPP_LOCAL_STATIC(auto, query, psapi<Query>("GetModuleInformation"));
+    if (query) return query(reinterpret_cast<HANDLE>(process), reinterpret_cast<HMODULE>(module),
+        static_cast<LPMODULEINFO>(info), length);
+    ::SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
 extern "C" int32_t WINAPI dn2cpp_win_QueryUnbiasedInterruptTime(void* time)
 {
     using Query = BOOL (WINAPI*)(void*);
@@ -60,6 +122,35 @@ extern "C" int32_t WINAPI dn2cpp_win_QueryUnbiasedInterruptTime(void* time)
 #endif
 
 #ifdef DN2CPP_WIN32_XP
+// XP Professional x64 SP2 already has the extended calls. XP SP3 x86
+// supports the basic limits but has no extended hard-limit flags.
+extern "C" int32_t WINAPI dn2cpp_win_GetProcessWorkingSetSizeEx(intptr_t process, void* low,
+    void* high, void* flags)
+{
+    using Query = BOOL (WINAPI*)(HANDLE, PSIZE_T, PSIZE_T, PDWORD);
+    DN2CPP_LOCAL_STATIC(auto, query, dn2cpp_xp::kernel<Query>("GetProcessWorkingSetSizeEx"));
+    auto handle = reinterpret_cast<HANDLE>(process);
+    auto minimum = static_cast<PSIZE_T>(low);
+    auto maximum = static_cast<PSIZE_T>(high);
+    auto options = static_cast<PDWORD>(flags);
+    if (query) return query(handle, minimum, maximum, options);
+    if (!options) { ::SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
+    if (!::GetProcessWorkingSetSize(handle, minimum, maximum)) return FALSE;
+    *options = 0;
+    return TRUE;
+}
+
+extern "C" int32_t WINAPI dn2cpp_win_SetProcessWorkingSetSizeEx(intptr_t process, intptr_t low,
+    intptr_t high, int32_t flags)
+{
+    using Set = BOOL (WINAPI*)(HANDLE, SIZE_T, SIZE_T, DWORD);
+    DN2CPP_LOCAL_STATIC(auto, set, dn2cpp_xp::kernel<Set>("SetProcessWorkingSetSizeEx"));
+    auto handle = reinterpret_cast<HANDLE>(process);
+    if (set) return set(handle, low, high, flags);
+    if (flags) { ::SetLastError(ERROR_NOT_SUPPORTED); return FALSE; }
+    return ::SetProcessWorkingSetSize(handle, low, high);
+}
+
 extern "C" intptr_t WINAPI dn2cpp_win_OpenProcess(int32_t access, int32_t inherit, int32_t id)
 {
     DN2CPP_LOCAL_STATIC(auto, fullName, dn2cpp_xp::kernel<FARPROC>("QueryFullProcessImageNameW"));

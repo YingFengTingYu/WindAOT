@@ -237,6 +237,8 @@ kernel32.dll	GetProcessId	5.1	https://learn.microsoft.com/en-us/windows/win32/ap
 kernel32.dll	GetProcessIdOfThread	6.0	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocessidofthread
 kernel32.dll	GetProcessInformation	6.2	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocessinformation
 kernel32.dll	GetProcessTimes	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes
+kernel32.dll	GetProcessWorkingSetSize	5.1	https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-getprocessworkingsetsize
+kernel32.dll	GetProcessWorkingSetSizeEx	5.2	https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-getprocessworkingsetsizeex
 kernel32.dll	GetStartupInfoW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getstartupinfow
 kernel32.dll	GetStdHandle	5.1	https://learn.microsoft.com/en-us/windows/console/getstdhandle
 kernel32.dll	GetStringTypeW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-getstringtypew
@@ -288,7 +290,11 @@ kernel32.dll	IsProcessorFeaturePresent	5.1	https://learn.microsoft.com/en-us/win
 kernel32.dll	IsValidCodePage	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-isvalidcodepage
 kernel32.dll	IsValidLocale	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-isvalidlocale
 kernel32.dll	IsWow64Process	5.1	https://learn.microsoft.com/en-us/windows/win32/api/wow64apiset/nf-wow64apiset-iswow64process
+kernel32.dll	K32EnumProcessModulesEx	6.1	https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-enumprocessmodulesex
 kernel32.dll	K32EnumProcesses	6.1	https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-enumprocesses
+kernel32.dll	K32GetModuleBaseNameW	6.1	https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmodulebasenamew
+kernel32.dll	K32GetModuleFileNameExW	6.1	https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmodulefilenameexw
+kernel32.dll	K32GetModuleInformation	6.1	https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmoduleinformation
 kernel32.dll	K32GetProcessMemoryInfo	6.1	https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo
 kernel32.dll	LCIDToLocaleName	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-lcidtolocalename
 kernel32.dll	LCMapStringEx	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-lcmapstringex
@@ -347,6 +353,8 @@ kernel32.dll	SetHandleInformation	5.1	https://learn.microsoft.com/en-us/windows/
 kernel32.dll	SetInformationJobObject	5.1	https://learn.microsoft.com/en-us/windows/win32/api/jobapi2/nf-jobapi2-setinformationjobobject
 kernel32.dll	SetLastError	5.1	https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-setlasterror
 kernel32.dll	SetProcessInformation	6.2	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocessinformation
+kernel32.dll	SetProcessWorkingSetSize	5.1	https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-setprocessworkingsetsize
+kernel32.dll	SetProcessWorkingSetSizeEx	5.2	https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-setprocessworkingsetsizeex
 kernel32.dll	SetStdHandle	5.1	https://learn.microsoft.com/en-us/windows/console/setstdhandle
 kernel32.dll	SetThreadAffinityMask	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadaffinitymask
 kernel32.dll	SetThreadDescription	10.0	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreaddescription

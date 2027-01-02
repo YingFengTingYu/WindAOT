@@ -64,6 +64,17 @@ on Vista and later. On XP the adapter supports normalized DOS paths on
 local fixed or RAM drives. It checks the volume and file index when
 reopening the long path. Other formats and unidentifiable volumes fail
 explicitly.
+
+`LegacyProcesses` compares the main module against the executable on disk,
+checks the module list for the executable and Kernel32, and reads back the
+working set limits after reapplying the current maximum. Vista and earlier
+use Psapi for module information. Where
+[EnumProcessModulesEx](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-enumprocessmodulesex)
+is unavailable, the adapter uses the original enumeration for the default
+view and for same-bitness queries. An unsupported filter or an all-modules
+query from x64 into WOW64 fails explicitly in that fallback. The basic
+working set setter on XP x86 has no equivalent for extended limit flags.
+
 `LegacyProtectedMemory` appends, edits, copies and clears a `SecureString`
 with public sample text across multiple protection blocks. It compares the
 unmarshalled result with the expected text and checks the original copy.

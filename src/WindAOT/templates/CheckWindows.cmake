@@ -197,7 +197,7 @@ minimum(kernel32.dll 5.1 AssignProcessToJobObject BindIoCompletionCallback Cance
     GetHandleInformation GetLastError GetLocaleInfoW GetLogicalDrives GetLogicalProcessorInformation
     GetLongPathNameW GetModuleFileNameA GetModuleFileNameW GetModuleHandleA GetModuleHandleExW
     GetModuleHandleW GetNativeSystemInfo GetNumaHighestNodeNumber GetOEMCP GetOverlappedResult
-    GetProcAddress GetProcessAffinityMask GetProcessHeap GetProcessId GetProcessTimes
+    GetProcAddress GetProcessAffinityMask GetProcessHeap GetProcessId GetProcessTimes GetProcessWorkingSetSize
     GetStartupInfoW GetStdHandle GetStringTypeW GetSystemDirectoryW GetSystemInfo
     GetSystemTimeAsFileTime GetThreadContext GetThreadIOPendingFlag GetThreadPriority
     GetThreadTimes GetTickCount GetTimeZoneInformation GetUserDefaultLCID GetUserDefaultUILanguage
@@ -212,13 +212,15 @@ minimum(kernel32.dll 5.1 AssignProcessToJobObject BindIoCompletionCallback Cance
     ReadConsoleW ReadDirectoryChangesW ReadFile RegisterWaitForSingleObject ReleaseMutex
     ReleaseSemaphore RemoveDirectoryW ResetEvent ResumeThread RtlCaptureContext RtlUnwind
     SetCurrentDirectoryW SetEnvironmentVariableW SetEvent SetFilePointer SetFilePointerEx
-    SetHandleInformation SetInformationJobObject SetLastError SetStdHandle SetThreadAffinityMask
+    SetHandleInformation SetInformationJobObject SetLastError SetProcessWorkingSetSize SetStdHandle SetThreadAffinityMask
     SetThreadPriority SetUnhandledExceptionFilter SignalObjectAndWait Sleep SuspendThread
     SwitchToThread TerminateProcess TlsAlloc TlsFree TlsGetValue TlsSetValue
     TryEnterCriticalSection UnhandledExceptionFilter UnmapViewOfFile UnregisterWait
     UnregisterWaitEx VerSetConditionMask VerifyVersionInfoW VirtualAlloc VirtualFree
     VirtualProtect VirtualQuery WaitForMultipleObjects WaitForSingleObject WaitForSingleObjectEx
     WaitNamedPipeW WideCharToMultiByte WriteConsoleW WriteFile lstrcmpiW)
+# Both extended calls are exported on XP Professional x64 SP2, absent on XP SP3 x86.
+minimum(kernel32.dll 5.2 GetProcessWorkingSetSizeEx SetProcessWorkingSetSizeEx)
 minimum(kernel32.dll 6.0 AcquireSRWLockExclusive CancelIoEx CancelSynchronousIo CancelThreadpoolIo
     CloseThreadpool CloseThreadpoolIo CloseThreadpoolTimer CloseThreadpoolWait CloseThreadpoolWork
     CompareStringEx CreateEventExW CreateMutexExW CreateSemaphoreExW CreateThreadpool
@@ -237,7 +239,8 @@ minimum(kernel32.dll 6.0 AcquireSRWLockExclusive CancelIoEx CancelSynchronousIo 
     WaitForThreadpoolTimerCallbacks WaitForThreadpoolWaitCallbacks WaitForThreadpoolWorkCallbacks
     WakeAllConditionVariable WakeConditionVariable)
 minimum(kernel32.dll 6.1 GetCurrentProcessorNumberEx GetEnabledXStateFeatures
-    GetLogicalProcessorInformationEx K32EnumProcesses K32GetProcessMemoryInfo QueryUnbiasedInterruptTime ResolveLocaleName
+    GetLogicalProcessorInformationEx K32EnumProcessModulesEx K32EnumProcesses K32GetModuleBaseNameW
+    K32GetModuleFileNameExW K32GetModuleInformation K32GetProcessMemoryInfo QueryUnbiasedInterruptTime ResolveLocaleName
     SetThreadErrorMode TryAcquireSRWLockExclusive TryAcquireSRWLockShared)
 minimum(kernel32.dll 6.2 AddDllDirectory CreateFile2 GetCurrentThreadStackLimits
     GetOverlappedResultEx GetProcessInformation GetSystemTimePreciseAsFileTime RemoveDllDirectory
