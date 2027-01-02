@@ -1,0 +1,9 @@
+ImportedContract:True:True:True
+PlainInterface:False:False:False
+PlainClass:False:False:False
+String:False:False:False
+Int32:False:False:False
+ImportedContract[]:False:False:False
+PlainClass[]:False:False:False
+List`1:False:False:False
+List`1:False:False:False

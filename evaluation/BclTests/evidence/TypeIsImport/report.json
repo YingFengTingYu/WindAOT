@@ -1,0 +1,8 @@
+{
+  "main_commit": "8553cf9327ffe225faf2863530fae4f76e9693b0",
+  "target": "linux-x64",
+  "exact_stdout": true,
+  "native_exit": 0,
+  "types": 9,
+  "observations": 27
+}
