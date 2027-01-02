@@ -75,7 +75,13 @@ macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS�
 
 ## 定向官方用例
 
-[固定清单及复跑方法](../evaluation/ApplePal/README.md#官方用例对照)包含 18 个上游测试类、56 个展开后的用例。2027-01-02 的 macOS arm64 CoreCLR 及 WindAOT Release 均为 56 项通过、零错误、零失败、零跳过，两份 xUnit XML 的用例名称和结果逐项一致。覆盖集合、DNS 主机名、套接字句柄及关闭、HTTP 消息调用、认证异常、密码操作清零和元数据、HMAC 属性、时钟、日历、进程退出状态结构、文件事件参数及线程。仅验证命中的 API。例如退出状态结构的测试不启动进程，文件事件参数测试不监听文件。
+[固定清单及复跑方法](../evaluation/ApplePal/README.md#官方用例对照)目前覆盖桌面 27 类、252 项用例以及移动目标 26 类、250 项用例。使用固定 .NET 源码的原始测试、SingleFileTestRunner 和试点的 xUnit 2.9.3 依赖，未还原完整 Arcade 构建环境。清单记录源文件和展开后测试名称的 SHA-256。执行时没有过滤单个测试或放宽断言。
+
+第二轮加入 9 个完整源文件，增加 196 项。其中文件名模式匹配 130 项、StreamWriter 刷新 5 项、DelegatingHandler 14 项、日本纪年加月 14 项、不变文化日历 2 项、等待句柄扩展 3 项、ReflectionTypeLoadException 2 项、算法名及 OID 22 项、带密钥哈希对象 4 项。macOS arm64 与 tvOS 27.2 arm64 模拟器进程使用 Release 程序，两种 GC 分别通过 252 项和 250 项。四份原生 XML 与相同输入的 CoreCLR 基准逐项一致，均为零错误、零失败、零跳过。这些计数不代表全部 API 通过。另两份未纳入清单的 HTTP 内容测试依赖上游共享 HttpClientHandler 测试工具，在独立运行器中无法单独编译。
+
+### 首轮基准与修复
+
+首轮包含 18 个上游测试类、56 个展开后的用例。2027-01-02 的 macOS arm64 CoreCLR 及 WindAOT Release 均为 56 项通过、零错误、零失败、零跳过，两份 xUnit XML 的用例名称和结果逐项一致。覆盖集合、DNS 主机名、套接字句柄及关闭、HTTP 消息调用、认证异常、密码操作清零和元数据、HMAC 属性、时钟、日历、进程退出状态结构、文件事件参数及线程。仅验证命中的 API。例如退出状态结构的测试不启动进程，文件事件参数测试不监听文件。
 
 原先导出在 `System.Threading.Volatile.ReadBarrier` 中断。.NET 11 的 `ReadBarrier` 和 `WriteBarrier` 需由编译器实现。现在直接调用和反射调用都使用 C++11 acquire / release 栅栏。两种调用路径的官方检查通过。对 arm64 反射入口的目标文件反汇编确认分别为 `dmb ishld`、`dmb ish`。macOS x64 通过 Rosetta 复跑，56 项通过。
 

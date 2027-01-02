@@ -1,12 +1,12 @@
 {
   "revision": "ee358105ac01d75539f3b08a5afd8230664af4ff",
   "desktop": {
-    "count": 56,
-    "namesSha256": "1a268ec945e345abea6cad2da5b7a8957cad141a050f63a22b4c5e8823514b79"
+    "count": 252,
+    "namesSha256": "a0f6e28368eac5ae1bf553b1b0de98a8bed3925c82508d8ef4fe7be1240d5c12"
   },
   "mobile": {
-    "count": 54,
-    "namesSha256": "4a0ca6b3a84eaf4da245332b387cffb6ee1fc369c48f0be96ab2af4cdf3d190d"
+    "count": 250,
+    "namesSha256": "71bc9fe4f60955ad51f05dae95b4eb3ae21dd73c2740c360d1780fafdfca9f72"
   },
   "sources": {
     "src/libraries/System.Diagnostics.Process/tests/ProcessExitStatusTests.cs": {
@@ -20,6 +20,10 @@
         "osx",
         "maccatalyst"
       ]
+    },
+    "src/libraries/System.Net.Http/tests/FunctionalTests/DelegatingHandlerTest.cs": {
+      "type": "System.Net.Http.Functional.Tests.DelegatingHandlerTest",
+      "sha256": "18a416f35148eef9da1e128a0cdff780d0fa84d9cd498fa16a8a6014766a01c2"
     },
     "src/libraries/System.Net.Http/tests/FunctionalTests/HttpMessageInvokerTest.cs": {
       "sha256": "81972d3ab85f17d0d87e23d8b41250ce8631a0bcc3afe9056bd6f437732f4a90",
@@ -45,6 +49,10 @@
       "sha256": "2eeb807a0630b7e87240bfe5b42abc1cfb2aa6c60e7e188657cdce8f4309e148",
       "type": "System.Net.Sockets.Tests.HandleTest"
     },
+    "src/libraries/System.Runtime/tests/System.Globalization.Calendars.Tests/JapaneseCalendar/JapaneseCalendarAddMonths.cs": {
+      "type": "System.Globalization.Tests.JapaneseCalendarAddMonths",
+      "sha256": "e1fcc973a5593726de7f1799a22ae6a4c19d73dc65d0d4cb2f32bd73e26b16a2"
+    },
     "src/libraries/System.Runtime/tests/System.Globalization.Calendars.Tests/JapaneseCalendar/JapaneseCalendarToFourDigitYear.cs": {
       "sha256": "cefa82ad801815cad6ef6c179bd96d9ebdb3ba6a1bd07ab166d1636c0b1a5265",
       "type": "System.Globalization.Tests.JapaneseCalendarToFourDigitYear"
@@ -53,17 +61,45 @@
       "sha256": "32783f561f36d1f6c32243b6c102ae336bbe4d570288644c13f9e1525d923308",
       "type": "System.Globalization.Tests.JapaneseCalendarTwoDigitYearMax"
     },
+    "src/libraries/System.Runtime/tests/System.Globalization.Tests/CultureInfo/CultureInfoCalendar.cs": {
+      "type": "System.Globalization.Tests.CultureInfoCalendar",
+      "sha256": "378a65c1d1fd6015abbf5df30d257f3ab1ce7b0dc26c75dd655c66bffbcaab39"
+    },
+    "src/libraries/System.Runtime/tests/System.IO.FileSystem.Tests/Enumeration/FileSystemNameTests.cs": {
+      "type": "System.IO.Tests.FileSystemNameTests",
+      "sha256": "8171a3a68224ae7ac039ca61aad4ceb245d5b184d6539a7fc7fa13840f9caeb0"
+    },
+    "src/libraries/System.Runtime/tests/System.IO.Tests/StreamWriter/StreamWriter.FlushTests.cs": {
+      "type": "System.IO.Tests.FlushTests",
+      "sha256": "3dd7aae98e18ac3b3c79feb56cd8cef2bc4a9bd6edda9b671d76f4c7894bc7ac"
+    },
     "src/libraries/System.Runtime/tests/System.Runtime.Extensions.Tests/System/Environment.TickCount.cs": {
       "sha256": "ac8cb18078262b60c306331b4cbe6ee1a865b7f32bace591e931e6a800ef51cc",
       "type": "System.Tests.EnvironmentTickCount"
+    },
+    "src/libraries/System.Runtime/tests/System.Runtime.Handles.Tests/SafeWaitHandleExtensions.cs": {
+      "type": "SafeWaitHandleExtensionsTests",
+      "sha256": "0f1bb87fc36a9bbd79a81a6b8fadda8fee658cb3de58664f0358e0b13d8cded0"
+    },
+    "src/libraries/System.Runtime/tests/System.Runtime.Tests/System/Reflection/ReflectionTypeLoadExceptionTests.cs": {
+      "type": "System.Reflection.Tests.ReflectionTypeLoadExceptionTests",
+      "sha256": "0c209f09c5a7ba25c8a4ab587f57c22e26013a76253b6678b5d22f5405974f4c"
     },
     "src/libraries/System.Security.Cryptography/tests/CryptographicException.cs": {
       "sha256": "c834c846235572b5100a5dcf64b830dfef52dc559d24d563480c42504fb98b1e",
       "type": "System.Security.Cryptography.Tests.CryptographicExceptionTests"
     },
+    "src/libraries/System.Security.Cryptography/tests/HashAlgorithmNameTests.cs": {
+      "type": "System.Security.Cryptography.Tests.HashAlgorithmNameTests",
+      "sha256": "ad319d1e8f701628d4933181bc1ee6332a294f17b896c4b52f6e7f1212f008ec"
+    },
     "src/libraries/System.Security.Cryptography/tests/HmacAlgorithmTest.cs": {
       "sha256": "0e02a4b151773a7ffe5dccb4d67c6b908d7da8a7990d49b608e16ab21fbcd7ea",
       "type": "System.Security.Cryptography.Tests.HmacAlgorithmTest"
+    },
+    "src/libraries/System.Security.Cryptography/tests/KeyedHashAlgorithmTests.cs": {
+      "type": "System.Security.Cryptography.Tests.KeyedHashAlgorithmTest",
+      "sha256": "b0cc017f44cd6f44e2becb35e2056ced1d5a782dfac58808af96d9f2baccad9b"
     },
     "src/libraries/System.Security.Cryptography/tests/ZeroMemoryTests.cs": {
       "sha256": "5834b9010b6a065e5954095e5b6a13f8ca0e8a8f2d6654fc51488a2c3ab2093d",

@@ -225,7 +225,7 @@ xcrun clang++ "$work/portable_crypto.o" "$work/mac-mbed/Probe/build/native/runti
 
 ## 官方用例对照
 
-[check_official.py](check_official.py) 使用 [官方运行器试点](../BclTests/official_runner.py) 的原版 SingleFileTestRunner、两个集合测试类及原始描述符。在独立临时目录中按 [清单](official.json) 校验并加入 16 个完整的桌面测试源文件，或移动目标适用的 15 个文件。无需改动上游测试、测试断言或云端试点。生成的保留描述符只列出测试类和 Theory 发现器。xUnit v2 2.9.3 是试点选取的兼容版本，尚未还原 Arcade 的完整依赖图。没有依赖 Microsoft.DotNet.XUnitExtensions 的测试，原描述符对这个未加载程序集的告警会保留在导出输出中。
+[check_official.py](check_official.py) 使用 [官方运行器试点](../BclTests/official_runner.py) 的原版 SingleFileTestRunner、两个集合测试类及原始描述符。在独立临时目录中按 [清单](official.json) 校验并加入 25 个完整的桌面测试源文件，或移动目标适用的 24 个文件。无需改动上游测试、测试断言或云端试点。生成的保留描述符只列出测试类和 Theory 发现器。xUnit v2 2.9.3 是试点选取的兼容版本，尚未还原 Arcade 的完整依赖图。没有依赖 Microsoft.DotNet.XUnitExtensions 的测试，原描述符对这个未加载程序集的告警会保留在导出输出中。
 
 准备解压的 dotnet/runtime 源码目录 `SOURCE`，版本为 `ee358105ac01d75539f3b08a5afd8230664af4ff`。按 [official-runner.json](../BclTests/official-runner.json) 的 packages 和 [pilot.json](../BclTests/pilot.json) 的第一个断言包下载到 `PACKAGES`。脚本校验源文件和包的 SHA-256，用空 NuGet 源编译。结果目录须为新目录。
 
@@ -236,5 +236,4 @@ python3 -B evaluation/ApplePal/check_official.py --source "$SOURCE" --packages "
 
 分别在 macOS CoreCLR 和指定目标上运行同一份 IL 的测试。检查两份 XML 的测试总数、每项结果、名称、重复项、错误数和跳过数，按名称排序后以 LF 结尾计算摘要。任何一项不符都会失败。保留 `reference.xml`、`native.xml` 和 `report.json`，临时项目和原生构建树自动删除。模拟器模式通过 `simctl spawn` 启动进程，串行管理临时设备，不安装应用。
 
-
-上游的 `System.IO.FileSystem.Watcher.Tests.csproj` 在 Apple 目标中仅选择 macOS 和 Mac Catalyst。两端使用 56 项清单。其余目标默认在编译前排除依赖该程序集的 `Args.ErrorEventArgs.cs`，使用独立的 54 项清单和摘要，报告列出排除的类。额外指定 `--include-watcher` 可复现移动目标运行桌面集合时的两项失败。此时原始 XML 会保留，脚本按失败退出。
+上游的 `System.IO.FileSystem.Watcher.Tests.csproj` 在 Apple 目标中仅选择 macOS 和 Mac Catalyst。两端使用 252 项清单。其余目标默认在编译前排除依赖该程序集的 `Args.ErrorEventArgs.cs`，使用独立的 250 项清单和摘要，报告列出排除的类。额外指定 `--include-watcher` 可复现移动目标运行桌面集合时的两项失败。此时原始 XML 会保留，脚本按失败退出。
