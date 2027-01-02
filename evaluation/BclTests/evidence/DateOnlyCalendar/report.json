@@ -1,0 +1,9 @@
+{
+  "target": "linux-x64",
+  "production_commit": "2e361c8610955179819b422af7c5bac39e838760",
+  "managed_exit": 0,
+  "native_exit": 0,
+  "byte_exact": true,
+  "checks": 7,
+  "scope": "Four real Calendar conversions, null and out-of-range arguments, ordinary DateOnly control; original 1477 Calendars tests retest separately in progress."
+}
