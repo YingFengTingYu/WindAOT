@@ -26,9 +26,7 @@
 #if defined(__linux__)
 #include <mntent.h>
 #include <sys/inotify.h>
-#if defined(__ANDROID__) && __ANDROID_API__ < 21
 #include <sys/syscall.h>
-#endif
 #include <sys/statfs.h>
 #elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__)
 #include <sys/param.h>
@@ -212,6 +210,93 @@ int32_t SystemNative_MProtect(void* address, uint64_t length, int32_t protection
     if (protection & 2) prot |= PROT_WRITE;
     if (protection & 4) prot |= PROT_EXEC;
     return ::mprotect(address, static_cast<size_t>(length), prot);
+}
+
+// MemoryMappedFiles uses the same native descriptors and shared-memory objects as
+// the managed System.Native contract. Kernel support and the sysroot are separate.
+int32_t SystemNative_MAdvise(void* address, uint64_t length, int32_t advice)
+{
+    if (length > SIZE_MAX) { errno = ERANGE; return -1; }
+    if (advice != 1) { errno = EINVAL; return -1; }
+#if defined(MADV_DONTFORK)
+    return ::madvise(address, static_cast<size_t>(length), MADV_DONTFORK);
+#else
+    (void)address;
+    errno = ENOTSUP;
+    return -1;
+#endif
+}
+
+#if defined(__linux__) && defined(SYS_memfd_create)
+// Linux UAPI values: use syscalls so the feature does not require glibc 2.27.
+static constexpr unsigned kMemfdFlags = 0x0001u | 0x0002u;
+static constexpr int kAddSeals = 1024 + 9;
+static constexpr int kSealWrite = 0x0008;
+#endif
+
+int32_t SystemNative_IsMemfdSupported(void)
+{
+#if defined(__linux__) && defined(SYS_memfd_create)
+    struct utsname uts{};
+    int major = 0, minor = 0;
+    if (::uname(&uts) == 0 && std::sscanf(uts.release, "%d.%d", &major, &minor) == 2 &&
+        (major < 3 || (major == 3 && minor < 17))) return 0;
+    int fd = static_cast<int>(::syscall(SYS_memfd_create, "windaot-probe", kMemfdFlags));
+    if (fd < 0) return 0;
+    ::close(fd);
+    return 1;
+#else
+    errno = ENOTSUP;
+    return 0;
+#endif
+}
+
+intptr_t SystemNative_MemfdCreate(const char* name, int32_t isReadonly)
+{
+#if defined(__linux__) && defined(SYS_memfd_create)
+    int fd = static_cast<int>(::syscall(SYS_memfd_create, name, kMemfdFlags));
+    if (fd < 0 || !isReadonly) return fd;
+    int rc;
+    do { rc = ::fcntl(fd, kAddSeals, kSealWrite); } while (rc < 0 && errno == EINTR);
+    if (rc < 0)
+    {
+        const int error = errno;
+        ::close(fd);
+        errno = error;
+        return -1;
+    }
+    return fd;
+#else
+    (void)name; (void)isReadonly;
+    errno = ENOTSUP;
+    return -1;
+#endif
+}
+
+intptr_t SystemNative_ShmOpen(const char* name, int32_t flags, int32_t mode)
+{
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__BIONIC__)
+    const int native = open_flags(flags);
+    if (native < 0) { errno = EINVAL; return -1; }
+    return ::shm_open(name, native, static_cast<mode_t>(mode));
+#else
+    (void)name; (void)flags; (void)mode;
+    errno = ENOTSUP;
+    return -1;
+#endif
+}
+
+int32_t SystemNative_ShmUnlink(const char* name)
+{
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__BIONIC__)
+    int rc;
+    do { rc = ::shm_unlink(name); } while (rc < 0 && errno == EINTR);
+    return rc;
+#else
+    (void)name;
+    errno = ENOTSUP;
+    return -1;
+#endif
 }
 
 int32_t SystemNative_LockFileRegion(intptr_t fd, int64_t offset, int64_t length, int16_t kind)

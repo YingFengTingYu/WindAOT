@@ -1396,6 +1396,14 @@ else()
         "${DN2CPP_ROOT}/runtime/core"
         "${DN2CPP_ROOT}/third_party")
     target_link_libraries(dn2cpp_runtime PUBLIC ${_dn2cpp_threads} ${DN2CPP_ATOMIC_LIBS})
+    # Legacy glibc provides POSIX shared memory in librt; newer glibc and musl
+    # may provide it directly in libc. Do not impose librt on Bionic.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_library(DN2CPP_POSIX_RT_LIBRARY rt)
+        if(DN2CPP_POSIX_RT_LIBRARY)
+            target_link_libraries(dn2cpp_runtime PUBLIC "${DN2CPP_POSIX_RT_LIBRARY}")
+        endif()
+    endif()
     set_property(TARGET dn2cpp_runtime PROPERTY DN2CPP_CRYPTO_BACKEND "${DN2CPP_CRYPTO_BACKEND}")
     set_property(TARGET dn2cpp_runtime PROPERTY DN2CPP_TLS_PROVIDER "${DN2CPP_TLS_PROVIDER}")
     set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES DN2CPP_TLS_PROVIDER)
