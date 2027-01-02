@@ -258,7 +258,12 @@ struct CtorIdentity
     int32_t settings;
 };
 
-std::mutex& IdentityMutex() { return dn2cpp_never_destroyed<std::mutex>(); }
+std::mutex& IdentityMutex()
+{
+    DN2CPP_LOCAL_STATIC(std::mutex&, gate, dn2cpp_never_destroyed<std::mutex>());
+    return gate;
+}
+
 // Pinned (GC-visible, never collected) storage: the `src`/`name` pointers in it must be
 // scanned, and a plain new[] block is not a root on every platform.
 CtorIdentity* g_identities = nullptr;   // guarded by IdentityMutex()
@@ -267,15 +272,16 @@ CtorIdentity* g_identities = nullptr;   // guarded by IdentityMutex()
 std::atomic<int32_t> g_identityCount{ 0 };
 int32_t g_identityCap = 0;
 
-const CtorIdentity* FindIdentity(Dn2CppObject* src)
+// Growth frees the previous table. Copy the matching row before unlocking.
+CtorIdentity FindIdentity(Dn2CppObject* src)
 {
     if (g_identityCount.load(std::memory_order_acquire) == 0)
-        return nullptr;
+        return CtorIdentity{};
     std::lock_guard<std::mutex> lock(IdentityMutex());
     for (int32_t i = 0; i < g_identityCount; i++)
         if (g_identities[i].src == src)
-            return &g_identities[i];
-    return nullptr;
+            return g_identities[i];
+    return CtorIdentity{};
 }
 
 Dn2CppString* StringOf(const char* utf8)
@@ -315,9 +321,9 @@ Dn2CppString* dn2cpp_eventsource_name(Dn2CppObject* src)
 {
     if (src == nullptr)
         dn2cpp_throw_null_reference();
-    const CtorIdentity* rec = FindIdentity(src);
-    if (rec != nullptr && rec->name != nullptr)
-        return rec->name;
+    const CtorIdentity rec = FindIdentity(src);
+    if (rec.name != nullptr)
+        return rec.name;
     return dn2cpp_eventsource_type_name(src->type);
 }
 
@@ -328,10 +334,10 @@ void dn2cpp_eventsource_guid(Dn2CppObject* src, void* out16)
     // A ctor-supplied name replaces the type's, and .NET derives the guid from whichever
     // name won (EventSource(string) forwards to GenerateGuidFromName(name.ToUpper…)), so
     // the explicit [EventSource(Guid=…)] on the type does not apply to such an instance.
-    const CtorIdentity* rec = FindIdentity(src);
-    if (rec != nullptr && rec->name != nullptr)
+    const CtorIdentity rec = FindIdentity(src);
+    if (rec.name != nullptr)
     {
-        int32_t len = rec->name->length;
+        int32_t len = rec.name->length;
         // The stamp path takes UTF-8; a managed string is UTF-16. Names are ASCII (the
         // invariant at GuidFromName), so narrow and reuse the one implementation rather
         // than writing a second UTF-16 arm that would have to be kept in step with it.
@@ -342,7 +348,7 @@ void dn2cpp_eventsource_guid(Dn2CppObject* src, void* out16)
         if (len >= (int32_t)sizeof(stack))
             buf = new char[(size_t)len + 1];
         for (int32_t i = 0; i < len; i++)
-            buf[i] = (char)(rec->name->chars[i] & 0xFF);
+            buf[i] = (char)(rec.name->chars[i] & 0xFF);
         buf[len] = '\0';
         GuidFromName(buf, out16);
         if (buf != stack)
@@ -380,8 +386,9 @@ int32_t dn2cpp_eventsource_settings(Dn2CppObject* src)
 {
     if (src == nullptr)
         dn2cpp_throw_null_reference();
-    if (const CtorIdentity* rec = FindIdentity(src))
-        return rec->settings;
+    const CtorIdentity rec = FindIdentity(src);
+    if (rec.src != nullptr)
+        return rec.settings;
     // The parameterless base ctor: ValidateSettings(0).
     return kEtwManifestEventFormat;
 }
