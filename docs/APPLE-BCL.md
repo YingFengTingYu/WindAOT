@@ -225,6 +225,8 @@ macOS arm64 的 GenericReflectionCalls（显式传入项目的 `rd.xml`）、Ref
 
 x86_64 上直接检查了两个线程的 ID 区别、低级监视器超时、系统时间与单调计时单位、kqueue 的建立和关闭，以及 `SystemNative_Connectx` 在普通连接时将已发送字节数从非零哨兵改写为零，随后验证恰好收到一个字节和 EOF。此处未在历史系统上开机执行。示例假设 `external` 指向上述 x64 外部包，`tc` 为含 ld64-305 的 Command Line Tools 10.13 目录。
 
+精简 PAL、Mbed TLS 和 nghttp2 共同使用[同一份 Darwin 纳秒换算](../runtime/core/platform/apple/dn2cpp_apple_monotonic.h)。合并重复实现后重新生成并验证上表九份外部包，逐一抽取 `libaotminipal.a` 的 `legacy_ticks.o` 与对应原件比较，全部逐字节一致。九个 C 程序重新链接，x86_64 再次通过运行检查。
+
 ```sh
 libs="$external/targets/osx-x64/native"
 xcrun clang -target x86_64-apple-macos10.9 -isysroot "$tc/SDKs/MacOSX10.13.sdk" \
