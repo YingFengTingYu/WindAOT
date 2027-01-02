@@ -2414,7 +2414,8 @@ Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrT
     // Walk iteratively, oldest first. Only the frame blocks are shared
     // across replays. Materialize file info for this caller and consume
     // skips across blocks without counting separators as stack frames.
-    std::vector<const Dn2CppExcTrace*> blocks{ saved->frames };
+    // VC11's vector has no initializer_list constructor.
+    std::vector<const Dn2CppExcTrace*> blocks(1, saved->frames);
     for (auto* p = saved->previous; p != nullptr; p = p->previous)
         blocks.push_back(p->frames);
     if (blocks.size() > INT32_MAX || blocks.size() > SIZE_MAX / sizeof(Dn2CppStackTrace::Segment))

@@ -9,6 +9,7 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 | 最小用例 | 应用模型行为 | 本轮验证 |
 | --- | --- | --- |
 | [IPAddress 作用域](Network/Scope.cs) | IPv6 数字接口索引保留。应用分区缺少名称到接口索引的 IP Helper 入口，遇到接口名时抛出 `PlatformNotSupportedException`，防止静默变成索引 0 | UWP x64 26100，PE 195 个导入，WACK 通过。Windows 11 26300 控制台对照通过。开发者注册返回 `0x80073CFF`，未激活 |
+| [异常重抛](../ScalarFrames/Program.cs) | VC11 用单元素计数构造保留第一段异常帧。重复和嵌套的 `ExceptionDispatchInfo` 在 GC 后仍保持正确的帧边界 | Store 8.0 x64，PE 197 个导入，WACK 6.2 通过。CoreCLR 与控制台均输出 `Scalar frames passed`。控制台传 `--argument=--dispatch-trace` |
 
 ```powershell
 dotnet build evaluation/WindowsApps/Network -c Release -p:Probe=Scope -o "$dest/il"
