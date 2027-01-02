@@ -1,0 +1,107 @@
+{
+  "project": "src/libraries/System.Security.Cryptography.ProtectedData/tests/System.Security.Cryptography.ProtectedData.Tests.csproj",
+  "assembly": "System.Security.Cryptography.ProtectedData.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 10.84,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 15.27,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.37,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 153.45,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 2.17,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 184.21,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.03,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "c9c440a2bff2c4e582f0003f7eaab4db00171a9b35bbd52115c134bcfb69d789",
+  "input_path": "official-runtime/artifacts/bin/System.Security.Cryptography.ProtectedData.Tests/Release/net11.0/publish/System.Security.Cryptography.ProtectedData.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.Security.Cryptography.ProtectedData.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-02",
+      "run-time": "01:01:04",
+      "total": "4",
+      "passed": "4",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.088",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Security.Cryptography.ProtectedDataTests.ProtectedUnsupportedDataTests.Protect_PlatformNotSupported": {
+        "Pass": 2
+      },
+      "System.Security.Cryptography.ProtectedDataTests.ProtectedUnsupportedDataTests.Unprotect_PlatformNotSupported": {
+        "Pass": 2
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "driveinfo-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": null
+  },
+  "elf_sha256": "083040e0330d7009821e8936ac02d1ddbe0060db8e26bff27aeafa4ec030f250",
+  "native": {
+    "assembly": {
+      "name": "System.Security.Cryptography.ProtectedData.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-02",
+      "run-time": "01:06:44",
+      "total": "4",
+      "passed": "4",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.003",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Security.Cryptography.ProtectedDataTests.ProtectedUnsupportedDataTests.Protect_PlatformNotSupported": {
+        "Pass": 2
+      },
+      "System.Security.Cryptography.ProtectedDataTests.ProtectedUnsupportedDataTests.Unprotect_PlatformNotSupported": {
+        "Pass": 2
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
