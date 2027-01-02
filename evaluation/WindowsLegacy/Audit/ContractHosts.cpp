@@ -22,6 +22,20 @@ int main()
             std::strlen(name) < 16 || std::strcmp(name + std::strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789-"), ".dll"))
             return 2;
         auto module = LoadLibraryExA(name, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (!module && GetLastError() == ERROR_INVALID_PARAMETER &&
+            !GetModuleHandleExA(0, name, &module))
+        {
+            // A Windows 7 loader may reject the flag but recognize a
+            // contract name for an already mapped host. Otherwise restrict
+            // the query to the system path. Both paths own a reference.
+            wchar_t full[MAX_PATH];
+            UINT size = GetSystemDirectoryW(full, MAX_PATH);
+            if (!size || size + 1 + std::strlen(name) >= MAX_PATH) return 7;
+            full[size++] = L'\\';
+            for (const char* p = name; *p; ++p) full[size++] = static_cast<wchar_t>(*p);
+            full[size] = 0;
+            module = LoadLibraryW(full);
+        }
         ++count;
         if (!module)
         {

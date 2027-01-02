@@ -73,7 +73,7 @@ def exported(path, arch):
     return result
 
 
-def resolve(module, entry, lookup, aliases=None):
+def resolve(module, entry, lookup, aliases=None, forward_hosts=None):
     chain = []
     while True:
         key = module + "!" + entry
@@ -94,6 +94,11 @@ def resolve(module, entry, lookup, aliases=None):
         target, dot, entry = forward.partition(".")
         require(target and dot and entry, f"Invalid forwarder {forward}")
         module = target.lower() + ".dll"
+        if forward_hosts and key in forward_hosts:
+            # A guest may redirect this edge differently from a standalone
+            # load of the contract. Preserve the logical hop as evidence.
+            chain.append(module + "!" + entry)
+            module = forward_hosts[key]
 
 
 def audit(arch, references, images):

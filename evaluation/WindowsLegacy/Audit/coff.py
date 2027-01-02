@@ -169,6 +169,11 @@ def scan(arch, sdk, paths, out, modules):
     records, names, sdk_files = sdk_map(sdk, arch, requested)
     out.mkdir(parents=True, exist_ok=True)
     tsv(out / "sdk.tsv", "library sha256 short_imports", sdk_files)
+    # Keep the full name index before processing the project's own libraries.
+    # Source probes may reference late-bound names with no COFF relocation.
+    tsv(out / "sdk-symbols.tsv", "symbol module entry",
+        ((public, module, entry) for public in sorted(records)
+         for module, entry in sorted(records[public])))
     candidates, directives, strings, objects, libraries = [], [], [], [], []
     defined = set()
     for path in paths:

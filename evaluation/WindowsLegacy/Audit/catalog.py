@@ -20,6 +20,7 @@ class Catalog:
     exports: dict
     aliases: dict = field(default_factory=dict)
     loader: dict = field(default_factory=dict)
+    forward_hosts: dict = field(default_factory=dict)
 
     @classmethod
     def read(cls, path, arch, required=()):
@@ -57,7 +58,7 @@ class Catalog:
         return cls(arch, modules, exports)
 
     def lookup(self, module, entry):
-        status, chain = resolve(dll(module), entry, self.exports.get, self.aliases)
+        status, chain = resolve(dll(module), entry, self.exports.get, self.aliases, self.forward_hosts)
         if status == "no-reference":
             last = chain[-1].split("!", 1)[0]
             record = self.modules.get(last, {})
@@ -92,6 +93,34 @@ class Catalog:
         self.aliases = aliases
         self.loader = results
 
+    def read_forwarders(self, path):
+        lines = iter(path.read_text(encoding="ascii").splitlines())
+        require(next(lines, "") == "forwarders\t1\t" + self.arch, f"Wrong forwarder architecture: {path}")
+        seen, hosts = set(), {}
+        for line in lines:
+            if line.startswith("end\t"):
+                require(seen and line == f"end\t{len(seen)}" and next(lines, None) is None,
+                        "Invalid forwarder count")
+                break
+            key, host, error = line.split("\t")
+            module, entry = key.split("!")
+            forward = self.exports.get(module, {}).get(entry)
+            require(module == "kernel32.dll" and key not in seen and forward and
+                    forward.lower().startswith(("api-ms-win-", "ext-ms-win-")) and
+                    forward.partition(".")[2] == entry, f"Unexpected forwarder: {key}")
+            require(error.isdigit() and (host == "-") == (int(error) != 0), "Inconsistent forwarder result")
+            seen.add(key)
+            if host == "-":
+                continue
+            host = host.lower()
+            require(re.fullmatch(r"[\w.-]+\.dll", host, re.ASCII) and
+                    self.exports.get(host, {}).get(entry, False) is None,
+                    f"No matching terminal export: {host}!{entry}")
+            hosts[key] = host
+        else:
+            raise ValueError("Truncated forwarder results")
+        self.forward_hosts = hosts
+
     def winhttp_mapping(self, path):
         """Attach the independent XP x64 mapping only to an absent System32 file."""
         name = "winhttp.dll"
@@ -112,6 +141,8 @@ if __name__ == "__main__":
     parser.add_argument("--modules", type=Path, default=Path(__file__).with_name("modules.txt"))
     parser.add_argument("--compare", type=Path, help="Optional directory of the same binaries for a cross-check")
     parser.add_argument("--contracts", type=Path, help="Optional ContractHosts output on the same guest")
+    parser.add_argument("--forwarders", type=Path, help="Optional SystemLookups output from the same guest")
+    parser.add_argument("--queries", type=Path, help="Write named Kernel32 API-set forwarders for SystemLookups")
     parser.add_argument("--winhttp", type=Path, help="Optional WinHTTP mapping on the same guest")
     args = parser.parse_args()
     profile = Catalog.read(args.catalog, args.arch, args.modules.read_text(encoding="ascii").splitlines())
@@ -124,6 +155,15 @@ if __name__ == "__main__":
     if args.winhttp:
         profile.winhttp_mapping(args.winhttp)
         print("Loader-selected WinHTTP:", len(profile.exports["winhttp.dll"]), "names and ordinals")
+    if args.queries:
+        keys = sorted("kernel32.dll!" + name for name, target in profile.exports["kernel32.dll"].items()
+                      if target and not name.startswith("#") and target.partition(".")[2] == name
+                      and target.lower().startswith(("api-ms-win-", "ext-ms-win-")))
+        args.queries.write_text("".join(key + "\n" for key in keys), encoding="ascii")
+        print(len(keys), "named forwarder queries")
+    if args.forwarders:
+        profile.read_forwarders(args.forwarders)
+        print(len(profile.forward_hosts), "verified guest forwarder owners")
     if args.compare:
         for name, entries in profile.exports.items():
             path = args.compare / name

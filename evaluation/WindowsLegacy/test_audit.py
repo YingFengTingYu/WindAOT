@@ -63,6 +63,24 @@ class CatalogTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 catalog.read_contracts(table)
 
+    def test_importer_specific_contract_resolution(self):
+        catalog = self.load(SAMPLE.replace("a.dll", "kernel32.dll").replace("api-ms-test", "api-ms-win-test")
+                            .replace(".Func", ".Query").replace("12\tLoop", "13\tQuery\t\n12\tLoop"))
+        catalog.aliases["api-ms-win-test.dll"] = "kernel32.dll"
+        self.assertEqual(catalog.lookup("kernel32", "Query")[0], "cycle")
+        with tempfile.TemporaryDirectory() as folder:
+            table = Path(folder) / "forwarders.tsv"
+            data = "forwarders\t1\tx86\nkernel32.dll!Query\tB.dll\t0\nend\t1\n"
+            table.write_text(data, encoding="ascii")
+            catalog.read_forwarders(table)
+            self.assertEqual(catalog.lookup("kernel32", "Query"), ("present", [
+                "kernel32.dll!Query", "api-ms-win-test.dll!Query", "b.dll!Query"]))
+            for old, new in [("x86", "x64"), ("Query", "Alias"), ("B.dll", "missing.dll"),
+                             ("B.dll", "kernel32.dll"), ("end\t1", "end\t2")]:
+                table.write_text(data.replace(old, new), encoding="ascii")
+                with self.assertRaises(ValueError):
+                    catalog.read_forwarders(table)
+
     def test_mapped_winhttp_requires_same_arch_and_absent_file(self):
         catalog = self.load(SAMPLE.replace("missing.dll", "winhttp.dll"))
         with tempfile.TemporaryDirectory() as folder:

@@ -98,13 +98,29 @@ sealed class Scanner(PEReader pe, MetadataReader reader)
             throw new InvalidDataException("Unaccounted ImplMap record");
     }
 
+    private int? SearchPath(MethodDefinition method)
+    {
+        // A method-level policy takes precedence over the assembly default.
+        // No attribute is distinct from explicitly selecting LegacyBehavior (0).
+        foreach (var h in method.GetCustomAttributes().Concat(reader.GetAssemblyDefinition().GetCustomAttributes()))
+        {
+            var attribute = reader.GetCustomAttribute(h);
+            if (Name(attribute.Constructor) != "System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute::.ctor")
+                continue;
+            var blob = reader.GetBlobReader(attribute.Value);
+            if (blob.ReadUInt16() != 1) throw new BadImageFormatException();
+            return blob.ReadInt32();
+        }
+        return null;
+    }
+
     private void Import(MethodDefinitionHandle handle, string kind, string library, string entry,
         MethodImportAttributes flags)
     {
         var def = reader.GetMethodDefinition(handle);
         Imports.Add(new
         {
-            kind, library, entry, flags = (int)flags, attributes = flags.ToString(),
+            kind, library, entry, flags = (int)flags, attributes = flags.ToString(), searchPath = SearchPath(def),
             method = Name(handle), token = Token(handle), platforms = Platforms(handle).ToArray(),
             signature = TypeNames.Signature(def.DecodeSignature(types, null)),
             callers = Callers(handle).ToArray(),

@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('x86','x64')][string]$Arch,
     [Parameter(Mandatory)][string]$Out,
     [string]$Contracts,
+    [string]$Forwarders,
     [switch]$WinHttpMapping
 )
 # Run in the appropriate XP-capable developer shell. Keep compilation,
@@ -16,8 +17,10 @@ $target, $version, $floor = if ($Arch -eq 'x86') {
 } else {
     '0x0502', '5.02', '5.2'
 }
-$reader = if ($Contracts) { 'ContractHosts' } else { 'ExportCatalog' }
-if ($Contracts -and $WinHttpMapping) { throw 'Use separate probes for contracts and WinHTTP' }
+$reader = if ($Contracts) { 'ContractHosts' } elseif ($Forwarders) { 'SystemLookups' } else { 'ExportCatalog' }
+if (($Contracts -and $Forwarders) -or (($Contracts -or $Forwarders) -and $WinHttpMapping)) {
+    throw 'Use separate probes for contracts, forwarders and WinHTTP'
+}
 $defines = @()
 if ($WinHttpMapping) { $defines += '/DWINDAOT_AUDIT_WINHTTP' }
 $exe = Join-Path $bin "$reader.exe"
@@ -38,6 +41,13 @@ if ($Contracts) {
         throw 'Expected system API-set contract names'
     }
     $names | Sort-Object -Unique | Set-Content -LiteralPath $list -Encoding Ascii
+} elseif ($Forwarders) {
+    $list = "$bin/forwarders.txt"
+    $names = @(Get-Content -LiteralPath $Forwarders)
+    if (!$names.Count -or ($names -cnotmatch '^kernel32\.dll![a-zA-Z_][a-zA-Z_0-9]+$')) {
+        throw 'Expected named Kernel32 exports'
+    }
+    $names | Sort-Object -CaseSensitive -Unique | Set-Content -LiteralPath $list -Encoding Ascii
 } elseif ($WinHttpMapping) {
     $list = "$bin/modules.txt"
     'winhttp.dll' | Set-Content -LiteralPath $list -Encoding Ascii

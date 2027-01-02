@@ -19,6 +19,9 @@ The optional last argument adds the six managed adapters from the CLI
 build. The scanner uses `PEReader` and checks the count against the
 entire `ImplMap` table. It reads `LibraryImportAttribute` separately,
 including wrappers that call generated imports with a different ABI.
+The effective `searchPath` is the method-level policy, then the assembly
+default, or null when neither has a search path attribute. Check the
+generated import itself before applying any System32-only rule.
 The two counts overlap. The output includes metadata tokens, signatures,
 immediate callers by local MethodDef, annotations, platform checks,
 relevant catch regions and evidence from one more level of callers.
@@ -41,6 +44,8 @@ for each toolset, architecture, runtime variant and SDK. The reader
 handles ordinary COFF, bigobj, short import objects and alias-only
 members. It preserves SDK hashes, object identities, symbol decoration,
 directives and string candidates in members with `GetProcAddress`.
+`sdk-symbols.tsv` contains the complete name index of the selected SDK
+libraries before any project references or definitions are applied.
 Provider alternatives in SDK import libraries are ambiguous until
 linking. A static reference may be removed by the linker or resolved
 within the build. Review any `unverified` member, including an unsupported
@@ -90,11 +95,31 @@ py -B evaluation/WindowsLegacy/Audit/catalog.py "$out/xp-x86/catalog.tsv" --arch
 ```
 
 The separate probe asks the system loader to map only API-set names,
-with `LOAD_LIBRARY_SEARCH_SYSTEM32`. An unsupported loader flag or a
-missing contract is recorded with the error code. The probe never retries
-with the ordinary DLL search path. Even a successful mapping still needs
+with `LOAD_LIBRARY_SEARCH_SYSTEM32`. If the loader rejects the flag with
+`ERROR_INVALID_PARAMETER`, the probe first checks for an already loaded
+host by contract name. Otherwise it retries the absolute system path and
+records the resulting mapping or error. No relative search is used.
+Even a successful mapping still needs
 the exact entry point in the corresponding exported table. Check for
 uncollected hosts and add them to the input list before drawing conclusions.
+
+On Windows 7, a forwarder originating in Kernel32 can resolve to a
+different module from a direct query for the API-set contract. Use
+the following steps on each architecture when a catalog has such entries.
+
+```powershell
+py -B evaluation/WindowsLegacy/Audit/catalog.py $table --arch x86 --queries "$out/names.txt"
+& evaluation/WindowsLegacy/Audit/CompileCatalog.ps1 x86 "$out/edges" -Forwarders "$out/names.txt"
+# From the new bin directory in that guest
+cmd /c "SystemLookups.exe > owners.tsv"
+# Back on the host
+py -B evaluation/WindowsLegacy/Audit/catalog.py $table --arch x86 --contracts $hosts --forwarders $owners
+```
+
+Skip the probe for an empty list. It compares the address obtained from
+Kernel32 with the same named export of its owning module. No target
+function is called. A successful result must match a terminal export
+in the reference data. Only that named forwarder uses the observed host.
 
 On XP Professional x64 SP2, `winhttp.dll` may be absent from System32
 while the loader supplies a side-by-side assembly. Build a separate
