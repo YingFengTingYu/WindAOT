@@ -170,10 +170,12 @@ Windows 7 x64 SP1 (`win7`) and Windows 8 x64
 (`win8`). The launcher queries RtlGetVersion. Rebuild it before testing
 Windows 8 because GetVersionEx in an unmanifested executable can also
 report 6.2.9200 on newer Windows. Collection rejects ambiguous receipts.
-The launcher also records the guest ANSI code page. If the non-ASCII
-AppContext transcript differs from a UTF-8 control, collection decodes
-the guest log using that recorded code page and requires the same text
-line by line. Invalid byte sequences or lossy conversions fail the check.
+The AppContext property probe explicitly selects UTF-8 before its first
+write so that even an English XP guest can log all Chinese keys and values.
+The launcher also records the guest ANSI code page. For earlier images
+whose transcript differs from the UTF-8 control, collection can decode
+that recorded code page and still requires exactly the same text line by
+line. Invalid byte sequences or lossy conversions fail the check.
 A host execution provides no evidence of an XP x64 run.
 Create an empty `stop` file in the share, wait for `running` to disappear,
 then unshare it. Preserve the logs and JSON before cleaning generated files.
