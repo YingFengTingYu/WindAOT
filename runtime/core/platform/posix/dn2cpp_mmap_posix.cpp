@@ -85,6 +85,10 @@ Dn2CppMappedFile* dn2cpp_mmap_create_from_file(Dn2CppString* path, Dn2CppString*
     std::string p = dn2cpp_mmap_path_utf8(path);
     auto* f = dn2cpp_mmap_file_new();
     int oflag = (access == 1) ? O_RDONLY : O_RDWR;
+#if defined(__ANDROID__)
+    // The path overload passes FileShare.Read, never FileShare.Inheritable.
+    oflag |= O_CLOEXEC;
+#endif
     // CreateNew is atomic; Create truncates an existing file, OpenOrCreate
     // retains its contents. The public validation above rejects Append/Truncate.
     if (fileMode == 1) oflag |= O_CREAT | O_EXCL;
@@ -253,8 +257,19 @@ Dn2CppMappedView dn2cpp_mmap_create_view(Dn2CppMappedFile* f, int64_t offset, in
 
 void dn2cpp_mmap_view_flush(Dn2CppMappedView v)
 {
+#if defined(__ANDROID__)
+    // Android MemoryMappedView.Flush requests Sync | Invalidate. Include
+    // the alignment prefix so a view crossing a page boundary flushes both.
+    if (v.capacity > 0 && ::msync(v.mapBase, static_cast<size_t>(v.mapLen), MS_SYNC | MS_INVALIDATE) < 0)
+    {
+        if (errno == EACCES || errno == EPERM || errno == EBADF)
+            dn2cpp_throw_of(&dn2cpp_unauthorized_access_exception_type);
+        dn2cpp_throw_of(&dn2cpp_io_exception_type);
+    }
+#else
     if (v.mapBase != nullptr && v.mapLen > 0)
         ::msync(v.mapBase, static_cast<size_t>(v.mapLen), MS_SYNC);
+#endif
 }
 
 void dn2cpp_mmap_view_dispose(Dn2CppMappedView v)
