@@ -73,13 +73,16 @@ def exported(path, arch):
     return result
 
 
-def resolve(module, entry, lookup):
+def resolve(module, entry, lookup, aliases=None):
     chain = []
     while True:
         key = module + "!" + entry
         if key in chain:
             return "cycle", [*chain, key]
         chain.append(key)
+        if aliases and module in aliases:
+            module = aliases[module]
+            continue
         exports = lookup(module)
         if exports is None:
             return "no-reference", chain

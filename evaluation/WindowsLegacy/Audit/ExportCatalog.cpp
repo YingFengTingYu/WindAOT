@@ -1,12 +1,14 @@
 // Build twice with the XP-capable toolset. Read published PE export tables
 // in the process architecture's system directory. No DLL is executed,
-// copied out of the guest or looked up on PATH.
+// copied out of the guest or looked up on PATH. The separate opt-in
+// WINDAOT_AUDIT_WINHTTP build also queries the active WinHTTP mapping.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -176,9 +178,24 @@ int main()
     wchar_t directory[MAX_PATH];
     UINT count = GetSystemDirectoryW(directory, MAX_PATH);
     if (!count || count >= MAX_PATH) return 1;
+    const std::wstring system = std::wstring(directory) + L"\\";
+    Names pending, seen;
+#ifdef WINDAOT_AUDIT_WINHTTP
+    // XP x64 redirects the absolute WinHTTP path to a side-by-side assembly.
+    // Never try a relative load or an arbitrary module from a text file.
+    HMODULE http = LoadLibraryW((system + L"winhttp.dll").c_str());
+    if (!http) return 7;
+    wchar_t physical[MAX_PATH];
+    DWORD length = GetModuleFileNameW(http, physical, MAX_PATH);
+    FreeLibrary(http);
+    if (!length || length >= MAX_PATH) return 8;
+    auto slash = std::wcsrchr(physical, L'\\');
+    if (!slash || _wcsicmp(slash + 1, L"winhttp.dll")) return 9;
+    const std::wstring mapped(physical, slash + 1);
+    pending.insert("winhttp.dll");
+#else
     FILE* input;
     if (fopen_s(&input, "modules.txt", "rb")) return 2;
-    Names pending, seen;
     char line[256];
     while (std::fgets(line, sizeof(line), input))
     {
@@ -187,6 +204,7 @@ int main()
     }
     if (std::ferror(input) || pending.empty()) return 3;
     std::fclose(input);
+#endif
     static char buffer[65536];
     std::setvbuf(stdout, buffer, _IOFBF, sizeof(buffer));
     std::printf("catalog\t1\tx%d\n", sizeof(void*) == 8 ? 64 : 86);
@@ -195,7 +213,14 @@ int main()
         string name = *pending.begin();
         pending.erase(pending.begin());
         if (!seen.insert(name).second) continue;
-        try { catalog(std::wstring(directory) + L"\\", name, pending); }
+        try
+        {
+#ifdef WINDAOT_AUDIT_WINHTTP
+            catalog(name == "winhttp.dll" ? mapped : system, name, pending);
+#else
+            catalog(system, name, pending);
+#endif
+        }
         catch (const std::runtime_error& e)
         {
             std::printf("module\t%s\tunverified\t%s\t0\n", name.c_str(), e.what());

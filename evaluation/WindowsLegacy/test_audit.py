@@ -47,6 +47,35 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(catalog.lookup(name, "Bar")[0], state)
         self.assertEqual(catalog.lookup("a", "Query")[0], "contract")
 
+    def test_contract_is_evidence_for_the_hosts_name_only(self):
+        catalog = self.load(SAMPLE.replace("api-ms-test", "api-ms-win-test"))
+        with tempfile.TemporaryDirectory() as folder:
+            table = Path(folder) / "contracts.tsv"
+            table.write_text("contracts\t1\tx86\napi-ms-win-test.dll\tA.DLL\t0\nend\t1\n", encoding="ascii")
+            catalog.read_contracts(table)
+            self.assertEqual(catalog.lookup("a", "Query")[0], "missing")
+            self.assertEqual(catalog.lookup("api-ms-win-test", "Foo"),
+                             ("present", ["api-ms-win-test.dll!Foo", "a.dll!Foo", "b.dll!#11"]))
+            table.write_text("contracts\t1\tx86\napi-ms-win-test.dll\t-\t87\nend\t1\n", encoding="ascii")
+            catalog.read_contracts(table)
+            self.assertEqual(catalog.lookup("a", "Query")[0], "contract")
+            table.write_text("contracts\t1\tx86\napi-ms-win-test.dll\tA.DLL\t87\nend\t1\n", encoding="ascii")
+            with self.assertRaises(ValueError):
+                catalog.read_contracts(table)
+
+    def test_mapped_winhttp_requires_same_arch_and_absent_file(self):
+        catalog = self.load(SAMPLE.replace("missing.dll", "winhttp.dll"))
+        with tempfile.TemporaryDirectory() as folder:
+            table = Path(folder) / "http.tsv"
+            table.write_text(SAMPLE.replace("a.dll", "winhttp.dll").replace("x86", "x64"), encoding="ascii")
+            with self.assertRaises(ValueError):
+                catalog.winhttp_mapping(table)
+            table.write_text(SAMPLE.replace("a.dll", "winhttp.dll"), encoding="ascii")
+            catalog.winhttp_mapping(table)
+            self.assertEqual(catalog.lookup("WinHTTP", "Foo")[0], "present")
+            with self.assertRaises(ValueError):
+                catalog.winhttp_mapping(table)
+
     def test_incomplete_or_wrong_reference(self):
         with self.assertRaises(ValueError):
             self.load(arch="x64")

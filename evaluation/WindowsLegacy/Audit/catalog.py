@@ -1,5 +1,5 @@
 """Read architecture-specific ExportCatalog reports without consulting the host."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import re
 import sys
@@ -18,6 +18,8 @@ class Catalog:
     arch: str
     modules: dict
     exports: dict
+    aliases: dict = field(default_factory=dict)
+    loader: dict = field(default_factory=dict)
 
     @classmethod
     def read(cls, path, arch, required=()):
@@ -55,7 +57,7 @@ class Catalog:
         return cls(arch, modules, exports)
 
     def lookup(self, module, entry):
-        status, chain = resolve(dll(module), entry, self.exports.get)
+        status, chain = resolve(dll(module), entry, self.exports.get, self.aliases)
         if status == "no-reference":
             last = chain[-1].split("!", 1)[0]
             record = self.modules.get(last, {})
@@ -67,6 +69,38 @@ class Catalog:
                 status = "unverified"
         return status, chain
 
+    def read_contracts(self, path):
+        lines = iter(path.read_text(encoding="ascii").splitlines())
+        require(next(lines, "") == "contracts\t1\t" + self.arch, f"Wrong contract architecture: {path}")
+        aliases, results = {}, {}
+        for line in lines:
+            if line.startswith("end\t"):
+                require(results and line == f"end\t{len(results)}" and next(lines, None) is None,
+                        "Invalid contract count")
+                break
+            contract, host, error = line.lower().split("\t")
+            require(re.fullmatch(r"(api|ext)-ms-win-[a-z0-9-]+\.dll", contract)
+                    and contract not in results, f"Invalid contract: {contract}")
+            require(error.isdigit() and (host == "-") == (int(error) != 0), "Inconsistent loader result")
+            results[contract] = (host, int(error))
+            if host != "-":
+                require(re.fullmatch(r"[\w.-]+\.dll", host, re.ASCII), f"Bad host name: {host}")
+                if host != contract:
+                    aliases[contract] = host
+        else:
+            raise ValueError("Truncated loader results")
+        self.aliases = aliases
+        self.loader = results
+
+    def winhttp_mapping(self, path):
+        """Attach the independent XP x64 mapping only to an absent System32 file."""
+        name = "winhttp.dll"
+        require(self.modules.get(name, {}).get("state") == "absent", "Unexpected WinHTTP replacement")
+        mapped = Catalog.read(path, self.arch, [name])
+        require(mapped.exports.get(name), "No mapped WinHTTP table")
+        self.modules[name] = dict(mapped.modules[name], source="loader-selected")
+        self.exports[name] = mapped.exports[name]
+
 
 if __name__ == "__main__":
     import argparse
@@ -77,10 +111,19 @@ if __name__ == "__main__":
     parser.add_argument("--arch", choices=("x86", "x64"), required=True)
     parser.add_argument("--modules", type=Path, default=Path(__file__).with_name("modules.txt"))
     parser.add_argument("--compare", type=Path, help="Optional directory of the same binaries for a cross-check")
+    parser.add_argument("--contracts", type=Path, help="Optional ContractHosts output on the same guest")
+    parser.add_argument("--winhttp", type=Path, help="Optional WinHTTP mapping on the same guest")
     args = parser.parse_args()
     profile = Catalog.read(args.catalog, args.arch, args.modules.read_text(encoding="ascii").splitlines())
     counts = Counter(e["state"] for e in profile.modules.values())
     print(args.arch, dict(counts), sum(len(v) for v in profile.exports.values()), "names and ordinals")
+    if args.contracts:
+        profile.read_contracts(args.contracts)
+        print(len(profile.aliases), "mappings,", len(profile.loader), "queries")
+        print("Uncollected hosts:", sorted(set(profile.aliases.values()) - profile.exports.keys()))
+    if args.winhttp:
+        profile.winhttp_mapping(args.winhttp)
+        print("Loader-selected WinHTTP:", len(profile.exports["winhttp.dll"]), "names and ordinals")
     if args.compare:
         for name, entries in profile.exports.items():
             path = args.compare / name

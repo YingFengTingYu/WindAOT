@@ -77,5 +77,32 @@ the OS loader without a physical DLL. SxS providers can also require
 an independent loader check. Never substitute the host's DLLs or claim
 execution based on the presence of an export.
 
+## Optional loader evidence
+
+```powershell
+Get-Content "$out/xp-x86/catalog.tsv" | Where-Object { $_ -match '^module\s+(api|ext)-ms-win-' } |
+    ForEach-Object { $_.Split("`t")[1] } | Sort-Object -Unique | Set-Content "$out/contracts.txt" -Encoding Ascii
+& evaluation/WindowsLegacy/Audit/CompileCatalog.ps1 -Arch x86 -Out "$out/map-x86" -Contracts "$out/contracts.txt"
+# In this probe's bin directory inside the same guest
+cmd /c "ContractHosts.exe > hosts.tsv"
+# Back on the host
+py -B evaluation/WindowsLegacy/Audit/catalog.py "$out/xp-x86/catalog.tsv" --arch x86 --contracts "$out/xp-x86/hosts.tsv"
+```
+
+The separate probe asks the system loader to map only API-set names,
+with `LOAD_LIBRARY_SEARCH_SYSTEM32`. An unsupported loader flag or a
+missing contract is recorded with the error code. The probe never retries
+with the ordinary DLL search path. Even a successful mapping still needs
+the exact entry point in the corresponding exported table. Check for
+uncollected hosts and add them to the input list before drawing conclusions.
+
+On XP Professional x64 SP2, `winhttp.dll` may be absent from System32
+while the loader supplies a side-by-side assembly. Build a separate
+`-WinHttpMapping` probe, run `ExportCatalog.exe` from its own bin directory
+in that guest, and pass the result via `--winhttp`. This probe asks the
+loader for the absolute system WinHTTP path and reads the PE table at
+the selected location. It never loads a module named by the input file.
+The parser rejects replacement of an existing System32 table.
+
 Run `py -B -m unittest discover -s evaluation/WindowsLegacy -v` to check
 offline fixtures, including delay imports and forwarding by ordinal.
