@@ -1,0 +1,390 @@
+{
+  "NativeAOT": {
+    "elf_bytes": 33261544,
+    "sha256": "84ac5ceb81950a9970063e893af81e661c68e1d775e3abb373af810a92cee9b5",
+    "sections": {
+      "NULL": {
+        "type": "0000000000000000",
+        "bytes": 0,
+        "file_bytes": 0
+      },
+      ".note.gnu.property": {
+        "type": "NOTE",
+        "bytes": 32,
+        "file_bytes": 32
+      },
+      ".note.gnu.build-id": {
+        "type": "NOTE",
+        "bytes": 36,
+        "file_bytes": 36
+      },
+      ".interp": {
+        "type": "PROGBITS",
+        "bytes": 28,
+        "file_bytes": 28
+      },
+      ".gnu.hash": {
+        "type": "GNU_HASH",
+        "bytes": 36,
+        "file_bytes": 36
+      },
+      ".dynsym": {
+        "type": "DYNSYM",
+        "bytes": 6216,
+        "file_bytes": 6216
+      },
+      ".dynstr": {
+        "type": "STRTAB",
+        "bytes": 2957,
+        "file_bytes": 2957
+      },
+      ".gnu.version": {
+        "type": "VERSYM",
+        "bytes": 518,
+        "file_bytes": 518
+      },
+      ".gnu.version_r": {
+        "type": "VERNEED",
+        "bytes": 368,
+        "file_bytes": 368
+      },
+      ".rela.dyn": {
+        "type": "RELA",
+        "bytes": 223032,
+        "file_bytes": 223032
+      },
+      ".rela.plt": {
+        "type": "RELA",
+        "bytes": 5976,
+        "file_bytes": 5976
+      },
+      ".init": {
+        "type": "PROGBITS",
+        "bytes": 23,
+        "file_bytes": 23
+      },
+      ".plt": {
+        "type": "PROGBITS",
+        "bytes": 4000,
+        "file_bytes": 4000
+      },
+      ".plt.got": {
+        "type": "PROGBITS",
+        "bytes": 8,
+        "file_bytes": 8
+      },
+      ".text": {
+        "type": "PROGBITS",
+        "bytes": 925758,
+        "file_bytes": 925758
+      },
+      "__managedcode": {
+        "type": "PROGBITS",
+        "bytes": 15404619,
+        "file_bytes": 15404619
+      },
+      "__unbox": {
+        "type": "PROGBITS",
+        "bytes": 72441,
+        "file_bytes": 72441
+      },
+      ".fini": {
+        "type": "PROGBITS",
+        "bytes": 9,
+        "file_bytes": 9
+      },
+      ".rodata": {
+        "type": "PROGBITS",
+        "bytes": 9958857,
+        "file_bytes": 9958857
+      },
+      ".dotnet_eh_table": {
+        "type": "PROGBITS",
+        "bytes": 1830115,
+        "file_bytes": 1830115
+      },
+      ".eh_frame_hdr": {
+        "type": "PROGBITS",
+        "bytes": 779492,
+        "file_bytes": 779492
+      },
+      ".eh_frame": {
+        "type": "PROGBITS",
+        "bytes": 3492008,
+        "file_bytes": 3492008
+      },
+      ".note.ABI-tag": {
+        "type": "NOTE",
+        "bytes": 32,
+        "file_bytes": 32
+      },
+      ".tdata": {
+        "type": "PROGBITS",
+        "bytes": 24,
+        "file_bytes": 24
+      },
+      ".tbss": {
+        "type": "NOBITS",
+        "bytes": 256,
+        "file_bytes": 0
+      },
+      ".init_array": {
+        "type": "INIT_ARRAY",
+        "bytes": 64,
+        "file_bytes": 64
+      },
+      ".fini_array": {
+        "type": "FINI_ARRAY",
+        "bytes": 8,
+        "file_bytes": 8
+      },
+      ".data.rel.ro": {
+        "type": "PROGBITS",
+        "bytes": 1976,
+        "file_bytes": 1976
+      },
+      ".dynamic": {
+        "type": "DYNAMIC",
+        "bytes": 528,
+        "file_bytes": 528
+      },
+      ".got": {
+        "type": "PROGBITS",
+        "bytes": 2184,
+        "file_bytes": 2184
+      },
+      ".data": {
+        "type": "PROGBITS",
+        "bytes": 539908,
+        "file_bytes": 539908
+      },
+      "__modules": {
+        "type": "PROGBITS",
+        "bytes": 8,
+        "file_bytes": 8
+      },
+      ".bss": {
+        "type": "NOBITS",
+        "bytes": 758592,
+        "file_bytes": 0
+      },
+      ".hydrated": {
+        "type": "NOBITS",
+        "bytes": 8579872,
+        "file_bytes": 0
+      },
+      ".comment": {
+        "type": "PROGBITS",
+        "bytes": 130,
+        "file_bytes": 130
+      },
+      ".shstrtab": {
+        "type": "STRTAB",
+        "bytes": 342,
+        "file_bytes": 342
+      }
+    },
+    "file_backed_section_bytes": 33251733,
+    "nobits_virtual_bytes": 9338720
+  },
+  "WindAOT": {
+    "elf_bytes": 94973232,
+    "sha256": "fccc0722caf6b2c337821d8670a4fc68d5290be766f4521a4c6d85016154dabf",
+    "sections": {
+      "NULL": {
+        "type": "0000000000000000",
+        "bytes": 0,
+        "file_bytes": 0
+      },
+      ".note.gnu.property": {
+        "type": "NOTE",
+        "bytes": 32,
+        "file_bytes": 32
+      },
+      ".note.gnu.build-id": {
+        "type": "NOTE",
+        "bytes": 36,
+        "file_bytes": 36
+      },
+      ".interp": {
+        "type": "PROGBITS",
+        "bytes": 28,
+        "file_bytes": 28
+      },
+      ".gnu.hash": {
+        "type": "GNU_HASH",
+        "bytes": 52,
+        "file_bytes": 52
+      },
+      ".dynsym": {
+        "type": "DYNSYM",
+        "bytes": 8088,
+        "file_bytes": 8088
+      },
+      ".dynstr": {
+        "type": "STRTAB",
+        "bytes": 6471,
+        "file_bytes": 6471
+      },
+      ".gnu.version": {
+        "type": "VERSYM",
+        "bytes": 674,
+        "file_bytes": 674
+      },
+      ".gnu.version_r": {
+        "type": "VERNEED",
+        "bytes": 720,
+        "file_bytes": 720
+      },
+      ".rela.dyn": {
+        "type": "RELA",
+        "bytes": 31548744,
+        "file_bytes": 31548744
+      },
+      ".rela.plt": {
+        "type": "RELA",
+        "bytes": 7296,
+        "file_bytes": 7296
+      },
+      ".init": {
+        "type": "PROGBITS",
+        "bytes": 23,
+        "file_bytes": 23
+      },
+      ".plt": {
+        "type": "PROGBITS",
+        "bytes": 4880,
+        "file_bytes": 4880
+      },
+      ".plt.got": {
+        "type": "PROGBITS",
+        "bytes": 24,
+        "file_bytes": 24
+      },
+      ".text": {
+        "type": "PROGBITS",
+        "bytes": 24695420,
+        "file_bytes": 24695420
+      },
+      ".fini": {
+        "type": "PROGBITS",
+        "bytes": 9,
+        "file_bytes": 9
+      },
+      ".rodata": {
+        "type": "PROGBITS",
+        "bytes": 11615124,
+        "file_bytes": 11615124
+      },
+      ".eh_frame_hdr": {
+        "type": "PROGBITS",
+        "bytes": 1174052,
+        "file_bytes": 1174052
+      },
+      ".eh_frame": {
+        "type": "PROGBITS",
+        "bytes": 5700312,
+        "file_bytes": 5700312
+      },
+      ".gcc_except_table": {
+        "type": "PROGBITS",
+        "bytes": 1774944,
+        "file_bytes": 1774944
+      },
+      ".note.ABI-tag": {
+        "type": "NOTE",
+        "bytes": 32,
+        "file_bytes": 32
+      },
+      ".tbss": {
+        "type": "NOBITS",
+        "bytes": 368,
+        "file_bytes": 0
+      },
+      ".init_array": {
+        "type": "INIT_ARRAY",
+        "bytes": 224,
+        "file_bytes": 224
+      },
+      ".fini_array": {
+        "type": "FINI_ARRAY",
+        "bytes": 8,
+        "file_bytes": 8
+      },
+      ".data.rel.ro": {
+        "type": "PROGBITS",
+        "bytes": 16952880,
+        "file_bytes": 16952880
+      },
+      ".dynamic": {
+        "type": "DYNAMIC",
+        "bytes": 544,
+        "file_bytes": 544
+      },
+      ".got": {
+        "type": "PROGBITS",
+        "bytes": 920,
+        "file_bytes": 920
+      },
+      ".got.plt": {
+        "type": "PROGBITS",
+        "bytes": 2456,
+        "file_bytes": 2456
+      },
+      ".data": {
+        "type": "PROGBITS",
+        "bytes": 1469000,
+        "file_bytes": 1469000
+      },
+      ".bss": {
+        "type": "NOBITS",
+        "bytes": 2756320,
+        "file_bytes": 0
+      },
+      ".comment": {
+        "type": "PROGBITS",
+        "bytes": 52,
+        "file_bytes": 52
+      },
+      ".shstrtab": {
+        "type": "STRTAB",
+        "bytes": 303,
+        "file_bytes": 303
+      }
+    },
+    "file_backed_section_bytes": 94963348,
+    "nobits_virtual_bytes": 2756688
+  },
+  "comparison": {
+    "file_gap_bytes": 61711688,
+    "category_bytes": {
+      "relocations": {
+        "NativeAOT_bytes": 229008,
+        "WindAOT_bytes": 31556040,
+        "delta_bytes": 31327032
+      },
+      "relro_data": {
+        "NativeAOT_bytes": 1976,
+        "WindAOT_bytes": 16952880,
+        "delta_bytes": 16950904
+      },
+      "code": {
+        "NativeAOT_bytes": 16402818,
+        "WindAOT_bytes": 24695420,
+        "delta_bytes": 8292602
+      },
+      "read_only_data": {
+        "NativeAOT_bytes": 9958857,
+        "WindAOT_bytes": 11615124,
+        "delta_bytes": 1656267
+      },
+      "exception_unwind": {
+        "NativeAOT_bytes": 6101615,
+        "WindAOT_bytes": 8649308,
+        "delta_bytes": 2547693
+      }
+    },
+    "relocation_and_relro_share_of_gap": 0.7823143000074799,
+    "caveat": "Same original test input; exact stripped ELF snapshots; no rebuild. Section measurements do not establish compiler pass cause. NOBITS .bss/.hydrated excluded from on-disk totals, dependencies separate."
+  }
+}

@@ -1,0 +1,35 @@
+foreign-apple-runtimeinfo-retest/RuntimeInformation.elf  :
+section                  size       addr
+.note.gnu.property         32        904
+.note.gnu.build-id         36        936
+.interp                    28        972
+.gnu.hash                  52       1000
+.dynsym                  8088       1056
+.dynstr                  6471       9144
+.gnu.version              674      15616
+.gnu.version_r            720      16296
+.rela.dyn            31548744      17016
+.rela.plt                7296   31565760
+.init                      23   31576064
+.plt                     4880   31576096
+.plt.got                   24   31580976
+.text                24695420   31581056
+.fini                       9   56276476
+.rodata              11615124   56279040
+.eh_frame_hdr         1174052   67894164
+.eh_frame             5700312   69068216
+.gcc_except_table     1774944   74768528
+.note.ABI-tag              32   76543472
+.tbss                     368   76548880
+.init_array               224   76548880
+.fini_array                 8   76549104
+.data.rel.ro         16952880   76549120
+.dynamic                  544   93502000
+.got                      920   93502544
+.got.plt                 2456   93503464
+.data                 1469000   93505920
+.bss                  2756320   94974944
+.comment                   52          0
+Total                97719733
+
+

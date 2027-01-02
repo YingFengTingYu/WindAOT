@@ -1,0 +1,115 @@
+There are 32 section headers, starting at offset 0x5a92530:
+
+Section Headers:
+  [Nr] Name              Type            Address          Off    Size   ES Flg Lk Inf Al
+  [ 0]                   NULL            0000000000000000 000000 000000 00      0   0  0
+  [ 1] .note.gnu.property NOTE            0000000000000388 000388 000020 00   A  0   0  8
+  [ 2] .note.gnu.build-id NOTE            00000000000003a8 0003a8 000024 00   A  0   0  4
+  [ 3] .interp           PROGBITS        00000000000003cc 0003cc 00001c 00   A  0   0  1
+  [ 4] .gnu.hash         GNU_HASH        00000000000003e8 0003e8 000034 00   A  5   0  8
+  [ 5] .dynsym           DYNSYM          0000000000000420 000420 001f98 18   A  6   1  8
+  [ 6] .dynstr           STRTAB          00000000000023b8 0023b8 001947 00   A  0   0  1
+  [ 7] .gnu.version      VERSYM          0000000000003d00 003d00 0002a2 02   A  5   0  2
+  [ 8] .gnu.version_r    VERNEED         0000000000003fa8 003fa8 0002d0 00   A  6   5  8
+  [ 9] .rela.dyn         RELA            0000000000004278 004278 1e16548 18   A  5   0  8
+  [10] .rela.plt         RELA            0000000001e1a7c0 1e1a7c0 001c80 18  AI  5  27  8
+  [11] .init             PROGBITS        0000000001e1d000 1e1d000 000017 00  AX  0   0  4
+  [12] .plt              PROGBITS        0000000001e1d020 1e1d020 001310 10  AX  0   0 16
+  [13] .plt.got          PROGBITS        0000000001e1e330 1e1e330 000018 08  AX  0   0  8
+  [14] .text             PROGBITS        0000000001e1e380 1e1e380 178d27c 00  AX  0   0 64
+  [15] .fini             PROGBITS        00000000035ab5fc 35ab5fc 000009 00  AX  0   0  4
+  [16] .rodata           PROGBITS        00000000035ac000 35ac000 b13b94 00   A  0   0 32
+  [17] .eh_frame_hdr     PROGBITS        00000000040bfb94 40bfb94 11ea24 00   A  0   0  4
+  [18] .eh_frame         PROGBITS        00000000041de5b8 41de5b8 56fad8 00   A  0   0  8
+  [19] .gcc_except_table PROGBITS        000000000474e090 474e090 1b1560 00   A  0   0  4
+  [20] .note.ABI-tag     NOTE            00000000048ff5f0 48ff5f0 000020 00   A  0   0  4
+  [21] .tbss             NOBITS          0000000004900b10 48ffb10 000170 00 WAT  0   0 16
+  [22] .init_array       INIT_ARRAY      0000000004900b10 48ffb10 0000e0 08  WA  0   0  8
+  [23] .fini_array       FINI_ARRAY      0000000004900bf0 48ffbf0 000008 08  WA  0   0  8
+  [24] .data.rel.ro      PROGBITS        0000000004900c00 48ffc00 102ae30 00  WA  0   0 32
+  [25] .dynamic          DYNAMIC         000000000592ba30 592aa30 000220 10  WA  6   0  8
+  [26] .got              PROGBITS        000000000592bc50 592ac50 000398 08  WA  0   0  8
+  [27] .got.plt          PROGBITS        000000000592bfe8 592afe8 000998 08  WA  0   0  8
+  [28] .data             PROGBITS        000000000592c980 592b980 166a48 00  WA  0   0 32
+  [29] .bss              NOBITS          0000000005a933e0 5a923c8 2a0ee0 00  WA  0   0 32
+  [30] .comment          PROGBITS        0000000000000000 5a923c8 000034 01  MS  0   0  1
+  [31] .shstrtab         STRTAB          0000000000000000 5a923fc 00012f 00      0   0  1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),
+  L (link order), O (extra OS processing required), G (group), T (TLS),
+  C (compressed), x (unknown), o (OS specific), E (exclude),
+  R (retain), D (mbind), l (large), p (processor specific)
+
+Elf file type is DYN (Position-Independent Executable file)
+Entry point 0x1f2b0a0
+There are 15 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  PHDR           0x000040 0x0000000000000040 0x0000000000000040 0x000348 0x000348 R   0x8
+  INTERP         0x0003cc 0x00000000000003cc 0x00000000000003cc 0x00001c 0x00001c R   0x1
+      [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x1e1c440 0x1e1c440 R   0x1000
+  LOAD           0x1e1d000 0x0000000001e1d000 0x0000000001e1d000 0x178e605 0x178e605 R E 0x1000
+  LOAD           0x35ac000 0x00000000035ac000 0x00000000035ac000 0x1353610 0x1353610 R   0x1000
+  LOAD           0x48ffb10 0x0000000004900b10 0x0000000004900b10 0x11928b8 0x14337b0 RW  0x1000
+  DYNAMIC        0x592aa30 0x000000000592ba30 0x000000000592ba30 0x000220 0x000220 RW  0x8
+  NOTE           0x000388 0x0000000000000388 0x0000000000000388 0x000020 0x000020 R   0x8
+  NOTE           0x0003a8 0x00000000000003a8 0x00000000000003a8 0x000024 0x000024 R   0x4
+  NOTE           0x48ff5f0 0x00000000048ff5f0 0x00000000048ff5f0 0x000020 0x000020 R   0x4
+  TLS            0x48ffb10 0x0000000004900b10 0x0000000004900b10 0x000000 0x000170 R   0x10
+  GNU_PROPERTY   0x000388 0x0000000000000388 0x0000000000000388 0x000020 0x000020 R   0x8
+  GNU_EH_FRAME   0x40bfb94 0x00000000040bfb94 0x00000000040bfb94 0x11ea24 0x11ea24 R   0x4
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x10
+  GNU_RELRO      0x48ffb10 0x0000000004900b10 0x0000000004900b10 0x102b4f0 0x102b4f0 R   0x1
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     
+   01     .interp 
+   02     .note.gnu.property .note.gnu.build-id .interp .gnu.hash .dynsym .dynstr .gnu.version .gnu.version_r .rela.dyn .rela.plt 
+   03     .init .plt .plt.got .text .fini 
+   04     .rodata .eh_frame_hdr .eh_frame .gcc_except_table .note.ABI-tag 
+   05     .init_array .fini_array .data.rel.ro .dynamic .got .got.plt .data .bss 
+   06     .dynamic 
+   07     .note.gnu.property 
+   08     .note.gnu.build-id 
+   09     .note.ABI-tag 
+   10     .tbss 
+   11     .note.gnu.property 
+   12     .eh_frame_hdr 
+   13     
+   14     .init_array .fini_array .data.rel.ro .dynamic .got 
+
+Dynamic section at offset 0x592aa30 contains 30 entries:
+  Tag        Type                         Name/Value
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [ld-linux-x86-64.so.2]
+ 0x000000000000000c (INIT)               0x1e1d000
+ 0x000000000000000d (FINI)               0x35ab5fc
+ 0x0000000000000019 (INIT_ARRAY)         0x4900b10
+ 0x000000000000001b (INIT_ARRAYSZ)       224 (bytes)
+ 0x000000000000001a (FINI_ARRAY)         0x4900bf0
+ 0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)
+ 0x000000006ffffef5 (GNU_HASH)           0x3e8
+ 0x0000000000000005 (STRTAB)             0x23b8
+ 0x0000000000000006 (SYMTAB)             0x420
+ 0x000000000000000a (STRSZ)              6471 (bytes)
+ 0x000000000000000b (SYMENT)             24 (bytes)
+ 0x0000000000000015 (DEBUG)              0x0
+ 0x0000000000000003 (PLTGOT)             0x592bfe8
+ 0x0000000000000002 (PLTRELSZ)           7296 (bytes)
+ 0x0000000000000014 (PLTREL)             RELA
+ 0x0000000000000017 (JMPREL)             0x1e1a7c0
+ 0x0000000000000007 (RELA)               0x4278
+ 0x0000000000000008 (RELASZ)             31548744 (bytes)
+ 0x0000000000000009 (RELAENT)            24 (bytes)
+ 0x000000006ffffffb (FLAGS_1)            Flags: PIE
+ 0x000000006ffffffe (VERNEED)            0x3fa8
+ 0x000000006fffffff (VERNEEDNUM)         5
+ 0x000000006ffffff0 (VERSYM)             0x3d00
+ 0x000000006ffffff9 (RELACOUNT)          1314486
+ 0x0000000000000000 (NULL)               0x0

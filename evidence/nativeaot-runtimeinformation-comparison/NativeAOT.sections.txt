@@ -1,0 +1,39 @@
+nativeaot-runtimeinfo-comparison/RuntimeInformation.stripped  :
+section                  size       addr
+.note.gnu.property         32        904
+.note.gnu.build-id         36        936
+.interp                    28        972
+.gnu.hash                  36       1000
+.dynsym                  6216       1040
+.dynstr                  2957       7256
+.gnu.version              518      10214
+.gnu.version_r            368      10736
+.rela.dyn              223032      11104
+.rela.plt                5976     234136
+.init                      23     241664
+.plt                     4000     241696
+.plt.got                    8     245696
+.text                  925758     245712
+__managedcode        15404619    1171488
+__unbox                 72441   16576108
+.fini                       9   16648552
+.rodata               9958857   16650240
+.dotnet_eh_table      1830115   26609104
+.eh_frame_hdr          779492   28439220
+.eh_frame             3492008   29218712
+.note.ABI-tag              32   32710720
+.tdata                     24   32718160
+.tbss                     256   32718184
+.init_array                64   32718184
+.fini_array                 8   32718248
+.data.rel.ro             1976   32718256
+.dynamic                  528   32720232
+.got                     2184   32720760
+.data                  539908   32722944
+__modules                   8   33262856
+.bss                   758592   33262864
+.hydrated             8579872   34021456
+.comment                  130          0
+Total                42590111
+
+
