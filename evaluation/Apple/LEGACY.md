@@ -191,6 +191,8 @@ Apple Clang 21 配合 Command Line Tools 10.13 的 libc++ 头文件通过归档�
 
 [LegacyBcl](LegacyBcl/Program.cs) 从 UIKit 控制台进入真实的 .NET 代码。它和下节已经在 iPad 上跑过的 `BclAbi` 是两个应用。这里的三份新 IPA 只完成了编译、链接、打包和静态检查，尚未在 iPad mini 4 的 iOS 10 上运行。
 
+[本轮校验记录](LegacyBclResults.json)按配置列出七次设备打包，五个独立的模拟器构建，五个 Mac 构建以及原生摘要和收包检查。设备条目中的 `expectedGroupsWithIPv6` 是验收预期。所有设备条目的 `signed` 和 `ran` 均为 false。设备程序为区分图标和签名使用不同的程序集名称，不能按模拟器程序的哈希认定已实机运行。
+
 | 应用 | 最低 iOS / SDK | 完整通过时的预期计数 | 本轮检查 |
 | --- | --- | --- | --- |
 | `BclARM64` | 7.0 / 9.3 | 18 OK，0 FAIL，2 SKIP | ARM64，LP64，单切片未签名 IPA |
@@ -252,6 +254,8 @@ Mac arm64 和 iOS 27.2 arm64 模拟器两种 GC 分别通过 14 组和 22 组。
 保留原有 ARMv6 基础测试配置。若 iPhoneOS 4.0 的 `--minimal --with-io` 构建记录显示 `WIND_HAVE_RFC2292` 和 `WIND_HAVE_LEGACY_INTERFACES` 均成功，在 ARMv6 的 `check_legacy` 命令加上 `--legacy-network` 即可加测六组回环网络。该开关也允许选择 `--no-legacy-network` 单独检查基础功能。新旧精简包不能混用，缺少网络入口时导出失败。iOS 3.2 的基础 I/O 路径不启用旧收包适配。
 
 含 `--legacy-crypto` 的 ARMv6 网络版预期为 20 OK、0 FAIL、2 SKIP。无 IPv6 时为 19 OK、0 FAIL、3 SKIP。判读时可用 `python3 -B evaluation/Apple/check_legacy_log.py --rid ios-armv6 --network --crypto basic armv6.log`。它与基础 ARMv6 版共用应用 ID，按需选用。SDK 4.0、最低版本 4.0 的未签名 IPA 已验证，实际 iOS 10 设备运行待测。
+
+在 Mac arm64 和 iPad 模拟器的旧收包对照包上，20 组在两种 GC 下均通过。macOS 10.9 的 x64 网络与密码扩展版在 Rosetta 下两种 GC 各通过 22 组，i386 只完成链接及 ABI 核对。十份模拟器日志另经脚本逐行复核。
 
 ## iPad mini 4 真机验证
 

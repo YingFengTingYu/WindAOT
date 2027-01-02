@@ -1,0 +1,574 @@
+{
+  "verificationDateUtc": "2027-01-02",
+  "referenceCommits": {
+    "ioProbe": "9a108c869b8006a734b9e1f7943f2b55f455205c",
+    "cryptoProbe": "f22a1971373b48f6f73acb585c37a6428f67c923",
+    "rfc2292": "4b164fa8f244d3ec356da593a01662010e3d1112"
+  },
+  "host": {
+    "cpu": "arm64",
+    "macOS": "27.2",
+    "xcode": "27.3",
+    "dotnet": "11.0.1"
+  },
+  "scope": "Release iOS device IPAs are unsigned and unexecuted. Simulator and macOS results use separate native builds. Counts are groups, not API counts.",
+  "settings": {
+    "invariantGlobalization": true,
+    "tls": "system",
+    "http": "portable when networking selected",
+    "applicationTraffic": "loopback HTTP only",
+    "certificatesAndTlsTested": false
+  },
+  "deviceBuilds": [
+    {
+      "rid": "ios-armv6",
+      "cpu": 12,
+      "cpuSubtype": 6,
+      "minimum": "4.0",
+      "sdk": "4.0",
+      "network": true,
+      "crypto": true,
+      "ipaSha256": "0f84c3b8b4f1a0e0cd1219fb0931f535e62a0076d5886d1d96e3809ad7fb5aef",
+      "assemblySha256": "b94f4f39f38ab1562c31dd465f6bdcb22bd5d23edf93bcdb94310a22399ab997",
+      "imageSha256": "a499a219608935cd0bfa7d78266bfbdf66a5e0efd0df1cdb6867ca5e65f4b47a",
+      "palSha256": {
+        "libSystem.Native.a": "153ef1ef51183665fd6aeff9e574713f3401bb1150572976301dcbc54de1a18a",
+        "libSystem.Security.Cryptography.Native.Apple.a": "5505a09e7959fbff45be38d22ac9da9cf294f63e0c1471ad92026dc5971e163f",
+        "libaotminipal.a": "5fefdfc5971e3464ac318ad953286bd157be4b8a80ba6c3fb8c4e8b7ba799eef"
+      },
+      "linker": "ld64-305",
+      "signed": false,
+      "ran": false,
+      "variant": "rfc2292",
+      "expectedGroupsWithIPv6": {
+        "ok": 20,
+        "skip": 2
+      },
+      "threadLocal": "pthread"
+    },
+    {
+      "rid": "ios-arm",
+      "cpu": 12,
+      "cpuSubtype": 9,
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "network": true,
+      "crypto": true,
+      "ipaSha256": "3d44786837a8a3c5ac4359f4916a37066f52e7d8ed659fae4e5b3cc501bcd89a",
+      "assemblySha256": "258abb2b04cce90acf1e36bd40ca9216842045de34d6de04984e86e1389c1756",
+      "imageSha256": "80ed434f584c6c0b8b6df8e0f2fabb6f0a7454e30a113b0c19c162bf66310c53",
+      "palSha256": {
+        "libSystem.Native.a": "04b73e844a6546cb66eceea5901f03ff7b8ea879d75f4cc31f6ebe0ef50ff0b7",
+        "libSystem.Security.Cryptography.Native.Apple.a": "409bc0be0366167f66400c8210b675f907ef686f65c88008be2a47d286420cfe",
+        "libaotminipal.a": "176d2da5fcdf79ffbbf392526fa441a0ea25780617984b5c4d0841d4303df79d"
+      },
+      "linker": "ld64-305",
+      "signed": false,
+      "ran": false,
+      "variant": "cryptoProbe",
+      "expectedGroupsWithIPv6": {
+        "ok": 22,
+        "skip": 2
+      },
+      "threadLocal": "pthread"
+    },
+    {
+      "rid": "ios-arm64",
+      "cpu": 16777228,
+      "cpuSubtype": 0,
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "network": true,
+      "crypto": true,
+      "ipaSha256": "725005935377e301f72668c6c923c7a19e602a2d54545d80df2faf0263871152",
+      "assemblySha256": "ed86ab0cf73f97b936141555445fcd5f258996e7c9a3ecea7218d7b1a0547b15",
+      "imageSha256": "25090066e94e9b2dec90b3f2204c094c878f7da33660d3cfb1648b6cf18b829e",
+      "palSha256": {
+        "libSystem.Native.a": "9d56232e099224ebf95c807cbef610ff271a68e89ae5e7eed7fec3cf0d1dcaa0",
+        "libSystem.Security.Cryptography.Native.Apple.a": "b4730719a31dff58582c722775ccf1a22b326093ad3536edb8be4588b35b380a",
+        "libaotminipal.a": "59c43042ca539f98221209bd46a0571cb6cec6bf6b6fc572e066680900febf19"
+      },
+      "linker": "ld-27200",
+      "signed": false,
+      "ran": false,
+      "variant": "cryptoProbe",
+      "expectedGroupsWithIPv6": {
+        "ok": 22,
+        "skip": 2
+      },
+      "threadLocal": "pthread"
+    },
+    {
+      "rid": "ios-armv6",
+      "cpu": 12,
+      "cpuSubtype": 6,
+      "minimum": "4.0",
+      "sdk": "4.0",
+      "network": false,
+      "crypto": true,
+      "ipaSha256": "b7e7cfcc9879343962c72d1389dc715ce08926b39da08173463d9b2f012f3a5b",
+      "assemblySha256": "6e724d247c5d7227662f6de72d3a815cc8bcf8c2bdc0f56b17657bbb708fd80f",
+      "imageSha256": "0ad287fb339e4d7a2faee0eead680e8b7ad4c10b21aa035fc7bcfb70920c9bde",
+      "palSha256": {
+        "libSystem.Native.a": "319395b60e4102ea9ad76f646b713b98e57448c7263b2b8a3c065fc4bb46de38",
+        "libSystem.Security.Cryptography.Native.Apple.a": "6d8df3b26c050799817a89661b04086cc6f35be84109ff5844280821c8b01a35",
+        "libaotminipal.a": "fc70503e56ac738ba5247ecec05b66498fb807edaed401889aa5463a3ce79aa5"
+      },
+      "linker": "ld64-305",
+      "signed": false,
+      "ran": false,
+      "variant": "cryptoProbe",
+      "expectedGroupsWithIPv6": {
+        "ok": 14,
+        "skip": 3
+      },
+      "threadLocal": "pthread"
+    },
+    {
+      "rid": "ios-armv6",
+      "cpu": 12,
+      "cpuSubtype": 6,
+      "minimum": "4.0",
+      "sdk": "4.0",
+      "network": false,
+      "crypto": false,
+      "ipaSha256": "1ecc047abe819baa4c3a7ca231059d2bcb90e166cf4907b4fdfd26359a73f7f6",
+      "assemblySha256": "db6b27bae18e541c7c3141caf9d0ddb27f2ed9212da6e81de0303aa8251eb02f",
+      "imageSha256": "3c3197a0648f9b9b797b9a3a0204e481fd1c12b1e939deddf5b487fe5a35c65c",
+      "palSha256": {
+        "libSystem.Native.a": "73a39b078ba079e68de8b2b10e5a1fa0e5842c25ef049144e57f849805fa57ec",
+        "libaotminipal.a": "6c51d871700a68e2d0bfdd55e85063d01d0bef2c09511ad5c04fb2ae162fe78b"
+      },
+      "linker": "ld64-305",
+      "signed": false,
+      "ran": false,
+      "variant": "ioProbe",
+      "expectedGroupsWithIPv6": {
+        "ok": 12,
+        "skip": 3
+      },
+      "threadLocal": "pthread"
+    },
+    {
+      "rid": "ios-arm",
+      "cpu": 12,
+      "cpuSubtype": 9,
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "network": true,
+      "crypto": false,
+      "ipaSha256": "2d60f11d0230a0d3db8efe0649273266e682e90b03428c525782b08c1285385c",
+      "assemblySha256": "a8601b26b1f8ffbb2719e48affcb3d35d94109e3a7c6562e08452b340f5a7a80",
+      "imageSha256": "cce6e803c476b637292dbfcf66282a19f18b4429d3fabbd225be7ed52c6da5f0",
+      "palSha256": {
+        "libSystem.Native.a": "28bc1a7cf2bc2d621418b275f9be64b8d208378c67fead4a43ccdacdc6a66feb",
+        "libaotminipal.a": "280c57b80f4b96cff3bf21995e2a6bd8b77d3dc506617cefd8a71096b5b59ae1"
+      },
+      "linker": "ld64-305",
+      "signed": false,
+      "ran": false,
+      "variant": "ioProbe",
+      "expectedGroupsWithIPv6": {
+        "ok": 18,
+        "skip": 2
+      },
+      "threadLocal": "pthread"
+    },
+    {
+      "rid": "ios-arm64",
+      "cpu": 16777228,
+      "cpuSubtype": 0,
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "network": true,
+      "crypto": false,
+      "ipaSha256": "6266cd99172409743455dde049264e8cb4757f40c5dcf62c682cab553e92b9e8",
+      "assemblySha256": "bf317c8fb3659b8601d5fb31f10241dfb234f1cb708a421f81bdc8600ec0a0cb",
+      "imageSha256": "b69bb81d8790d42650d2a692c9d2d650dc7b171c7ff6f713a5602fa36b158c47",
+      "palSha256": {
+        "libSystem.Native.a": "6fd088ab8e052cbe340d3da133ff5cac382f99bda8149042652fcd463c7c9ec9",
+        "libaotminipal.a": "6dd78ba474a20f114b0b4e7342c08d53b248cc116f0ae41326e4371c3db2cb3a"
+      },
+      "linker": "ld-27200",
+      "signed": false,
+      "ran": false,
+      "variant": "ioProbe",
+      "expectedGroupsWithIPv6": {
+        "ok": 18,
+        "skip": 2
+      },
+      "threadLocal": "pthread"
+    }
+  ],
+  "macBuilds": [
+    {
+      "rid": "osx-arm64",
+      "minimum": "14.0",
+      "sdk": "27.3",
+      "assemblySha256": "af73894344db37dee22c9547bd2902891276245b4ef0496cb143f2733f20607b",
+      "imageSha256": "2dba92108fca4d491a73e53d903bfc47ef7bad40afea298e8b2bdffa76001efb",
+      "diagnosticRfc2292": false,
+      "ran": true,
+      "gcModes": [
+        0,
+        1
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "okPerGc": 14,
+      "stdoutSha256": "93d5bb67de0b919701a47adb5b8bb62c777028b4339fe83ce57bd46cfcbdd089"
+    },
+    {
+      "rid": "osx-arm64",
+      "minimum": "14.0",
+      "sdk": "27.3",
+      "assemblySha256": "74822208be7409b989c65f0911bea3e87e93a06ae2ad11212dc7d781f53f0f64",
+      "imageSha256": "1289f6c66f5c8d08d7d31c49a92c76011a6807367539bc5ab252ec4ae8496db9",
+      "diagnosticRfc2292": false,
+      "ran": true,
+      "gcModes": [
+        0,
+        1
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "okPerGc": 22,
+      "stdoutSha256": "926f1169106c421633e1d327b5d1350936b62d428caa039335e7ab1fb5b5b449"
+    },
+    {
+      "rid": "osx-arm64",
+      "minimum": "14.0",
+      "sdk": "27.3",
+      "assemblySha256": "fb195055758482e6cab11c9c8e0bec31217fd739ede7cdb8670107d0f983ebe1",
+      "imageSha256": "c08aa9601a11d62a61fd56c717def84476137aac0d3a05b7112d68180644b971",
+      "diagnosticRfc2292": true,
+      "ran": true,
+      "gcModes": [
+        0,
+        1
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "okPerGc": 20,
+      "stdoutSha256": "bbbe0889aa0d34437e294e6fbb47cd7547d4b9a717749c88274f867eef952770"
+    },
+    {
+      "rid": "osx-x64",
+      "minimum": "10.9",
+      "sdk": "10.13",
+      "assemblySha256": "74822208be7409b989c65f0911bea3e87e93a06ae2ad11212dc7d781f53f0f64",
+      "imageSha256": "f8571d29d4983ab0543bef21555b50c6341ff112279d4c710600d0fb82afb637",
+      "diagnosticRfc2292": false,
+      "ran": true,
+      "gcModes": [
+        0,
+        1
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "okPerGc": 22,
+      "stdoutSha256": "85922db467ed118c21841b7356549eb74129e513b82028287c70ec695dcb4b1c"
+    },
+    {
+      "rid": "osx-x86",
+      "minimum": "10.9",
+      "sdk": "10.13",
+      "assemblySha256": "74822208be7409b989c65f0911bea3e87e93a06ae2ad11212dc7d781f53f0f64",
+      "imageSha256": "743250f05fb52f524812c5ebf6bf5ee906b518f3fc702bedfcf3b746447c8fd4",
+      "diagnosticRfc2292": false,
+      "ran": false
+    }
+  ],
+  "simulatorBuilds": [
+    {
+      "rid": "iossimulator-arm64",
+      "os": "iOS 27.2",
+      "deviceType": "iPad mini (6th generation)",
+      "sdk": "27.3",
+      "minimum": "15.0",
+      "network": false,
+      "crypto": null,
+      "diagnosticRfc2292": false,
+      "assemblySha256": "bdafc0ac00a6db8c3848b0b50fec986578f737e31ed0d7d75e9a83e4810e9b4a",
+      "imageSha256": "c7a68582819e0452ae532406437143660aff798bc4299ba360c96d0af356d7a6",
+      "ran": true,
+      "gcModes": [
+        0,
+        1
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "groupsPerGc": {
+        "ok": 12,
+        "failed": 0,
+        "skipped": 3
+      },
+      "logSha256": "1364778eb3f2d54e8347ef7279e8e672d6f665b8570650931032b9e4ded86b44",
+      "previousLogVerified": false
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "os": "iOS 27.2",
+      "deviceType": "iPad mini (6th generation)",
+      "sdk": "27.3",
+      "minimum": "15.0",
+      "network": true,
+      "crypto": null,
+      "diagnosticRfc2292": false,
+      "assemblySha256": "d4b9ddfe305dec5817063cd9722679b3be3d1c2a875a18664733ceafbeab7dd9",
+      "imageSha256": "f2b2366a26899b0259de6c5fa0a18ca39cfe28f5a9e6048864d6981ac23e5732",
+      "ran": true,
+      "gcModes": [
+        0,
+        1
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "groupsPerGc": {
+        "ok": 18,
+        "failed": 0,
+        "skipped": 2
+      },
+      "logSha256": "2a9b040afb266a22eb76c1ee2c923bed529569e9f3a1381d56112f56e4747f6e",
+      "previousLogVerified": false
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "os": "iOS 27.2",
+      "deviceType": "iPad mini (6th generation)",
+      "sdk": "27.3",
+      "minimum": "15.0",
+      "network": false,
+      "crypto": "basic",
+      "diagnosticRfc2292": false,
+      "assemblySha256": "af73894344db37dee22c9547bd2902891276245b4ef0496cb143f2733f20607b",
+      "imageSha256": "624948d79966187f6c4a31cd7cd5ef1c2b513c0d5e3c7f7c4be8c15019de308d",
+      "ran": true,
+      "gcModes": [
+        0,
+        1
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "groupsPerGc": {
+        "ok": 14,
+        "failed": 0,
+        "skipped": 3
+      },
+      "logSha256": "b485786326628d2177381cdaa4d4f453d8d0dd798dde0bc0542a6bfd796853ea",
+      "previousLogVerified": true
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "os": "iOS 27.2",
+      "deviceType": "iPad mini (6th generation)",
+      "sdk": "27.3",
+      "minimum": "15.0",
+      "network": true,
+      "crypto": "extended",
+      "diagnosticRfc2292": false,
+      "assemblySha256": "74822208be7409b989c65f0911bea3e87e93a06ae2ad11212dc7d781f53f0f64",
+      "imageSha256": "b235608e7bf99506a35c07823869d0188d0b70e4a26827b9fa649adaf4552290",
+      "ran": true,
+      "gcModes": [
+        0,
+        1
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "groupsPerGc": {
+        "ok": 22,
+        "failed": 0,
+        "skipped": 2
+      },
+      "logSha256": "1d778ab494542a939db03ec0a468c8a53f3f9a41729e4d060988dbbce0c34259",
+      "previousLogVerified": true
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "os": "iOS 27.2",
+      "deviceType": "iPad mini (6th generation)",
+      "sdk": "27.3",
+      "minimum": "15.0",
+      "network": true,
+      "crypto": "basic",
+      "diagnosticRfc2292": true,
+      "assemblySha256": "fb195055758482e6cab11c9c8e0bec31217fd739ede7cdb8670107d0f983ebe1",
+      "imageSha256": "e2490a91cdb74b7ab5e9bc08acd119d6c1319f95499690b99685d47ffd8d62f9",
+      "ran": true,
+      "gcModes": [
+        0,
+        1
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "groupsPerGc": {
+        "ok": 20,
+        "failed": 0,
+        "skipped": 2
+      },
+      "logSha256": "4103ccc2fc280a9c304481769143bdbb775a46f22d259b5f4d89ddbc8994e8d7",
+      "previousLogVerified": true
+    }
+  ],
+  "palChecks": [
+    {
+      "rid": "ios-armv6",
+      "minimum": "4.0",
+      "sdk": "4.0",
+      "digestSha256": "d75e59c8d735e4c41170c50a57f2f5893b402b3278eaf3547f7cefad91ef0d26",
+      "packetsSha256": "bc50abfccb407e492f99e32ea75b8e014c65f487acc21b578dac587c5c2dab38",
+      "ran": false,
+      "packetAPI": "RFC 2292",
+      "cryptoExports": 17
+    },
+    {
+      "rid": "ios-arm",
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "digestSha256": "6171f2edebf5e79a9f6359ec36c47fd3cc23b7294bc474a40dfb66d5efc75dea",
+      "packetsSha256": "2da9275f387d0053ec03d3016393cdfad2eb5586f66cf95d30f659f20c26af32",
+      "ran": false,
+      "packetAPI": "RFC 3542",
+      "cryptoExports": 22
+    },
+    {
+      "rid": "ios-arm64",
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "digestSha256": "f5d55facba8df63d2955afe2cfdfae4b29b8d798f51053067c1a968632ec2f83",
+      "packetsSha256": "126bab03466cb76c9b9c11059e212a540609a0f6d933770c4e768038045f4d15",
+      "ran": false,
+      "packetAPI": "RFC 3542",
+      "cryptoExports": 22
+    },
+    {
+      "rid": "osx-x86",
+      "minimum": "10.9",
+      "sdk": "10.13",
+      "digestSha256": "e14b74f92617c591b6a5a6b89dcab1dd1b79c2ce073e58b082217fa2772f0165",
+      "packetsSha256": "1927c0c46b0e6f0cc13e3a4e535dfbe3c40496880d6973438c641e846ae00d01",
+      "ran": false,
+      "packetAPI": "RFC 3542",
+      "cryptoExports": 22
+    },
+    {
+      "rid": "osx-x64",
+      "minimum": "10.9",
+      "sdk": "10.13",
+      "digestSha256": "f0905de93233df0c6e139ca863d3e07e3ce6d33ce2d466bb4e3fcd206ed4ab89",
+      "packetsSha256": "37abb84d912e682dd805be6232e06f2f96db7cb88b7b65499aa987184ce8a1cd",
+      "ran": true,
+      "packetAPI": "RFC 3542",
+      "cryptoExports": 22
+    },
+    {
+      "rid": "tvos-arm64",
+      "minimum": "9.0",
+      "sdk": "9.2",
+      "digestSha256": "a5e586829a52f6834dfd81a8d3bdf1d4898fd96e9ae9aee4e3ed453b55bb202b",
+      "packetsSha256": "99351adc934eb0e5cd1718a2985a28ab369e1614fd288c956cfa10c01f33c375",
+      "ran": false,
+      "packetAPI": "RFC 3542",
+      "cryptoExports": 22
+    },
+    {
+      "rid": "tvossimulator-x64",
+      "minimum": "9.0",
+      "sdk": "9.2",
+      "digestSha256": "80e209d58ca2a21d18fb9f4269387d573545da71226a80da418663a05f6c4a7e",
+      "packetsSha256": "b9eb192ae1822a8d00f9b8eb64deb412ceb1ee604adea9d15d39204aee64fce5",
+      "ran": false,
+      "packetAPI": "RFC 3542",
+      "cryptoExports": 22
+    },
+    {
+      "rid": "watchos-armv7k",
+      "minimum": "2.0",
+      "sdk": "2.2",
+      "digestSha256": "3867edbb0142f3abeed61d8ce5076db4a73e1d3ccc67832f89d1449f484a87cf",
+      "packetsSha256": "ff31653b3cb8b7c9bef3c8b202e828cd9a7c06eda2f7cef2ef8443a78555029e",
+      "ran": false,
+      "packetAPI": "RFC 3542",
+      "cryptoExports": 22
+    },
+    {
+      "rid": "watchossimulator-x86",
+      "minimum": "2.0",
+      "sdk": "2.2",
+      "digestSha256": "afb9bcf52134830e3ef8bfbea17003e949c848a26e57693eabc8a1ea023551ef",
+      "packetsSha256": "4ceaa0f972f86596bb98c896056c975f402adf747e31f60d42b59f89dbcf39a1",
+      "ran": false,
+      "packetAPI": "RFC 3542",
+      "cryptoExports": 22
+    },
+    {
+      "rid": "osx-arm64",
+      "minimum": "14.0",
+      "sdk": "27.3",
+      "digestSha256": "f1dcafa82776150e54beb5d12bdd035f75be256365f8b2d000a6543fc0ae6da0",
+      "packetsSha256": "72353f5e4f77e068319f2a815585355ec9028b899d9bd4676d8e860476373220",
+      "ran": true,
+      "packetAPI": "RFC 3542",
+      "cryptoExports": 22
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "minimum": "15.0",
+      "sdk": "27.3",
+      "digestSha256": "3eb76a61cb4b7ff2a635b8b86aed7cc0fa0042fdc9b420513759a58c3bc16508",
+      "packetsSha256": "fe0a7fd7a25a7bde16ab826d168dca5d1c803d21f3cb795a06575cf3a80e5584",
+      "ran": false,
+      "packetAPI": "RFC 3542",
+      "cryptoExports": 22
+    },
+    {
+      "rid": "iossimulator-x64",
+      "minimum": "15.0",
+      "sdk": "27.3",
+      "digestSha256": "de93a4ddbb3d62ad1b08cb0ac8e71632ee4fc630fd0c0ec28675365f1fb65115",
+      "packetsSha256": "c6f3973c7bc36f2fd6a2703910e1c7ace65cbe7138161e330c18a543d8b2b935",
+      "ran": false,
+      "packetAPI": "RFC 3542",
+      "cryptoExports": 22
+    }
+  ],
+  "legacyPacketControls": [
+    {
+      "rid": "osx-arm64",
+      "systemNativeSha256": "67cd26861ba50749734d7c07033766e8c157549d464ea4c2dafcd0e10a8546b3",
+      "packetProbeRan": true,
+      "packetProbeSha256": "7766da1054805f69d09757826fb046007a2067cf2f4c71e2657dc224d7a7de8a"
+    },
+    {
+      "rid": "osx-x64",
+      "systemNativeSha256": "0cff3ab91ac48b6e5e2cebd269184159b48cd08f9dd7bca29f853bc9c7442922",
+      "packetProbeRan": true,
+      "packetProbeSha256": "b40f4474500b5a7ab558c25b9ab4208be0484eb615ceaa745b4c42c29b18bb0d"
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "systemNativeSha256": "091320f2784642a7df1cf01f55eddc6dbd940fff6847b7b84b4c248aa54883fd",
+      "packetProbeRan": false,
+      "packetProbeSha256": "73419c31975dfe0c7762b137c2dff31dc8a5778a542b8818dd915bafa39ffe24"
+    }
+  ]
+}

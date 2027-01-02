@@ -285,6 +285,8 @@ macOS arm64 的 GenericReflectionCalls（显式传入项目的 `rd.xml`）、Ref
 
 ## 精简 I/O PAL
 
+[机器可读记录](../evaluation/Apple/LegacyBclResults.json)区分设备、模拟器、Mac 与原生检查。应用输入、目标映像、未签名包和日志的摘要分别记录。
+
 面向旧 iOS 的 [LegacyBcl 测试包和复现步骤](../evaluation/Apple/LEGACY.md#旧-ios-的托管-bcl-测试)把检查延伸到 UIKit 中实际运行的文件、线程、反射、内存映射、随机数和回环网络。基础版 12 组和网络版 18 组都已在现代 iPad 模拟器以两种 GC 实跑。iOS 4.0 ARMv6、7.0 ARMv7、7.0 ARM64 三个设备包只验证到未签名 IPA。此前 iPad mini 4 的真机记录只涉及 `BclAbi`。
 
 由[固定源码和工具链](../tools/Bcl/Apple/README.md#历史-sdk-的基础接口)显式使用 `--minimal --with-io` 重建。保留原来的基础包、完整包和最低系统版本设置。两种单调计时入口、墙钟、文件时间、线程、低级监视器和动态库查询都进入精简 I/O 包。Socket 取决于 SDK 的 kqueue、网络接口和数据包信息 API。跨进程互斥的上游占位实现返回错误。
