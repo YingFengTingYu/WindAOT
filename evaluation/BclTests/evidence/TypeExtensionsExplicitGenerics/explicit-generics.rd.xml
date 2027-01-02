@@ -1,0 +1,18 @@
+<Directives><Application>
+  <!-- xUnit Reflector.ConvertArgument calls these closed methods by reflection
+       for the unchanged InlineData Type[] and string[] arguments. -->
+  <Assembly Name="System.Linq">
+    <Type Name="System.Linq.Enumerable">
+      <Method Name="Cast"><GenericArgument Name="System.Type, System.Private.CoreLib"/></Method>
+      <Method Name="ToArray"><GenericArgument Name="System.Type, System.Private.CoreLib"/></Method>
+      <Method Name="Cast"><GenericArgument Name="System.String, System.Private.CoreLib"/></Method>
+      <Method Name="ToArray"><GenericArgument Name="System.String, System.Private.CoreLib"/></Method>
+    </Type>
+  </Assembly>
+  <!-- The original MemberData explicitly calls MakeGenericMethod(typeof(string)). -->
+  <Assembly Name="System.Reflection.TypeExtensions.Tests">
+    <Type Name="System.Reflection.Tests.MethodBaseTests+NonGenericClass">
+      <Method Name="TestGenericMethod"><GenericArgument Name="System.String, System.Private.CoreLib"/></Method>
+    </Type>
+  </Assembly>
+</Application></Directives>
