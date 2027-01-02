@@ -599,6 +599,28 @@ internal sealed partial class MethodCompiler
                 return true;
             }
             // ---- SafeWaitHandle: runtime event alias or an attached OS handle ----
+            case ("System.Threading.WaitHandle", "get_Handle"):
+            {
+                var o = Pop(); // this
+                if (!_callIsVirtual)
+                {
+                    Push(StackKind.I8, "intptr_t",
+                        $"dn2cpp_waithandle_get_raw((Dn2CppObject*)({o.Expr}))");
+                    return true;
+                }
+                var slot = Comp.ReachManagedMethod("System.Threading.WaitHandle", "get_Handle",
+                    ps => ps.Length == 0, virtualDispatch: true)
+                    ?? throw new NotSupportedException("WaitHandle.Handle has no callable virtual slot");
+                if (slot.VtableSlot < 0)
+                    throw new NotSupportedException("WaitHandle.Handle has no vtable index");
+                string receiver = NewTemp("Dn2CppObject*");
+                Emit($"{receiver} = (Dn2CppObject*)dn2cpp_null_check({o.Expr});");
+                string receiverType = ReceiverCppType(slot.DeclaringClass);
+                Push(StackKind.I8, "intptr_t", $"({receiver}->type->vtable != nullptr"
+                    + $" ? ((intptr_t (*)({receiverType}))({receiver}->type->vtable[{ClassSlotOperand(slot)}]))(({receiverType}){receiver})"
+                    + $" : dn2cpp_waithandle_get_raw({receiver}))");
+                return true;
+            }
             case ("System.Threading.WaitHandle", "get_SafeWaitHandle"):
             {
                 _c.NoteUnixInvalidWait();

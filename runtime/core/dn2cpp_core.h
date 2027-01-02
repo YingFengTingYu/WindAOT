@@ -7578,6 +7578,7 @@ Dn2CppObject* dn2cpp_unix_safewaithandle_new();
 
 Dn2CppObject* dn2cpp_safewaithandle_new(intptr_t handle, int32_t ownsHandle);
 Dn2CppObject* dn2cpp_waithandle_get_safe(Dn2CppObject* waitHandle);
+intptr_t dn2cpp_waithandle_get_raw(Dn2CppObject* waitHandle);
 void dn2cpp_waithandle_set_safe(Dn2CppObject* waitHandle, Dn2CppObject* safeHandle);
 void dn2cpp_waithandle_close(Dn2CppObject* waitHandle);
 intptr_t dn2cpp_safewaithandle_get(Dn2CppObject* safeHandle);

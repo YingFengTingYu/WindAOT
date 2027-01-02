@@ -1728,6 +1728,12 @@ internal sealed partial class MethodCompiler : IEvalStack
         if (CoreIntrinsics.BrDelegateCallable.Matches(_method)) return CompileDelegateCallableBody();
         if (CoreIntrinsics.BrArrayNativeLength.Matches(_method))
             return CompileArrayNativeLengthBody();
+        if (CoreIntrinsics.BrWaitHandleRaw.Matches(_method))
+            return SynthesizeWrapperBody(ReceiverCppType(_method.DeclaringClass), () =>
+            {
+                Push(StackKind.I8, "intptr_t", $"dn2cpp_waithandle_get_raw((Dn2CppObject*)({Pop().Expr}))");
+                return true;
+            }, "WaitHandle raw association getter");
         if (CoreIntrinsics.BrGCHandleCheckUninitialized.Matches(_method))
             return CompileGCHandleCheckUninitializedBody();
         if (CoreIntrinsics.BrInvariantCompareInfoInitializer.Matches(_method))

@@ -340,6 +340,7 @@ internal enum InterceptEmitArm
     RuntimeTypeDefaultCtorBody,
     RuntimeTypeGenericFactoryBody,
     ArrayNativeLengthBody,
+    WaitHandleRawBody,
     GCHandleCheckUninitializedBody,
     RuntimeTypeCreateInstanceOfTBody,
     RuntimeTypeActualEnumBody,
@@ -1687,6 +1688,13 @@ internal static partial class CoreIntrinsics
     public static readonly MethodDefIntercept BrArrayNativeLength = new(
         InterceptCutKind.BodyReplace, InterceptEmitArm.ArrayNativeLengthBody,
         typeGate: "System.Array", nameGate: "get_NativeLength", extra: static m => IsArrayNativeLength(m));
+
+    /// <summary>The inherited virtual WaitHandle.Handle getter uses the native association.</summary>
+    public static readonly MethodDefIntercept BrWaitHandleRaw = new(
+        InterceptCutKind.BodyReplace, InterceptEmitArm.WaitHandleRawBody,
+        typeGate: "System.Threading.WaitHandle", nameGate: "get_Handle",
+        extra: static m => !m.IsStatic && m.Signature.ParameterTypes.Length == 0
+            && m.Signature.ReturnType.Primitive == PrimitiveTypeCode.IntPtr);
 
     /// <summary>One owned runtime leaf with a callable body over the native representation.</summary>
     public static readonly MethodDefIntercept BrGCHandleCheckUninitialized = new(
@@ -5242,6 +5250,7 @@ internal static partial class CoreIntrinsics
         || BrUnsupportedAlignedDefault.Matches(m)
         || BrStringRawByteReference.Matches(m)
         || BrArrayNativeLength.Matches(m)
+        || BrWaitHandleRaw.Matches(m)
         || BrGCHandleCheckUninitialized.Matches(m)
         || BrActivatorNamed.Matches(m)
         || BrActivatorDefault.Matches(m);

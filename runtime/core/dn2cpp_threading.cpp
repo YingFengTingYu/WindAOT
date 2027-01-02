@@ -1745,6 +1745,20 @@ Dn2CppObject* dn2cpp_waithandle_get_safe(Dn2CppObject* waitHandle)
     return dn2cpp_waithandle_safe_locked(waitHandle, false);
 }
 
+// The obsolete Handle getter must not materialize the invalid safe wrapper:
+// a null association has distinct WaitOne/Dispose semantics.
+intptr_t dn2cpp_waithandle_get_raw(Dn2CppObject* waitHandle)
+{
+    if (waitHandle == nullptr)
+        dn2cpp_throw_null_reference();
+    Dn2CppObject* safe;
+    {
+        std::lock_guard<std::mutex> lk(g_wait_handle_mutex);
+        safe = dn2cpp_waithandle_storage(waitHandle)->association;
+    }
+    return safe == nullptr ? static_cast<intptr_t>(-1) : dn2cpp_safewaithandle_get(safe);
+}
+
 void dn2cpp_waithandle_set_safe(Dn2CppObject* waitHandle, Dn2CppObject* safeHandle)
 {
     if (waitHandle == nullptr)
