@@ -146,6 +146,16 @@ internal sealed partial class Compilation
             }
             return;
         }
+        if (ReplacesWindowsDnsBody(m))
+        {
+            if (Admit(m))
+            {
+                _predTrace.TryAdd(m, _currentScan);
+                m.EnsureSignature();
+                ReachWindowsDnsTarget(m);
+            }
+            return;
+        }
         // Only the portable transport cuts these bodies. Keep the original
         // slots and reach the managed symbols the replacement will call.
         if (ReplacesHttpBody(m))

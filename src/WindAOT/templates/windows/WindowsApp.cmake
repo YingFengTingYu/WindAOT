@@ -73,6 +73,7 @@ function(wind_windows_host target)
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyFiles.cpp"
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyHash.cpp"
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/StoreHttp.cpp")
+        target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyDns.cpp")
         if(DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
             target_compile_definitions(dn2cpp_runtime PRIVATE WIND_APP_PORTABLE_CRYPTO)
         endif()

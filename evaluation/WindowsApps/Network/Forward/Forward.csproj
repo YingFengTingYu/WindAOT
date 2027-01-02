@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants Condition="'$(HostProbe)' == 'true'">$(DefineConstants);HOST_PROBE</DefineConstants>
+    <DefineConstants Condition="'$(LegacyApp)' == 'true'">$(DefineConstants);LEGACY_APP</DefineConstants>
+    <DefineConstants Condition="'$(UwpApp)' == 'true'">$(DefineConstants);UWP_APP</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(HostProbe)' == 'true'">
+    <Compile Include="../../../../src/Dn2Cpp.Runtime/WindowsDns.cs" />
+  </ItemGroup>
+</Project>

@@ -2554,6 +2554,7 @@ internal sealed partial class CppEmitter
     private bool HasReplacedBody(ClassInfo cls, MethodInfo m) =>
         m.Rva == 0 || m.IsSynthetic
         || _c.UnavailableCryptoOperation(m) is not null
+        || _c.ReplacesWindowsDnsBody(m)
         || _c.ReplacesHttpBody(m)
         || CoreIntrinsics.BrEnumStaticFormat.Matches(m)
         || CoreIntrinsics.BrEnumInstanceFormat.Matches(m)
@@ -3057,6 +3058,16 @@ internal sealed partial class CppEmitter
                                 if (emitBody is not null || diagnostics is not null)
                                 {
                                     string body = new MethodCompiler(_c, m, literals, _backend).CompileUnavailableCrypto(operation);
+                                    emitBody?.Invoke(m, body);
+                                }
+                                compiledMethods.Add(m);
+                                continue;
+                            }
+                            if (_c.ReplacesWindowsDnsBody(m))
+                            {
+                                if (emitBody is not null || diagnostics is not null)
+                                {
+                                    string body = new MethodCompiler(_c, m, literals, _backend).CompileWindowsDnsBody();
                                     emitBody?.Invoke(m, body);
                                 }
                                 compiledMethods.Add(m);

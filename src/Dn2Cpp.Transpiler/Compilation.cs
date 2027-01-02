@@ -7587,6 +7587,9 @@ internal sealed partial class Compilation
         // above still wins, as it does for any other platform import.
         if (UseWindowsDateData && assembly == "System.Private.CoreLib" && pinv.ModuleName == "kernel32.dll"
             && (pinv.RawEntryPoint == "LCIDToLocaleName" || CoreIntrinsics.CalendarImports.Contains(pinv.RawEntryPoint))) return false;
+        if (UsesLegacyWindowsDns && assembly == "Dn2Cpp.Runtime" && pinv.ModuleName == "__Internal"
+            && method.DeclaringClass.FullName == "Dn2Cpp.Runtime.WindowsDns")
+            return true;
         if (pinv.ModuleName == "dn2cpp_security")
             return _tlsRoute == ManagedCryptoRoute.MbedTls && assembly == "DnSecurity";
         bool framework = IsFrameworkAssemblyName(assembly)

@@ -6,6 +6,18 @@ internal sealed partial class MethodCompiler
     // Refuse the call before entering native code, including ldftn forwarders.
     private string? WindowsAppImportRefusal(MethodInfo method, PInvokeInfo import)
     {
+        if (import.ModuleName.Equals("dnsapi.dll", StringComparison.OrdinalIgnoreCase) &&
+            (import.EntryPoint is "DnsQueryEx" or "DnsCancelQuery" ||
+             (_c.WindowsAppModel != "uwp" && import.EntryPoint == "DnsFree")))
+            return "The selected Windows application SDK does not expose the DNS record resolver.";
+        if (import.ModuleName.Equals("ws2_32.dll", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_c.WindowsAppModel == "store")
+                return "The Windows Store 8.x SDK does not provide a direct Winsock interface.";
+            if (_c.WindowsAppModel is "phone80" or "phone81" && import.EntryPoint is
+                "GetAddrInfoW" or "FreeAddrInfoW" or "GetAddrInfoExW" or "GetAddrInfoExCancel" or "FreeAddrInfoExW")
+                return "The Windows Phone app partitions do not expose wide-character Winsock name resolution.";
+        }
         if (_c.WindowsAppModel is "store" or "phone80" or "phone81")
         {
             if (import.ModuleName.Equals("crypt32.dll", StringComparison.OrdinalIgnoreCase) ||

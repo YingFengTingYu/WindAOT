@@ -7,8 +7,8 @@
 | 目标 | `System.Net.Dns` | `System.Net.Sockets` | `HttpClient` |
 | --- | --- | --- | --- |
 | UWP | 测试本机名、同步和异步 IPv4 正向解析 | 测试同步 IPv4 UDP | Windows.Web.Http 或 WinHTTP |
-| Store 8.0、8.1 | 缺少适配 WinRT 的托管解析层 | 缺少适配 WinRT 的托管套接字层 | StreamSocket |
-| Phone 8.0 Native、8.1 WinRT | 公开 `gethostname` 和 `getaddrinfo`，缺少 BCL 使用的宽字符解析入口 | 测试同步 IPv4 UDP | StreamSocket |
+| Store 8.0、8.1 | [WinRT 本机名与同步、异步正向解析](Forward/README.md) | 缺少适配 WinRT 的托管套接字层 | StreamSocket |
+| Phone 8.0 Native、8.1 WinRT | [WinRT 本机名与同步、异步正向解析](Forward/README.md) | 测试同步 IPv4 UDP | StreamSocket |
 
 - UWP 使用 `WindowsApp.lib`。SDK 10.0.26100.0 下，指定 `WINAPI_FAMILY_APP`、`_WIN32_WINNT=0x0A00` 和 `NTDDI_VERSION=0x0A000000` 可编译两个网络探针所需的 22 个不同 Winsock 入口。这项检查没有运行早期的 Windows 10。
 - Store 8.0 的应用 API 清单不包含这些 Winsock 调用。8.1 清单中有部分同名项，但本次使用的 Store SDK 缺少对应的 Winsock 2 头文件和导入库。现有证据无法据此断言 8.1 系统完全没有这些 API。两个版本均能使用 WinRT 网络接口。
@@ -20,7 +20,7 @@
 
 Store 和 Phone 的 8.0、8.1 SDK 分别在 `Include/winrt`、`Include/abi` 下提供 `windows.networking.sockets.idl` 和 `windows.networking.connectivity.idl`。[独立探针](winrt_dns.cpp) 调用 `NetworkInformation.GetHostNames` 查询本机名称列表，再用 `DatagramSocket.GetEndpointPairsAsync` 解析 `localhost` 和服务名 `80`。它检查每个 `EndpointPair.RemoteHostName` 都是回环地址，不发送数据报、不打印主机名。
 
-该接口返回本地和远端的端点配对。将它用于 BCL 正向解析还需要按地址族筛选、处理重复端点、保留 IPv6 作用域，并转换错误和取消状态。`GetHostNames` 枚举本机名称，无法据此承诺 DNS 反向解析或完整的 `Dns.GetHostEntry` 语义。
+该接口返回本地和远端的端点配对。[托管适配和独立验证](Forward/README.md) 说明如何筛选地址族、去重、保留数字作用域、处理错误和取消。端点不包含 PTR 查询或完整的主机记录信息，Store 和 Phone 上的 `Dns.GetHostEntry` 会抛出 `PlatformNotSupportedException`。UWP 的主机查询仍然调用系统 Winsock。
 
 ```powershell
 $probe = 'evaluation/WindowsApps/Network/winrt_dns.py'
