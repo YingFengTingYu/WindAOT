@@ -1,0 +1,128 @@
+{
+  "project": "src/libraries/System.Memory.Data/tests/System.Memory.Data.Tests.csproj",
+  "assembly": "System.Memory.Data.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_applicable_complete",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 8.78,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 1,
+      "elapsed": 4.78,
+      "log": "managed-build.log"
+    },
+    "build-support-projects": {
+      "exit": 0,
+      "elapsed": 44.08,
+      "log": "build-support-projects.log"
+    },
+    "managed-build-retry": {
+      "exit": 0,
+      "elapsed": 16.09,
+      "log": "managed-build-retry.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.62,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 85.28,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 1.57,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 322.29,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.02,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.12,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "94e2491c9b8f05e43f7f9a8f5ac3fb4b1f7a4f10de888009e4d44fad0983d52b",
+  "input_path": "official-runtime/artifacts/bin/System.Memory.Data.Tests/Release/net11.0/publish/System.Memory.Data.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "7b690fd18112bea88d4441dfb75413118dad14d2f5841996d650607afceb4664",
+  "method_multiplicity_status_match": false,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_main": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "scope": "All applicable original cases. Six official conditional tests are excluded by the actual runtime predicate IsNotBuiltWithAggressiveTrimming, which upstream defines as not NativeAOT/AppleMobile/WASI. No changed tests or assertions. Original CoreCLR all 87 passed; WindAOT 81 passed, six legitimate skips.",
+  "reference": {
+    "assembly": {
+      "name": "System.Memory.Data.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "15:57:30",
+      "total": "87",
+      "passed": "87",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.339",
+      "errors": "0"
+    },
+    "sha256": "a42c43ab10cec580f7cae00830d672c6dcd3c204f03a04619028a1331863c062"
+  },
+  "native": {
+    "assembly": {
+      "name": "System.Memory.Data.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "16:04:20",
+      "total": "87",
+      "passed": "81",
+      "failed": "0",
+      "skipped": "6",
+      "time": "0.019",
+      "errors": "0"
+    },
+    "sha256": "bae061b49e2476fb39a75c46dd71ae4ef3dc7d97345bfed6150b7b49acf4c48b"
+  },
+  "same_test_identity_multiset": true,
+  "official_conditional_skips": [
+    {
+      "name": "System.Tests.BinaryDataTests.ToObjectHandlesBOM",
+      "reason": "Condition(s) not met: \\\"IsNotBuiltWithAggressiveTrimming\\\""
+    },
+    {
+      "name": "System.Tests.BinaryDataTests.IsBinaryDataMemberPropertySerialized",
+      "reason": "Condition(s) not met: \\\"IsNotBuiltWithAggressiveTrimming\\\""
+    },
+    {
+      "name": "System.Tests.BinaryDataTests.IsBinaryDataMemberPropertyDeserialized",
+      "reason": "Condition(s) not met: \\\"IsNotBuiltWithAggressiveTrimming\\\""
+    },
+    {
+      "name": "System.Tests.BinaryDataTests.ToObjectThrowsExceptionOnIncompatibleType",
+      "reason": "Condition(s) not met: \\\"IsNotBuiltWithAggressiveTrimming\\\""
+    },
+    {
+      "name": "System.Tests.BinaryDataTests.CanCreateBinaryDataFromCustomType",
+      "reason": "Condition(s) not met: \\\"IsNotBuiltWithAggressiveTrimming\\\""
+    },
+    {
+      "name": "System.Tests.BinaryDataTests.CanSerializeNullData",
+      "reason": "Condition(s) not met: \\\"IsNotBuiltWithAggressiveTrimming\\\""
+    }
+  ]
+}
