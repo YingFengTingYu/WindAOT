@@ -613,7 +613,7 @@ internal sealed partial class AssemblyDiet
             && method.Module.Assembly?.Name.Name == "System.Private.CoreLib"
             && (CoreIntrinsicTypeMaps.IsTaskFactoryApmName(method.Name)
                 && CoreIntrinsicTypeMaps.IsTaskFactoryApmBody(method.Name, method.Parameters.Count,
-                    method.Parameters.Count == 0 ? null : method.Parameters[0].ParameterType.FullName)
+                    method.Parameters.Count == 0 ? null : RawTypeName(method.Parameters[0].ParameterType))
                 || CoreIntrinsicTypeMaps.IsTaskFactoryConfigName(method.Name) && !method.HasGenericParameters
                 && CoreIntrinsicTypeMaps.IsTaskFactoryConfigBody(method.Name, method.HasThis, method.ReturnType.FullName,
                     method.Parameters.Select(p => p.ParameterType.FullName).ToArray())))
