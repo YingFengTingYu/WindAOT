@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Probe Condition="'$(Probe)' == ''">Scope</Probe>
+    <AssemblyName>Network$(Probe)</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Scope.cs" Condition="'$(Probe)' == 'Scope'" />
+    <Compile Include="Dns.cs" Condition="'$(Probe)' == 'Dns'" />
+    <Compile Include="Socket.cs" Condition="'$(Probe)' == 'Socket'" />
+  </ItemGroup>
+</Project>

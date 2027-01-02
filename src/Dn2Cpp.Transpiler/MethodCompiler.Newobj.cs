@@ -160,7 +160,9 @@ internal sealed partial class MethodCompiler
         }
         string? refusal = _c.IsAbsentGlobalizationImport(callee)
             ? Compilation.AbsentGlobalizationImportMessage(pinv)
-            : absentQCall ? Compilation.AbsentCoreClrQCallMessage(pinv) : null;
+            : absentQCall ? Compilation.AbsentCoreClrQCallMessage(pinv)
+            : _c.WindowsAppModel != null && callee.Module.IsTargetFramework
+                ? WindowsAppImportRefusal(callee, pinv) : null;
         if (refusal is not null)
         {
             _c.NoteBoundary(Method, "native-throw", pinv.ModuleName, pinv.EntryPoint);

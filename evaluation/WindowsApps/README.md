@@ -2,6 +2,22 @@
 
 Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 导出。应用模型通过 `--windows-model` 选择，架构通过 `--target` 选择。每个目标继续使用相应的 `win-x86`、`win-x64`、`win-arm` 或 `win-arm64` 锁定实现。可选 `--runtime-pack` 与 `--external-runtime-pack` 互斥。每个 AppX 或 XAP 只含一种原生架构。
 
+## 独立 BCL 对照
+
+先用导出工程的 `windows/build.py` 检查 SDK、CRT、清单和 PE，再运行探针。在可注册开发包的设备上用下文的 `Activate.ps1`。另可在 Windows x86/x64 PC 执行 [console_host.py](console_host.py)，它会重新核验包与 EXE 哈希、导入和 VCLibs，将同一次构建的托管转译对象与原生运行库换用[控制台入口](ConsoleHost.cpp)重链接。只用于刚构建的可信项目。这个进程没有包身份，不能验证 AppContainer 权限、激活与生命周期。Store 8.x 还需传入构建时的 `--kits` 等 SDK 参数。
+
+| 最小用例 | 应用模型行为 | 本轮验证 |
+| --- | --- | --- |
+| [IPAddress 作用域](Network/Scope.cs) | IPv6 数字接口索引保留。应用分区缺少名称到接口索引的 IP Helper 入口，遇到接口名时抛出 `PlatformNotSupportedException`，防止静默变成索引 0 | UWP x64 26100，PE 195 个导入，WACK 通过。Windows 11 26300 控制台对照通过。开发者注册返回 `0x80073CFF`，未激活 |
+
+```powershell
+dotnet build evaluation/WindowsApps/Network -c Release -p:Probe=Scope -o "$dest/il"
+dotnet $tool "$dest/il/NetworkScope.dll" --platform windows --windows-model uwp --target x64 `
+  --windows-sdk 10.0.26100.0 --windows-package WindAOT.BclProbe.Scope64 -o "$dest/scope"
+py -3 -B "$dest/scope/windows/build.py" --diagnostics --jobs 4
+py -3 -B evaluation/WindowsApps/console_host.py "$dest/scope"
+```
+
 ## 已验证范围
 
 [2026-12-31 构建与激活记录](verified-20261231.json) 的 `stock` 包含 14 个微软 Direct3D 模板包，`windaot` 包含从同一份 net11.0 DLL 导出的 16 个原生包。每组在 Windows 11 上各激活了 6 个包。6 个 WindAOT 探针的 Main 均返回 0，进程退出码为 0 的有 1 个，为 1 的有 5 个。`activation: null` 表示没有 Windows 系统激活记录。没有使用 Windows 8、8.1、RT 或 Phone 设备。未完成商店认证。
