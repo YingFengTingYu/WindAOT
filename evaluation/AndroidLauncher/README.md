@@ -15,10 +15,12 @@ Build in a separate output directory per ABI.
 
 ```sh
 src=/path/to/evaluation/AndroidLauncher
-"$CXX" --target="$target" -std=c++11 -O2 -nostdlib++ -fPIE -pie "$src/launcher.cpp" -ldl -o launcher
-"$CXX" --target="$target" -std=c++11 -O2 -nostdlib++ -fPIC -shared "$src/fixture.cpp" -o libfixture.so
+"$CXX" --target="$target" -std=c++11 -O2 -nostdlib++ -Wl,-z,max-page-size=16384 -fPIE -pie "$src/launcher.cpp" -ldl -o launcher
+"$CXX" --target="$target" -std=c++11 -O2 -nostdlib++ -Wl,-z,max-page-size=16384 -fPIC -shared "$src/fixture.cpp" -o libfixture.so
 ```
 
+The explicit segment alignment keeps r27d's 64-bit control files compatible
+with the project ELF check. It does not change the device's runtime page size.
 Run on an Android userspace of the same ABI. For Linux user-mode testing, use
 the [Bionic runtime layout](../AndroidBionic/README.md) and an absolute path in
 `runtime` pointing to the directory for this ABI. Choose `linker` for a 32-bit

@@ -1,5 +1,19 @@
 # Android BCL 和原生 PAL 验证
 
+## 设备复验
+
+[device.py](device.py) 用于指定的测试设备或模拟器，走 adb shell 运行无外部数据的探针。先按 [AndroidLauncher](../AndroidLauncher/README.md) 构建匹配 ABI 和 API 的宿主。用下文的检查器分别对宿主和库生成报告。对 NDK r16b 的统一头文件加独立平台桩布局省略 `--unified`，对 r27d 添加该参数。不要把 API 24 的宿主拿去测 API 19。
+
+~~~powershell
+py -3 -B evaluation/AndroidHistorical/Imports/verify.py --unified --image $launcher `
+  --ndk $ndk --llvm-readelf $reader --abi x86_64 --api 24 --out "$out/launcher.json"
+py -3 -B evaluation/AndroidBcl/device.py --serial $serial --launcher $launcher `
+  --launcher-imports "$out/launcher.json" --image $so --imports "$out/app.json" `
+  --pal $globalization --expect 'TimeZones PASS 38' --out "$out/run.json" -- full
+~~~
+
+示例使用 [TimeZones](TimeZones/README.md) 的完整 ICU 导出。无 PAL 时省略 `--pal`。脚本在推送前验证两个静态报告、实际文件哈希、随附库清单、目标 ABI 和系统 API。每次使用独立的临时目录，只清理本轮列明的文件，意外残留会报错。以远端退出码和期望输出共同判定结果。旧版 adb 可能只报告本地命令退出码。API 35 的反例验证中，给 AndroidRuntime 传错参数使远端返回 1，虽然 adb 返回 0，记录仍判为失败。调换另一程序的导入报告也会在推送前被拒绝。shell 运行不代表安装应用的身份或权限。
+
 ## 随包原生库
 
 [单个库的检查器](../AndroidHistorical/Imports/verify.py)可显式传入本次 APK 所带的 Android PAL。在签名前按 ABI 检查构建输出，签名后重新核对 APK 中每个 SO 的 SHA-256。下面的 `$so` 是主库，`$pal` 是同一 ABI 的密码库，`$reader` 见下节。
