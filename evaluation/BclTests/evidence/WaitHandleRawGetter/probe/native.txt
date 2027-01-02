@@ -1,0 +1,7 @@
+live:True:True
+stable:True
+cleared:-1
+wait:ObjectDisposedException
+restored:True
+explicit-zero:0
+closed:True

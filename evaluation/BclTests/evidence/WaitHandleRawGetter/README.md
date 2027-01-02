@@ -1,0 +1,1 @@
+Production dc19ba7b514835deb76282f43629f8e8599407b4: seven raw Handle behavior lines matched CoreCLR (live, cleared association and WaitOne disposal, restoration, zero and close); virtual-probe-v3 four lines matched (plain, base reference override, derived reference override, explicit base getter). Obsolete setter remains separate; not a full Overlapped suite result.
