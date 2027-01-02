@@ -581,7 +581,8 @@ internal static class CoreIntrinsicTypeMaps
         // call site and lowered to dn2cpp_threadpool_queue (a GC holder keeps the delegate +
         // state reachable while queued). A static class never instantiated, so no C++ type
         // is mapped. Generic Action<TState> and IThreadPoolWorkItem forms share the same
-        // pool; SetMinThreads/GetAvailableThreads and the tuning surface stay loud.
+        // pool. Darwin exposes its fixed minimum and rejects changes. The other
+        // tuning APIs and GetAvailableThreads stay loud.
         "System.Threading.ThreadPool",
         // The slim synchronization types and CountdownEvent use managed
         // fields, including the lazily allocated platform events below.

@@ -125,6 +125,28 @@ internal sealed partial class MethodCompiler
                     Push(StackKind.I4, "int32_t", $"dn2cpp_threadpool_queue_workitem({tmp}, {invoke})");
                 return true;
             }
+            case ("System.Threading.ThreadPool", "GetMinThreads")
+                when Comp.TargetsApple && sig.Header.RawValue == 0 && sig.ReturnType.IsVoid
+                && sig.ParameterTypes is [
+                    { Kind: TypeKind.ByRef, Element.Primitive: PrimitiveTypeCode.Int32 },
+                    { Kind: TypeKind.ByRef, Element.Primitive: PrimitiveTypeCode.Int32 }]:
+            {
+                var completion = Pop();
+                var workers = Pop();
+                Emit($"dn2cpp_threadpool_get_min_threads((void*)({SlotAddressForAccess(workers, "int32_t")}), " +
+                    $"(void*)({SlotAddressForAccess(completion, "int32_t")}));");
+                return true;
+            }
+            case ("System.Threading.ThreadPool", "SetMinThreads")
+                when Comp.TargetsApple && sig.Header.RawValue == 0 && sig.ReturnType.Primitive == PrimitiveTypeCode.Boolean
+                && sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Int32 }, { Primitive: PrimitiveTypeCode.Int32 }]:
+            {
+                var completion = Pop();
+                var workers = Pop();
+                Push(StackKind.I4, "int32_t",
+                    $"dn2cpp_threadpool_set_min_threads({Cast(workers, "int32_t")}, {Cast(completion, "int32_t")})");
+                return true;
+            }
             case ("System.Threading.ThreadPool", "get_ThreadCount") when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
                 Push(StackKind.I4, "int32_t", "dn2cpp_threadpool_thread_count()");
                 return true;

@@ -254,6 +254,7 @@ internal static partial class Program
             }
             Unicode();
             Threads();
+            PoolMinimum();
             if (args.Length == 1 && args[0] == "--threads") return 0;
             Platform();
             ConsoleCapabilities();

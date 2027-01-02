@@ -7376,6 +7376,10 @@ Dn2CppTask* dn2cpp_task_wait_async_timeout(Dn2CppTask* t, int64_t ticks,
 // the same worker pool. Returns no Task (returns bool, always 1/true); a GC holder keeps
 // the delegate + state reachable from enqueue until the worker finishes invoking them.
 int32_t dn2cpp_threadpool_queue(Dn2CppObject* callback, Dn2CppObject* state, bool flow = false);
+#if defined(__APPLE__)
+void dn2cpp_threadpool_get_min_threads(void* workers, void* completion);
+int32_t dn2cpp_threadpool_set_min_threads(int32_t workers, int32_t completion);
+#endif
 int32_t dn2cpp_threadpool_thread_count();
 int64_t dn2cpp_threadpool_pending_count();
 int64_t dn2cpp_threadpool_completed_count();

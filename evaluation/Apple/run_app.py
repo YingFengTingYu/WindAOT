@@ -20,7 +20,8 @@ RUNTIMES = {7: "iOS", 8: "tvOS", 9: "watchOS", 12: "xrOS"}
 PROBE = ("PASS ABI and P/Invoke", "PASS exceptions, generics and reflection",
          "PASS threads, thread statics and GC", "PASS bundle resource and file I/O",
          "PASS TCP loopback", "PASS WindAOT Apple probe")
-PAL = ("PASS Unicode normalization", "PASS priority processors=", "PASS threads GC reflection exceptions",
+PAL = ("PASS Unicode normalization", "PASS priority processors=", "PASS ThreadPool minimum reflection workers=",
+       "PASS threads GC reflection exceptions",
        "PASS reflection generic attribute delegate byref",
        "PASS Unix event names WaitAny WaitAll", "PASS SemaphoreSlim Monitor ThreadLocal",
        "PASS files timestamps", "PASS files BOM bytes exceptions", "PASS memory maps shared private anonymous lifetime",

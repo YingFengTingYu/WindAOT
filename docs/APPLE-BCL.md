@@ -16,7 +16,7 @@
 | [内存映射](#内存映射) | 文件和匿名映射、共享视图、写时复制及释放顺序 | 依赖目标框架与 System.Native | Unix 不支持按名称打开映射 | 跨应用、超大文件、可执行映射 |
 | [Socket](#socket-和框架-http) | DNS、TCP、UDP、包信息、事件与取消及可用时的 Unix 域流 | 精简 PAL 在缺少所需网络 API 的 SDK 上不提供 Socket | iOS 和 tvOS 目标程序集禁用 Unix 域套接字 | 多播、局域网授权、网络切换 |
 | [HTTP](#框架-http2) | 框架 HTTP/1.1、HTTP/2、重定向、取消、流回调。另测 [curl](#可选-curl-传输) 和独立 CA | curl 不支持托管流回调或自定义链策略。托管 Mbed TLS 不协商 h2 | 系统 TLS 1.3 客户端在本机需显式启用 Network.framework | HTTP/3、外部代理、移动应用 HTTP/2 |
-| [线程与同步](#线程事件和同步) | 优先级、栈根、内存屏障、事件、等待、监视器、信号量、线程局部存储 | 精简 I/O 包没有可用的跨进程互斥实现 | Unix 不支持命名事件。watchOS 使用信号暂停线程 | 跨沙箱互斥、设备后台调度 |
+| [线程与同步](#线程事件和同步) | 优先级、线程池最小值、栈根、内存屏障、事件、等待、监视器、信号量、线程局部存储 | 线程池基数固定。精简 I/O 包没有可用的跨进程互斥实现 | Unix 不支持命名事件。watchOS 使用信号暂停线程 | 跨沙箱互斥、设备后台调度 |
 | [全球化](#全球化与日历) | ICU、混合模式、规范化、排序、日期、纪年、IANA 时区及不变模式 | 不变模式不提供完整文化数据 | 混合模式不支持数字排序。数据版本随系统变化 | 动态切换系统时区、全部文化和历法 |
 | [进程与控制台](#进程与控制台) | macOS 子进程和终端、Mac Catalyst CPU 时间、移动进程身份与控制台查询 | 不额外模拟缺失的平台操作 | 移动进程时间和交互式终端受限 | 沙箱内启动外部进程、访问其他应用 |
 | [反射](#反射与裁剪) | 特性、委托、闭合泛型、按引用写回、异常和两种发现策略 | AOT 依赖保留的元数据与可达实例化 |  | 任意动态泛型组合 |
@@ -218,6 +218,12 @@ ILDiet 与代码生成在选择映射和日历实现时，统一处理内部平�
 文件监听复测时将预先写好的文件与新建文件分开。CoreCLR 的三次对照均观察到准备文件的创建通知被重放，因此超时用例先按待创建的文件名过滤。收紧通知顺序、修改文件名和重命名旧名称的检查后，CoreCLR 连续 10 次、macOS 与 Mac Catalyst arm64 原生应用各 6 次通过。
 
 ## 线程、事件和同步
+
+Darwin 的 [ThreadPool 最小值检查](../evaluation/ApplePal/PoolMinimum.cs)同时覆盖直接调用、委托和按签名反射。`GetMinThreads` 在首次提交工作前也可读取，不启动线程。工作线程基数保留进程并发配置和硬件上限，I/O 返回 .NET 11 在 Unix 的兼容配置 1。没有额外的完成端口线程池。`SetMinThreads` 只对原配置返回 true，任何修改返回 false。`GetMaxThreads`、`SetMaxThreads` 和 `GetAvailableThreads` 仍未覆盖。
+
+在 14 个逻辑处理器的 Mac 上，独立程序以 `DOTNET_PROCESSOR_COUNT` 为 1、2、4、65535、0、-1 启动，两种 GC 下分别返回 1、2、4、14、14、14 个基础工作线程。核对了未启动和已启动的计数、重叠的输出参数、非对齐字段及拒绝改动后的状态。锁定 [PoolCounters](../evaluation/PoolCounters/Program.cs) 的输入与依赖，Windows x64、Linux x64、Android arm64 两版编译器各自生成的 8、11、8 份头文件与 C++ 源文件逐字节相同。
+
+原版 xUnit 2.9.3 在默认调度下用 `GetRuntimeMethod` 查找这两个方法。缺失时曾显示零项并因未处理异常退出。修复后在 macOS arm64 上设置 1、2、4 个处理器，两种 GC 各运行一次，六份 XML 均匹配 230 项清单。iOS 27.2 arm64 模拟器安装原版入口后，两种 GC 的 XML 也匹配，另一次无启动参数和附加环境变量的启动报告 230 项和退出码 0。[旧 iOS 设备入口](../evaluation/Apple/LegacyOfficial/Program.cs)仍固定串行运行，以便复现 CoreCLR 对照。
 
 Unix 的 `EventWaitHandle` 带名称构造重载在 Apple 目标上曾无法导出。现复用 Linux 与 Apple 共有的等待实现。名称为 null 时建立本地事件，成功后才填写 `createdNew`。先校验复位模式，再拒绝包括空串在内的非空引用名称。两种 `OpenExisting` 和两种 `TryOpenExisting` 与 CoreLib 的 Unix 实现一致，求值实参后抛出平台不支持异常，保留传入的输出槽。
 

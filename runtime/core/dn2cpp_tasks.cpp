@@ -7561,6 +7561,43 @@ Dn2CppPoolWait::~Dn2CppPoolWait()
     --g_pool_blocked;
 }
 
+#if defined(__APPLE__)
+static unsigned dn2cpp_pool_initial_workers()
+{
+    // This pool eagerly creates its initial workers. An override larger
+    // than the physical host must not create thousands of threads at once.
+    return std::min(dn2cpp_process_concurrency(), std::max(1u, std::thread::hardware_concurrency()));
+}
+
+static int32_t dn2cpp_pool_min_workers()
+{
+    std::lock_guard<std::mutex> lock(g_pool_mtx);
+    return static_cast<int32_t>(g_pool_running ? g_pool_base : dn2cpp_pool_initial_workers());
+}
+
+// PortableThreadPool retains a legacy I/O minimum even on Unix. Darwin has
+// no separate set of completion-port workers to provision.
+static constexpr int32_t dn2cpp_pool_min_io = 1;
+
+void dn2cpp_threadpool_get_min_threads(void* workers, void* completion)
+{
+    // The two managed byrefs can alias or refer to unaligned fields.
+    const int32_t count = dn2cpp_pool_min_workers();
+    if (!workers) dn2cpp_throw_null_reference();
+    std::memcpy(workers, &count, sizeof(count));
+    if (!completion) dn2cpp_throw_null_reference();
+    std::memcpy(completion, &dn2cpp_pool_min_io, sizeof(dn2cpp_pool_min_io));
+}
+
+int32_t dn2cpp_threadpool_set_min_threads(int32_t workers, int32_t completion)
+{
+    // The native pool has a fixed base. Only a request for the existing
+    // settings can succeed. Changing the base would invalidate the indices
+    // assigned to replacement workers for blocked tasks.
+    return completion == dn2cpp_pool_min_io && workers == dn2cpp_pool_min_workers();
+}
+#endif
+
 // Start the worker pool if it is not running. Deliberately not a
 // std::once_flag: a quiesced pool must be restartable — dlclose does not
 // guarantee the image is unmapped, so a closed-and-reopened library can land
@@ -7570,14 +7607,13 @@ static void dn2cpp_pool_ensure_started_locked()
 {
     if (g_pool_running || g_pool_stop)
         return; // do not respawn between stopping the pool and joining other runtime threads
-    unsigned n = dn2cpp_process_concurrency();
 #ifdef __APPLE__
-    // This pool eagerly creates its initial workers. An override larger
-    // than the physical host must not create thousands of threads at once.
-    n = std::min(n, std::max(1u, std::thread::hardware_concurrency()));
-#endif
+    unsigned n = dn2cpp_pool_initial_workers();
+#else
+    unsigned n = dn2cpp_process_concurrency();
     if (n == 0)
         n = 4;
+#endif
     g_pool_running = true;
     g_pool_stop = false;
     g_pool_base = g_pool_live = n;
