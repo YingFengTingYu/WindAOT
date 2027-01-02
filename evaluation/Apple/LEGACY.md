@@ -197,7 +197,7 @@ Apple Clang 21 配合 Command Line Tools 10.13 的 libc++ 头文件通过归档�
 | ARMv7 `ios-arm` | 12 / 9 | 4 / 4 / 4 | 9.3 | 7.0 | ld64-305 | 通过 | 通过 |
 | ARM64 `ios-arm64` | 16777228 / 0 | 8 / 8 / 8 | 9.3 | 7.0 | ld-27200 | 通过 | 通过 |
 
-每个切片分别以 `DN2CPP_GC_INCREMENTAL=0` 和 `1` 冷启动，按运行时日志核对实际 GC 模式。六次均输出 `PASS BCL ABI` 和 `[WindAOT] Main returned 0`。全部保留原始断言，覆盖宽度、布局、端序、`UInt128`、`Vector128` 和字符处理。加入链接器检查后在 Mac 上重建三份未签名 IPA，逐项比对解压内容，均与各自送签前的输入一致。
+每个切片分别以 `DN2CPP_GC_INCREMENTAL=0` 和 `1` 冷启动，按运行时日志核对实际 GC 模式。六次均输出 `PASS BCL ABI` 和 `[WindAOT] Main returned 0`。全部保留原始断言，覆盖宽度、布局、端序、`UInt128`、`Vector128` 和字符处理。
 
 ARMv7 首版使用 Xcode 27.3 自带的 ld-27200。应用能完成签名和安装，但两次启动都在首个初始化函数 `_observe + 4` 收到 `SIGILL`，此时 `CPSR.T=0`。目标文件标记了 12 个 Thumb 初始化函数，链接后对应指针的最低位全部为 0。保留原目标文件和 iPhoneOS 9.3 SDK，仅改用与 Apple LLVM 9.0.0 配套的 ld64-305 重链，12 个指针的最低位均为 1，随后两次冷启动通过。独立 C 程序也能复现，普通 ARM 指令的对照在两套链接器下都正确。详见[检查和重建方法](#armv7-初始化指针)。
 
@@ -206,6 +206,12 @@ ARMv7 首版使用 Xcode 27.3 自带的 ld-27200。应用能完成签名和安�
 ARMv7 编译仍有 7 条 `-Watomic-alignment` 性能警告，涉及按 4 字节对齐的 64 位原子操作。上述启动和 ABI 测试没有衡量这些操作的性能。
 
 实测范围限于这台有越狱历史的 ARM64 设备及其 iOS 10.0.2 系统，本次使用普通开发签名安装。表中最低版本均为各应用的部署配置。尚未在原生 ARMv6、ARMv7 处理器或 iOS 4.0、7.0 上实跑，也未做 GC 压力测试。
+
+### 在 Mac 上复核链接结果
+
+使用同一份托管输入和观察代码，[加入链接器检查的 1d9929a6](https://github.com/YingFengTingYu/WindAOT/commit/1d9929a62fa416a633cf08e5ce88d2ee32b2b784) 重建了三个未签名 IPA。逐项比对解压内容，均与各自送签前的输入一致。比较不包含 ZIP 时间戳或重签名产生的数据。
+
+随后固定到 [ff4f85c3 的反射运行时](https://github.com/YingFengTingYu/WindAOT/commit/ff4f85c3d806a9c21cc5abcd5a1735788f96668a)，对比该提交与[合入链接器检查的 263f29b3](https://github.com/YingFengTingYu/WindAOT/commit/263f29b30d8df6e0e0cbd1a7bdfbb9391e7c5153)。三份 IPA 共 105 个条目逐项一致，ARMv7 的 12 个初始化指针均与链接映射中的 Thumb 函数匹配。与较早的真机输入相比，新运行时的 ARMv6、ARMv7 主程序字节发生变化，ARM64 保持一致。这轮仅在 Mac 上编译、链接和验包，未重新上机。
 
 ## 线程存储
 
