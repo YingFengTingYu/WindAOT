@@ -126,6 +126,7 @@ iphlpapi.dll	GetNetworkParams	5.1	https://learn.microsoft.com/en-us/windows/win3
 iphlpapi.dll	GetPerAdapterInfo	5.1	https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getperadapterinfo
 iphlpapi.dll	NotifyStableUnicastIpAddressTable	6.0	https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-notifystableunicastipaddresstable
 kernel32.dll	AcquireSRWLockExclusive	6.0	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-acquiresrwlockexclusive
+kernel32.dll	AcquireSRWLockShared	6.0	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-acquiresrwlockshared
 kernel32.dll	AddDllDirectory	6.2	https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-adddlldirectory
 kernel32.dll	AssignProcessToJobObject	5.1	https://learn.microsoft.com/en-us/windows/win32/api/jobapi2/nf-jobapi2-assignprocesstojobobject
 kernel32.dll	BindIoCompletionCallback	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-bindiocompletioncallback
@@ -361,6 +362,7 @@ kernel32.dll	ReadFile	5.1	https://learn.microsoft.com/en-us/windows/win32/api/fi
 kernel32.dll	RegisterWaitForSingleObject	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-registerwaitforsingleobject
 kernel32.dll	ReleaseMutex	5.1	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-releasemutex
 kernel32.dll	ReleaseSRWLockExclusive	6.0	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-releasesrwlockexclusive
+kernel32.dll	ReleaseSRWLockShared	6.0	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-releasesrwlockshared
 kernel32.dll	ReleaseSemaphore	5.1	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-releasesemaphore
 kernel32.dll	RemoveDirectoryW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-removedirectoryw
 kernel32.dll	RemoveDllDirectory	6.2	https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-removedlldirectory

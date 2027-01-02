@@ -125,6 +125,16 @@ foreach(machine x64 x86)
     import_fixture(limits kernel32.dll GetProcessWorkingSetSizeEx SetProcessWorkingSetSizeEx)
     import_fixture(registry advapi32.dll RegDeleteKeyW RegDeleteKeyExW RegDeleteTreeW)
     import_fixture(links kernel32.dll CreateSymbolicLinkW CreateEventExW OpenEventW)
+    # The v141 shared mutex object references both Vista and Windows 7 APIs.
+    # Check the shared pair by itself so another SRW import cannot hide a gap.
+    import_fixture(shared_srw kernel32.dll AcquireSRWLockShared ReleaseSRWLockShared)
+    expect(shared_srw-${machine}.dll ${machine} ${floor} fail "AcquireSRWLockShared requires Windows 6.0"
+        "ReleaseSRWLockShared requires Windows 6.0")
+    expect(shared_srw-${machine}.dll ${machine} 6.0 pass "direct 2, delay 0, unverified 0")
+    import_fixture(try_srw kernel32.dll TryAcquireSRWLockShared TryAcquireSRWLockExclusive)
+    expect(try_srw-${machine}.dll ${machine} 6.0 fail "TryAcquireSRWLockShared requires Windows 6.1"
+        "TryAcquireSRWLockExclusive requires Windows 6.1")
+    expect(try_srw-${machine}.dll ${machine} 6.1 pass "direct 2, delay 0, unverified 0")
     expect(registry-${machine}.dll ${machine} ${floor} fail "RegDeleteTreeW requires Windows 6.0")
     expect(registry-${machine}.dll ${machine} 6.0 pass "direct 3, delay 0, unverified 0")
     expect(links-${machine}.dll ${machine} ${floor} fail "CreateSymbolicLinkW requires Windows 6.0"

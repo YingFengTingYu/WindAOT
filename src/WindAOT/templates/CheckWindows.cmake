@@ -228,7 +228,7 @@ minimum(kernel32.dll 5.1 AssignProcessToJobObject BindIoCompletionCallback Cance
     WaitNamedPipeW WideCharToMultiByte WriteConsoleW WriteFile lstrcmpiW)
 # Both extended calls are exported on XP Professional x64 SP2, absent on XP SP3 x86.
 minimum(kernel32.dll 5.2 GetProcessWorkingSetSizeEx SetProcessWorkingSetSizeEx)
-minimum(kernel32.dll 6.0 AcquireSRWLockExclusive CancelIoEx CancelSynchronousIo CancelThreadpoolIo
+minimum(kernel32.dll 6.0 AcquireSRWLockExclusive AcquireSRWLockShared CancelIoEx CancelSynchronousIo CancelThreadpoolIo
     CloseThreadpool CloseThreadpoolIo CloseThreadpoolTimer CloseThreadpoolWait CloseThreadpoolWork
     CompareStringEx CreateEventExW CreateMutexExW CreateSemaphoreExW CreateSymbolicLinkW CreateThreadpool
     CreateThreadpoolIo CreateThreadpoolTimer CreateThreadpoolWait CreateThreadpoolWork
@@ -240,7 +240,7 @@ minimum(kernel32.dll 6.0 AcquireSRWLockExclusive CancelIoEx CancelSynchronousIo 
     GetUserPreferredUILanguages InitOnceBeginInitialize InitOnceComplete InitOnceExecuteOnce
     InitializeConditionVariable InitializeCriticalSectionEx InitializeProcThreadAttributeList
     InitializeSRWLock LCIDToLocaleName LCMapStringEx LocaleNameToLCID QueryFullProcessImageNameW
-    ReleaseSRWLockExclusive SetFileCompletionNotificationModes SetFileInformationByHandle
+    ReleaseSRWLockExclusive ReleaseSRWLockShared SetFileCompletionNotificationModes SetFileInformationByHandle
     SetThreadpoolTimer SetThreadpoolWait SleepConditionVariableCS SleepConditionVariableSRW
     StartThreadpoolIo SubmitThreadpoolWork UpdateProcThreadAttribute WaitForThreadpoolIoCallbacks
     WaitForThreadpoolTimerCallbacks WaitForThreadpoolWaitCallbacks WaitForThreadpoolWorkCallbacks
