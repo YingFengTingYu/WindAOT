@@ -11003,6 +11003,7 @@ Dn2CppDateTime dn2cpp_datetime_today();
 // already-Utc value is returned unchanged. mktime / localtime_r apply the offset.
 Dn2CppDateTime dn2cpp_datetime_to_local(Dn2CppDateTime a);
 Dn2CppDateTime dn2cpp_datetime_to_universal(Dn2CppDateTime a);
+void dn2cpp_set_timezone_invariant_provider(int32_t (*provider)());
 // The host's UTC offset (whole minutes, DST included) for a local wall-clock instant,
 // via mktime — the offset is (clock instant - UTC instant). Backs the DateTimeOffset
 // ctor / implicit conversion from a Local/Unspecified DateTime.

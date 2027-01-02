@@ -1290,6 +1290,12 @@ internal sealed partial class MethodCompiler
     /// Returns false if unmapped so the caller reports a clear error.</summary>
     private bool TryEmitDateTimeIntrinsic(string name, MethodSignature<TypeDesc> sig)
     {
+        if (name is "get_Now" or "get_Today" or "FromBinary" or "ToBinary"
+            or "FromFileTime" or "ToFileTime" or "ToLocalTime" or "ToUniversalTime"
+            or "Parse" or "TryParse" or "ParseExact" or "TryParseExact" or "ToString"
+            or "TryFormat" or "GetDateTimeFormats" or "ToLongDateString" or "ToLongTimeString"
+            or "ToShortDateString" or "ToShortTimeString")
+            Comp.ReachTimeZoneInvariant();
         var ps = sig.ParameterTypes;
         const string TPD = "864000000000LL";
 
@@ -1844,6 +1850,8 @@ internal sealed partial class MethodCompiler
     private string EmitDateTimeOffsetCtorExpr(MethodSignature<TypeDesc> sig)
     {
         var ps = sig.ParameterTypes;
+        if (ps.Length != 0 && IsDateTime(ps[0]))
+            Comp.ReachTimeZoneInvariant();
         var args = new StackEntry[ps.Length];
         for (int i = ps.Length - 1; i >= 0; i--) args[i] = Pop();
         string I(int i) => $"(int32_t)({args[i].Expr})";
@@ -1870,6 +1878,9 @@ internal sealed partial class MethodCompiler
     /// helper. Returns false if unmapped so the caller reports a clear error.</summary>
     private bool TryEmitDateTimeOffsetIntrinsic(string name, MethodSignature<TypeDesc> sig)
     {
+        if (name is "get_Now" or "get_LocalDateTime" or "FromFileTime" or "ToLocalTime"
+            or "op_Implicit" or "Parse" or "TryParse" or "ParseExact" or "TryParseExact")
+            Comp.ReachTimeZoneInvariant();
         var ps = sig.ParameterTypes;
         const string TPD = "864000000000LL";
 

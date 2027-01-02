@@ -4641,6 +4641,24 @@ internal sealed partial class Compilation
         return m;
     }
 
+    internal MethodInfo? TimeZoneInvariantGetter { get; private set; }
+
+    internal void ReachTimeZoneInvariant()
+    {
+        if (TimeZoneInvariantGetter != null)
+            return;
+        var cls = FindClassByFullName("System.TimeZoneInfo");
+        var getter = cls?.EnsureMembers().Methods.FirstOrDefault(m =>
+            m.Name == "get_Invariant" && m.IsStatic && m.Rva != 0
+            && m.Signature.ParameterTypes.Length == 0
+            && m.Signature.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean });
+        if (getter is null)
+            return;
+        TimeZoneInvariantGetter = getter;
+        ReachEntered(getter);
+        DrainReachability();
+    }
+
     internal (MethodInfo Local, MethodInfo Daylight)? ReachLocalDaylightSavingTime()
     {
         var cls = FindClassByFullName("System.TimeZoneInfo");

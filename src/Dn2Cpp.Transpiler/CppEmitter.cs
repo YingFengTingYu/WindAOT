@@ -4016,6 +4016,9 @@ internal sealed partial class CppEmitter
             SetProperty("System.Globalization.Invariant", _c.AppContextGlobalization.Invariant);
             SetProperty("System.Globalization.PredefinedCulturesOnly", _c.AppContextGlobalization.Predefined);
         }
+        // Native DateTime helpers consult the same lazily initialized CoreLib mode.
+        if (_c.TimeZoneInvariantGetter is { } timezoneInvariant)
+            sb.AppendLine($"    dn2cpp_set_timezone_invariant_provider(&{timezoneInvariant.Emittable.CppName});");
         EmitModuleInitializerCalls(sb, cctors);
     }
 

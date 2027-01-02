@@ -566,10 +566,28 @@ static int64_t dn2cpp_dt_range_end_utc_offset(int64_t utcTicks, int64_t seconds,
 #endif
 static int64_t dn2cpp_dt_binary_local_ticks(Dn2CppDateTime value);
 
+// The generated program supplies the real CoreLib getter after AppContext
+// initialization. It retains the managed static initialization and switch/env
+// precedence instead of maintaining an independent timezone mode.
+static int32_t (*dn2cpp_timezone_invariant_provider)() = nullptr;
+void dn2cpp_set_timezone_invariant_provider(int32_t (*provider)())
+{
+    dn2cpp_timezone_invariant_provider = provider;
+}
+static bool dn2cpp_timezone_invariant()
+{
+    return dn2cpp_timezone_invariant_provider != nullptr && dn2cpp_timezone_invariant_provider() != 0;
+}
+
 // Select the offset before projecting the clock: two UTC instants in a
 // fall-back overlap can have the same local clock with different offsets.
 static int64_t dn2cpp_dt_local_offset_from_utc(int64_t utcTicks, bool* ambiguousDaylight)
 {
+    if (dn2cpp_timezone_invariant())
+    {
+        if (ambiguousDaylight != nullptr) *ambiguousDaylight = false;
+        return 0;
+    }
 #if defined(_WIN32)
     bool unused;
     return dn2cpp_dt_windows_binary_offset(utcTicks, true, false,
@@ -830,6 +848,7 @@ static int64_t dn2cpp_dt_local_binary_ticks(Dn2CppDateTime value)
 
 static int64_t dn2cpp_dt_binary_local_ticks(Dn2CppDateTime value)
 {
+    if (dn2cpp_timezone_invariant()) return value.ticks();
 #if defined(_WIN32)
     bool ambiguous;
     return value.ticks() - dn2cpp_dt_windows_binary_offset(value.ticks(), false,
@@ -867,7 +886,7 @@ Dn2CppDateTime dn2cpp_datetime_from_binary(int64_t data)
         auto boundary = dn2cpp_datetime_pack(ticks < 0 ? 0 : DN2CPP_DT_MAX_TICKS, 2);
         ticks += boundary.ticks() - dn2cpp_dt_binary_local_ticks(boundary);
     }
-    else
+    else if (!dn2cpp_timezone_invariant())
     {
 #if defined(_WIN32)
         ticks += dn2cpp_dt_windows_binary_offset(ticks, true, false, &ambiguousDaylight);
