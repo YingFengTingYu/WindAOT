@@ -1,0 +1,179 @@
+{
+  "project": "src/libraries/System.Runtime/tests/System.Runtime.Handles.Tests/System.Runtime.Handles.Tests.csproj",
+  "assembly": "System.Runtime.Handles.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 6.04,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 19.27,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 2.07,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 118.47,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 3.55,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 277.52,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.03,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.07,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "7a03b744072b93b7d1a4563f1b6361bcb88ae2bd0e04a119b28a81f5679a267c",
+  "input_path": "official-runtime/artifacts/bin/System.Runtime.Handles.Tests/Release/net11.0/publish/System.Runtime.Handles.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.Runtime.Handles.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "23:59:26",
+      "total": "14",
+      "passed": "14",
+      "failed": "0",
+      "skipped": "0",
+      "time": "1.101",
+      "errors": "0"
+    },
+    "by_method": {
+      "SafeHandleTests.SafeHandle_SetHandleAsInvalid": {
+        "Pass": 1
+      },
+      "SafeHandleTests.SafeHandle_invalid": {
+        "Pass": 1
+      },
+      "SafeHandleTests.SafeHandle_valid": {
+        "Pass": 1
+      },
+      "SafeHandleTests.SafeHandle_valid_close": {
+        "Pass": 1
+      },
+      "SafeHandleTests.SafeHandle_invalid_close": {
+        "Pass": 1
+      },
+      "SafeWaitHandleExtensionsTests.SafeWaitHandleExtensions_get": {
+        "Pass": 1
+      },
+      "SafeWaitHandleExtensionsTests.SafeWaitHandleExtensions_set": {
+        "Pass": 1
+      },
+      "SafeWaitHandleExtensionsTests.SafeWaitHandleExtensions_nullWaitHandle": {
+        "Pass": 1
+      },
+      "SafeWaitHandleTests.SafeWaitHandle_invalid": {
+        "Pass": 1
+      },
+      "SafeWaitHandleTests.SafeWaitHandle_valid": {
+        "Pass": 1
+      },
+      "CriticalHandleTests.CriticalHandle_valid_close": {
+        "Pass": 1
+      },
+      "CriticalHandleTests.CriticalHandle_valid": {
+        "Pass": 1
+      },
+      "CriticalHandleTests.CriticalHandle_invalid": {
+        "Pass": 1
+      },
+      "CriticalHandleTests.CriticalHandle_invalid_close": {
+        "Pass": 1
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "driveinfo-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": null
+  },
+  "elf_sha256": "58b8cdfd897ab1a930d5801cbba238c5654669183ee4500d4d5bd0a15251cd95",
+  "native": {
+    "assembly": {
+      "name": "System.Runtime.Handles.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-02",
+      "run-time": "00:06:08",
+      "total": "14",
+      "passed": "14",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.008",
+      "errors": "0"
+    },
+    "by_method": {
+      "SafeHandleTests.SafeHandle_SetHandleAsInvalid": {
+        "Pass": 1
+      },
+      "SafeHandleTests.SafeHandle_invalid": {
+        "Pass": 1
+      },
+      "SafeHandleTests.SafeHandle_valid": {
+        "Pass": 1
+      },
+      "SafeHandleTests.SafeHandle_valid_close": {
+        "Pass": 1
+      },
+      "SafeHandleTests.SafeHandle_invalid_close": {
+        "Pass": 1
+      },
+      "SafeWaitHandleExtensionsTests.SafeWaitHandleExtensions_get": {
+        "Pass": 1
+      },
+      "SafeWaitHandleExtensionsTests.SafeWaitHandleExtensions_set": {
+        "Pass": 1
+      },
+      "SafeWaitHandleExtensionsTests.SafeWaitHandleExtensions_nullWaitHandle": {
+        "Pass": 1
+      },
+      "SafeWaitHandleTests.SafeWaitHandle_invalid": {
+        "Pass": 1
+      },
+      "SafeWaitHandleTests.SafeWaitHandle_valid": {
+        "Pass": 1
+      },
+      "CriticalHandleTests.CriticalHandle_valid_close": {
+        "Pass": 1
+      },
+      "CriticalHandleTests.CriticalHandle_valid": {
+        "Pass": 1
+      },
+      "CriticalHandleTests.CriticalHandle_invalid": {
+        "Pass": 1
+      },
+      "CriticalHandleTests.CriticalHandle_invalid_close": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
