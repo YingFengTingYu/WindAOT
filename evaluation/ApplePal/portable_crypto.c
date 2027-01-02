@@ -25,8 +25,10 @@ static int equal_hex(const unsigned char *data, size_t length, const char *hex)
 static int check_gcm(void)
 {
     mbedtls_gcm_context ctx;
+    const unsigned char zeros[16] = {0};
     unsigned char key[16] = {0}, iv[12] = {0}, input[16] = {0}, output[16], tag[16], back[16];
     mbedtls_gcm_init(&ctx);
+    memset(back, 1, sizeof(back));
     int ok = mbedtls_gcm_setkey(&ctx, MBEDTLS_CIPHER_ID_AES, key, 128) == 0 &&
         mbedtls_gcm_crypt_and_tag(&ctx, MBEDTLS_GCM_ENCRYPT, 16, iv, 12, NULL, 0, input, output, 16, tag) == 0 &&
         equal_hex(output, 16, "0388DACE60B6A392F328C2B971B2FE78") &&
@@ -35,10 +37,19 @@ static int check_gcm(void)
         memcmp(back, input, 16) == 0;
     if (ok)
     {
+        // A fresh IV and nonzero plaintext distinguish clearing from returning the plaintext.
+        iv[0] = 1;
+        memset(input, 0x42, sizeof(input));
+        ok = mbedtls_gcm_crypt_and_tag(&ctx, MBEDTLS_GCM_ENCRYPT, 16, iv, 12, NULL, 0, input, output, 16, tag) == 0 &&
+            mbedtls_gcm_auth_decrypt(&ctx, 16, iv, 12, NULL, 0, tag, 16, output, back) == 0 &&
+            memcmp(back, input, sizeof(back)) == 0;
+    }
+    if (ok)
+    {
         tag[0] ^= 1;
         memset(back, 1, sizeof(back));
         ok = mbedtls_gcm_auth_decrypt(&ctx, 16, iv, 12, NULL, 0, tag, 16, output, back)
-                == MBEDTLS_ERR_GCM_AUTH_FAILED && memcmp(back, input, 16) == 0;
+                == MBEDTLS_ERR_GCM_AUTH_FAILED && memcmp(back, zeros, sizeof(back)) == 0;
     }
     mbedtls_gcm_free(&ctx);
     return ok;

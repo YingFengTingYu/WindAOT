@@ -145,6 +145,8 @@ Mac Catalyst arm64 运行 56 项通过。iOS 27.2 arm64 模拟器进程运行同
 
 [原生对照程序](../evaluation/ApplePal/portable_crypto.c) 对随托管 TLS 构建的 Mbed TLS 运行 SHA-256、PKCS5、AES、GCM、CCM、KW 和 ChaChaPoly 自测，另用和 ApplePal 相同的 HMAC-SHA256、PBKDF2、HKDF、AES-GCM 向量检查输出、错误标签和失败后的清零。macOS arm64 的两种计时配置、应用实际使用的静态归档，以及 macOS 10.9 x86_64 目标在 Rosetta 上均通过。上文旧系统表中另外八种组合完成了编译、链接和 Mach-O 版本检查，未执行。
 
+补充验证使用另一个 IV 和非零明文，先确认正常解密，再以错误标签验证指定错误码和整个输出区清零，避免把写回全零明文误判为清零。macOS arm64 独立库自动探测、显式开启线程局部存储和强制 pthread 回退三次均通过。自动探测与显式开启使用了相同的库内容。
+
 这些结果支持今后按算法选择基于字节输入的适配器。对接前仍须验证状态克隆、短缓冲区、错误及清零语义，并保持 Swift 与 C 的调用约定独立。当前 Apple BCL 仍通过系统接口做上述运算，Mbed TLS 自测通过不会打开托管 CCM。Linux 的 `--crypto-backend portable` 使用另一组本机接口，不能直接替代 Apple 的钥匙串、SecKey 或证书对象。该选项仍限 Linux。
 
 ## 内存映射
