@@ -10,6 +10,20 @@ KEY = "System.Net.Http.UseNativeHttpHandler"
 PROJECT = Path(__file__).resolve().with_name("Network.csproj")
 
 
+def check_native_export(project):
+    """Shared method bodies alone do not prove MakeGenericType can activate a wrapper."""
+    metadata = json.loads((project / "windaot.json").read_text(encoding="utf-8"))
+    capture = json.loads((project / "capture/capture.json").read_text(encoding="utf-8"))
+    if metadata["applicationId"] != "org.windaot.probes.network" or capture["features"][KEY].lower() != "true":
+        raise RuntimeError("Expected a Network SDK export with the native handler enabled")
+    for target in metadata["targets"]:
+        abi = target["targetProfile"]["abi"]
+        generated = project / "native" / abi / "generated"
+        if not any(b"refl_ti_Android_Runtime_JavaList_String " in cpp.read_bytes() for cpp in generated.glob("*.cpp")):
+            raise RuntimeError(f"{abi}: missing JavaList<string> reflection metadata for CopyHeaders")
+        print("PASS JNI response header wrapper", abi, flush=True)
+
+
 def exercise(args, work):
     tool = args.tool.resolve()
     driver = ["dotnet", tool] if tool.suffix.lower() == ".dll" else [tool]
@@ -59,5 +73,9 @@ if __name__ == "__main__":
     parser.add_argument("--runtime-pack", type=Path, required=True, help="Android x64 CoreCLR pack or bundle")
     parser.add_argument("--mono-x86", type=Path, help="Optional .NET 11.0.1 Mono Android x86 pack")
     parser.add_argument("--sdk", type=Path, action="append", default=[], help="Optional full SDK capture of Probe=All")
+    parser.add_argument("--native-export", type=Path, help="Optional native-handler Probe=All SDK project to inspect")
+    args = parser.parse_args()
+    if args.native_export:
+        check_native_export(args.native_export)
     with TemporaryDirectory(prefix="wind-android-handlers-") as temp:
-        exercise(parser.parse_args(), Path(temp))
+        exercise(args, Path(temp))

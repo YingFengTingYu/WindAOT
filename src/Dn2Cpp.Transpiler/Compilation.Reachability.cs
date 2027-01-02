@@ -12,11 +12,48 @@ internal sealed partial class Compilation
 {
     // ---- reachability: the reach fixpoint's edge producers and body scan ----
 
+    private readonly HashSet<ClassInfo> _javaCollectionFactories = new();
+
+    // Mono.Android's SafeJavaCollectionFactory closes a Java wrapper with
+    // MakeGenericType, then activates it with the handle and its ownership.
+    // Follow only concrete JNI return types at reachable conversion sites.
+    private void ReachJavaCollectionFactory(MethodInfo method)
+    {
+        if (method.Module.AssemblyName != "Mono.Android" || method.DeclaringClass.FullName != "Java.Interop.JavaConvert"
+            || method.Context.MethodArgs is not [{ Class: { } result }] || result.Handle.IsNil
+            || result.Context.TypeArgs is not { Length: > 0 } args
+            || args.Any(t => ContainsGenericVar(t) || ContainsCanonPlaceholder(t) || CppTypes.KindOf(t) != StackKind.Ref))
+            return;
+        var name = MethodCompiler.OpenDefBacktickName(result.Module, result.Handle) switch
+        {
+            "System.Collections.Generic.IList`1" or "Android.Runtime.JavaList`1" => "Android.Runtime.JavaList`1",
+            "System.Collections.Generic.ICollection`1" or "Android.Runtime.JavaCollection`1" => "Android.Runtime.JavaCollection`1",
+            "System.Collections.Generic.IDictionary`2" or "Android.Runtime.JavaDictionary`2" => "Android.Runtime.JavaDictionary`2",
+            _ => null,
+        };
+        if (name == null || OpenGenericDefHandleByName(name) is not { } owner || owner.Module != method.Module
+            || StaticReflectionType(owner.Module, owner.Handle, args) is not { } wrapper
+            || !_javaCollectionFactories.Add(wrapper))
+            return;
+        EnsureCompleted(wrapper);
+        NoteTypeIdentityClosure(TypeDesc.MakeClass(wrapper), keepSeed: true);
+        NoteReflectionMetadataOwner(wrapper);
+        foreach (var ctor in wrapper.Methods.Where(m => m.Name == ".ctor" && !m.IsStatic && m.Rva != 0).ToArray())
+        {
+            ctor.EnsureSignature();
+            if (ctor.Signature.ParameterTypes is [{ Primitive: PrimitiveTypeCode.IntPtr },
+                { Class.FullName: "Android.Runtime.JniHandleOwnership" }])
+                ConstructSelected(ctor);
+        }
+    }
+
     private void Reach(MethodInfo m, bool requireIntrinsicBody = false, bool addressed = false,
         [System.Runtime.CompilerServices.CallerMemberName] string origin = "",
         [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
         bool Admit(MethodInfo method) => AddReachable(method, origin, line);
+        if (JavaMarshalEnabled && m.Name == "FromJniHandle")
+            ReachJavaCollectionFactory(m);
         if (m.Name is "GetOrCreateExternalTypeMapping" or "GetOrCreateProxyTypeMapping")
             NoteTypeMappingRequest(m);
         if (m.ConstantMode == ConstantMode.ConstEval)

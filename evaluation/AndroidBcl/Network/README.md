@@ -51,12 +51,12 @@ dotnet $tool --android-sdk "$out/capture" --runtime-pack $pack --android-project
 
 ## 处理程序回归
 
-[handlers.py](handlers.py) 仅构建普通 net11.0 探针并做静态分析。必需参数是工具和 x64 运行时包。下面的三个扩展参数都可省略。两个 `--sdk` 输入为前述 Probe=All 的完整捕获，分别使用 SDK 默认值与项目中的 false。导出工程内的 capture 子目录已经省略 managed 程序集，只用于后续原生构建。
+[handlers.py](handlers.py) 构建普通 net11.0 探针并做静态分析。必需参数是工具和 x64 运行时包。下面第二行的扩展参数都可省略。两个 `--sdk` 输入为前述 Probe=All 的完整捕获，分别使用 SDK 默认值与项目中的 false。导出工程内的 capture 子目录已经省略 managed 程序集，只用于后续原生构建。
 
 ~~~powershell
 $mono = 'C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Runtime.Mono.android-x86\11.0.1'
 py -3 -B "$p/handlers.py" --tool $tool --runtime-pack $pack `
-  --mono-x86 $mono --sdk "$out/capture" --sdk "$out/capture-sockets"
+  --mono-x86 $mono --sdk "$out/capture" --sdk "$out/capture-sockets" --native-export "$out/sdk-app"
 ~~~
 
 脚本校验分析报告中的开关和两种处理程序的实际可达方法。捕获中的开关和命令行显式值必须一致，冲突会在转译前被拒绝。可移植程序集的 runtimeconfig 与显式开关冲突也会报错。编译后修改 AppContext 不能切换已裁剪的分支。
@@ -73,3 +73,5 @@ py -3 -B "$p/handlers.py" --tool $tool --runtime-pack $pack `
 Windows x64 官方 CoreCLR 11.0.1 的 All 和五个单项均通过。锁定的 Android x64 源码包下，普通 All、Http、强制 true 的 SocketsHttp 均通过静态分析，强制 true 的 Http 按预期报缺失的绑定。另用显式指定的 .NET 11.0.1 Mono x86 包和 Android x86 源码包分别通过 All 静态分析。Mono x86 的控制台 C++ 工程导出也已验证，生成代码保留了 System.Native 的 DNS、套接字和事件端口调用。Android SDK 37.2.31 默认值和显式 false 两次 x64 捕获及 C++ 工程导出均成功。handlers.py 含全部可选输入的六组检查均通过。默认捕获静态检查为 18,783 个方法、0 个编译缺口。报告保留 SDK 反射警告，唯一静默 QCall 为 `DebugDebugger_IsManagedDebuggerAttached`。以上验证范围不包含设备运行、外部 DNS、代理、HTTPS 或证书。
 
 在 Windows 上使用官方 x86_64 Android 15 模拟器（API 35），先按 NDK r27d 的 API 24 桩检查 ELF 强导入，再运行签名应用。普通 net11.0 的 shell 入口与带 INTERNET 的控制台 APK 均通过五项，退出码均为 0。net11.0-android 的两次捕获都使用 Gradle 离线构建 release，确认权限已授予后启动 Activity。显式 false 的日志包含五项通过和 `PASS Network`。默认 true 初测只有 `Http` 失败，`AndroidMessageHandler.CopyHeaders` 经 JNI 转换 `IList<string>` 时缺少动态闭合的 Java 包装类型。此处将首次运行的结果保留为回归基线。
+
+修复后，默认 true 使用原捕获重新导出，静态分析 18,788 个方法，无编译缺口。签名 release APK 冷启动后打印五项通过和 `PASS Network`，原生处理程序和显式便携处理程序在同一镜像中运行。`--native-export` 检查实际生成的 `JavaList<string>` 反射表。只有共享泛型方法体并不能证明可通过反射创建这个具体类型。裁剪只对 SDK 模式下可达的 Mono.Android 泛型 JNI 转换点补相应的引用类型包装器和句柄构造函数。其他动态反射仍需单独验证。
