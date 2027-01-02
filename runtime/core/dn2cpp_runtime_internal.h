@@ -51,6 +51,23 @@ struct Dn2CppThreadWaitScope
     Dn2CppThreadWaitScope& operator=(const Dn2CppThreadWaitScope&) = delete;
 };
 
+// Count a worker as blocked only while it parks. Construct outside the
+// scheduler lock (the pool takes its own lock first). Each wake, timeout
+// or unwind must end the registration before dispatching more callbacks.
+struct Dn2CppPoolWait
+{
+    Dn2CppPoolWait(Dn2CppScheduler* scheduler, Dn2CppTask* task);
+#if defined(__APPLE__)
+    Dn2CppPoolWait(); // A non-pumping event wait on the current thread.
+#endif
+    ~Dn2CppPoolWait();
+    Dn2CppPoolWait(const Dn2CppPoolWait&) = delete;
+    Dn2CppPoolWait& operator=(const Dn2CppPoolWait&) = delete;
+private:
+    bool active;
+    void begin();
+};
+
 // (dn2cpp_tasks.cpp) Drain the worker pool — called from dn2cpp_runtime_quiesce
 // (dn2cpp_gc.cpp).
 int32_t dn2cpp_pool_quiesce(std::chrono::steady_clock::time_point deadline, bool infinite);

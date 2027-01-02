@@ -225,6 +225,25 @@ Darwin 的 [ThreadPool 最小值检查](../evaluation/ApplePal/PoolMinimum.cs)�
 
 原版 xUnit 2.9.3 在默认调度下用 `GetRuntimeMethod` 查找这两个方法。缺失时曾显示零项并因未处理异常退出。修复后在 macOS arm64 上设置 1、2、4 个处理器，两种 GC 各运行一次，六份 XML 均匹配 230 项清单。iOS 27.2 arm64 模拟器安装原版入口后，两种 GC 的 XML 也匹配，另一次无启动参数和附加环境变量的启动报告 230 项和退出码 0。[旧 iOS 设备入口](../evaluation/Apple/LegacyOfficial/Program.cs)仍固定串行运行，以便复现 CoreCLR 对照。
 
+Darwin 上，线程池工作线程在未就绪的普通事件中执行阻塞式 `WaitOne` 时，现在会在等待期间登记已有的阻塞补偿。补偿线程可以连续出队，超时、唤醒或异常退出都会结束登记。原有栈数量上限保持不变。零超时、已就绪事件、任务专用循环和多句柄等待不走新增入口。补偿线程可能被保留供复用。原生库宿主仍须在卸载前释放无限等待的工作线程。
+
+[单工作线程回归](../evaluation/Apple/PoolEvents/Program.cs)分别先入队和先阻塞，要求等待期间处理完 48 个回调，另查超时、自动复位与线程状态。macOS arm64 原实现触发 10 秒队列超时，修复后两种 GC 各连续启动 20 次通过。用同一份官方输入复测默认调度，单工作线程两轮的 xUnit 计时从 34.423、34.404 秒变为 0.044、0.037 秒。此测量仅反映这组阻塞等待。两种 GC 的 1、2、4 个处理器配置均严格匹配 230 项，iPad 模拟器的单处理器配置也通过两轮。另在 Mac 上用相同六种组合运行 [BlockingPool](../evaluation/BlockingPool/Program.cs) 和 [PoolCounters](../evaluation/PoolCounters/Program.cs)。
+
+同一份 PoolEvents 输入也通过 macOS 10.9 目标 x64 的两种 GC（在新 Mac 的 Rosetta 上运行）。macOS 10.9 i386、iOS 4 armv6、iOS 7 armv7 与 arm64、tvOS 9 arm64 与模拟器 x64、watchOS 2 armv7k 与模拟器 i386 只检查了编译、链接、目标版本、架构与导入。未在这些旧系统上运行。
+
+复现时 `tool` 为 WindAOT 路径，`work` 为临时目录，`minimal` 为用 `--minimal --with-io --with-crypto` 构建的 osx-arm64 外部包。
+
+```sh
+dotnet build evaluation/Apple/PoolEvents -c Release -m:1 -o "$work/pool-events"
+"$tool" "$work/pool-events/PoolEvents.dll" --platform macos --abi osx-arm64 \
+  --external-runtime-pack "$minimal" --min-os 14.0 --invariant-globalization true -o "$work/pool-project"
+cmake -G Ninja -S "$work/pool-project" -B "$work/pool-build" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$work/pool-build" --target app --parallel 2
+for mode in 0 1; do
+  DOTNET_PROCESSOR_COUNT=1 DN2CPP_GC_INCREMENTAL="$mode" DN2CPP_GC_STATS=1 "$work/pool-build/bin/PoolEvents"
+done
+```
+
 Unix 的 `EventWaitHandle` 带名称构造重载在 Apple 目标上曾无法导出。现复用 Linux 与 Apple 共有的等待实现。名称为 null 时建立本地事件，成功后才填写 `createdNew`。先校验复位模式，再拒绝包括空串在内的非空引用名称。两种 `OpenExisting` 和两种 `TryOpenExisting` 与 CoreLib 的 Unix 实现一致，求值实参后抛出平台不支持异常，保留传入的输出槽。
 
 | 环境 | 结果 |

@@ -2156,6 +2156,9 @@ int32_t dn2cpp_event_wait(Dn2CppObject* o)
         dn2cpp_task_event_wait(e, lk, -1);
     else if (!e->signaled && !e->closed)
     {
+#if defined(__APPLE__)
+        Dn2CppPoolWait blocked;
+#endif
         Dn2CppThreadWaitScope waiting(true);
         e->cv.wait(lk, [e] { return e->signaled || e->closed; });
     }
@@ -2189,6 +2192,9 @@ int32_t dn2cpp_event_wait_timeout(Dn2CppObject* o, int32_t ms)
             ready = dn2cpp_task_event_wait(e, lk, ms);
         else
         {
+#if defined(__APPLE__)
+            Dn2CppPoolWait blocked;
+#endif
             Dn2CppThreadWaitScope waiting(true);
             ready = e->cv.wait_for(lk, std::chrono::milliseconds(ms), [e] { return e->signaled || e->closed; });
         }

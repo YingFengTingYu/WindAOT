@@ -5218,19 +5218,6 @@ static void dn2cpp_report_defeated_wait()
     std::fflush(stderr);
 }
 
-// Count only pool workers about to park on a pending Task. Construct this
-// after draining local work and before taking the scheduler lock (the pool
-// takes its lock first). Each wake, timeout or unwind ends the registration
-// before a resumed callback can enter another synchronous wait.
-struct Dn2CppPoolWait
-{
-    bool active;
-    Dn2CppPoolWait(Dn2CppScheduler* scheduler, Dn2CppTask* task);
-    ~Dn2CppPoolWait();
-    Dn2CppPoolWait(const Dn2CppPoolWait&) = delete;
-    Dn2CppPoolWait& operator=(const Dn2CppPoolWait&) = delete;
-};
-
 // Drive THIS thread's cooperative scheduler until `t` settles, WITHOUT re-raising a
 // fault — the caller decides what to do with the settled status. Returns false if the
 // wait is unsatisfiable: nothing runnable here, no pool work in flight (global items or
@@ -7541,10 +7528,25 @@ static void dn2cpp_pool_compensate_locked()
 #endif
 }
 
+#if defined(__APPLE__)
+// A plain WaitOne does not pump a scheduler. Avoid creating a scheduler on a
+// thread that has never run work, including the main application thread.
+Dn2CppPoolWait::Dn2CppPoolWait()
+{
+    Dn2CppScheduler* scheduler = t_sched_ptr();
+    active = scheduler && scheduler->pool_worker;
+    if (active) begin();
+}
+#endif
+
 Dn2CppPoolWait::Dn2CppPoolWait(Dn2CppScheduler* scheduler, Dn2CppTask* task)
     : active(scheduler->pool_worker && task->status == DN2CPP_TASK_PENDING)
 {
-    if (!active) return;
+    if (active) begin();
+}
+
+void Dn2CppPoolWait::begin()
+{
     std::lock_guard<std::mutex> lock(g_pool_mtx);
     ++g_pool_blocked;
     if (g_pool_stop || g_pool_q.empty()) return;
