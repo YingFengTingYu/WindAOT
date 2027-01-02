@@ -1,0 +1,8 @@
+{
+  "main_commit": "1e585ba56a33e6e238b43eda2d3aa5e70f9f292f",
+  "target": "linux-x64",
+  "exact_stdout": true,
+  "native_exit": 0,
+  "observations": 8,
+  "scope": "abstract constructor rejection before argument conversion, concrete controls, constructor side effect counter"
+}

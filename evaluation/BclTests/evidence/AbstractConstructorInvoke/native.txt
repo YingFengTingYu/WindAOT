@@ -1,0 +1,8 @@
+abstract-empty:MemberAccessException
+abstract-invalid:MemberAccessException
+abstract-typed:MemberAccessException
+abstract-flag:MemberAccessException
+concrete:42
+concrete-bad:ArgumentException
+concrete-throws:TargetInvocationException
+body calls:0
