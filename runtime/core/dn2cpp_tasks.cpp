@@ -5880,17 +5880,19 @@ Dn2CppTypeInfo dn2cpp_thread_type =
     dn2cpp_ti_with_typeobject({ "System.Threading.Thread", nullptr, nullptr, nullptr, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, DN2CPP_TF_NO_SHALLOW_CLONE, 0, 0, 0, nullptr }, &dn2cpp_thread_type_obj);
 const Dn2CppType dn2cpp_thread_type_obj = { { &dn2cpp_type_type }, &dn2cpp_thread_type };
 
-// Native completion signal for a timed Join. Lives on the native heap (so its
-// mutex/condition_variable get real ctors) and is reachable from the GC-allocated
-// Dn2CppThread via a plain pointer. Ordinary threads retain their signal for
-// later Joins. Dedicated pool threads and native attachments switch to one
-// completed signal after exit, while existing joiners retain the live signal.
+// Dedicated pool threads and native attachments publish one completed
+// signal at exit. Ordinary Darwin threads do so only after a physical join
+// so a late Join still waits for native thread-local destructors.
 struct Dn2CppThreadSync
 {
     explicit Dn2CppThreadSync(bool completed = false) : done(completed) {}
     std::mutex m;
     Dn2CppWaitCondition cv;
     bool done;
+#if defined(__APPLE__)
+    bool joining = false;
+    bool joinReady() const { return done && !joining; }
+#endif
 #if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
     // The Store CRT backs timed condition waits with WinRT timers. Cancelling
     // a timer during notify_all can call back into the blocked CoreWindow STA.
@@ -6466,6 +6468,31 @@ static void dn2cpp_thread_spawn(Dn2CppThread* t)
         dn2cpp_track_pool_waiter(s);
 }
 
+#if defined(__APPLE__) && defined(DN2CPP_USE_BOEHM_GC)
+// Ordinary signals contain no managed references. Like native events, their
+// storage must survive both active waiters and reachable managed finalizers.
+// Pool waiters and attachments use the existing native reference count.
+static void GC_CALLBACK dn2cpp_darwin_destroy_thread_signal(void* storage, void*)
+{
+    auto* signal = static_cast<Dn2CppThreadSync*>(storage);
+    if (auto* th = signal->handle)
+    {
+        // No managed Join is possible now. A failed detach must not
+        // throw through the collector or destroy a joinable std::thread.
+        try
+        {
+            if (th->joinable()) th->detach();
+        }
+        catch (const std::system_error&)
+        {
+            std::fputs("[dn2cpp] Could not detach an abandoned Thread.\n", stderr);
+        }
+        if (!th->joinable()) delete th;
+    }
+    signal->~Dn2CppThreadSync();
+}
+#endif
+
 // A thread starts once. The claim is atomic, so neither a second Start nor two racing
 // ones run the body again over the same object, and a refused Start(object) leaves the
 // thread unstarted. As in .NET, the already-started refusal precedes the delegate-kind one.
@@ -6473,6 +6500,14 @@ static void dn2cpp_thread_claim_start(Dn2CppThread* t, bool withArg, Dn2CppObjec
 {
     const Dn2CppTypeInfo* refusedAs = nullptr;
     const char* refusal = nullptr;
+#if defined(__APPLE__) && defined(DN2CPP_USE_BOEHM_GC)
+    // Allocation can invoke other finalizers. Only construct and register
+    // a signal if this caller wins the Start race.
+    void* ordinary = nullptr;
+    if (t->life.load(std::memory_order_acquire) == Dn2CppThreadLife::Unstarted &&
+        !t->isThreadPool.load(std::memory_order_acquire))
+        ordinary = dn2cpp_alloc_atomic(sizeof(Dn2CppThreadSync));
+#endif
     {
         std::lock_guard<std::mutex> lk(g_thread_start_mtx);
         if (t->sync != nullptr)
@@ -6488,14 +6523,24 @@ static void dn2cpp_thread_claim_start(Dn2CppThread* t, bool withArg, Dn2CppObjec
         else
         {
             dn2cpp_gc_store_ref(&t->arg, arg);
+#if defined(__APPLE__) && defined(DN2CPP_USE_BOEHM_GC)
+            auto* sync = ordinary ? new (ordinary) Dn2CppThreadSync() : new Dn2CppThreadSync();
+            sync->poolWaiter = !ordinary;
+            dn2cpp_gc_store_ref(&t->sync, static_cast<void*>(sync));
+#else
             auto* sync = new Dn2CppThreadSync();
             sync->poolWaiter = t->isThreadPool.load(std::memory_order_acquire);
             t->sync = sync;
+#endif
             dn2cpp_thread_count_foreground(t, !t->isBackground.load(std::memory_order_acquire));
         }
     }
     if (refusedAs != nullptr)
         dn2cpp_throw_sr0(refusedAs, refusal);
+#if defined(__APPLE__) && defined(DN2CPP_USE_BOEHM_GC)
+    if (ordinary)
+        GC_register_finalizer_unreachable(ordinary, dn2cpp_darwin_destroy_thread_signal, nullptr, nullptr, nullptr);
+#endif
 }
 
 static void dn2cpp_thread_start_core(Dn2CppThread* t, bool withArg, Dn2CppObject* arg, bool flow)
@@ -6553,6 +6598,41 @@ static void dn2cpp_thread_reap(Dn2CppThreadSync* s)
         dn2cpp_gc_wait([&] { th->join(); });
     delete th;
 }
+
+#if defined(__APPLE__)
+// Reserve the native join under the same mutex as the wait predicate.
+// Concurrent timed joiners continue to observe their own deadline.
+static void dn2cpp_darwin_finish_join(Dn2CppThread* t, Dn2CppThreadSync* s, std::unique_lock<std::mutex>& lock)
+{
+    auto* th = s->handle;
+    if (s->sharesCompletion() || !th) return;
+    s->joining = true;
+    lock.unlock();
+    bool failed = false;
+    dn2cpp_gc_wait([&] {
+        try { th->join(); }
+        catch (const std::system_error&) { failed = true; }
+    });
+    if (!failed)
+    {
+        std::lock_guard<std::mutex> claim(g_thread_start_mtx);
+        t->sync = &g_completed_waiter;
+    }
+    lock.lock();
+    if (!failed) s->handle = nullptr;
+    s->joining = false;
+    lock.unlock();
+    s->cv.notify_all();
+    dn2cpp_keep_alive(s);
+    if (failed)
+    {
+        constexpr char message[] = "The native thread could not be joined.";
+        dn2cpp_throw(dn2cpp_exception_new(&dn2cpp_thread_state_exception_type,
+            dn2cpp_string_from_utf8(message, sizeof(message) - 1), nullptr));
+    }
+    delete th;
+}
+#endif
 
 // CoreLib can retire idle wait threads and start fresh ones many times
 // without a host shutdown. Keep at most the last idle cohort until the
@@ -6634,9 +6714,16 @@ void dn2cpp_thread_join(Dn2CppThread* t)
     Dn2CppThreadWaitScope waiting(true);
     {
         std::unique_lock<std::mutex> lk(s->m);
+#if defined(__APPLE__)
+        s->cv.wait(lk, [s] { return s->joinReady(); });
+        dn2cpp_darwin_finish_join(t, s, lk);
+#else
         s->cv.wait(lk, [s] { return s->done; });
+#endif
     }
+#if !defined(__APPLE__)
     if (!s->sharesCompletion()) dn2cpp_thread_reap(s);
+#endif
 }
 
 // Thread.Join(int)/Join(TimeSpan): wait up to ms for the body to finish. Returns 1 if it
@@ -6661,13 +6748,18 @@ int32_t dn2cpp_thread_join_timeout(Dn2CppThread* t, int32_t ms)
         std::unique_lock<std::mutex> lk(s->m);
 #if defined(DN2CPP_WINDOWS_APP) && defined(DN2CPP_LEGACY_WINDOWS) && !defined(DN2CPP_WINDOWS_PHONE)
         done = s->wait_done_until(lk, std::chrono::steady_clock::now() + std::chrono::milliseconds(ms));
+#elif defined(__APPLE__)
+        done = s->cv.wait_for(lk, std::chrono::milliseconds(ms), [s] { return s->joinReady(); });
+        if (done) dn2cpp_darwin_finish_join(t, s, lk);
 #else
         done = s->cv.wait_for(lk, std::chrono::milliseconds(ms), [s] { return s->done; });
 #endif
     }
     if (!done)
         return 0; // timeout — leave the thread running, do not join
+#if !defined(__APPLE__)
     if (!s->sharesCompletion()) dn2cpp_thread_reap(s);
+#endif
     return 1;
 }
 

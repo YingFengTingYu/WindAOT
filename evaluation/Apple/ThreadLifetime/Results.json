@@ -1,0 +1,194 @@
+{
+  "verificationDateUtc": "2027-01-02",
+  "host": "macOS 27.2 arm64, .NET 11.0.1, Xcode 27.3",
+  "runtimeSourceSha256": "123f239b353eb931c8620b811612e1a9eecae40bf735aee1d13498beafc90412",
+  "inputs": {
+    "Program.cs": "ffe00345f04dac3a65e0a58e22e91323a107c652f89380f3ab6ae81810e2898a",
+    "NativeExit.c": "bb6dbf2ed759874cd71f5df12231dbc7ad87e137f2244fd396a70d7242a0dcb5",
+    "ThreadLifetime.csproj": "3bc2e978b27ce5d2c259dc4f3d7ff16de81808241d9b4b9b19e04317655fe559",
+    "check_lifetime.py": "4af572b34e3027279381e8b2b1cd79ddfbcf10276b4cafffcffb187e601d65a6"
+  },
+  "assemblySha256": "e53f58c4aada02cc4b00345614c2c41a1748a1bcfe77cb91bf15699d5ba617ae",
+  "collectors": [
+    "stop-the-world",
+    "incremental"
+  ],
+  "reference": "CoreCLR ran the portable managed assertions without the native exit gate.",
+  "baseline": {
+    "cli": "262348b558b5531080a47c703f0e5b15a6df0d40",
+    "managedOnlyProbe": "292 signals started, zero destroyed per GC",
+    "nativeExitProbe": "InvalidOperationException: premature join in both GC modes"
+  },
+  "instrumentedExport": {
+    "rid": "osx-arm64",
+    "build": "Release",
+    "startedPerRun": 807,
+    "joinedPerRun": 615,
+    "detachErrors": 0,
+    "distribution": {
+      "stop-the-world": [
+        {
+          "runs": 20,
+          "destroyed": 807,
+          "detached": 192,
+          "stillMarked": 0
+        },
+        {
+          "runs": 2,
+          "destroyed": 806,
+          "detached": 192,
+          "stillMarked": 1
+        },
+        {
+          "runs": 1,
+          "destroyed": 804,
+          "detached": 192,
+          "stillMarked": 3
+        },
+        {
+          "runs": 2,
+          "destroyed": 804,
+          "detached": 190,
+          "stillMarked": 3
+        }
+      ],
+      "incremental": [
+        {
+          "runs": 20,
+          "destroyed": 807,
+          "detached": 192,
+          "stillMarked": 0
+        },
+        {
+          "runs": 3,
+          "destroyed": 806,
+          "detached": 192,
+          "stillMarked": 1
+        },
+        {
+          "runs": 2,
+          "destroyed": 804,
+          "detached": 192,
+          "stillMarked": 3
+        }
+      ]
+    }
+  },
+  "faultInjection": "In a separate osx-arm64 export, made the first native join throw std::system_error. Four launches per collector saw ThreadStateException, one successful retry, and a successful Join(0).",
+  "scope": "Normal exports include the native exit gate and one batch of 256 retained threads. The instrumented export uses three batches. No legacy OS or physical device execution.",
+  "targets": [
+    {
+      "rid": "osx-arm64",
+      "minimum": "14.0",
+      "sdk": "27.3",
+      "architecture": "arm64",
+      "imageSha256": "fa117f3fa1dcb1d778cc118b2e0d4fcd411a668c1936e765ea590a9981e2868e",
+      "execution": "macOS 27.2",
+      "runsPerGc": 12
+    },
+    {
+      "rid": "iossimulator-arm64",
+      "minimum": "15.0",
+      "sdk": "27.3",
+      "architecture": "arm64",
+      "imageSha256": "19664811b2c98c163bf7afb4f10faafa672c527797ef97e91a8a4867af9ca1ce",
+      "execution": "iPad simulator iOS 27.2",
+      "runsPerGc": 1
+    },
+    {
+      "rid": "watchossimulator-arm64",
+      "minimum": "9.0",
+      "sdk": "27.3",
+      "architecture": "arm64",
+      "imageSha256": "80ac89840dd379ad8566476666ad3297f41d948f8b3785115926bdd57999f453",
+      "execution": "watchOS simulator 27.3",
+      "runsPerGc": 1
+    },
+    {
+      "rid": "ios-arm64",
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "architecture": "arm64",
+      "imageSha256": "87a0b7120316369dba44e4df4d95f0a1b2595d105feec8eb5f5124f25bccf1c1",
+      "execution": "linked, not run",
+      "runsPerGc": 0,
+      "ipaSha256": "6107d1f92c517838d7c8e6648b99fd908709ee9f4dc458fe648ede46d76cfbea"
+    },
+    {
+      "rid": "ios-arm",
+      "minimum": "7.0",
+      "sdk": "9.3",
+      "architecture": "armv7",
+      "imageSha256": "0ddeb11c84524d519759a73a2c0286da323fb6a43ca271f391f702314f62401b",
+      "execution": "linked, not run",
+      "runsPerGc": 0,
+      "ipaSha256": "2256bf7eac0b3be9fcbfdf5f3c1dd48387061a0deb12acb96fb941a1040f4330"
+    },
+    {
+      "rid": "ios-armv6",
+      "minimum": "4.0",
+      "sdk": "4.0",
+      "architecture": "armv6",
+      "imageSha256": "aea9255d19625d2ea8148e95c285fefe8c8c05aa1ca94f0093fb3ee23d49a89e",
+      "execution": "linked, not run",
+      "runsPerGc": 0,
+      "ipaSha256": "43ca37b55f3b27cf6246362d1f618c424e9b253b76a1e3f722ab381043572274"
+    },
+    {
+      "rid": "osx-x64",
+      "minimum": "10.9",
+      "sdk": "10.13",
+      "architecture": "x86_64",
+      "imageSha256": "5e13fddf6a9a270373b79d50a02c8432a14aeace616e8b3c4203f91dc10a361d",
+      "execution": "macOS 27.2 Rosetta",
+      "runsPerGc": 1
+    },
+    {
+      "rid": "osx-x86",
+      "minimum": "10.9",
+      "sdk": "10.13",
+      "architecture": "i386",
+      "imageSha256": "2b34f88b8a5e35456a9c86bb3e6ee98ec1c4fae7841d2b032193aa463c212329",
+      "execution": "linked, not run",
+      "runsPerGc": 0
+    },
+    {
+      "rid": "tvos-arm64",
+      "minimum": "9.0",
+      "sdk": "9.2",
+      "architecture": "arm64",
+      "imageSha256": "0de6dc6df9705b2a39c4e9770721b0de50b1900b627ca2387fb958b2c1768ab9",
+      "execution": "linked, not run",
+      "runsPerGc": 0,
+      "ipaSha256": "e4c8c8c2e3c6577a68dbbd1b4ec8c5751261747b40d2670d0d3f2934cdb745ef"
+    },
+    {
+      "rid": "tvossimulator-x64",
+      "minimum": "9.0",
+      "sdk": "9.2",
+      "architecture": "x86_64",
+      "imageSha256": "9ab44734669ba633dd8a4477b1f61b90ac0aa2e98851bc34ce34626e7534b3b0",
+      "execution": "linked, not run",
+      "runsPerGc": 0
+    },
+    {
+      "rid": "watchos-armv7k",
+      "minimum": "2.0",
+      "sdk": "2.2",
+      "architecture": "armv7k",
+      "imageSha256": "c73eacb16fd76aed6a0bfd64412cc86b5d99dae9667b23a0814253f548a36474",
+      "execution": "linked, not run",
+      "runsPerGc": 0,
+      "ipaSha256": "2d2857c912ef5819f10b6a32775902ad6cfb11abd98bed07903c1c79fc9126d2"
+    },
+    {
+      "rid": "watchossimulator-x86",
+      "minimum": "2.0",
+      "sdk": "2.2",
+      "architecture": "i386",
+      "imageSha256": "9e3315be9d8a0090dd997679edf255262cf53dcd0639eb8c83107cbc3588bc1c",
+      "execution": "linked, not run",
+      "runsPerGc": 0
+    }
+  ]
+}
