@@ -1,0 +1,6 @@
+live:True:True
+name:WindAot.Probe.1:WindAot.Probe.Stamp
+snapshot:False:True
+dispose:False:True
+all-disposed:False:False
+post-dispose-name:WindAot.Probe.1

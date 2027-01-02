@@ -1,0 +1,4 @@
+registered:True:True
+weak:False:False
+registry:False:False
+keep:True

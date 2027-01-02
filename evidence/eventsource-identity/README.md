@@ -1,0 +1,1 @@
+Linux x64 against CoreCLR, exact comparison. Main a65d3a4a03e6281e51206f3b1db6d53dad457f94. Provider identity, disposal, stable snapshots and collection of weakly registered providers matched. No claim of EventListener delivery or full EventSource support.
