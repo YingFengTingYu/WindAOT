@@ -148,9 +148,18 @@ internal static partial class Program
             Check(!ssl.IsAuthenticated && !ssl.CanWrite, "certificate rejected " + scenario + " " + e.Message);
             return;
         }
+        catch (IOException) when (!server && !_strict && scenario == "eku" &&
+            protocols == SslProtocols.Tls13 && OperatingSystem.IsMacOS())
+        {
+            // Network.framework can report transport EOF before its alert
+            // callback. The harness must also see the Mbed server's explicit
+            // handshake failure. This is not a client certificate diagnosis.
+            Check(!ssl.IsAuthenticated && !ssl.CanWrite, "client transport ended during handshake");
+            return;
+        }
         catch (Exception e) when (reject && server && e is AuthenticationException or IOException)
         {
-            Check(true, "peer ended handshake");
+            Check(!ssl.IsAuthenticated && !ssl.CanWrite, "peer ended handshake " + e.Message);
             return;
         }
         if (reject)

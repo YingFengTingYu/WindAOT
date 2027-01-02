@@ -64,6 +64,9 @@ static void CheckApple(string root)
             var pack = Read(p);
             Require(pack.NativeLibraries.Count == (tv ? 4 : 5), "Wrong Apple PAL count for " + rid);
             Require(pack.Selection(p)!.AppleSimulator == p.Apple!.Simulator, "Wrong simulator selection " + rid);
+            var portable = pack.Selection(p, tlsProvider: "mbedtls")!;
+            Require(portable.Tls == ManagedCryptoRoute.MbedTls && portable.Crypto == CryptoProvider.Platform &&
+                portable.Identity != pack.Selection(p)!.Identity, "Apple TLS selection " + rid);
             var floor = TargetProfile.Resolve(p.RidOS, p.Architecture, null, min);
             File.WriteAllLines(imports, required);
             pack.ValidateApplePal(tmp.FullName, floor);
@@ -78,6 +81,13 @@ static void CheckApple(string root)
             pack.Verify();
         }
         var phone = Read(mobile);
+        if (!external && targets.TryGetProperty("ios-arm", out _))
+        {
+            var legacy = RuntimePack.ExternalProfile("ios-arm");
+            var managedOnly = Read(legacy);
+            Require(managedOnly.Selection(legacy)!.Tls == ManagedCryptoRoute.Framework, "Legacy default");
+            Reject(() => managedOnly.Selection(legacy, tlsProvider: "mbedtls"), "lacks libSystem.Security.Cryptography.Native.Apple.a");
+        }
         Reject(() => phone.Selection(simulator), "cannot be used");
         File.WriteAllText(imports, "libSystem.Native\tSystemNative_NotAnExport\n");
         Reject(() => phone.ValidateApplePal(tmp.FullName, mobile), "Missing Apple PAL export");
@@ -246,16 +256,11 @@ foreach (string os in new[] { "windows", "linux", "android", "macos", "ios", "ma
     if (os != "linux")
         foreach (var alternate in new[] { CryptoProvider.OpenSsl, CryptoProvider.MbedTls, CryptoProvider.Disabled })
             Reject(() => alternate.TlsRoute(os, null), "crypto-backend");
-    if (os is not ("linux" or "windows" or "android"))
-    {
-        Reject(() => CryptoProvider.Platform.TlsRoute(os, "mbedtls"), "system or disabled");
-        Reject(() => CryptoProvider.Platform.TlsRoute(os, "openssl"), "tls-provider");
-        continue;
-    }
     CryptoProvider primitives = os == "linux" ? CryptoProvider.MbedTls : CryptoProvider.Platform;
     Require(primitives.TlsRoute(os, "MbedTLS") == ManagedCryptoRoute.MbedTls, "Explicit portable PAL");
     Reject(() => primitives.TlsRoute(os, "openssl"), "tls-provider");
 }
+Reject(() => CryptoProvider.Platform.TlsRoute("unknown", "mbedtls"), "system or disabled");
 Require(CryptoProvider.OpenSsl.TlsRoute("linux", null).NativeTls() == "OPENSSL", "Implicit OpenSSL PAL");
 Reject(() => CryptoProvider.Platform.TlsRoute("linux", "mbedtls"), "tls-provider");
 Reject(() => CryptoProvider.OpenSsl.TlsRoute("linux", "system"), "tls-provider");

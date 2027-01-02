@@ -119,7 +119,7 @@ macOS、iOS、Mac Catalyst 和 tvOS 支持上述 .NET 11 平台项目入口。vi
 
 **全球化和 ICU**　两个全球化选项分别覆盖应用旁同名 `.runtimeconfig.json` 的设置。放开命名文化限制不会恢复被裁剪的区域数据。打包的 Windows 应用要求不变模式，Android r16b 和 riscv64 需要显式启用该模式或由应用配置提供。非 macOS 的 Apple 目标在非不变模式下使用混合全球化。需要区域数据时，除了目标 PAL，还应核对运行环境中的 ICU 或系统区域服务。详见[全球化模式](WIND.md#全球化模式)。
 
-**TLS 和 HTTP**　Windows 桌面及带加密 PAL 的 Android 可选 `--tls-provider mbedtls`。Linux 用 `--crypto-backend portable --tls-provider mbedtls` 选择托管适配器。单独使用 `portable` 时，托管证书链和流不可用，curl 仍可提供 HTTPS。Apple 的托管 TLS 可选 `system` 或 `disabled`。打包的 Windows 应用要求 `disabled`，HTTP 由各自的宿主提供。密钥、信任策略和验证范围见[托管 TLS](MANAGED-TLS.md)。
+**TLS 和 HTTP**　Windows 桌面及带加密 PAL 的 Android 和 Apple 可选 `--tls-provider mbedtls`，默认仍为 `system`。Linux 用 `--crypto-backend portable --tls-provider mbedtls` 选择托管适配器。单独使用 `portable` 时，托管证书链和流不可用，curl 仍可提供 HTTPS。打包的 Windows 应用要求 `disabled`，HTTP 由各自的宿主提供。密钥、信任策略和验证范围见[托管 TLS](MANAGED-TLS.md)。
 
 **裁剪与诊断**　以下选项通常直接传给 CLI。完整名称与取值见 [Arguments.cs](../src/WindAOT/Arguments.cs) 和 `windaot --help`。
 

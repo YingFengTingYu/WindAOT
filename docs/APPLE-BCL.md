@@ -1,0 +1,31 @@
+# Apple BCL 能力与验证
+
+适用于从源码构建的 WindAOT 和锁定的 .NET 11.0.1。各平台共享 Darwin 代码，应用仍须选择与 RID、SDK 和部署版本匹配的原生 PAL。下文的“运行”指在所列环境调用了目标 API 并核对结果。“链接”只说明产物通过链接和 ABI 检查。旧记录与本轮记录分开列出。默认版本及其覆盖方法见 [Apple 构建指南](APPLE.md#选择一个目标)。
+
+## 证书、密钥与 TLS
+
+| 能力 | 实现 | 限制 |
+| --- | --- | --- |
+| 系统证书链与流 | 默认 `system`，保留所选 .NET Apple BCL 和系统信任 | TLS 版本与行为取决于具体系统后端。Network.framework 的客户端结果不能推及服务端 |
+| 选用 Mbed TLS | `--tls-provider mbedtls` 或 `WindAOTTlsProvider=mbedtls`，六个 Apple 平台共用 DnSecurity 和同一份原生库 | 要求完整 Apple 加密 PAL。支持离线显式 CA、证书链检查、DNS SAN、TLS 1.2 和 1.3。系统信任、吊销、用户回调、客户端认证、ALPN 等超出范围的策略会被拒绝 |
+| 平台证书与密钥 | `--crypto-backend auto`，保留 Apple 证书对象、系统密码运算及钥匙串 | Mbed TLS 服务端需能导出所用的 RSA 或 ECDSA 私钥。不可导出密钥不能走这条路径 |
+| 禁用托管链与流 | `--tls-provider disabled` 拒绝链构建和认证，内置 curl 仅支持明文 HTTP | 应用自行使用的原生网络库有独立配置 |
+| 精简历史 PAL | 系统随机数仍可用 | 现有最小包不含 Apple 加密归档。显式选择托管 Mbed TLS 时导出失败。不能把独立的原生 Mbed TLS 测试算成托管 TLS |
+
+选择后端后应重新导出。检查 `windaot.json` 中的 `cryptoBackend=auto`、`cryptoPolicy.provider=platform`，以及 `chainPal`、`sslStreamPal`、`nativeTls` 三项。按 [完整策略契约](MANAGED-TLS.md#支持的策略) 配置应用。需要系统根库或吊销检查时请使用能执行原有策略的系统后端。
+
+### 本轮原生验证
+
+2027-01-02，在 Apple Silicon、macOS 27.2、Xcode 27.3、.NET SDK 11.0.101 上，用同一份 [Probe](../evaluation/PortableTLS/Managed/Probe) 的 IL 生成目标程序。测试仅用临时身份、匿名管道与进程内信任，不安装根。命令见 [ApplePal](../evaluation/ApplePal/README.md#可选-mbed-tls-与禁用模式)。
+
+| 运行目标与模式 | 链 / 策略 / 密钥 | TLS 1.2 | TLS 1.3 |
+| --- | --- | --- | --- |
+| macOS arm64 系统默认 | 18 / 未执行 / 4 | 48 | 显式 Network.framework 客户端到 Node 16 |
+| macOS arm64 Mbed TLS，ILDiet 开关各一轮 | 27 / 27 / 4 | 56 | 双端 WindAOT 20、原版 .NET 客户端 16、独立 Node 服务端 16 |
+| Mac Catalyst arm64，Mbed TLS | 27 / 27 / 4 | 56 | 双端 WindAOT 20、原版 .NET 客户端 16、独立 Node 服务端 16 |
+| iOS 27.2 arm64 模拟器进程，Mbed TLS | 27 / 27 / 4 | 56 | 双端 WindAOT 20、原版 .NET 客户端 16、独立 Node 服务端 16 |
+| macOS arm64 禁用 | 链与认证拒绝、零写入共 4 | 未握手 | 未握手 |
+
+表内为每轮通过的断言或互操作用例数。另用 [Apple 取熵测试](../evaluation/ApplePal/entropy.c) 检查了系统取熵、空缓冲区和系统调用失败的返回值。握手包括成功传输及预期拒绝，两端会检查证书身份、SNI、数据或拒绝原因。Mbed TLS 接收端还检查无关闭通知的截断。额外对照中，原版 .NET 11.0.1 使用 Network.framework 作 TLS 1.3 服务端，首组 RSA 同步握手已协商版本，但服务端的 `TargetHostName` 未通过 SNI 断言。该方向单列失败，未从测试中删除断言。
+
+Mac Catalyst 的 TLS 1.3 错误用途用例中，服务端会拒绝自己的客户端专用证书。原版 .NET 的 Network.framework 客户端偶尔先收到传输 EOF。测试只在双方均未认证、未写入应用数据且服务端明确报告 Mbed TLS 握手失败时接受这种结果。它不计作客户端检查了证书用途。客户端用途检查另由 Node 提供错误证书并要求 Mbed TLS 返回相应错误位。同步及异步服务端拒绝另复跑了 20 次。

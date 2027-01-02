@@ -27,17 +27,18 @@ internal static class CryptoPolicy
     };
 
     // Primitive/key storage and the chain/stream PAL have different platform
-    // boundaries. In particular, Windows key handles must stay in the system PAL.
+    // boundaries. Windows and Apple key handles stay in their system PALs.
     internal static ManagedCryptoRoute TlsRoute(this CryptoProvider provider, string platform, string? choice)
     {
         if (platform != "linux" && provider != CryptoProvider.Platform)
             throw new ArgumentException($"Alternate --crypto-backend providers require a Linux target. Use auto or system for {platform}.");
+        bool platformKeys = platform is "windows" or "android" || AppleTarget.SystemFor(platform) != null;
         return (provider, choice?.ToLowerInvariant()) switch
         {
             (_, "disabled") or (CryptoProvider.Disabled, null) => ManagedCryptoRoute.Disabled,
             (CryptoProvider.Platform, null or "system") => ManagedCryptoRoute.Framework,
             (CryptoProvider.OpenSsl, null or "openssl") => ManagedCryptoRoute.OpenSsl,
-            (CryptoProvider.Platform, "mbedtls") when platform is "windows" or "android" => ManagedCryptoRoute.MbedTls,
+            (CryptoProvider.Platform, "mbedtls") when platformKeys => ManagedCryptoRoute.MbedTls,
             (CryptoProvider.MbedTls, "mbedtls") => ManagedCryptoRoute.MbedTls,
             // Existing portable primitive builds did not opt into a managed TLS PAL.
             (CryptoProvider.MbedTls, null) => ManagedCryptoRoute.Unavailable,
@@ -45,7 +46,7 @@ internal static class CryptoPolicy
                 (platform switch
                 {
                     "linux" => "Use auto with system, openssl with openssl, portable with mbedtls, or disable TLS.",
-                    "windows" or "android" => "Use system, mbedtls or disabled.",
+                    _ when platformKeys => "Use system, mbedtls or disabled.",
                     _ => "Use system or disabled. --portable-http selects only the HTTP transport."
                 }))
         };

@@ -100,6 +100,25 @@ check=(python3 -B evaluation/ApplePal/check_transport.py "$work/fixtures/Fixture
 
 测试完可删除本次创建的临时目录 `$work`。
 
+### 可选 Mbed TLS 与禁用模式
+
+沿用上文的 `build_apple_probe` 和 `check`，每种后端使用独立工作目录。下列命令以 macOS 为例。模拟器程序另传 `--simulator "$UDID"`。加上 `--no-ildiet` 可复核另一条转译路径。
+
+```bash
+build_apple_probe "$suite/Probe" mac-mbed --platform macos --tls-provider mbedtls
+"${check[@]}" "$work/mac-mbed/Probe/build/bin/Probe" --provider mbedtls
+build_apple_probe "$suite/Probe" mac-off --platform macos --tls-provider disabled
+"${check[@]}" "$work/mac-off/Probe/build/bin/Probe" --provider disabled
+
+xcrun clang -std=c11 -Ithird_party/mbedtls/include -Iruntime/core/security/mbedtls \
+  -c evaluation/ApplePal/entropy.c -o "$work/entropy.o"
+xcrun clang++ "$work/entropy.o" "$work/mac-mbed/Probe/build/native/runtime/libdn2cpp_mbedtls.a" \
+  -framework Security -o "$work/test-entropy"
+"$work/test-entropy"
+```
+
+Mbed TLS 路径检查 27 项证书链、27 项策略与取消、4 项平台密钥往返。TLS 1.2 运行三种对端组合共 56 项。TLS 1.3 分别运行 WindAOT 双端 20 项、Network.framework 的 .NET 客户端到 WindAOT 服务端 16 项、WindAOT 客户端到独立 Node 服务端 16 项。最后一组同时检查 SNI、分片后的有效负载、关闭通知及拒绝时的证书错误位和零应用数据。禁用模式验证构建链、客户端认证、无传输写入和服务端认证。详见[测试结果与例外](../../docs/APPLE-BCL.md)。
+
 ## 早期 macOS 和 iOS 专项验证
 
 以下保留原始测试范围。扩展平台主探针的复测结果单独列在[验证矩阵](../Apple/EXPANDED.md)。在 Apple Silicon 上使用 .NET 11.0.1 的目标包、Apple SDK 27.3 和 C++11。矩阵使用 Ninja、Release 配置和 `-O0 -DNDEBUG`。macOS 最低版本为 14.0，iOS 为 15.0。部署目标只说明链接产物携带的最低版本。

@@ -55,6 +55,14 @@ def run_pair(commands, pair, key, version, test, mode, timeout, portable):
                 # not that the peer evaluated this particular EKU.
                 if "PASS peer ended handshake" not in s:
                     marker = "missing server rejection"
+                elif (client == "stock" and version == "13" and
+                      "PASS client transport ended during handshake" in c):
+                    # The stock Apple client can observe EOF before the alert.
+                    # Require MBEDTLS_ERR_SSL_HANDSHAKE_FAILURE (-0x6e00) at
+                    # the server. An arbitrary I/O exception never suffices.
+                    marker = ("PASS client transport ended during handshake"
+                              if "PASS peer ended handshake Mbed TLS failed (native -28160," in s
+                              else "missing server handshake failure")
                 evidence = "server refused unsuitable identity"
             elif portable and client == "native":
                 bits = {"name": 4, "root": 8, "expired": 1, "eku": 4096}

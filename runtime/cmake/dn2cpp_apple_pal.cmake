@@ -120,7 +120,9 @@ function(dn2cpp_apple_pal target)
     if("libSystem.Net.Security.Native" IN_LIST _needed)
         target_link_libraries(${target} PRIVATE "-framework GSS")
     endif()
-    if(_security_random OR "libSystem.Security.Cryptography.Native.Apple" IN_LIST _needed)
+    # Include the managed TLS entropy provider in static consumers' .rsp too.
+    if(_security_random OR DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS" OR
+       "libSystem.Security.Cryptography.Native.Apple" IN_LIST _needed)
         target_link_libraries(${target} PRIVATE "-framework Security")
     endif()
     if("libSystem.Security.Cryptography.Native.Apple" IN_LIST _needed)

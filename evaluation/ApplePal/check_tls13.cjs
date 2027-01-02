@@ -7,6 +7,8 @@ const { Duplex } = require('node:stream')
 const { createSecureContext, TLSSocket } = require('node:tls')
 
 const [fixtures, command, ...prefix] = process.argv.slice(2)
+const provider = process.env.WIND_TEST_TLS || 'stock'
+if (!['stock', 'portable'].includes(provider)) throw new Error('Invalid provider')
 if (!fixtures || !command)
     throw new Error('Usage: node check_tls13.cjs <fixtures> <Probe command> [args...]')
 
@@ -15,6 +17,13 @@ const reasons = {
     root: /PartialChain|UntrustedRoot/,
     expired: /NotTimeValid/,
     eku: /NotValidForUsage/,
+}
+
+function rejected(scenario, diagnostic) {
+    if (provider === 'stock') return reasons[scenario].test(diagnostic)
+    const flags = /certificate flags (\d+)/.exec(diagnostic)
+    const bit = { name: 4, root: 8, expired: 1, eku: 4096 }[scenario]
+    return flags && (Number(flags[1]) & bit) !== 0
 }
 
 function pem(file, type) {
@@ -29,11 +38,11 @@ async function exchange(key, mode, scenario) {
         key: pem(key + '.pk8', 'PRIVATE KEY'),
         cert: pem(certName + '.der', 'CERTIFICATE'),
     })
-    const child = spawn(command, [...prefix, resolve(fixtures), 'stock', 'client', key, '13', scenario, mode], {
+    const child = spawn(command, [...prefix, resolve(fixtures), provider, 'client', key, '13', scenario, mode], {
         env: {
             ...process.env,
-            DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK: '1',
-            SIMCTL_CHILD_DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK: '1',
+            DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK: provider === 'stock' ? '1' : undefined,
+            SIMCTL_CHILD_DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK: provider === 'stock' ? '1' : undefined,
         },
     })
     const done = new Promise((ok, fail) => {
@@ -64,7 +73,7 @@ async function exchange(key, mode, scenario) {
               diagnostic.includes('PASS negotiated TLS 13') && diagnostic.includes('PASS complete payload') &&
               diagnostic.includes('PASS close_notify') && diagnostic.includes('PASS shutdown')
             : data.length === 0 && diagnostic.includes('PASS certificate rejected ' + scenario) &&
-              reasons[scenario].test(diagnostic)
+              rejected(scenario, diagnostic)
         const label = [key, 'TLS1.3', scenario, mode].join(' ')
         if (code !== 0 || !ok || diagnostic.includes('dn2cpp: async: deadlock'))
             throw new Error(`${label} client=${code} sni=${sni} bytes=${data.length}\n${error}\n${diagnostic}`)

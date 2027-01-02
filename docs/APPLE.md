@@ -11,6 +11,8 @@ visionOS 和 watchOS 接受普通 `net11.0`，使用原生宿主。两者都无�
 
 两种路径最终都生成 C++11 和 CMake，使用同一套目标 BCL、WindAOT 运行时与 GC。编译后的应用无需安装 .NET。选择普通 TFM 可避开平台工作负载的最低版本要求，应用使用的原生 API、PAL 和 Apple SDK 仍各有部署下限。
 
+各平台的实测范围和已知限制见 [Apple BCL 能力矩阵](APPLE-BCL.md)。默认使用系统 TLS。需要显式离线自定义根时，可以选择 `--tls-provider mbedtls` 或 `WindAOTTlsProvider=mbedtls`，先核对[证书策略限制](MANAGED-TLS.md#支持的策略)。
+
 ## 选择一个目标
 
 | 目标 | 参数 | 运行时包 RID | SDK | 默认最低版本 |
