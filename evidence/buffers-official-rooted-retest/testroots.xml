@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<linker>
+  <assembly fullname="System.Buffers.Tests" preserve="all" />
+  <assembly fullname="xunit.execution.dotnet">
+    <type fullname="Xunit.Sdk.TheoryDiscoverer" preserve="all" />
+  </assembly>
+  <assembly fullname="Microsoft.DotNet.XUnitExtensions" preserve="all" />
+  <assembly fullname="TestUtilities">
+    <type fullname="System.PlatformDetection" preserve="all" />
+  </assembly>
+  <assembly fullname="Microsoft.DotNet.RemoteExecutor">
+    <type fullname="Microsoft.DotNet.RemoteExecutor.RemoteExecutor" preserve="all" />
+  </assembly>
+</linker>
