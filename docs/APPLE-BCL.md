@@ -261,7 +261,7 @@ Unix 的 `EventWaitHandle` 带名称构造重载在 Apple 目标上曾无法导�
 
 [旧系统版本读取](../runtime/core/platform/apple/dn2cpp_apple_os_version.inc)只处理 CoreLib 的 `NSProcessInfo.operatingSystemVersion`。该选择子在 iOS 8 和 macOS 10.10 之前不可用，检查 Mach-O 导入无法发现这种缺口。低部署目标先查询接收方支持的选择子。有该方法时继续走原始消息发送及回调，没有时在 iOS 上读取 `UIDevice.systemVersion`，在旧 Mac 上查询 CoreServices 的三个 Gestalt 产品版本分量。查询失败为 0.0.0，不以 Darwin 内核版本推断 API 是否可用。应用自己的 Objective-C 导入不变。
 
-[原生回归](../evaluation/ApplePal/legacy_os_version.cpp)用同一对象的已实现和未实现选择子检查普通结构体返回及显式输出缓冲区。Mac arm64 和 Rosetta x64 强制调用旧版本查询均得到 27.2.0。托管 `Environment.OSVersion` 和版本比较的 macOS 10.9 目标 x64 在 Rosetta 上两种 GC 均通过。i386、iOS 4 armv6 和 iOS 7 armv7、arm64 仅完成原生测试及托管程序的编译、链接与 ABI 核对。旧系统实跑待补。[LegacyBcl](../evaluation/Apple/LegacyBcl/Program.cs) 在原有时间组中显式读取版本并检查版本比较。
+[原生回归](../evaluation/ApplePal/legacy_os_version.cpp)用同一对象的已实现和未实现选择子检查普通结构体返回及显式输出缓冲区。Mac arm64 和 Rosetta x64 均先由工作线程查询、再由主线程查询，强制走旧版查询均得到 27.2.0。托管 `Environment.OSVersion` 和版本比较的 macOS 10.9 目标 x64 在 Rosetta 上两种 GC 均通过。i386、iOS 4 armv6 和 iOS 7 armv7、arm64 仅完成原生测试及托管程序的编译、链接与 ABI 核对。旧系统实跑待补。[LegacyBcl](../evaluation/Apple/LegacyBcl/Program.cs) 在原有时间组中显式读取版本并检查版本比较。
 
 ```sh
 xcrun clang++ -std=c++17 -Wall -Wextra -Werror -Iruntime/core \

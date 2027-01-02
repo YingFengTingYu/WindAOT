@@ -2,6 +2,7 @@
 // compatibility path for this translation unit when testing a new simulator.
 #include "platform/apple/dn2cpp_apple_os_version.inc"
 #include <cstdio>
+#include <pthread.h>
 
 #ifndef DN2CPP_APPLE_LEGACY_OS_VERSION
 #error Expected a legacy deployment or -DDN2CPP_APPLE_LEGACY_OS_VERSION=1
@@ -21,8 +22,9 @@ static void indirect(void* dest, intptr_t type, intptr_t selector)
     std::memcpy(dest, &value, sizeof(value));
 }
 
-int main()
+static int verify()
 {
+    calls = 0;
     // NSObject's class object responds to "class", but not to the
     // NSProcessInfo instance selector. Never send an unknown message.
     intptr_t receiver = reinterpret_cast<intptr_t>(objc_getClass("NSObject"));
@@ -48,7 +50,21 @@ int main()
     for (const char* text : invalid)
         if (dn2cpp_apple_parse_product_version(text, parts)) return 6;
 #endif
-    std::printf("PASS selector dispatch and product version fallback %d.%d.%d\n",
-        static_cast<int>(a.major), static_cast<int>(a.minor), static_cast<int>(a.patch));
+    std::printf("PASS selector dispatch and product version fallback %d.%d.%d on %s\n",
+        static_cast<int>(a.major), static_cast<int>(a.minor), static_cast<int>(a.patch),
+        pthread_main_np() ? "main" : "worker");
     return 0;
+}
+
+int main()
+{
+    // UIKit's console entry runs managed Main on a worker. Exercise the
+    // first query there, before a main-thread request can warm a cache.
+    pthread_t worker;
+    int status = -1;
+    if (pthread_create(&worker, nullptr, [](void* result) -> void* {
+            *static_cast<int*>(result) = verify();
+            return nullptr;
+        }, &status) != 0 || pthread_join(worker, nullptr) != 0) return 7;
+    return status == 0 ? verify() : status;
 }
