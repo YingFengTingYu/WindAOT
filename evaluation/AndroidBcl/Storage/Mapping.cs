@@ -37,6 +37,14 @@ internal static partial class Program
                 catch (ArgumentException error) when (error.ParamName == "position") { }
                 writer.Flush();
             }
+            if (offset > uint.MaxValue)
+            {
+                // Opening an already large file also needs O_LARGEFILE on ILP32.
+                using var reopened = MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0,
+                    MemoryMappedFileAccess.Read);
+                using var tail = reopened.CreateViewAccessor(offset + 3, 8, MemoryMappedFileAccess.Read);
+                Require(tail.ReadInt64(0) == integer, "reopen large map");
+            }
             using var file = File.OpenRead(path);
             Require(file.Length == offset + 128, "mapping capacity");
             file.Position = offset + 3;

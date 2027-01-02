@@ -63,6 +63,10 @@ static_assert(sizeof(off_t) == 8, "The file PAL requires 64-bit offsets");
 int open_flags(int32_t flags)
 {
     int result = O_NOCTTY;
+#if defined(__ANDROID__) && !defined(__LP64__)
+    // Pre-Lollipop x86 Bionic forwards openat flags unchanged even with 64-bit off_t.
+    result |= O_LARGEFILE;
+#endif
     switch (flags & 0xf)
     {
         case 0: result |= O_RDONLY; break;
@@ -306,14 +310,23 @@ int32_t SystemNative_LockFileRegion(intptr_t fd, int64_t offset, int64_t length,
         errno = EINVAL;
         return -1;
     }
+#if defined(__ANDROID__) && !defined(__LP64__)
+    // NDK r16b leaves flock and F_SETLK at 32 bits with _FILE_OFFSET_BITS=64.
+    // Pair the explicit layout with the command from the target's headers.
+    struct flock64 region{};
+    constexpr int command = F_SETLK64;
+    static_assert(sizeof(region.l_start) == 8 && sizeof(region.l_len) == 8, "Android file lock range");
+#else
     struct flock region{};
+    constexpr int command = F_SETLK;
+#endif
     region.l_whence = SEEK_SET;
     region.l_start = static_cast<off_t>(offset);
     region.l_len = static_cast<off_t>(length);
     // Managed Interop.Sys.LockType is fixed across targets. Native F_* values vary.
     region.l_type = kind == 0 ? F_RDLCK : kind == 1 ? F_WRLCK : F_UNLCK;
     int rc;
-    do { rc = ::fcntl(static_cast<int>(fd), F_SETLK, &region); }
+    do { rc = ::fcntl(static_cast<int>(fd), command, &region); }
     while (rc < 0 && errno == EINTR);
     return rc;
 }

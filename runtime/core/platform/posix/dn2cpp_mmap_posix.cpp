@@ -88,6 +88,10 @@ Dn2CppMappedFile* dn2cpp_mmap_create_from_file(Dn2CppString* path, Dn2CppString*
 #if defined(__ANDROID__)
     // The path overload passes FileShare.Read, never FileShare.Inheritable.
     oflag |= O_CLOEXEC;
+#if !defined(__LP64__)
+    // Match the file PAL on older x86 Bionic, where open omits this flag.
+    oflag |= O_LARGEFILE;
+#endif
 #endif
     // CreateNew is atomic; Create truncates an existing file, OpenOrCreate
     // retains its contents. The public validation above rejects Append/Truncate.
