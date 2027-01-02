@@ -1,0 +1,81 @@
+# Win32 compatibility evidence
+
+Run the collectors on a verified WindAOT pack, the exact libraries used
+by the build and a reference installation of each target OS. Keep the
+raw files for that run. A declaration, a member of a static library,
+an import of a linked image and a call made at runtime are four
+different observations.
+
+## Managed input
+
+```powershell
+py -B tools/Bcl/pack.py verify $pack
+dotnet run -c Release --project evaluation/WindowsLegacy/Audit -- $pack "$out/managed.jsonl" $toolDirectory
+```
+
+Each JSON line identifies a file by its assembly name, target list and
+SHA-256. Identical layers shared by several RIDs are scanned once.
+The optional last argument adds the six managed adapters from the CLI
+build. The scanner uses `PEReader` and checks the count against the
+entire `ImplMap` table. It reads `LibraryImportAttribute` separately,
+including wrappers that call generated imports with a different ABI.
+The two counts overlap. The output includes metadata tokens, signatures,
+immediate callers by local MethodDef, annotations, platform checks,
+relevant catch regions and evidence from one more level of callers.
+Indirect calls, symbol lookups and module loads have separate records
+including IL offsets. A string in `nearbyLiterals` is only a candidate.
+A nearby OS check does not establish that it guards a call. Calls across
+assembly boundaries, delegates and runtime-supplied names may need manual
+review. These records do not establish AOT reachability.
+
+## Object files and import libraries
+
+```powershell
+$archives = @("$build/native/runtime/dn2cpp_runtime.lib", "$vc/lib/x86/libcmt.lib", "$ucrt/x86/libucrt.lib")
+py -B evaluation/WindowsLegacy/Audit/coff.py --arch x86 --out "$out/coff-x86" --sdk "$sdk/um/x86" @archives
+```
+
+Supply all selected archives, including the GC, compression, network,
+security, CRT, STL, vcruntime and delay-load libraries. Run separately
+for each toolset, architecture, runtime variant and SDK. The reader
+handles ordinary COFF, bigobj, short import objects and alias-only
+members. It preserves SDK hashes, object identities, symbol decoration,
+directives and string candidates in members with `GetProcAddress`.
+Provider alternatives in SDK import libraries are ambiguous until
+linking. A static reference may be removed by the linker or resolved
+within the build. Review any `unverified` member, including an unsupported
+LTCG representation. Use the [Microsoft PE/COFF specification](https://learn.microsoft.com/windows/win32/debug/pe-format)
+for the archive and short import formats.
+
+## Guest reference tables
+
+```powershell
+# In an XP-capable x86 developer shell with a matching static CRT
+& evaluation/WindowsLegacy/Audit/CompileCatalog.ps1 -Arch x86 -Out "$out/catalog-x86"
+# Inside the reference guest, in a local copy of the resulting bin folder
+cmd /c "ExportCatalog.exe > catalog.tsv"
+# Back on the host
+py -B evaluation/WindowsLegacy/Audit/catalog.py "$out/xp-x86/catalog.tsv" --arch x86
+```
+
+Repeat from an x64 developer shell for x64 guests. The x86 reader on
+64-bit Windows uses the normal WOW64 system-directory redirection. The
+file machine field is checked before any exports are accepted. Keep the
+OS build, service pack and architecture with each result. The legacy
+guest runner can record these and collect two independent logs from
+the same `bin` payload. Require identical results on a stable system.
+For an independent check on the *same* installation, pass `--compare`
+with the matching System32 or SysWOW64 directory to the Python reader.
+
+`modules.txt` is an input list, not a minimum-version table. Add new
+providers here when extending the audit. The collector opens only
+system-directory files as data and follows forwarder module names.
+It preserves ordinal-only exports, aliases and holes. A missing file,
+an export absent from an available file, an unreadable image and a
+missing reference are distinct. API-set contracts may be resolved by
+the OS loader without a physical DLL. SxS providers can also require
+an independent loader check. Never substitute the host's DLLs or claim
+execution based on the presence of an export.
+
+Run `py -B -m unittest discover -s evaluation/WindowsLegacy -v` to check
+offline fixtures, including delay imports and forwarding by ordinal.
