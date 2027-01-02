@@ -1,10 +1,11 @@
-# Run as the interactive developer, without elevation or certificate installation.
+# Run as the interactive developer. Only TestSigner.ps1 -Trust installs a certificate.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $Appx,
     [Parameter(Mandatory)][string] $Out,
     [string] $Framework,
     [string] $Arguments = 'WindAOT activation',
+    [switch] $TestSign,
     [switch] $Stock,
     [switch] $Probe,
     [ValidateRange(5,600)][int] $Timeout = 90,
@@ -155,9 +156,24 @@ try {
         if (!$ready) { throw 'Dependency registration failed.' }
         $run.framework = $ready.PackageFullName
     }
-    Add-AppxPackage -Register -Path $manifest
-    $package = Get-AppxPackage -Name $name | Where-Object { $_.InstallLocation -eq $layout }
-    if (!$package) { throw 'Could not verify development registration.' }
+    if ($TestSign) {
+        $run.deployment = 'signed-appx'
+        $signed = Join-Path $Out 'test.appx'
+        $signer = & (Join-Path $PSScriptRoot 'TestSigner.ps1') -Appx $Appx -SignedAppx $signed
+        if (!$signer.Trusted) { throw 'Run TestSigner.ps1 -Trust once before signed deployment.' }
+        $run.signedAppxSha256 = (Get-FileHash -LiteralPath $signed).Hash
+        $run.signerSha256 = $signer.Sha256
+        if ((Get-FileHash -LiteralPath $Appx).Hash -ne $run.appxSha256) { throw 'The input AppX changed.' }
+        Add-AppxPackage -Path $signed
+        $package = Get-AppxPackage -Name $name | Where-Object {
+            $_.Architecture -eq $arch -and $_.Publisher -ceq $signer.Publisher -and
+            [version]$_.Version -eq [version]$xml.Package.Identity.Version -and !$_.IsDevelopmentMode
+        }
+    } else {
+        Add-AppxPackage -Register -Path $manifest
+        $package = Get-AppxPackage -Name $name | Where-Object { $_.InstallLocation -eq $layout }
+    }
+    if (!$package) { throw 'Could not verify package registration.' }
     $run.package = $package.PackageFullName
     $aumid = $package.PackageFamilyName + '!' + $xml.Package.Applications.Application.Id
     $local = Join-Path $env:LOCALAPPDATA "Packages\$($package.PackageFamilyName)\LocalState"

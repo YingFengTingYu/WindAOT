@@ -132,6 +132,19 @@ def image_record(folder, stock):
                 exeSha256=exe_hash, packageSha256=package_hash, activation=None)
 
 
+def verify_signed_copy(original, signed, expected):
+    require(digest(signed) == expected.lower(), 'Signed file changed')
+    with zipfile.ZipFile(original) as app, zipfile.ZipFile(signed) as copy:
+        extras = {'AppxSignature.p7x', 'AppxMetadata/CodeIntegrity.cat'}
+        for archive in (app, copy):
+            require(len(archive.namelist()) == len({p.casefold() for p in archive.namelist()}), 'Duplicate entry')
+        require(set(copy.namelist()) == set(app.namelist()) | extras and
+                not extras.intersection(app.namelist()) and all(copy.read(n) for n in extras), 'Signature metadata')
+        for entry in app.namelist():
+            if entry != '[Content_Types].xml':
+                require(app.read(entry) == copy.read(entry), 'Signed payload differs: ' + entry)
+
+
 def summarize(folders, exports, activations):
     runs = {}
     for directory in activations:
@@ -150,6 +163,17 @@ def summarize(folders, exports, activations):
                 require(event['stock'] == (group == 'stock') and event['architecture'] == row['arch'] and
                         event['exeSha256'].lower() == row['exeSha256'], 'Mismatched activation evidence')
                 run = row['activation'] = {k: event[k] for k in ('system', 'deployment', 'package', 'framework')}
+                if event['deployment'] == 'signed-appx':
+                    if group == 'stock':
+                        original, = folder.glob('*.appx')
+                    else:
+                        build = folder / ('build-' + row['arch'])
+                        original = build / load(build / 'package.json')['package']
+                    verify_signed_copy(original, directory / 'test.appx', event['signedAppxSha256'])
+                    require(len(bytes.fromhex(event['signerSha256'])) == 32 and event.get('packageRemoved'),
+                            'Missing signer or cleanup evidence')
+                    run.update(signedAppxSha256=event['signedAppxSha256'].lower(),
+                               signerSha256=event['signerSha256'].lower(), packageIdentityChecked=True)
                 if 'packageRemoved' in event:
                     require(event['packageRemoved'], 'Test registration remained installed')
                     run['packageRemoved'] = True
@@ -180,6 +204,17 @@ def summarize(folders, exports, activations):
                     require(event['mainResult'] == '0', 'Managed entry failed')
                     require(event.get('exitCode') in (0, 1), 'Missing or unexpected process exit after Main')
                     run.update(mainResult=0, stdout=event.get('stdout', []))
+                    if event['deployment'] == 'signed-appx':
+                        require((directory / 'windaot-result.txt').read_bytes().strip() == b'0',
+                                'Missing signed application result')
+                        run['cleanExit'] = event['exitCode'] == 0
+                        for stream in ('stdout', 'stderr'):
+                            path = directory / ('windaot-' + stream + '.txt')
+                            if path.is_file():
+                                run[stream + 'Sha256'] = digest(path)
+                                if stream == 'stderr':
+                                    run['stderrPassCount'] = sum(line.startswith(b'PASS ')
+                                                                 for line in path.read_bytes().splitlines())
                     if not run['stdout'] and (directory / 'windaot-stdout.txt').exists():
                         run['stdout'] = (directory / 'windaot-stdout.txt').read_text(encoding='utf8').splitlines()
             rows.append(row)
