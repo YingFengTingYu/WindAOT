@@ -70,6 +70,20 @@ x64 上的 `gss_OID_desc` 结构在偏移 4 处存放指针。[上游的 GSS 实
 
 完整构建和 `--minimal --with-io` 会强制链接全部归档成员，检查原生库依赖。脚本会检查移动端的 `System.Native` 导入，防止 CMake 符号探测将不可用的 `fork` 路径编译进 PAL。两种输出模式都会核对归档架构，逐个检查成员的 Mach-O 位数、CPU、子类型、平台、SDK 与部署版本。外部包模式还会调用 [External](../External/Program.cs) 的 `stage`、`seal` 和 `verify`，保留经过校验的托管程序集和许可证，替换整套原生静态库，并检查 PAL 符号。全部通过后才移出临时目录。新包具有独立的来源标识和文件摘要，使用时需要显式指定外部包。更换 Xcode、SDK 或头文件后应重新封装和验证。
 
+### GSS 名称属性
+
+锁定的 .NET 11.0.1 [产品源代码](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/native/libs/System.Net.Security.Native/pal_gssapi.c#L565-L660)比独立 runtime 归档多出名称属性查询及能力查询。当前 Apple SDK 的 GSS 框架未声明 `gss_get_name_attribute`。完整包按[产品版的可选接口约定](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/native/libs/configure.cmake)提供[兼容实现](gss_name_attribute.c)。查询报告不可用，清除已认证标志并返回空值。调用成功只代表完成了查询。这里不能取得或验证 Kerberos PAC。认证过程和 TLS 策略均不变。tvOS、watchOS 和精简包仍不带 GSS。
+
+在 macOS 上可用[独立 ABI 探针](../../../evaluation/ApplePal/gss_attribute.c)检查带非零初值的输出，并核对桌面解析表。与原版 NativeAOT 静态库对照时省略 `-DCHECK_GSS_RESOLVER` 并改用该归档的目标版本和路径。
+
+```sh
+libs=artifacts/pal-mac12/targets/osx-arm64/native
+xcrun --sdk macosx clang -target arm64-apple-macos12.0 -std=c11 -Wall -Wextra -Werror \
+  -DCHECK_GSS_RESOLVER -Wl,-fatal_warnings evaluation/ApplePal/gss_attribute.c \
+  "$libs/libSystem.Net.Security.Native.a" -framework GSS -o artifacts/gss-attribute
+artifacts/gss-attribute
+```
+
 ## 历史 SDK 的基础接口
 
 要移植到旧 SDK，`--minimal` 可单独重建内存、errno、随机数和自动释放池接口。结果包只有 `libSystem.Native.a` 与 `libaotminipal.a` 两个原生归档，来源标识包括 `minimal-security-random`。`ios-armv6`、`ios-arm`、`osx-x86`、`watchos-armv7k` 和 `watchossimulator-x86` 使用这一模式。旧版目标需要在输入包中先生成各自的 portable CoreLib。

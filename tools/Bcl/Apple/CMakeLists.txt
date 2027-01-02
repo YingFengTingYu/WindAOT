@@ -51,14 +51,34 @@ function(wind_pal_source_copy target original text)
     target_sources(${target} PRIVATE "${_copy}")
 endfunction()
 
+# The 11.0.1 product BCL added a GSS name attribute query after the
+# standalone runtime snapshot. Keep the desktop resolver in sync with
+# direct static imports. Neither tvOS nor watchOS builds a GSS PAL.
+if(TARGET System.Net.Security.Native-Static)
+    set(_gss System.Net.Security.Native-Static)
+    get_target_property(_dir ${_gss} SOURCE_DIR)
+    target_include_directories(${_gss} PRIVATE "${_dir}" "${CMAKE_CURRENT_LIST_DIR}")
+    target_sources(${_gss} PRIVATE gss_name_attribute.c)
+    if(NOT CLR_CMAKE_TARGET_APPLE_MOBILE)
+        set(_input "${_dir}/entrypoints.c")
+        file(READ "${_input}" _src)
+        set(_user "DllImportEntry(NetSecurityNative_GetUser)")
+        if(NOT _src MATCHES "DllImportEntry\\(NetSecurityNative_GetUser\\)" OR _src MATCHES "GetNameAttribute")
+            message(FATAL_ERROR "Recheck the GSS resolver against the pinned .NET source.")
+        endif()
+        string(REPLACE "${_user}"
+            "DllImportEntry(NetSecurityNative_GetNameAttribute)\n    DllImportEntry(NetSecurityNative_IsGetNameAttributeSupported)\n    ${_user}"
+            _src "${_src}")
+        wind_pal_source_copy(${_gss} "${_input}" "#include \"gss_name_attribute.h\"\n${_src}")
+    endif()
+endif()
+
 # Apple's Intel ABI packs gss_OID_desc with its pointer at offset four.
 # A static descriptor in pal_gssapi.c requires an unaligned dyld rebase,
 # even when Clang promotes a local initializer into constant data. Apple's
 # GSS framework exports the same Kerberos principal name OID. Use that
 # storage in an out-of-tree copy, leaving the pinned input untouched.
 if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" AND TARGET System.Net.Security.Native-Static)
-    set(_gss System.Net.Security.Native-Static)
-    get_target_property(_dir ${_gss} SOURCE_DIR)
     set(_input "${_dir}/pal_gssapi.c")
     file(READ "${_input}" _src)
     set(_oid gss_krb5_nt_principal_name_desc)

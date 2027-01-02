@@ -10,6 +10,7 @@
 | --- | --- | --- | --- | --- |
 | [X509Chain](#证书密钥与-tls) | 默认信任、显式根、Mbed TLS 离线自定义链和失败状态 | 可选后端未实现系统根、吊销、下载与额外证书策略 | 需要 Apple 证书对象和匹配的加密 PAL | 企业根、设备管理策略 |
 | [SslStream](#证书密钥与-tls) | 系统 TLS 1.2、显式 Network.framework 客户端和可选 Mbed TLS 1.2 / 1.3 | Mbed TLS 不支持 ALPN、客户端认证、验证回调、会话恢复。服务端须能导出私钥 | 默认协议能力取决于系统实现。Network.framework 服务端 SNI 对照有失败 | 公网互操作、后台恢复 |
+| [GSS 名称属性](#自带-bcl-的静态导入) | macOS 和 Mac Catalyst 上的原版及自建 PAL 均返回不可用，并清除认证标志 | 仅对齐产品版缺少可选接口时的行为 | Apple GSS 不提供本次检查的 RFC 6680 查询。tvOS 和 watchOS 没有该 PAL | Kerberos 身份认证、域环境和 PAC |
 | [密码与密钥](#平台密码运算) | 摘要、HMAC、密钥派生、AEAD、密钥包装、RSA、EC 和 X25519 | Apple 保留系统密钥，独立 Mbed TLS 算法自测未接管托管密码调用 | 目标 Apple GCM 限 16 字节标签，托管 CCM 不可用 | Secure Enclave、钥匙串访问组 |
 | [文件和目录](#文件与目录) | 编码、异常、时间戳、链接、异步读写和桌面 FSEvents | 精简包的文件能力取决于 I/O PAL | 移动程序集不提供文件监听，应用受容器权限约束 | 跨容器、iCloud、文件提供器 |
 | [内存映射](#内存映射) | 文件和匿名映射、共享视图、写时复制及释放顺序 | 依赖目标框架与 System.Native | Unix 不支持按名称打开映射 | 跨应用、超大文件、可执行映射 |
@@ -32,9 +33,11 @@
 | iOS arm64 和两种模拟器，微软 PAL | 204/204 | 55/55 | 22/22 | 116/116 |
 | tvOS arm64 和两种模拟器，微软 PAL | 204/204 | 55/55 | — | 116/116 |
 | watchOS arm64、arm64_32 和两种 64 位模拟器，自建完整包 | 204/204 | 55/55 | — | 116/116 |
-| visionOS arm64 设备和模拟器，原有自建完整包 | 204/204 | 55/55 | 21/22 | 116/116 |
+| visionOS arm64 设备和模拟器，原有包 → 重新构建的完整包 | 204/204 | 55/55 | 21/22 → 22/22 | 116/116 |
 
 原有 macOS 12 和 Mac Catalyst 13.1 / 14 自建完整包也只有 21/22 个 GSS 导入可匹配。缺少的是 `NetSecurityNative_GetNameAttribute`，声明来自 System.Net.Security。它用于查询 GSS 名称属性，独立于证书链与 TLS。只含托管程序集的 RID 须另外提供对应的归档。
+
+按[完整包配方](../tools/Bcl/Apple/README.md#gss-名称属性)重建 macOS 12、Mac Catalyst 13.1 / 14、iOS 15（含两种模拟器）及 visionOS 1.0 的九个切片后，GSS 均为 22/22。每个切片均强制链接所有归档成员，并链接独立的属性查询探针。四个桌面切片在当前 Mac 上与微软原包逐项对照，均报告不支持查询，属性不存在且未经认证，缓冲区长度和指针归零。macOS 另核对两个入口的解析地址。原包的 x64 桌面链接仍有 OID 对齐警告，重建包使用系统 OID，严格链接通过。另重建 tvOS 15 arm64 模拟器和 watchOS 9 arm64_32 设备包，确认全成员链接通过且未加入 GSS。此结果不代表已登录域或取得 Kerberos 身份。
 
 [精简 I/O 包](#精简-io-pal)只检查 System.Native 时，macOS 10.9 匹配 226/229，缺少 `MkDirAt`、`OpenAt`、`UnlinkAt`。iOS 7、tvOS 9、watchOS 2 设备各有 191/204，缺 13 项接口枚举和网络统计。后两者的 Intel 模拟器各有 204/204。iOS 4 ARMv6 只有 132/204，未提供 Socket。上述精简包均没有独立全球化、GSS 或 Apple 密码归档。
 

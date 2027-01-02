@@ -302,10 +302,14 @@ def build(rid, options, source, target, root, actual):
                         forbidden.update(("_utimensat", "_futimens"))
             require(not imports.intersection(forbidden),
                     f"Unsupported Apple imports in {rid}: {sorted(imports.intersection(forbidden))}")
-        if arch == "x86_64" and path.name == "libSystem.Net.Security.Native.a":
-            imports = xcrun(sdk, "nm", "-uj", path).splitlines()
-            require("___gss_krb5_nt_principal_name_oid_desc" in imports,
-                    f"Expected the system Kerberos principal name OID in {rid}")
+        if path.name == "libSystem.Net.Security.Native.a":
+            exports = xcrun(sdk, "nm", "-gjU", path).splitlines()
+            for entry in ("GetNameAttribute", "IsGetNameAttributeSupported"):
+                require(exports.count("_NetSecurityNative_" + entry) == 1, f"Expected one {entry} in {rid}")
+            if arch == "x86_64":
+                imports = xcrun(sdk, "nm", "-uj", path).splitlines()
+                require("___gss_krb5_nt_principal_name_oid_desc" in imports,
+                        f"Expected the system Kerberos principal name OID in {rid}")
         shutil.copyfile(path, native / path.name)
     if options.native_only:
         return
