@@ -9645,7 +9645,7 @@ internal sealed partial class CppEmitter
             string alias = pinv.CppAlias(m.Signature);
             if (_c.TargetsApple && IsApplePrimitiveImport(m, pinv))
             {
-                if (IsSwiftCryptoImport(m, pinv))
+                if (IsSwiftCryptoImport(m, pinv, ret, ps))
                 {
                     hasSwiftCrypto = true;
                     decls[alias] = EmitAppleSwiftCryptoImport(m, pinv, alias, ret, ps);

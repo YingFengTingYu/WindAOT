@@ -273,6 +273,7 @@ internal static partial class Program
             Cultures();
             Eras();
             Primitives();
+            KeyAgreement();
             if (OperatingSystem.IsMacOS() || OperatingSystem.IsMacCatalyst())
                 LoopbackInterface();
             Sockets();

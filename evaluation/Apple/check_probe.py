@@ -52,6 +52,35 @@ def digest(path):
         return sha.hexdigest()
 
 
+def check_crypto_abi(project):
+    # Linking checks symbol names only. In particular, a C declaration
+    # for a throwing Swift function can link and then crash at runtime.
+    generated = project / "generated"
+    imports = (generated / "apple-pal-imports.txt").read_text().splitlines()
+    swift = {line.split("\t")[1].removeprefix("AppleCryptoNative_") for line in imports
+             if re.search(r"\tAppleCryptoNative_(Digest|HKDF|X25519|AesGcm|AesKeyWrap|ChaCha20Poly1305|"
+                          r"EccExportPublicKeyFromPrivateKey|IsAuthenticationFailure)", line)}
+    throwing = {cipher + op for cipher in ("AesGcm", "AesKeyWrap", "ChaCha20Poly1305")
+                for op in ("Encrypt", "Decrypt")}
+    require(throwing | {"IsAuthenticationFailure", "DigestClone", "HKDFDeriveKey",
+                        "X25519DeriveRawSecretAgreement", "X25519DeriveRawSecretAgreementWithBytes"} <= swift,
+            "Missing Swift crypto coverage")
+    declarations = {}
+    for line in (generated / "generated.h").read_text().splitlines():
+        symbol = re.search(r'DN2CPP_PINVOKE_ASM\("AppleCryptoNative_(\w+)"\);', line)
+        if symbol:
+            declarations[symbol[1]] = line
+    for symbol in sorted(swift):
+        decl = declarations.get(symbol, "")
+        require("swiftcall" in decl and ("swift_error_result" in decl) == (symbol in throwing)
+                and ("swift_context" in decl) == (symbol in throwing), f"Wrong Swift ABI for {symbol}")
+    require(" bool " in declarations["IsAuthenticationFailure"], "Expected Swift Bool")
+    for symbol in ("HmacFinal", "HmacCurrent"):
+        decl = declarations.get(symbol, "")
+        require("(void*, void*)" in decl and "swiftcall" not in decl, f"Wrong C ABI for {symbol}")
+    return len(swift)
+
+
 def inspect_image(image, cpu, platform, minimum, sdk):
     with image.open("rb") as stream:
         magic, kind, subtype, filetype = struct.unpack("<4I", stream.read(16))
@@ -232,6 +261,7 @@ def check_probe(args, work):
         require(policy["provider"] == "platform" and policy["nativeTls"] == tls and
                 policy["chainPal"] == policy["sslStreamPal"] == pal, f"Wrong security policy: {policy}")
         report["cryptoPolicy"] = policy
+        report["swiftCryptoImports"] = check_crypto_abi(project)
     else:
         report, bundle = inspect_bundle(project, build, args.rid, args.sysroot)
     if not args.msbuild:

@@ -27,6 +27,7 @@ PAL = ("PASS Unicode normalization", "PASS priority processors=", "PASS threads 
        "PASS German Swedish Chinese Japanese dates collation timezone",
        "PASS Japanese calendar current era and transition",
        "PASS SHA-256 HMAC PBKDF2 HKDF", "PASS AES-GCM", "PASS ChaCha20-Poly1305", "PASS AES key wrap",
+       "PASS X25519 agreement and P-256 import",
        "PASS IPv4 UDP select and packet info",
        "PASS DNS RSA X509 trust SslStream HttpClient Tls12", "PASS Apple PAL")
 PAL_MBEDTLS = (*PAL[:-1], "PASS DNS RSA X509 trust SslStream HttpClient Tls13", PAL[-1])

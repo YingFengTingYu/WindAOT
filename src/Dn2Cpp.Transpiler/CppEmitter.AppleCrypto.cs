@@ -26,16 +26,17 @@ internal sealed partial class CppEmitter
     {
         // .NET 11's LibraryImport passes the already validated span length.
         // The two C exports in pal_hmac.h take just the context and output.
-        if (import.EntryPoint is not ("AppleCryptoNative_HmacFinal" or "AppleCryptoNative_HmacCurrent")
-            || method.Module.Reader.GetAssemblyDefinition().Version.Major != 11
-            || ret != "int32_t" || ps is not ["intptr_t", "void*", "int32_t"])
+        if (import.EntryPoint is not ("AppleCryptoNative_HmacFinal" or "AppleCryptoNative_HmacCurrent"))
             return null;
+        if (!import.PreserveSig || method.Module.Reader.GetAssemblyDefinition().Version.Major != 11 ||
+            ret != "int32_t" || ps is not ["intptr_t", "void*", "int32_t"])
+            throw new NotSupportedException($"Unsupported Apple HMAC ABI for {import.EntryPoint}.");
         return EmitPInvokeDecl(import, alias + "_pal", ret, ["void*", "void*"]) + "\n"
             + $"inline int32_t {alias}(intptr_t ctx, void* output, int32_t length) {{\n"
             + $"    return length > 0 ? {alias}_pal(reinterpret_cast<void*>(ctx), output) : 0;\n}}";
     }
 
-    private static bool IsSwiftCryptoImport(MethodInfo method, PInvokeInfo import)
+    private static bool HasSwiftCallingConvention(MethodInfo method)
     {
         var module = method.Module;
         var reader = module.Reader;
@@ -51,9 +52,43 @@ internal sealed partial class CppEmitter
                             == "System.Runtime.CompilerServices.CallConvSwift")
                             return true;
         }
-        if (IsSwiftErrorPointer(method.Signature.ParameterTypes.LastOrDefault()))
-            throw new NotSupportedException($"Missing CallConvSwift on {import.EntryPoint}.");
         return false;
+    }
+
+    // Keep the .NET 11 private Swift exports in sync with pal_swiftbindings.h.
+    // An absent convention attribute must not silently turn these into C calls.
+    private static bool IsSwiftCryptoImport(MethodInfo method, PInvokeInfo import, string ret, string[] ps)
+    {
+        bool declared = HasSwiftCallingConvention(method);
+        bool? matches = import.EntryPoint["AppleCryptoNative_".Length..] switch
+        {
+            "DigestCreate" => ret == "intptr_t" && ps is ["int32_t", "void*"],
+            "DigestFree" or "X25519FreeKey" => ret == "void" && ps is ["intptr_t"],
+            "DigestClone" => ret == "intptr_t" && ps is ["intptr_t"],
+            "DigestReset" => ret == "int32_t" && ps is ["intptr_t"],
+            "DigestUpdate" or "DigestCurrent" or "DigestFinal" or "X25519ExportPublicKey" or
+                "X25519ExportPrivateKey" => ret == "int32_t" && ps is ["intptr_t", "void*", "int32_t"],
+            "DigestOneShot" => ret == "int32_t" && ps is ["int32_t", "void*", "int32_t", "void*", "int32_t", "void*"],
+            "HKDFExpand" or "HKDFExtract" => ret == "int32_t" &&
+                ps is ["int32_t", "void*", "int32_t", "void*", "int32_t", "void*", "int32_t"],
+            "HKDFDeriveKey" => ret == "int32_t" &&
+                ps is ["int32_t", "void*", "int32_t", "void*", "int32_t", "void*", "int32_t", "void*", "int32_t"],
+            "X25519GenerateKey" => ret == "intptr_t" && ps is [],
+            "X25519ImportPublicKey" or "X25519ImportPrivateKey" => ret == "intptr_t" && ps is ["void*", "int32_t"],
+            "X25519DeriveRawSecretAgreement" => ret == "int32_t" && ps is ["intptr_t", "intptr_t", "void*", "int32_t"],
+            "X25519DeriveRawSecretAgreementWithBytes" => ret == "int32_t" &&
+                ps is ["intptr_t", "void*", "int32_t", "void*", "int32_t"],
+            // Structs, error registers and Swift Bool are checked when emitting the adapter.
+            "EccExportPublicKeyFromPrivateKey" or "IsAuthenticationFailure" or
+                "AesKeyWrapEncrypt" or "AesKeyWrapDecrypt" or "AesGcmEncrypt" or "AesGcmDecrypt" or
+                "ChaCha20Poly1305Encrypt" or "ChaCha20Poly1305Decrypt" => true,
+            _ => null
+        };
+        if (matches is null && !declared && !IsSwiftErrorPointer(method.Signature.ParameterTypes.LastOrDefault()))
+            return false;
+        if (!declared || matches != true || method.Module.Reader.GetAssemblyDefinition().Version.Major != 11)
+            throw new NotSupportedException($"Unsupported Apple Swift crypto ABI for {import.EntryPoint}.");
+        return true;
     }
 
     private static bool IsSwiftErrorPointer(TypeDesc? type) => type is
@@ -66,6 +101,9 @@ internal sealed partial class CppEmitter
         NotSupportedException Unsupported() => new($"Unsupported Apple Swift crypto ABI for {symbol}.");
         if (!IsBareCIdentifier(symbol) || !import.PreserveSig || ps.Length != types.Length)
             throw Unsupported();
+        bool Buffer(int index, bool writable) =>
+            types[index].Class is { Context.TypeArgs: [{ Primitive: PrimitiveTypeCode.Byte }] } buffer &&
+            _c.GenericDefFullName(buffer) == (writable ? "Swift.Runtime.UnsafeMutableBufferPointer" : "Swift.Runtime.UnsafeBufferPointer");
         string Declare(string result, string name, string args) =>
             $"extern \"C\" __attribute__((swiftcall)) {result} {name}({args}) DN2CPP_PINVOKE_ASM(\"{symbol}\");";
         string raw = alias + "_swift";
@@ -87,6 +125,9 @@ internal sealed partial class CppEmitter
         if (!wrap && !encrypt && !decrypt)
         {
             if (swiftError) throw Unsupported();
+            if (symbol == "AppleCryptoNative_EccExportPublicKeyFromPrivateKey" &&
+                (ret != "int32_t" || ps is not ["int32_t", _, _] || !Buffer(1, false) || !Buffer(2, true)))
+                throw Unsupported();
             return Declare(ret, alias, string.Join(", ", ps));
         }
 
@@ -96,9 +137,7 @@ internal sealed partial class CppEmitter
         for (int i = 0; i < buffers; ++i)
         {
             bool writable = wrap ? i == 2 : i == 4 || (encrypt && i == 3);
-            if (types[i].Class is not { Context.TypeArgs: [{ Primitive: PrimitiveTypeCode.Byte }] } buffer
-                || _c.GenericDefFullName(buffer) != (writable ? "Swift.Runtime.UnsafeMutableBufferPointer" : "Swift.Runtime.UnsafeBufferPointer"))
-                throw Unsupported();
+            if (!Buffer(i, writable)) throw Unsupported();
         }
 
         // Swift throws uses a dedicated error register. Clang requires a context

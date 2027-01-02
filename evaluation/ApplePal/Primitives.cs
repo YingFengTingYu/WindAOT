@@ -31,6 +31,8 @@ internal static partial class Program
         hash.AppendData("c"u8);
         Check(hash.GetHashAndReset().AsSpan().SequenceEqual(SHA256.HashData("abc"u8)) &&
             copy.GetHashAndReset().AsSpan().SequenceEqual(SHA256.HashData("ab"u8)), "independent digest clone");
+        hash.AppendData("next"u8);
+        Check(hash.GetHashAndReset().AsSpan().SequenceEqual(SHA256.HashData("next"u8)), "digest reuse");
         byte[] key = new byte[22];
         Array.Fill(key, (byte)0x0b);
         // RFC 4231 and RFC 5869, first SHA-256 examples.
@@ -47,6 +49,11 @@ internal static partial class Program
         Check(macCopy.GetCurrentHash().AsSpan().SequenceEqual(HMACSHA256.HashData(key.AsSpan(0, 20), "Hi "u8))
             && mac.GetHashAndReset().AsSpan().SequenceEqual(HMACSHA256.HashData(key.AsSpan(0, 20), "Hi There"u8)),
             "HMAC clone and reset");
+        macCopy.AppendData("again"u8);
+        mac.AppendData("next"u8);
+        Check(macCopy.GetHashAndReset().AsSpan().SequenceEqual(HMACSHA256.HashData(key.AsSpan(0, 20), "Hi again"u8))
+            && mac.GetHashAndReset().AsSpan().SequenceEqual(HMACSHA256.HashData(key.AsSpan(0, 20), "next"u8)),
+            "HMAC non-consuming snapshot and keyed reuse");
         Check(Convert.ToHexString(Rfc2898DeriveBytes.Pbkdf2("password"u8, "salt"u8, 2, HashAlgorithmName.SHA256, 32)) ==
             "AE4D0C95AF6B46D32D0ADFF928F06DD02A303F8EF3C251DFD6E2D85A95474C43", "PBKDF2-SHA-256");
         byte[] salt = Convert.FromHexString("000102030405060708090A0B0C");

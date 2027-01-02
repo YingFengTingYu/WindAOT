@@ -75,8 +75,11 @@ Mac Catalyst arm64 运行 56 项通过。iOS 27.2 arm64 模拟器进程运行同
 | AES-GCM、ChaCha20-Poly1305 | 已知答案、空载荷、附加数据、标签和附加数据错误、清空失败输出和恢复通过 | Apple GCM 的标签限 16 字节。该包 `AesCcm.IsSupported` 为 false，创建实例抛出平台不支持异常 |
 | AES-KW、KWP、CBC、ECB、CFB8、CFB128 | macOS arm64 的 [AesProbe](../evaluation/PortableTLS/Aes) 中 `kw`、`classic`、`chacha` 与 CoreCLR 输出一致 | 通用 `gcm` 用例后半使用 12 字节标签，两端均拒绝。通用 `ccm` 依赖可用的 CCM，两端均在能力断言处失败。ApplePal 另测上述约束 |
 | RSA、ECDSA、ECDH | macOS arm64 的 [PublicKeyProbe](../evaluation/PortableTLS/PublicKey) 40 项、[EcProbe](../evaluation/PortableTLS/Ec) 36 项均与 CoreCLR 一致。两端轮换生成和消费临时身份，RSA 与 EC 每方向各通过三项 | 仅软件密钥。未测 Secure Enclave、应用组授权或不可导出钥匙串项 |
+| [X25519 与 P-256](../evaluation/ApplePal/KeyAgreement.cs) | macOS arm64 两种 GC 与 CoreCLR 一致。覆盖双方协商、公钥字节与对象、密钥导入导出、仅公钥不能发起协商、P-256 仅私钥导入后重建公钥 | 进程内临时密钥。没有做第三方互操作认证 |
 
 初轮独立密码程序在 macOS arm64（含关闭 ILDiet）、macOS x64（Rosetta）、Mac Catalyst arm64、iOS 和 watchOS arm64 模拟器进程上都通过了四组检查。watchOS arm64_32 完成链接，未在手表上运行。完整的 [ApplePal 密码回归](../evaluation/ApplePal/Primitives.cs) 加入了克隆、错误附加数据、恢复和平台限制检查。各次应用运行结果另列。
+
+代码生成按锁定的 .NET 11 入口、调用约定和参数形状校验 Swift 导入。缺少约定标记、未知 Swift 入口或 HMAC 结束操作的签名变化都会导致明确诊断。[应用检查器](../evaluation/Apple/check_probe.py)还会核对生成头中的 Swift 调用约定、抛错参数、布尔返回值及 HMAC 双参数声明。最小程序在 macOS arm64 上命中 25 个 Swift 入口，iOS 模拟器 arm64 链接时另有从私钥重建公钥的入口。分别在两个导出目录的临时副本中模拟六类错误声明，均被检查器检出。摘要与 HMAC 在重置后追加数据、获取快照后继续追加的结果也在 Mac 上通过两种 GC。
 
 ### 可移植密码方案评估
 
