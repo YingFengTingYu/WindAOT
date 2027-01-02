@@ -7577,6 +7577,13 @@ internal sealed partial class Compilation
         if ((UsesUnixPal || _targetOS == "freebsd")
             && pinv.ModuleName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             return false;
+        // Darwin declarations can also remain reachable in portable SDK
+        // assemblies. Only Apple targets supply these SDK paths by default;
+        // on other systems keep normal lazy binding and call-time errors.
+        if (!TargetsApple && (AppleFramework(pinv.ModuleName) != null
+            || pinv.ModuleName is "/usr/lib/libobjc.dylib" or "/usr/lib/libproc.dylib"
+                or "/usr/lib/libSystem.dylib" or "/usr/lib/libSystem.B.dylib"))
+            return false;
         // Preserve the framework's one-shot hash and provider probes.
         // Even a Windows 10 baseline does not imply the newer key APIs.
         if (_targetOS == "windows" && WindowsAppModel == null && method.Module.IsTargetFramework
