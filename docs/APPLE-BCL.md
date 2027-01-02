@@ -58,7 +58,7 @@ dotnet artifacts/pack-audit/RuntimePacks.dll --apple-imports "$PACK" > artifacts
 | 选用 Mbed TLS | `--tls-provider mbedtls` 或 `WindAOTTlsProvider=mbedtls`，六个 Apple 平台共用 DnSecurity 和同一份原生库 | 要求完整 Apple 加密 PAL。支持离线显式 CA、证书链检查、DNS SAN、TLS 1.2 和 1.3。系统信任、吊销、用户回调、客户端认证、ALPN 等超出范围的策略会被拒绝 |
 | 平台证书与密钥 | `--crypto-backend auto`，保留 Apple 证书对象、系统密码运算及钥匙串 | Mbed TLS 服务端需能导出所用的 RSA 或 ECDSA 私钥。不可导出密钥不能走这条路径 |
 | 禁用托管链与流 | `--tls-provider disabled` 拒绝链构建和认证，内置 curl 仅支持明文 HTTP | 应用自行使用的原生网络库有独立配置 |
-| 精简历史 PAL | 系统随机数仍可用 | 现有最小包不含 Apple 加密归档。显式选择托管 Mbed TLS 时导出失败。不能把独立的原生 Mbed TLS 测试算成托管 TLS |
+| 精简历史 PAL | [系统随机数和 RandomNumberGenerator](#精简包的安全随机数) | 不带 Apple 加密归档的最小包显式选择托管 Mbed TLS 时导出失败。独立的原生 Mbed TLS 测试不能验证托管 TLS |
 
 选择后端后应重新导出。检查 `windaot.json` 中的 `cryptoBackend=auto`、`cryptoPolicy.provider=platform`，以及 `chainPal`、`sslStreamPal`、`nativeTls` 三项。按 [完整策略契约](MANAGED-TLS.md#支持的策略) 配置应用。需要系统根库或吊销检查时请使用能执行原有策略的系统后端。
 
@@ -315,6 +315,21 @@ iPhoneOS 9.3、AppleTVOS 9.2 和 WatchOS 2.2 的设备 SDK 缺少 `net/if_types.
 [接口类型与布局检查](../evaluation/ApplePal/legacy_interfaces.c)在除 ARMv6 外的八个目标通过链接，仅 macOS x86_64 在 Rosetta 上执行，验证类型映射、回环地址、索引和 MTU。可用上方命令替换 C 源文件并去掉 `-DCHECK_PLAIN_CONNECT` 复测。[回环接口回归](../evaluation/ApplePal/Interfaces.cs)在 macOS 和 Mac Catalyst arm64 的独立原生程序上匹配 CoreCLR。精简 macOS 10.9 的 i386 通过链接，x86_64 两种 GC 在 Rosetta 上匹配 CoreCLR。检查接口索引、MTU、回环地址、前缀、字节计数以及不能获取 DHCP 状态和发送丢弃计数时的异常。不记录主机适配器列表或非回环地址。
 
 精简 macOS 包不能直接导出默认 [HttpLoopback](../evaluation/HttpLoopback)。补齐 `SystemNative_GetNativeIPInterfaceStatistics` 后，在 x86_64 上复测，导出明确报告缺少 `libSystem.Net.Security.Native.a` 的 `NetSecurityNative_AcceptSecContext`。完整包的同一程序还保留了 Apple 加密和 GSS 依赖。未用空实现绕过导入检查。
+
+### 精简包的安全随机数
+
+旧包的 System.Native 已有安全随机数，.NET 11 Apple 版 `RandomNumberGenerator` 却导入另一个模块。仅当 Apple 加密归档整体缺失、该模块只请求 `AppleCryptoNative_GetRandomBytes`，且调用均来自已核实的框架程序集并符合 C 签名时，按应用编译[既有适配器](../runtime/core/platform/posix/dn2cpp_apple_crypto_random.cpp)。它调用经校验的 `SystemNative_GetCryptographicallySecureRandomBytes`，精简包由 Security 的 `SecRandomCopyBytes` 提供熵。真实加密归档缺符号仍报错。
+
+上表九个外部包通过[随机数导入正反例](../evaluation/RuntimePacks/Program.cs)。没有适配声明、错误模块、附加摘要导入和显式托管 Mbed TLS 均按预期被拒绝。macOS 10.9 x86_64 目标在 Rosetta 上还通过了[原生错误传播测试](../evaluation/ApplePal/legacy_random.cpp)，包括模拟系统随机源失败和无效参数。托管 `Fill` 的空跨度、切片边界、`GetBytes` 和 `GetInt32` 在两种 GC 下通过。iOS 三种旧切片仅完成链接和导入检查。
+
+```sh
+dotnet run --project evaluation/RuntimePacks -c Release -- --apple-minimal "$external"
+xcrun clang++ -std=c++11 -target x86_64-apple-macos10.9 -isysroot "$tc/SDKs/MacOSX10.13.sdk" \
+  -nostdinc++ -isystem "$tc/usr/include/c++/v1" -fuse-ld="$tc/usr/bin/ld" -mlinker-version=305 \
+  evaluation/ApplePal/legacy_random.cpp runtime/core/platform/posix/dn2cpp_apple_crypto_random.cpp \
+  "$libs/libSystem.Native.a" "$libs/libaotminipal.a" -framework Security -framework Foundation -o "$work/random"
+"$work/random"
+```
 
 ### 旧版 HTTP 计时器
 

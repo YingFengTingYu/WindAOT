@@ -44,7 +44,16 @@ internal sealed partial class RuntimePack
         void Require(string library, string symbol)
         {
             if (!_applePal.TryGetValue(library, out var pal))
+            {
+                // The per-app adapter in dn2cpp_apple_pal.cmake calls the
+                // mandatory System.Native CSPRNG checked below. Never mask
+                // missing exports in an actual Apple crypto archive.
+                string adapters = Path.Combine(directory, "apple-pal-adapters.txt");
+                if (library == "libSystem.Security.Cryptography.Native.Apple.a" &&
+                    symbol == "AppleCryptoNative_GetRandomBytes" && File.Exists(adapters) &&
+                    File.ReadAllLines(adapters) is ["AppleCryptoNative_GetRandomBytes"]) return;
                 throw new InvalidDataException($"The selected {Rid} pack lacks {library} required by {symbol}.");
+            }
             if (!pal.Symbols.Contains(symbol))
                 throw new InvalidDataException($"Missing Apple PAL export '{symbol}' in {Rid}/{library}.");
             linked.Add(library);

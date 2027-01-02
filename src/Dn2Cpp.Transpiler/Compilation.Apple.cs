@@ -25,11 +25,24 @@ internal sealed partial class Compilation
     internal string[]? AppleExports { get; set; }
     internal SortedDictionary<int, string> AppleMethodOrder { get; } = new();
 
+    // The .NET 11 random adapter has a fixed C ABI. An application-defined
+    // import of the same symbol must still require the real PAL.
+    private static bool CanAdaptAppleRandom(MethodInfo method)
+    {
+        if (method.Module is not { IsTargetFramework: true, AssemblyName: "System.Security.Cryptography" } ||
+            method.Module.Reader.GetAssemblyDefinition().Version.Major != 11 ||
+            method.PInvoke is not { PreserveSig: true } import)
+            return false;
+        var (result, args) = import.NativeSignature(method.Signature);
+        return result == "int32_t" && args is ["void*", "int32_t", "void*"];
+    }
+
     internal void WriteAppleImports(string directory)
     {
         if (!TargetsApple) return;
         var imports = new HashSet<string>(StringComparer.Ordinal);
         var frameworks = new HashSet<string>(StringComparer.Ordinal);
+        bool? adaptRandom = null;
         foreach (var method in PInvokeCalls)
         {
             var import = method.PInvoke!;
@@ -38,6 +51,9 @@ internal sealed partial class Compilation
                 if (!CppEmitter.IsBareCIdentifier(import.EntryPoint))
                     throw new InvalidDataException($"Invalid Apple PAL symbol in {module}.");
                 imports.Add(module + "\t" + import.EntryPoint);
+                if (module == "libSystem.Security.Cryptography.Native.Apple" &&
+                    import.EntryPoint == "AppleCryptoNative_GetRandomBytes")
+                    adaptRandom = adaptRandom != false && CanAdaptAppleRandom(method);
             }
             else if (AppleFramework(import.ModuleName) is { } framework)
                 frameworks.Add(framework);
@@ -61,6 +77,8 @@ internal sealed partial class Compilation
                 imports.Add("libSystem.Globalization.Native\tGlobalizationNative_" + symbol);
         }
         File.WriteAllLines(Path.Combine(directory, "apple-pal-imports.txt"), imports.Order(StringComparer.Ordinal));
+        File.WriteAllLines(Path.Combine(directory, "apple-pal-adapters.txt"),
+            adaptRandom == true ? ["AppleCryptoNative_GetRandomBytes"] : Array.Empty<string>());
         File.WriteAllLines(Path.Combine(directory, "apple-frameworks.txt"), frameworks.Order(StringComparer.Ordinal));
         if (AppleExports != null)
             File.WriteAllLines(Path.Combine(directory, "apple-exports.txt"), AppleExports);

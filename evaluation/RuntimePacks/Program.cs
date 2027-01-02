@@ -128,6 +128,44 @@ if (args is ["--apple-imports", var importRoot])
     return;
 }
 
+if (args is ["--apple-minimal", var minimalRoot])
+{
+    string root = Path.GetFullPath(minimalRoot);
+    using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "windaot-runtime.json")));
+    var tmp = Directory.CreateTempSubdirectory("WindAOT-apple-minimal-");
+    try
+    {
+        const string crypto = "libSystem.Security.Cryptography.Native.Apple";
+        const string random = "AppleCryptoNative_GetRandomBytes";
+        string imports = Path.Combine(tmp.FullName, "apple-pal-imports.txt");
+        string adapters = Path.Combine(tmp.FullName, "apple-pal-adapters.txt");
+        var targets = doc.RootElement.GetProperty("targets").EnumerateObject().ToArray();
+        Require(targets.Length > 0, "Expected a minimal Apple pack");
+        foreach (var target in targets)
+        {
+            var profile = RuntimePack.ExternalProfile(target.Name);
+            Require(profile.IsApple, target.Name);
+            var pack = RuntimePack.ResolveTarget(profile, root, external: true, invariant: true);
+            Require(pack.Selection(profile)!.Tls == ManagedCryptoRoute.Framework, "Unexpected TLS default");
+            Reject(() => pack.Selection(profile, tlsProvider: "mbedtls"), "lacks " + crypto);
+            void Validate() => pack.ValidateApplePal(tmp.FullName, profile);
+            File.WriteAllLines(imports, [crypto + "\t" + random]);
+            File.Delete(adapters);
+            Reject(Validate, "lacks " + crypto);
+            File.WriteAllLines(adapters, [random]);
+            Validate();
+            File.AppendAllLines(imports, [crypto + "\tAppleCryptoNative_DigestOneShot"]);
+            Reject(Validate, "AppleCryptoNative_DigestOneShot");
+            File.WriteAllLines(imports, ["libSystem.Native\t" + random]);
+            Reject(Validate, "Missing Apple PAL export");
+            pack.Verify();
+            Console.WriteLine("PASS minimal Apple random contract " + target.Name);
+        }
+    }
+    finally { tmp.Delete(recursive: true); }
+    return;
+}
+
 if (args is ["--apple-objects"])
 {
     // Exercise LC_BUILD_VERSION and legacy LC_VERSION_MIN_* records with actual compiler output.

@@ -96,7 +96,7 @@ artifacts/gss-attribute
 
 脚本按部署目标检查 `connectx` 和 `disconnectx` 的引入版本，早于 macOS 10.11 或 iOS 9.0 时改用普通连接，并在临时副本中修正回传的首包字节数。另以实际调用探测文件时间、实时时钟和纳秒时钟。保留 [Mach 单调时钟](legacy_ticks.c)，低版本使用 `gettimeofday` 和微秒精度的文件时间回退。强制链接后另查导入表。详见[旧 SDK 测试记录](../../../docs/APPLE-BCL.md#精简-io-pal)。
 
-请参阅[基础 PAL 的构建与验证命令](../../../evaluation/Apple/LEGACY.md#从固定源码构建基础-pal)。两种精简配置都不包含全球化、Apple 加密、证书或托管 TLS。仅带 I/O 的配置支持上述网络接口。SDK 未声明目标 CPU 或部署版本时，构建脚本允许尝试编译基础归档并发出提示。最终链接仍需兼容的系统库。
+请参阅[基础 PAL 的构建与验证命令](../../../evaluation/Apple/LEGACY.md#从固定源码构建基础-pal)。两种精简配置都不包含全球化、Apple 加密归档、证书或托管 TLS。[框架安全随机数](../../../docs/APPLE-BCL.md#精简包的安全随机数)可复用 System.Native 的系统熵源。仅带 I/O 的配置支持上述网络接口。SDK 未声明目标 CPU 或部署版本时，构建脚本允许尝试编译基础归档并发出提示。最终链接仍需兼容的系统库。
 
 ### watchOS 2 设备与历史模拟器
 

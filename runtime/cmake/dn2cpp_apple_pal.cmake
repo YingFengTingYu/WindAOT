@@ -12,6 +12,7 @@ function(dn2cpp_apple_pal target)
     get_filename_component(_root "${DN2CPP_APP_DIR}/.." ABSOLUTE)
     set(_manifest "${_root}/windaot.json")
     set(_imports "${DN2CPP_APP_DIR}/apple-pal-imports.txt")
+    set(_adapters "${DN2CPP_APP_DIR}/apple-pal-adapters.txt")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_manifest}" "${_imports}")
     file(READ "${_manifest}" _json)
     string(JSON _rid GET "${_json}" runtimePack rid)
@@ -77,6 +78,19 @@ function(dn2cpp_apple_pal target)
         set(_name "${_module}.a")
         string(JSON _expected ERROR_VARIABLE _missing GET "${_hashes}" "${_name}")
         if(_missing)
+            # Minimal PALs supply only the System.Native CSPRNG checked above.
+            # Add the existing ABI bridge to this app, never to a shared runtime
+            # or alongside an actual Apple crypto archive.
+            if(_module STREQUAL "libSystem.Security.Cryptography.Native.Apple" AND EXISTS "${_adapters}" AND
+               "${_symbols_libSystem.Security.Cryptography.Native.Apple}" STREQUAL "AppleCryptoNative_GetRandomBytes")
+                set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_adapters}")
+                file(STRINGS "${_adapters}" _allowed ENCODING UTF-8)
+                if(_allowed STREQUAL "AppleCryptoNative_GetRandomBytes")
+                    target_sources(${target} PRIVATE
+                        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../core/platform/posix/dn2cpp_apple_crypto_random.cpp")
+                    list(REMOVE_ITEM _needed "${_module}")
+                endif()
+            endif()
             if(_module IN_LIST _needed)
                 message(FATAL_ERROR "Missing ${_name} in the ${_rid} Apple PAL contract.")
             endif()
