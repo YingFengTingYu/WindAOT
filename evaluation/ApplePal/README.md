@@ -217,6 +217,35 @@ done
 
 两组都应通过明文 HTTP/2。系统组的 TLS 1.2 使用默认设置，仅对 TLS 1.3 客户端子进程设置 `DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK=1`。Mbed TLS 组要求客户端明确拒绝 ALPN，服务端不能完成握手或收到请求。没有切换 HTTP 版本、重试明文或设置证书验证回调。传入上述 GC 环境变量时，脚本也会检查每个进程的真实收集器。
 
+### 从已安装的模拟器应用验证 HTTP
+
+[应用检查](check_http_app.py) 复用 Node 回环服务和原有断言。每个请求用一个新的应用进程，每次只启动一个临时模拟器。先退出已有模拟器。脚本检查平台和单一 CPU 切片，要求能转发参数的控制台入口。旧版 WatchKit 扩展不适用。主机和模拟器共享回环地址，真机不能照搬。
+
+在上方 `work` 目录准备好 `fixtures/Fixtures.dll` 后，使用 `build_apple_probe` 和含 iOS 模拟器的完整包。两种框架配置分别验证系统 TLS 和托管 Mbed TLS。下例的 curl 客户端也能用完整包构建。要复现[精简包验证](../Apple/HttpResults.json)，按 [Apple PAL 指南](../../tools/Bcl/Apple/) 构建部署版本 15.0、含 I/O 和密码接口的精简外部包，只在构建 Http.dll 对应原生程序时将函数中的 `--runtime-pack "$PACK"` 换为 `--external-runtime-pack "$IOS_IO"`。
+
+```bash
+(
+    set -e
+    for profile in system mbedtls portable; do
+        app=FrameworkHttp
+        project="evaluation/Apple/$app"
+        flags=(--tls-provider "$profile")
+        if [ "$profile" = portable ]; then
+            app=Http
+            project="evaluation/PortableTLS/Managed/$app"
+            flags=(--portable-http --invariant-globalization true)
+        fi
+        build_apple_probe "$project" "ios-$profile" --platform ios --abi simulator \
+            --apple-output app --apple-entry console --application-id "org.windaot.tests.https.$profile" \
+            "${flags[@]}"
+        python3 -B evaluation/ApplePal/check_http_app.py "$work/fixtures/Fixtures.dll" \
+            "$work/ios-$profile/$app/build/bin/$app.app" --rid iossimulator-arm64 --profile "$profile"
+    done
+)
+```
+
+每种 GC 各有 28 项 curl、15 项系统框架和 3 项托管 Mbed TLS 断言。脚本在应用临时目录放入当前请求需要的公开测试根，进程退出后删除。私钥留在主机，未修改系统信任库。系统 TLS 1.3 的开关仅传给对应的框架客户端。控制台必须报告实际 GC 模式及返回值，客户端输出和服务端请求均须符合预期。证书出错或拒绝 ALPN 时不能收到 HTTP 请求。
+
 ### 验证时间和协议计时器
 
 原生独立测试使用同一组 Mbed TLS 编译定义。以下命令在支持两种路径的 macOS 上比较正常路径和强制回退。交叉编译时去掉两项强制开关，按[旧系统构建说明](../Apple/LEGACY.md)指定 CMake 系统名、架构、部署版本、sysroot、C++ 头和链接器。为 C 和 C++ 启用 `-Werror=unguarded-availability`。检查库和测试程序的 `lipo -archs`、`otool -l`，以及库的 `nm -gjU` 和 `nm -uj`。不在不兼容的宿主上执行交叉编译产物。

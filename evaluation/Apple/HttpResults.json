@@ -1,0 +1,131 @@
+{
+  "verificationDateUtc": "2027-01-02",
+  "compilerRevision": "262348b558b5531080a47c703f0e5b15a6df0d40",
+  "host": "macOS 27.2 arm64, Xcode 27.3, .NET 11.0.1",
+  "validation": "Independent Node loopback server. One fresh installed app process per case. Counted one complete run per simulator, no physical device runs. TLS 1.3 for the system framework explicitly selects Network.framework.",
+  "settings": {
+    "collectors": [
+      "stop-the-world",
+      "incremental"
+    ],
+    "tls": [
+      "1.2",
+      "1.3"
+    ],
+    "positive": [
+      "RSA",
+      "EC"
+    ],
+    "certificateErrors": [
+      "no test root",
+      "wrong root",
+      "wrong host",
+      "expired",
+      "client EKU only"
+    ],
+    "portablePerCollector": "14 HTTP/1.1 and 14 HTTP/2 checks",
+    "systemPerCollector": "1 h2c and 14 h2 checks",
+    "mbedtlsPerCollector": "1 h2c and 2 expected ALPN rejections"
+  },
+  "inputs": {
+    "Fixtures.dll": "d57aeb49c8a0bba1878d07b6b5e5717c8f53aa7f61d7c33f898392aba392f467",
+    "Http.dll": "887555b361ff5ff1210f18e0b53ba0f108fcbcc48dc176ec8150232f0c9cbc31",
+    "FrameworkHttp.dll": "b57fc7eeceaf0799c2f312a28e6141ba7fd25a95a172f51840eeeb84ac6914f3"
+  },
+  "simulators": [
+    {
+      "rid": "iossimulator-arm64",
+      "minimum": "15.0",
+      "sdk": "27.3",
+      "bits": 64,
+      "runtime": "27.2",
+      "imageSha256": {
+        "system": "7ca9cf87b66e202a4d14da5a0d769395791af268002f2574d635c187aa0e17ef",
+        "mbedtls": "489a64fa7cbea84f6b0b0d08be6289bac1ccf4ca0b07a4f3d342a7f4c291a6db",
+        "portable": "5753f1d179b40f3763e1b43c0efb37a198e59cdfcfeb2379d0adf9267c181322"
+      },
+      "installedAppChecks": 92,
+      "accepted": 28,
+      "certificateRejections": 60,
+      "alpnRejections": 4
+    }
+  ],
+  "legacyArchiveChecks": [
+    {
+      "rid": "tvos-arm64",
+      "minimum": "9.0",
+      "sdk": "9.2",
+      "machHeader": {
+        "magic": "0xfeedfacf",
+        "cpuType": "0x0100000c",
+        "cpuSubtype": 0,
+        "headerBits": 64
+      },
+      "imageSha256": "53834ba189f5d3d5a24b6774acd09aabb70f69ed53380356aa7c8ddba9b743d2",
+      "ipa": true,
+      "ran": false,
+      "archives": {
+        "libcurl.a": "5b3b304ae1e54c013943dc70392b183d1368ea87027959ea217858ebfbb11aff",
+        "libdn2cpp_nghttp2.a": "27ac9ca710f22bb630df5518d86d1752913a2a64e5ff3ce615df439d2581ab09",
+        "libdn2cpp_mbedtls.a": "55b0e08344ed4031e78bcaef74968ff16c9f5cf0ed5341eb6620346db52c8ddf"
+      }
+    },
+    {
+      "rid": "tvossimulator-x64",
+      "minimum": "9.0",
+      "sdk": "9.2",
+      "machHeader": {
+        "magic": "0xfeedfacf",
+        "cpuType": "0x01000007",
+        "cpuSubtype": 3,
+        "headerBits": 64
+      },
+      "imageSha256": "2d97ec495887bc352f4a4035049f3dc82b1acc6b7f081845d5e711463fbda8a4",
+      "ipa": false,
+      "ran": false,
+      "archives": {
+        "libcurl.a": "e343b71cc3799d582cda1e0c1022c4144653416ac7ee921f5ecb46d2beba8ae9",
+        "libdn2cpp_nghttp2.a": "a340e8491aaf7032e5066b55d1317a4cf33059d8678de9a455277f41522c0f0e",
+        "libdn2cpp_mbedtls.a": "5fd95e25d81c6fab8de9eaf4552d194544f5cb977d1644ad7836a802876e88a5"
+      }
+    },
+    {
+      "rid": "watchos-armv7k",
+      "minimum": "2.0",
+      "sdk": "2.2",
+      "machHeader": {
+        "magic": "0xfeedface",
+        "cpuType": "0x0000000c",
+        "cpuSubtype": 12,
+        "headerBits": 32
+      },
+      "imageSha256": "c3a16abc6142a57c3febe2cdc588ec34b7ccdd011fedfe670dab9b196b6a3048",
+      "ipa": true,
+      "ran": false,
+      "archives": {
+        "libcurl.a": "275511cc673e329a37ce21f0766ae2f0ef621b3b342b4aeefade4802f746f823",
+        "libdn2cpp_nghttp2.a": "c0080f4a7ccbfcf9a2026565ddfd02515608c98ed85e7dff02b55d8b77917d5f",
+        "libdn2cpp_mbedtls.a": "b015d108af7d8ad44f58a7fe4a46591d58ee494ec540cd2730079e84d6ea740f"
+      }
+    },
+    {
+      "rid": "watchossimulator-x86",
+      "minimum": "2.0",
+      "sdk": "2.2",
+      "machHeader": {
+        "magic": "0xfeedface",
+        "cpuType": "0x00000007",
+        "cpuSubtype": 3,
+        "headerBits": 32
+      },
+      "imageSha256": "cd226e084130ff06c1d7bab87ef196ee39920591e5fe4c8e12cda7c866d6060a",
+      "ipa": false,
+      "ran": false,
+      "archives": {
+        "libcurl.a": "30ecc844103a39802be10261381f5fe7b255d679d8b46834fdc6c0eeca82d9e8",
+        "libdn2cpp_nghttp2.a": "dd4d287dc492d4b25752806f70208c14cd18f33834f834033aeac2e52548b31a",
+        "libdn2cpp_mbedtls.a": "b6d1ebf4900f4e7acb35ba7638f0b8a3108ba2bce09ab5f5425918f0074e2281"
+      }
+    }
+  ]
+}

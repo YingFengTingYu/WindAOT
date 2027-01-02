@@ -15,7 +15,7 @@
 | [文件和目录](#文件与目录) | 编码、异常、时间戳、链接、异步读写和桌面 FSEvents | 精简包的文件能力取决于 I/O PAL | 移动程序集不提供文件监听，应用受容器权限约束 | 跨容器、iCloud、文件提供器 |
 | [内存映射](#内存映射) | 文件和匿名映射、共享视图、写时复制及释放顺序 | 依赖目标框架与 System.Native | Unix 不支持按名称打开映射 | 跨应用、超大文件、可执行映射 |
 | [Socket](#socket-和框架-http) | DNS、TCP、UDP、包信息、事件与取消及可用时的 Unix 域流 | 精简 PAL 在缺少所需网络 API 的 SDK 上不提供 Socket | iOS 和 tvOS 目标程序集禁用 Unix 域套接字 | 多播、局域网授权、网络切换 |
-| [HTTP](#框架-http2) | 框架 HTTP/1.1、HTTP/2、重定向、取消、流回调。另测 [curl](#可选-curl-传输) 和独立 CA | curl 不支持托管流回调或自定义链策略。托管 Mbed TLS 不协商 h2 | 系统 TLS 1.3 客户端在本机需显式启用 Network.framework | HTTP/3、外部代理、移动应用 HTTP/2 |
+| [HTTP](#框架-http2) | 框架 HTTP/1.1、HTTP/2、重定向、取消、流回调。另测 [curl](#可选-curl-传输) 和独立 CA | curl 不支持托管流回调或自定义链策略。托管 Mbed TLS 不协商 h2 | 系统 TLS 1.3 客户端在本机需显式启用 Network.framework | HTTP/3、外部代理、真机 HTTP/2 |
 | [线程与同步](#线程事件和同步) | 优先级、线程池最小值、栈根、内存屏障、事件、等待、监视器、信号量、线程局部存储 | 线程池基数固定。精简 I/O 包没有可用的跨进程互斥实现 | Unix 不支持命名事件。watchOS 使用信号暂停线程 | 跨沙箱互斥、设备后台调度 |
 | [全球化](#全球化与日历) | ICU、混合模式、规范化、排序、日期、纪年、IANA 时区及不变模式 | 不变模式不提供完整文化数据 | 混合模式不支持数字排序。数据版本随系统变化 | 动态切换系统时区、全部文化和历法 |
 | [进程与控制台](#进程与控制台) | macOS 子进程和终端、Mac Catalyst CPU 时间、移动进程身份与控制台查询 | 不额外模拟缺失的平台操作 | 移动进程时间和交互式终端受限 | 沙箱内启动外部进程、访问其他应用 |
@@ -320,6 +320,8 @@ macOS arm64 的下列原生程序均与 CoreCLR 输出逐行相同。
 
 系统组与 CoreCLR 的 15 项输出一致。拒绝分别要求链不完整或根不受信、名称不匹配、时间无效和用途错误。Mbed TLS 组要求 `PlatformNotSupportedException` 提及 ALPN，服务端未完成握手，未收到请求。两组均无版本降级。单独保留系统原始环境的对照中，客户端允许 TLS 1.2 和 1.3，连接仅提供 TLS 1.3 的服务端时报告 `bad protocol version`。该组原版 .NET 和 WindAOT 行为一致，未计作证书验证通过。未改变系统开关默认值，未在移动应用中测试 HTTP/2。
 
+[iPad 模拟器应用](../evaluation/ApplePal/README.md#从已安装的模拟器应用验证-http)复用上述断言，核对容器中实际使用的公开根与进程 GC 模式。iOS 27.2 arm64 上，两种 GC 共 [92 项](../evaluation/Apple/HttpResults.json)，其中系统框架 30 项、托管 Mbed TLS 6 项、精简包 curl 56 项。服务端在 28 项中收到正确请求，在 60 项证书错误和 4 项 ALPN 拒绝中均未收到 HTTP 请求。该组未在真机运行。
+
 ### 可选 curl 传输
 
 `--portable-http` 使用独立的 curl 传输。HTTPS 默认使用嵌入的 CA 证书包，测试进程可经 `DN2CPP_HTTP_CAINFO` 指定一份完整替代 PEM。没有改动用户信任库，也未关闭主机名或证书验证。此路径不接受任意托管证书策略和流回调。需要按请求定制证书策略时使用支持该策略的框架传输。
@@ -460,8 +462,10 @@ xcrun clang -target x86_64-apple-macos10.9 -isysroot "$tc/SDKs/MacOSX10.13.sdk" 
 
 进一步启用默认 TLS 配置导出 `LegacyBcl` 时，旧 SDK 还暴露了两处问题。curl 的计时器可能选中部署目标没有的弱符号，TCP Fast Open 可能引入 `connectx` 和旧链接器无法提供的可用性检查。单调时钟探测失败时，curl 使用自己的 Mach 时钟。低于 macOS 10.11 或 iOS 9 时，仅在 curl 的套接字和选项文件中关闭这项快速连接优化，仍使用普通 `connect`。这两处改动均保留 TLS 和证书验证逻辑。
 
-[归档检查](../evaluation/ApplePal/check_legacy_http.py)覆盖了 macOS 10.9 x64、iOS 7 ARMv7 和 ARM64，及 iOS 15 arm64 模拟器部署目标。前三者的 curl、nghttp2 和 Mbed TLS 都导入 Mach 时钟，无 `clock_gettime`，curl 没有 `connectx`，Mbed TLS 使用 `SecRandomCopyBytes`。检查归档可覆盖被最终链接裁掉的对象。实际回环仅发送明文 HTTP，不能证明旧系统上 HTTPS 可用。
+[归档检查](../evaluation/ApplePal/check_legacy_http.py)覆盖了 macOS 10.9 x64、iOS 7 ARMv7 和 ARM64，及 iOS 15 arm64 模拟器部署目标。前三者的 curl、nghttp2 和 Mbed TLS 都导入 Mach 时钟，无 `clock_gettime`，curl 没有 `connectx`，Mbed TLS 使用 `SecRandomCopyBytes`。检查归档可覆盖被最终链接裁掉的对象。旧 iOS 自测程序的回环只发送明文 HTTP。现代模拟器单独检查了 HTTPS，旧系统的 HTTPS 运行仍待验证。
 
 ```sh
 python3 -B evaluation/ApplePal/check_legacy_http.py "$project" "$build"
 ```
+
+同一 [Http.dll 客户端](../evaluation/PortableTLS/Managed/Http) 另在 tvOS 9.0（SDK 9.2）和 watchOS 2.0（SDK 2.2）使用精简外部包与 `--portable-http` 验证。tvOS 的 arm64、x86_64 和 watchOS 的 armv7k、i386 都通过[链接和归档检查](../evaluation/Apple/HttpResults.json)。四个目标的三份归档都使用 Mach 时钟，TLS 使用 Security 随机源。设备 IPA 未签名，模拟器应用为本地临时签名。watchOS 另核对 WatchKit 外壳及扩展的 ABI。均未在这些系统上运行。
