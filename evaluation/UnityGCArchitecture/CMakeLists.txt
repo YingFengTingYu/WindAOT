@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.20)
+project(CollectorWord LANGUAGES C CXX)
+
+# Use the production collector and its target headers, with no managed input.
+set(DN2CPP_USE_CURL OFF)
+set(DN2CPP_USE_HIGHWAY OFF)
+set(DN2CPP_USE_ZLIB OFF)
+set(DN2CPP_USE_BROTLI OFF)
+set(DN2CPP_USE_ZSTD OFF)
+set(DN2CPP_NO_PREBUILT ON)
+add_subdirectory("../../runtime" runtime EXCLUDE_FROM_ALL)
+
+add_executable(collector_word word.c)
+target_compile_definitions(collector_word PRIVATE GC_BUILTIN_ATOMIC GC_THREADS)
+target_link_libraries(collector_word PRIVATE dn2cpp_gc)
+if(MSVC)
+    get_target_property(crt dn2cpp_gc MSVC_RUNTIME_LIBRARY)
+    set_property(TARGET collector_word PROPERTY MSVC_RUNTIME_LIBRARY "${crt}")
+endif()
+enable_testing()
+add_test(NAME collector_word COMMAND collector_word)

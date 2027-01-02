@@ -155,10 +155,10 @@ runtime probes in [native-policy.tsv](native-policy.tsv).
 
 The SDK index can match unrelated local identifiers such as `block`
 or list an alternate provider for `BCryptGenRandom`. Keep ambiguous
-matches and lexical CRT candidates unverified. The development-only
-upstream collector's atomic header also needs independent x86 validation.
-Running both incremental collection settings does not exercise that
-alternative build. Use archive and linked image evidence for the actual
+matches and lexical CRT candidates unverified. Test each collector's
+MSVC word-size selection with the [native word probe](../../UnityGCArchitecture/README.md).
+Running both incremental collection settings alone does not exercise
+the alternative build. Use archive and linked image evidence for the actual
 toolchain. Source reviews cannot clear delay imports or loader failures.
 
 The emitted `dn2cpp_win_require_bcrypt` helper throws when it cannot

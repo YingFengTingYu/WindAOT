@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2017 Ivan Maidanski
+ * Modified for dn2cpp to select MSVC atomics by the collector word size.
  *
  * THIS MATERIAL IS PROVIDED AS IS, WITH ABSOLUTELY NO WARRANTY EXPRESSED
  * OR IMPLIED.  ANY USE IS AT YOUR OWN RISK.
@@ -41,14 +42,9 @@
 # define AO_TS_INITIALIZER (AO_TS_t)AO_TS_CLEAR
 
 # if defined(_MSC_VER) && !defined(__clang__)
-    /* Real MSVC (cl.exe): no __atomic_* / __GCC_ATOMIC_* builtins (clang-cl still
-       defines __clang__ and takes the GNU/Clang arm below). dn2cpp targets
-       64-bit only (see the atomic-probe comment in runtime/CMakeLists.txt), so
-       AO_t == GC_word == unsigned __int64 here; the small primitive set bdwgc
-       actually needs is implemented with the _Interlocked*64 intrinsics,
-       matching the GNU/Clang arm's signatures 1:1. x86/x64 loads/stores are
-       already acquire/release under MSVC's volatile memory model, so no
-       separate fence is needed for AO_load_acquire/AO_store_release. */
+    /* Modified by dn2cpp: real MSVC lacks the GNU/Clang __atomic_* builtins.
+       AO_t is a GC_word. A wider RMW would also touch the next bitmap word.
+       x86/x64 volatile loads and stores provide the required ordering. */
 #   include <intrin.h>
 
 #   define AO_TS_SET (AO_TS_t)1 /* true */
@@ -63,14 +59,20 @@
 #   define AO_nop_full() _mm_mfence()
 #   define AO_HAVE_nop_full
 
-#   define AO_fetch_and_add(p, v) \
+#   ifdef _WIN64
+#     define AO_fetch_and_add(p, v) \
         ((AO_t)_InterlockedExchangeAdd64((volatile __int64 *)(p), (__int64)(v)))
+#     define AO_or(p, v) \
+        ((void)_InterlockedOr64((volatile __int64 *)(p), (__int64)(v)))
+#   else
+#     define AO_fetch_and_add(p, v) \
+        ((AO_t)_InterlockedExchangeAdd((volatile long *)(p), (long)(v)))
+#     define AO_or(p, v) \
+        ((void)_InterlockedOr((volatile long *)(p), (long)(v)))
+#   endif
 #   define AO_HAVE_fetch_and_add
 #   define AO_fetch_and_add1(p) AO_fetch_and_add(p, 1)
 #   define AO_HAVE_fetch_and_add1
-
-#   define AO_or(p, v) \
-        ((void)_InterlockedOr64((volatile __int64 *)(p), (__int64)(v)))
 #   define AO_HAVE_or
 
 #   define AO_load(p) (*(const volatile AO_t *)(p))
@@ -96,16 +98,19 @@
     AO_INLINE int
     AO_compare_and_swap(volatile AO_t *p, AO_t ov, AO_t nv)
     {
+#   ifdef _WIN64
       return (AO_t)_InterlockedCompareExchange64((volatile __int64 *)p,
                                         (__int64)nv, (__int64)ov) == ov;
+#   else
+      return (AO_t)_InterlockedCompareExchange((volatile long *)p,
+                                        (long)nv, (long)ov) == ov;
+#   endif
     }
 
     AO_INLINE int
     AO_compare_and_swap_release(volatile AO_t *p, AO_t ov, AO_t nv)
     {
-      /* The lock-prefixed cmpxchg _InterlockedCompareExchange64 lowers to is
-         already a full fence, so no weaker-than-release variant exists to
-         call instead. */
+      /* Both widths use a lock-prefixed cmpxchg, already a full fence. */
       return AO_compare_and_swap(p, ov, nv);
     }
 #   define AO_HAVE_compare_and_swap_release

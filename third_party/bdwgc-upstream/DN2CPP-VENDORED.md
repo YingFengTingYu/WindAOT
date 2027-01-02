@@ -24,6 +24,9 @@ suspected.
   !defined(__clang__)` arm implementing the `GC_BUILTIN_ATOMIC` subset with
   `_Interlocked*` intrinsics: real MSVC (`cl.exe`) has no `__atomic_*` /
   `__GCC_ATOMIC_*` builtins, which the GNU/Clang arm below it relies on.
+  The adapter follows the bundled Unity fork's WindAOT changes, using
+  32-bit operations on Win32 and 64-bit operations on Win64 so that a
+  read-modify-write touches exactly one collector word.
 - `include/private/gcconfig.h` falls back to `__SIZEOF_POINTER__` for
   LoongArch compilers that do not supply `_LOONGARCH_SZPTR`.
 - Android RISC-V uses the existing Bionic data segment discovery in

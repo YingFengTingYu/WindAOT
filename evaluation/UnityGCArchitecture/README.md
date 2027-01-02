@@ -1,4 +1,21 @@
-# Linux collector probes
+# Collector probes
+
+## Native atomic word and incremental marking
+
+Run in both x86 and x64 MSVC developer shells from the repository root.
+The probe uses the runtime's CMake collector target. It checks for writes
+to an adjacent word, then exercises the incremental dirty bitmap.
+
+```powershell
+foreach ($gc in 'unity','upstream') {
+    $out = "artifacts/gc-word/$env:VSCMD_ARG_TGT_ARCH-$gc"
+    cmake -S evaluation/UnityGCArchitecture -B $out -G Ninja -DCMAKE_BUILD_TYPE=Release "-DDN2CPP_GC_BACKEND=$gc"
+    cmake --build $out --target collector_word
+    ctest --test-dir $out --output-on-failure
+}
+```
+
+## Linux threaded collectors
 
 These probes compile the actual vendored C collectors independently of the
 managed runtime. Use Bash, a Linux C compiler with C11 atomics, `readelf`,
