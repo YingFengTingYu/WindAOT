@@ -1,0 +1,94 @@
+{
+  "project": "src/libraries/System.Net.NameResolution/tests/UnitTests/System.Net.NameResolution.Unit.Tests.csproj",
+  "assembly": "System.Net.NameResolution.Unit.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 3.87,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 8.37,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.98,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 60.23,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 1.64,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 182.11,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.12,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "c1fdc1daa41395ae0dc962d4b5cee3a7da50d152f0c85a77a2eb9b9aa84ce614",
+  "input_path": "official-runtime/artifacts/bin/System.Net.NameResolution.Unit.Tests/Release/net11.0/publish/System.Net.NameResolution.Unit.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "f211e78f66807416801fa565576c7810aba664243c96a0c7377e3490c67e4606",
+  "method_multiplicity_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_main": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "scope": "All 155 original cases passed with identical reference/native identities and status.",
+  "reference": {
+    "assembly": {
+      "name": "System.Net.NameResolution.Unit.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "16:43:51",
+      "total": "155",
+      "passed": "155",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.277",
+      "errors": "0"
+    },
+    "sha256": "88c7f9ae526185cf6dc738bc595c1eb7cbd6f9b8d1d2385efac7d9eefb03021b"
+  },
+  "native": {
+    "assembly": {
+      "name": "System.Net.NameResolution.Unit.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "16:47:55",
+      "total": "155",
+      "passed": "155",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.017",
+      "errors": "0"
+    },
+    "sha256": "f72a2a269cf90d9142446296438dcaf1c8d31e535d7fe5e1434996dde343f93f"
+  },
+  "identical_test_name_status_multiset": true,
+  "identical_failure_messages": true,
+  "failures": []
+}

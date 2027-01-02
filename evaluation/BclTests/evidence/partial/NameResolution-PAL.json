@@ -1,0 +1,111 @@
+{
+  "project": "src/libraries/System.Net.NameResolution/tests/PalTests/System.Net.NameResolution.Pal.Tests.csproj",
+  "assembly": "System.Net.NameResolution.Pal.Tests",
+  "tfm": "net11.0-unix",
+  "target": "linux-x64",
+  "state": "native_differences",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 3.77,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 8.22,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 1,
+      "elapsed": 0.52,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 57.52,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 1.69,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 181.24,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 1,
+      "elapsed": 0.07,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "3090fe102090a53248bca7cbdce5f7614a36d9f06c937a30b7094cc11766b0a5",
+  "input_path": "official-runtime/artifacts/bin/System.Net.NameResolution.Pal.Tests/Release/net11.0-unix/publish/System.Net.NameResolution.Pal.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "78c77b683aa32f1c3de108e8384c7f98d8e988e9ff8a398a118039772d8b6fb1",
+  "method_multiplicity_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_main": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "scope": "All unchanged native and CoreCLR test results match. PAL external DNS four tests fail identically with TryAgain in both environments; not counted as complete.",
+  "reference": {
+    "assembly": {
+      "name": "System.Net.NameResolution.Pal.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "16:39:37",
+      "total": "45",
+      "passed": "41",
+      "failed": "4",
+      "skipped": "0",
+      "time": "0.210",
+      "errors": "0"
+    },
+    "sha256": "3aa8ec3792a631225cca9c2512927278999458302583b2a59b082a2e9848e7a9"
+  },
+  "native": {
+    "assembly": {
+      "name": "System.Net.NameResolution.Pal.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "16:43:38",
+      "total": "45",
+      "passed": "41",
+      "failed": "4",
+      "skipped": "0",
+      "time": "0.023",
+      "errors": "0"
+    },
+    "sha256": "d395c1c5364b5d7d83c65aa554c1a5bbf033e5b6bdd66064f49cf49aaa044d7c"
+  },
+  "identical_test_name_status_multiset": true,
+  "identical_failure_messages": true,
+  "failures": [
+    [
+      "System.Net.NameResolution.PalTests.NameResolutionPalTests.TryGetAddrInfo_ExternalHost(justAddresses: False)",
+      "Assert.Equal() Failure: Values differ\\nExpected: Success\\nActual:   TryAgain"
+    ],
+    [
+      "System.Net.NameResolution.PalTests.NameResolutionPalTests.TryGetAddrInfo_ExternalHost(justAddresses: True)",
+      "Assert.Equal() Failure: Values differ\\nExpected: Success\\nActual:   TryAgain"
+    ],
+    [
+      "System.Net.NameResolution.PalTests.NameResolutionPalTests.TryGetAddrInfo_UnknownHost(justAddresses: False)",
+      "Assert.Equal() Failure: Values differ\\nExpected: HostNotFound\\nActual:   TryAgain"
+    ],
+    [
+      "System.Net.NameResolution.PalTests.NameResolutionPalTests.TryGetAddrInfo_UnknownHost(justAddresses: True)",
+      "Assert.Equal() Failure: Values differ\\nExpected: HostNotFound\\nActual:   TryAgain"
+    ]
+  ]
+}
