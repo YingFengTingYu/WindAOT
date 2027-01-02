@@ -1,0 +1,108 @@
+{
+  "project": "src/libraries/System.Private.Xml.Linq/tests/Schema/System.Xml.Schema.Extensions.Tests.csproj",
+  "assembly": "System.Xml.Schema.Extensions.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 5.89,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 15.05,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.73,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 113.43,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 1,
+      "elapsed": 1.59,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "configure-shared-runtime-1": {
+      "exit": 1,
+      "elapsed": 0.52,
+      "log": "configure-shared-runtime-1.log"
+    },
+    "configure-shared-runtime-2": {
+      "exit": 1,
+      "elapsed": 0.42,
+      "log": "configure-shared-runtime-2.log"
+    },
+    "configure-shared-runtime-3": {
+      "exit": 1,
+      "elapsed": 0.93,
+      "log": "configure-shared-runtime-3.log"
+    },
+    "configure-shared-runtime-4": {
+      "exit": 1,
+      "elapsed": 0.62,
+      "log": "configure-shared-runtime-4.log"
+    },
+    "configure": {
+      "exit": 0,
+      "elapsed": 23.61,
+      "log": "configure.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 762.54,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.43,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "78214626a47022724ed40188af7997dd96f55ffa5269808cf44e45d9002e26d8",
+  "input_path": "official-runtime/artifacts/bin/System.Xml.Schema.Extensions.Tests/Release/net11.0/publish/System.Xml.Schema.Extensions.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "cfccd000c8ae161420ecbe555bffa9ba0191cd7441fa6e1a3dd1076d0b259d98",
+  "method_multiplicity_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "counts": {
+    "reference": {
+      "total": 13,
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 13,
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "c027f377867743bc2094c18a51021189c1166125ef9612640273971f3d311895",
+      "gzip_sha256": "5f317227a3b9c5bd3f53e2e79d7414d9bb2ae80b79bf4bf86d329d43f0ff42ad"
+    },
+    "native": {
+      "sha256": "a6ef5aabc338b7a3026b9d7ed4fbd7d8699fcf8ee69487d736bf8e2657b28a63",
+      "gzip_sha256": "30bf6387c8e7f67aa7e364c685d5cb4100245ca417188ef43e412682d2403e0a"
+    }
+  },
+  "scope": "All 13 original XML Schema Extensions cases passed in native and CoreCLR with matching method/status multiplicity."
+}
