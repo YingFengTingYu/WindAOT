@@ -278,7 +278,7 @@ rmdir "$work"
 
 在 iPhoneOS 9.3 SDK 上，使用基础 PAL 和另一组现有历史 PAL 分别将普通 `net11.0` 探针编译、链接成最低 iOS 7.0 的 ARMv7 和 ARM64 应用。此时 Clang 不支持原生 `thread_local`，CMake 自动为运行时、生成代码和 GC 选择 pthread 存储。IPA 均未签名、未实机运行。
 
-对缺少兼容系统库的工具链，可以组合使用 `--apple-output static` 与 `-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`，只编译并检查归档。iOS 4.2 ARMv6 已完成这一步。使用 [iPhoneOS 4.0 SDK](../evaluation/Apple/LEGACY.md#用-iphoneos-40-sdk-验证-armv6) 可进一步手动链接 ARMv6 宿主。touchHLE 已执行独立的[原子操作探针](../evaluation/Apple/LEGACY.md#armv6-的-64-位原子操作)，完整运行时初始化仍受限。在 macOS 上另用包含 i386 系统库的 SDK 10.13 和 ld64-305 [链接 32 位原生宿主](../evaluation/Apple/LEGACY.md#在新-mac-上交叉链接-i386)，最低部署版本设为 10.9。该宿主和八个命令行程序已在 [Mojave 10.14.6 模拟环境](../evaluation/Apple/LEGACY.md#macos-i386-实跑)下运行，两种 GC 均通过。
+对缺少兼容系统库的工具链，可以组合使用 `--apple-output static` 与 `-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`，只编译并检查归档。iOS 4.2 ARMv6 已完成这一步。使用 [iPhoneOS 4.0 SDK](../evaluation/Apple/LEGACY.md#用-iphoneos-40-sdk-验证-armv6) 和独立构建的 C++ 库已完成 ARMv6 UIKit 应用链接和未签名 IPA 检查。touchHLE 已执行独立的[原子操作探针](../evaluation/Apple/LEGACY.md#armv6-的-64-位原子操作)和两种 GC 下的 `BclAbi` 托管入口。该[诊断宿主](../evaluation/Apple/LEGACY.md#运行边界)使用单线程 GC，标准 UIKit 应用仍在初始化时停止。在 macOS 上另用包含 i386 系统库的 SDK 10.13 和 ld64-305 [链接 32 位原生宿主](../evaluation/Apple/LEGACY.md#在新-mac-上交叉链接-i386)，最低部署版本设为 10.9。该宿主和八个命令行程序已在 [Mojave 10.14.6 模拟环境](../evaluation/Apple/LEGACY.md#macos-i386-实跑)下运行，两种 GC 均通过。
 
 ## 代码与验证入口
 
