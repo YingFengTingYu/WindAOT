@@ -419,17 +419,19 @@ internal sealed partial class MethodCompiler
         _callIsVirtual = isCallvirt;
         if (_unsupportedAlignedEdges is not null && TryEmitUnsupportedAlignedEdge(insn)) return;
         var handle = SRME.EntityHandle(insn.Token);
-        // The locked BCL uses this probe to select CNG pseudo handles.
-        // Store 8.x uses the WinRT provider, even on newer hosts. Neither
-        // pseudo handles nor AnalyticsInfo are available in the 8.x SDK.
-        if (_c.WindowsAppModel == "store" && !isCallvirt && _method.Name == ".cctor"
+        // Only the two locked CNG initializers below probe Windows 10 for
+        // pseudo handles and ChaCha20Poly1305. Neither feature is provided
+        // by the 8.x adapters, even on newer hosts. An actual 8.x device
+        // also lacks the AnalyticsInfo runtime class used for OSVersion.
+        if (_c.WindowsAppModel is "store" or "phone80" or "phone81" && !isCallvirt && _method.Name == ".cctor"
             && _module.IsTargetFramework && _module.AssemblyName == "System.Security.Cryptography"
             && handle.Kind == HandleKind.MemberReference
             && _reader.GetMemberReference((MemberReferenceHandle)handle) is var probe
             && _reader.StringComparer.Equals(probe.Name, "IsWindowsVersionAtLeast")
             && _c.MemberRefParentTypeName(_module, (MemberReferenceHandle)handle) == "System.OperatingSystem"
             && RawSignatureProvider.TypeDefinitionName(_reader,
-                _reader.GetMethodDefinition(_method.Handle).GetDeclaringType()) == "Interop+BCrypt"
+                _reader.GetMethodDefinition(_method.Handle).GetDeclaringType()) is
+                    "Interop+BCrypt" or "Internal.Cryptography.BCryptAeadHandleCache"
             && _reader.GetBlobBytes(probe.Signature).AsSpan().SequenceEqual(
                 new byte[] { 0, 4, 2, 8, 8, 8, 8 })) // static bool(int, int, int, int)
         {

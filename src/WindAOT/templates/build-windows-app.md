@@ -16,6 +16,8 @@ python -B windows/build.py --jobs 4 --diagnostics
 
 ### 应用联网
 
+Store 8.x 和 Phone 8.1 默认通过 WinRT 提供散列、HMAC、AES 和 PBKDF2 子集。Phone 8.0 的平台后端只提供系统随机源。四种历史应用模型都可在导出时用 `--crypto-backend portable` 选择内置 Mbed TLS 的密码原语，随机数仍来自系统。该选项单独使用时不会开启托管 TLS。
+
 从 DLL 导出需要访问公网的应用时，加入 `--windows-internet-client`。该选项在生成的 UWP、Store 和 Phone 8.1 AppX 清单中声明 `internetClient`，在 Phone 8.0 XAP 中声明 `ID_CAP_NETWORKING`。默认不会添加联网权限。已有的 UWP 项目直接配置自己的清单。访问局域网需要与目标网络匹配的其他清单能力。
 
 Store 和 Phone 8.x 上 `System.Net.Http` 的 DnHttp 传输使用 WinRT StreamSocket。支持 HTTP/1.0 和 HTTP/1.1、固定长度及分块请求体、流式响应、尾标与取消。每次请求使用独立连接，直接连接目标主机。需要代理、复用连接、HTTP/2 或自定义 TLS 策略时不能依赖此实现。传输层不跟随重定向、不自动附带系统 Cookie。请检查响应状态码。

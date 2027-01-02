@@ -2691,7 +2691,10 @@ find_parent:
 }
 
 #ifdef _WIN32
-#ifdef _MSC_VER
+#if defined(DN2CPP_WINDOWS_APP) && defined(MBEDTLS_TEST_SW_INET_PTON)
+/* WindAOT: the app uses the software parser below. Store 8.x has no
+ * Winsock headers, and no app should acquire a desktop library directive. */
+#elif defined(_MSC_VER)
 #pragma comment(lib, "ws2_32.lib")
 #include <winsock2.h>
 #include <ws2tcpip.h>

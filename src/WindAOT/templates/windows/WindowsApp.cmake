@@ -71,11 +71,26 @@ function(wind_windows_host target)
         list(APPEND host "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyCrt.cpp")
         target_sources(dn2cpp_runtime PRIVATE
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyFiles.cpp"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyHash.cpp"
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/StoreHttp.cpp")
+        if(DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
+            target_compile_definitions(dn2cpp_runtime PRIVATE WIND_APP_PORTABLE_CRYPTO)
+        endif()
+        # Both the framework RNG and the Mbed TLS entropy callback use the
+        # same OS provider. Keep the archive dependency one-way.
+        set(random_target dn2cpp_runtime)
+        if(TARGET dn2cpp_mbedtls)
+            set(random_target dn2cpp_mbedtls)
+        endif()
+        set(random_source "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyRandom.cpp")
+        target_sources(${random_target} PRIVATE "${random_source}")
+        if(WIND_WINDOWS_MODEL STREQUAL "phone80")
+            set_source_files_properties("${random_source}" TARGET_DIRECTORY ${random_target}
+                PROPERTIES COMPILE_DEFINITIONS _CRT_RAND_S SKIP_PRECOMPILE_HEADERS ON)
+        endif()
         if(WIND_WINDOWS_MODEL STREQUAL "store")
             set_property(SOURCE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsHost.cpp" TARGET_DIRECTORY ${target}
                          APPEND PROPERTY COMPILE_DEFINITIONS WIND_STORE_VIEW)
-            target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyHash.cpp")
         endif()
     else()
         # The app partition only acquired the full WinHTTP import surface

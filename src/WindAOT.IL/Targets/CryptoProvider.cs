@@ -33,8 +33,9 @@ internal static class CryptoPolicy
     {
         if (platform == "windows" && windowsModel is "uwp" or "store" or "phone80" or "phone81")
         {
-            if (provider != CryptoProvider.Platform)
-                throw new ArgumentException($"Use --crypto-backend auto or system for {windowsModel}.");
+            if (provider != CryptoProvider.Platform && !(provider == CryptoProvider.MbedTls && windowsModel != "uwp"))
+                throw new ArgumentException($"Unsupported --crypto-backend for {windowsModel}. " +
+                    "Use auto or system, or select portable on Store and Phone 8.x.");
             return choice?.ToLowerInvariant() switch
             {
                 null or "disabled" => ManagedCryptoRoute.Disabled,
@@ -45,7 +46,7 @@ internal static class CryptoPolicy
             };
         }
         if (platform != "linux" && provider != CryptoProvider.Platform)
-            throw new ArgumentException($"Alternate --crypto-backend providers require a Linux target. Use auto or system for {platform}.");
+            throw new ArgumentException($"Use --crypto-backend auto or system for {platform}.");
         return (provider, choice?.ToLowerInvariant()) switch
         {
             (_, "disabled") or (CryptoProvider.Disabled, null) => ManagedCryptoRoute.Disabled,

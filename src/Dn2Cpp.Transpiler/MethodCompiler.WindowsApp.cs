@@ -4,8 +4,24 @@ internal sealed partial class MethodCompiler
 {
     // Only reached for verified implementation assemblies of packaged apps.
     // Refuse the call before entering native code, including ldftn forwarders.
-    private static string? WindowsAppImportRefusal(MethodInfo method, PInvokeInfo import)
+    private string? WindowsAppImportRefusal(MethodInfo method, PInvokeInfo import)
     {
+        if (_c.WindowsAppModel is "store" or "phone80" or "phone81")
+        {
+            if (import.ModuleName.Equals("crypt32.dll", StringComparison.OrdinalIgnoreCase) ||
+                import.ModuleName.Equals("ncrypt.dll", StringComparison.OrdinalIgnoreCase) ||
+                (import.ModuleName.Equals("advapi32.dll", StringComparison.OrdinalIgnoreCase) &&
+                 import.EntryPoint == "CryptReleaseContext"))
+                return "The Windows 8.x app SDK does not provide desktop certificate stores or key containers.";
+            if (import.ModuleName.Equals("bcrypt.dll", StringComparison.OrdinalIgnoreCase))
+            {
+                // Only send a handle to the provider that created it. No
+                // fallback to CNG for unsupported key types or pseudo handles.
+                var (ret, ps) = import.NativeSignature(method.Signature);
+                if (CppEmitter.WindowsFrameworkImport(_c.WindowsAppModel, import, ret, ps) == null)
+                    return "The selected Windows 8.x application provider cannot perform this CNG operation.";
+            }
+        }
         // Returning a Win32 error would make IPAddressParser silently lose
         // the requested scope. Numeric interface indices bypass IP Helper.
         if (import.ModuleName.Equals("iphlpapi.dll", StringComparison.OrdinalIgnoreCase)

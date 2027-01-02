@@ -113,7 +113,7 @@ macOS、iOS、Mac Catalyst 和 tvOS 支持上述 .NET 11 平台项目入口。vi
 | --- | --- | --- |
 | `--invariant-globalization true` | `InvariantGlobalization` | 选择不变全球化。普通应用默认 `false` |
 | `--predefined-cultures-only false` | `PredefinedCulturesOnly` | 决定不变模式下是否限制命名文化。省略时跟随生效的 `InvariantGlobalization` |
-| `--crypto-backend` | `WindAOTCryptoBackend` | 默认 `auto`，别名 `system`。Linux 还可选 `openssl`、`portable`（别名 `mbedtls`）、`disabled` |
+| `--crypto-backend` | `WindAOTCryptoBackend` | 默认 `auto`，别名 `system`。Linux 和 [Store、Phone 8.x](../evaluation/WindowsApps/Crypto/README.md) 可选 `portable`（别名 `mbedtls`）。`openssl` 和 `disabled` 仅限 Linux |
 | `--tls-provider` | `WindAOTTlsProvider` | 选择 `X509Chain` 和 `SslStream` 的实现。与密钥后端和目标共同决定 |
 | `--portable-http` | `WindAOTPortableHttp=true` | 选择便携 HTTP 传输。桌面 Windows 要求 Vista 或更高版本。`false` 或省略保留该目标的默认传输 |
 

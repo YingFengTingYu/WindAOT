@@ -9756,26 +9756,25 @@ internal sealed partial class CppEmitter
     // The Windows implementation pack includes desktop-only calls. Match the
     // exact framework ABI before routing to the public, app-family equivalent.
     // Explicit user imports and unmatched signatures still need a real SDK export.
-    private static string? WindowsFrameworkImport(string model, PInvokeInfo pinv, string ret, string[] ps)
+    internal static string? WindowsFrameworkImport(string model, PInvokeInfo pinv, string ret, string[] ps)
     {
         if ((pinv.ImportAttributes & ImportFlags.CallingConventionMask) is not
             (ImportFlags.CallingConventionWinApi or ImportFlags.CallingConventionStdCall))
             return null;
         // Only admit the exact framework signatures. In particular these
         // handles must never be mixed with arbitrary native CNG handles.
-        if (model == "store" && pinv.ModuleName.Equals("BCrypt.dll", StringComparison.OrdinalIgnoreCase)
+        if (model is "store" or "phone80" or "phone81"
+            && pinv.ModuleName.Equals("BCrypt.dll", StringComparison.OrdinalIgnoreCase)
             && ret == "uint32_t")
         {
-            bool known = pinv.EntryPoint switch
+            // The private digest and cipher ABIs are shared with the desktop
+            // pack. App-family symbols never resolve against a desktop DLL.
+            bool known = DesktopDigestImport(pinv.EntryPoint, ps) || DesktopCipherImport(pinv.EntryPoint, ps)
+                || pinv.EntryPoint switch
             {
-                "BCryptOpenAlgorithmProvider" => ps is ["void*", "void*", "void*", "int32_t"],
-                "BCryptCloseAlgorithmProvider" => ps is ["intptr_t", "int32_t"],
-                "BCryptGetProperty" => ps is ["intptr_t", "void*", "void*", "int32_t", "void*", "int32_t"],
-                "BCryptCreateHash" => ps is ["intptr_t", "void*", "intptr_t", "int32_t", "void*", "int32_t", "int32_t"],
-                "BCryptHashData" or "BCryptFinishHash" or "BCryptGenRandom" =>
-                    ps is ["intptr_t", "void*", "int32_t", "int32_t"],
-                "BCryptDestroyHash" => ps is ["intptr_t"],
-                "BCryptHash" => ps is ["uintptr_t", "void*", "int32_t", "void*", "int32_t", "void*", "int32_t"],
+                "BCryptGenerateSymmetricKey" => ps is
+                    ["intptr_t" or "uintptr_t", "void*", "intptr_t", "int32_t", "void*", "int32_t", "uint32_t"],
+                "BCryptKeyDerivation" => ps is ["intptr_t", "void*", "void*", "int32_t", "void*", "int32_t"],
                 _ => false
             };
             return known ? "windaot_" + pinv.EntryPoint : null;

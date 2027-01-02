@@ -179,7 +179,8 @@ internal sealed class Arguments
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
         --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
         --portable-http                   Use portable HTTP without managed stream callbacks (desktop Windows Vista+).
-        --crypto-backend <mode>           auto/system, or Linux openssl, portable (mbedtls), disabled.
+        --crypto-backend <mode>           auto/system, portable (Linux or Windows Store/Phone 8.x),
+                                          openssl or disabled (Linux only).
         --tls-provider <mode>             X509Chain and SslStream PAL: system, openssl, mbedtls or disabled.
 
         --no-ildiet                       Skip the optional IL pre-trim pass.

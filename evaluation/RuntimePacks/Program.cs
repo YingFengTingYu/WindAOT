@@ -262,6 +262,12 @@ foreach (string model in new[] { "uwp", "store", "phone80", "phone81" })
     Reject(() => CryptoProvider.Platform.TlsRoute("windows", "system", model), "tls-provider");
     Reject(() => CryptoProvider.Platform.TlsRoute("windows", "openssl", model), "tls-provider");
     Reject(() => CryptoProvider.OpenSsl.TlsRoute("windows", null, model), "crypto-backend");
+    Reject(() => CryptoProvider.Disabled.TlsRoute("windows", null, model), "crypto-backend");
+    if (model != "uwp")
+    {
+        Require(CryptoProvider.MbedTls.TlsRoute("windows", null, model) == ManagedCryptoRoute.Disabled, "8.x portable defaults");
+        Reject(() => CryptoProvider.MbedTls.TlsRoute("windows", "system", model), "tls-provider");
+    }
 }
 Require(CryptoProvider.Platform.TlsRoute("windows", "MbedTLS", "uwp") == ManagedCryptoRoute.MbedTls, "UWP TLS");
 Reject(() => CryptoProvider.MbedTls.TlsRoute("windows", null, "uwp"), "crypto-backend");
