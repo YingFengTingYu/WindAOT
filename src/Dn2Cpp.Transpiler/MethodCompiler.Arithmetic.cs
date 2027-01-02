@@ -2387,7 +2387,12 @@ internal sealed partial class MethodCompiler
                     Push(StackKind.I4, "int32_t", $"(int32_t)__atomic_load_n((uint32_t*)({p}), __ATOMIC_SEQ_CST)"); return;
                 case PrimitiveTypeCode.Int64:
                 case PrimitiveTypeCode.UInt64:
-                    Push(StackKind.I8, "int64_t", $"(int64_t)__atomic_load_n((int64_t*)({p}), __ATOMIC_SEQ_CST)"); return;
+                    // Early iOS has no libatomic. Use the same lock as Interlocked for
+                    // potentially four-byte-aligned managed 64-bit fields.
+                    Push(StackKind.I8, "int64_t", _c.TargetsIosArmv6
+                        ? $"dn2cpp_interlocked_read_i8((int64_t*)({p}))"
+                        : $"(int64_t)__atomic_load_n((int64_t*)({p}), __ATOMIC_SEQ_CST)");
+                    return;
                 case PrimitiveTypeCode.IntPtr:
                 case PrimitiveTypeCode.UIntPtr:
                     Push(StackKind.I8, "intptr_t", $"__atomic_load_n((intptr_t*)({p}), __ATOMIC_SEQ_CST)"); return;
@@ -2427,7 +2432,10 @@ internal sealed partial class MethodCompiler
                     Emit($"__atomic_store_n((uint32_t*)({p}), (uint32_t)({v}), __ATOMIC_SEQ_CST);"); return;
                 case PrimitiveTypeCode.Int64:
                 case PrimitiveTypeCode.UInt64:
-                    Emit($"__atomic_store_n((int64_t*)({p}), (int64_t)({v}), __ATOMIC_SEQ_CST);"); return;
+                    Emit(_c.TargetsIosArmv6
+                        ? $"dn2cpp_interlocked_exchange_i8((int64_t*)({p}), (int64_t)({v}));"
+                        : $"__atomic_store_n((int64_t*)({p}), (int64_t)({v}), __ATOMIC_SEQ_CST);");
+                    return;
                 case PrimitiveTypeCode.IntPtr:
                 case PrimitiveTypeCode.UIntPtr:
                     Emit($"__atomic_store_n((intptr_t*)({p}), (intptr_t)({v}), __ATOMIC_SEQ_CST);"); return;

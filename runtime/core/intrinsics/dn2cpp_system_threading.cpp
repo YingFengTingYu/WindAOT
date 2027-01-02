@@ -18,15 +18,10 @@
 #include <unordered_map>
 
 // ── Portable atomic primitives ───────────────────────────────────────────────
-// GCC/Clang route straight to the __atomic_* builtins (unchanged from before —
-// note this is a *runtime-side* fix only: the transpiler itself still emits
-// __atomic_load_n/__atomic_store_n inline for the Volatile.Read/Write(int/
-// pointer) fast path — see the comment further down — which is a separate,
-// not-yet-done MSVC codegen gap in CppEmitter.cs, out of scope here). Real
-// MSVC (cl.exe) has none of the __atomic_* builtins at all (clang-cl still
-// defines __clang__ and takes the GNU path), so it routes to the matching
-// _Interlocked* intrinsics instead — centralized here so the Interlocked/
-// Volatile bodies below stay call-site-identical to what they always were.
+// GCC/Clang use __atomic_* except for the Darwin ARMv6 64-bit fallback.
+// Volatile integer and pointer fast paths are also emitted by the transpiler.
+// Keep their addressing and synchronization consistent with these helpers.
+// Native MSVC uses the corresponding _Interlocked* intrinsics.
 #if defined(_MSC_VER) && !defined(__clang__)
 #include <intrin.h>
 // The Windows SDK supplies cmpxchg8b loops on IA-32 and selects native
@@ -96,31 +91,36 @@ static inline int16_t dn2cpp_atomic_cmpxchg_i2(int16_t* loc, int16_t expected, i
 { __atomic_compare_exchange_n(loc, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return expected; }
 static inline int32_t dn2cpp_atomic_cmpxchg_i4(int32_t* loc, int32_t expected, int32_t value)
 { __atomic_compare_exchange_n(loc, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return expected; }
-static inline int64_t dn2cpp_atomic_cmpxchg_i8(int64_t* loc, int64_t expected, int64_t value)
-{ __atomic_compare_exchange_n(loc, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return expected; }
 static inline void* dn2cpp_atomic_cmpxchg_ptr(void** loc, void* expected, void* value)
 { __atomic_compare_exchange_n(loc, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return expected; }
 
 static inline int8_t dn2cpp_atomic_exchange_i1(int8_t* loc, int8_t value) { return __atomic_exchange_n(loc, value, __ATOMIC_SEQ_CST); }
 static inline int16_t dn2cpp_atomic_exchange_i2(int16_t* loc, int16_t value) { return __atomic_exchange_n(loc, value, __ATOMIC_SEQ_CST); }
 static inline int32_t dn2cpp_atomic_exchange_i4(int32_t* loc, int32_t value) { return __atomic_exchange_n(loc, value, __ATOMIC_SEQ_CST); }
-static inline int64_t dn2cpp_atomic_exchange_i8(int64_t* loc, int64_t value) { return __atomic_exchange_n(loc, value, __ATOMIC_SEQ_CST); }
 static inline void* dn2cpp_atomic_exchange_ptr(void** loc, void* value) { return __atomic_exchange_n(loc, value, __ATOMIC_SEQ_CST); }
 
-static inline int64_t dn2cpp_atomic_add_i8(int64_t* loc, int64_t value) { return __atomic_add_fetch(loc, value, __ATOMIC_SEQ_CST); }
 static inline int8_t dn2cpp_atomic_or_i1(int8_t* loc, int8_t value) { return __atomic_fetch_or(loc, value, __ATOMIC_SEQ_CST); }
 static inline int16_t dn2cpp_atomic_or_i2(int16_t* loc, int16_t value) { return __atomic_fetch_or(loc, value, __ATOMIC_SEQ_CST); }
 static inline int32_t dn2cpp_atomic_or_i4(int32_t* loc, int32_t value) { return __atomic_fetch_or(loc, value, __ATOMIC_SEQ_CST); }
-static inline int64_t dn2cpp_atomic_or_i8(int64_t* loc, int64_t value) { return __atomic_fetch_or(loc, value, __ATOMIC_SEQ_CST); }
 static inline int8_t dn2cpp_atomic_and_i1(int8_t* loc, int8_t value) { return __atomic_fetch_and(loc, value, __ATOMIC_SEQ_CST); }
 static inline int16_t dn2cpp_atomic_and_i2(int16_t* loc, int16_t value) { return __atomic_fetch_and(loc, value, __ATOMIC_SEQ_CST); }
 static inline int32_t dn2cpp_atomic_and_i4(int32_t* loc, int32_t value) { return __atomic_fetch_and(loc, value, __ATOMIC_SEQ_CST); }
-static inline int64_t dn2cpp_atomic_and_i8(int64_t* loc, int64_t value) { return __atomic_fetch_and(loc, value, __ATOMIC_SEQ_CST); }
 
 static inline uint32_t dn2cpp_atomic_load_u4(const uint32_t* p) { return __atomic_load_n(p, __ATOMIC_SEQ_CST); }
-static inline uint64_t dn2cpp_atomic_load_u8(const uint64_t* p) { return __atomic_load_n(p, __ATOMIC_SEQ_CST); }
 static inline void dn2cpp_atomic_store_u4(uint32_t* p, uint32_t v) { __atomic_store_n(p, v, __ATOMIC_SEQ_CST); }
+
+#if defined(__APPLE__) && defined(__ARM_ARCH_6K__)
+#include "dn2cpp_apple_armv6_atomics.inc"
+#else
+static inline int64_t dn2cpp_atomic_cmpxchg_i8(int64_t* loc, int64_t expected, int64_t value)
+{ __atomic_compare_exchange_n(loc, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return expected; }
+static inline int64_t dn2cpp_atomic_exchange_i8(int64_t* loc, int64_t value) { return __atomic_exchange_n(loc, value, __ATOMIC_SEQ_CST); }
+static inline int64_t dn2cpp_atomic_add_i8(int64_t* loc, int64_t value) { return __atomic_add_fetch(loc, value, __ATOMIC_SEQ_CST); }
+static inline int64_t dn2cpp_atomic_or_i8(int64_t* loc, int64_t value) { return __atomic_fetch_or(loc, value, __ATOMIC_SEQ_CST); }
+static inline int64_t dn2cpp_atomic_and_i8(int64_t* loc, int64_t value) { return __atomic_fetch_and(loc, value, __ATOMIC_SEQ_CST); }
+static inline uint64_t dn2cpp_atomic_load_u8(const uint64_t* p) { return __atomic_load_n(p, __ATOMIC_SEQ_CST); }
 static inline void dn2cpp_atomic_store_u8(uint64_t* p, uint64_t v) { __atomic_store_n(p, v, __ATOMIC_SEQ_CST); }
+#endif
 #endif
 
 // ---- Interlocked ----

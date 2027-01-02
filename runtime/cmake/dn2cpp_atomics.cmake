@@ -17,6 +17,9 @@ function(dn2cpp_atomic_libraries result)
     if(CMAKE_BUILD_TYPE AND NOT CMAKE_TRY_COMPILE_CONFIGURATION)
         set(CMAKE_TRY_COMPILE_CONFIGURATION "${CMAKE_BUILD_TYPE}")
     endif()
+    if(APPLE)
+        set(CMAKE_REQUIRED_INCLUDES "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../core/intrinsics")
+    endif()
     set(probe [=[
         #include <cstdint>
         template<class T> T update(volatile T* slot, T value) {
@@ -36,10 +39,21 @@ function(dn2cpp_atomic_libraries result)
         volatile std::uint8_t a;
         volatile std::uint16_t b;
         volatile std::uint32_t c;
+        #if defined(__APPLE__) && defined(__ARM_ARCH_6K__)
+        // Exercise the actual pthread fallback instead of requiring libatomic.
+        #include "dn2cpp_apple_armv6_atomics.inc"
+        std::int64_t d;
+        #else
         volatile std::uint64_t d;
+        #endif
         int main(int argc, char**) {
-            return static_cast<int>(update(&a, std::uint8_t(argc)) ^ update(&b, std::uint16_t(argc)) ^
-                counter(&c, std::uint32_t(argc)) ^ counter(&d, std::uint64_t(argc)));
+            auto small = update(&a, std::uint8_t(argc)) ^ update(&b, std::uint16_t(argc)) ^
+                counter(&c, std::uint32_t(argc));
+            #if defined(__APPLE__) && defined(__ARM_ARCH_6K__)
+            return static_cast<int>(small ^ dn2cpp_atomic_add_i8(&d, argc));
+            #else
+            return static_cast<int>(small ^ counter(&d, std::uint64_t(argc)));
+            #endif
         }
     ]=])
     # Recheck if the build directory is reconfigured with different ISA flags.

@@ -35,6 +35,7 @@ internal sealed partial class Compilation
     internal bool NeedsCalendarNlsProbe { get; set; }
     internal bool TargetsLinux => _targetOS == "linux";
     internal bool TargetsAndroid => _targetOS == "android";
+    internal bool TargetsIosArmv6 => _targetOS == "ios" && _targetCpu == TargetCpu.Armv6;
     internal bool TargetsApple => AppleTarget.SystemFor(_targetOS) != null;
     internal bool UsesUnixPal => TargetsLinux || TargetsAndroid || TargetsApple;
     internal bool UsesUnixWaitSubsystem => TargetsLinux || TargetsApple;
