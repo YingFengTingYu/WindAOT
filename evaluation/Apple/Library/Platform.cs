@@ -82,7 +82,9 @@ static class Platform
         return current;
     }
 
-    [DllImport("__Internal")]
+    // A named direct import and the __Internal import above share the
+    // same platform-checked libPlatform.a supplied via --apple-native.
+    [DllImport("Platform")]
     static extern int ApplePlatform();
 
     [UnmanagedCallersOnly(EntryPoint = "VerifyPlatform")]

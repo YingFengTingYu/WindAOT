@@ -1716,6 +1716,30 @@ internal sealed partial class Compilation
             && MaterializeShellMethods(cls, name))
             candidates = cls.MethodsNamed(name)!
                 .Where(x => x.Signature.ParameterTypes.Length == argc && GenericParameterCount(x) == arity).ToList();
+        // A MemberRef may name a derived class even when its method is
+        // actually declared on an ancestor (for example C# base.BeginWrite
+        // when the immediate base MemoryStream inherits Stream.BeginWrite).
+        // Do not guess by arity on ancestors: only a concrete, matching
+        // inherited instance declaration can satisfy this fallback.
+        if (candidates.Count == 0 && sig.Header.IsInstance && arity == 0
+            && name is not (".ctor" or ".cctor"))
+        {
+            var want = ParameterIdentityKey(sig.ParameterTypes);
+            foreach (var ancestor in BaseChain(cls).Skip(1))
+            {
+                ancestor.EnsureMembers();
+                MaterializeShellMethods(ancestor, name);
+                var inherited = ancestor.MethodsNamed(name);
+                if (inherited is null)
+                    continue;
+                candidates = inherited.Where(m => !m.IsStatic && !m.IsPrivate
+                    && GenericParameterCount(m) == 0
+                    && ParameterIdentityKey(m.Signature.ParameterTypes) == want
+                    && SameTypeArg(m.Signature.ReturnType, sig.ReturnType)).ToList();
+                if (candidates.Count != 0)
+                    break;
+            }
+        }
         if (candidates.Count == 0)
             throw IsTypedGCHandle(cls) ? TypedGCHandleAddressRefusal(cls, name)
                 : new NotSupportedException($"{cls.FullName}: no method {name}/{argc}");

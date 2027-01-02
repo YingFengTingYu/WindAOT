@@ -108,7 +108,7 @@
            && (defined(i386) || defined(__i386__) \
                || defined(__amd64) || defined(__amd64__)))
 #   define GC_SOLARIS_THREADS
-# elif defined(__APPLE__) && defined(__MACH__)
+# elif defined(__APPLE__) && defined(__MACH__) && !defined(GC_WIND_WATCHOS)
 #   define GC_DARWIN_THREADS
 # endif
 # if defined(DGUX) && (defined(i386) || defined(__i386__))

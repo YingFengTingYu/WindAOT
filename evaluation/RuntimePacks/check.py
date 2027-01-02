@@ -7,6 +7,14 @@ from pathlib import Path
 import subprocess
 
 
+APPLE = {
+    "osx": ("macosx", 1), "ios": ("iphoneos", 2), "iossimulator": ("iphonesimulator", 7),
+    "maccatalyst": ("macosx", 6), "tvos": ("appletvos", 3), "tvossimulator": ("appletvsimulator", 8),
+    "visionos": ("xros", 11), "visionossimulator": ("xrsimulator", 12),
+    "watchos": ("watchos", 4), "watchossimulator": ("watchsimulator", 9),
+}
+
+
 def flags(rid):
     if rid.startswith("windaot-experimental-android-"):
         abi = rid.removeprefix("windaot-experimental-android-")
@@ -16,11 +24,8 @@ def flags(rid):
     if os_name in ("linux-musl", "linux-bionic"):
         return ["--platform", "linux", "--linux-libc", os_name.removeprefix("linux-"),
                 "--target", "arm32" if cpu == "arm" else cpu]
-    if os_name in ("ios", "iossimulator"):
-        return ["--platform", "ios", "--abi", "simulator" if os_name == "iossimulator" else "device",
-                "--target", "arm32" if cpu == "arm" else cpu]
-    if os_name == "osx":
-        return ["--platform", "macos", "--target", cpu]
+    if os_name in APPLE:
+        return ["--platform", os_name, "--abi", rid]
     return ["--platform", "windows" if os_name == "win" else os_name,
             "--target", "arm32" if cpu == "arm" else cpu]
 
@@ -82,10 +87,11 @@ def main():
         with (out / (rid + ".log")).open("xb") as log:
             result = subprocess.run([*command, image, *common, *flags(rid), "--report", directory],
                                     cwd=out, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=180)
-        # The audited 32-bit Apple source builds supply managed IL only. They
-        # cannot pass a native import check without a matching external PAL.
-        if rid in ("osx-x86", "ios-arm", "ios-armv6") and (
-                origin == "source" or external and "libSystem.Native.a" not in targets[rid]["native"]):
+        # A source-built CoreLib can be audited before an independently
+        # compiled PAL is attached. The CLI must reject native imports.
+        os_name = rid.split("-")[0]
+        if os_name in APPLE and ((origin == "source" and "nativeaot." + rid not in lock["packages"]) or
+                                 (external and "libSystem.Native.a" not in targets[rid]["native"])):
             text = (out / (rid + ".log")).read_text(encoding="utf-8", errors="replace")
             reason = f"The selected {rid} pack lacks libSystem.Native.a"
             require(result.returncode == 2 and reason in text and digest(image) == before,
@@ -120,15 +126,13 @@ def main():
                     and pack["runtimeCommit"] == lock["runtimeCommit"] and pack["vmrCommit"] == lock["vmrCommit"],
                     f"Locked identity drift for {rid}")
             native = lock["packages"].get(rid, {}).get("native", {})
-        os_name = rid.split("-")[0]
-        if os_name in ("osx", "ios", "iossimulator"):
-            sdk, platform = {"osx": ("macosx", 1), "ios": ("iphoneos", 2),
-                             "iossimulator": ("iphonesimulator", 7)}[os_name]
+        if os_name in APPLE:
+            sdk, platform = APPLE[os_name]
             if not external:
                 native = lock["packages"]["nativeaot." + rid]["native"]
             require(pack["palSha256"] == native and profile["libc"] == "libSystem"
                     and profile["sdkName"] == sdk and profile["machPlatform"] == platform
-                    and profile["simulator"] == (os_name == "iossimulator"), f"Wrong Apple ABI or PAL for {rid}")
+                    and profile["simulator"] == os_name.endswith("simulator"), f"Wrong Apple ABI or PAL for {rid}")
         require(report["passedStaticAnalysis"] and digest(image) == report["inputs"][0]["sha256"].lower() == before
                 and report["ilDiet"] != args.no_ildiet, f"Input or analysis drift for {rid}")
         metrics = report["measurement"]

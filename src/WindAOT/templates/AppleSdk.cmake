@@ -8,18 +8,7 @@ function(wind_apple_sdk target)
     target_sources(${target} PRIVATE ${_sources})
     set_source_files_properties(${_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fno-objc-arc)
     target_include_directories(${target} PRIVATE "${_root}/native")
-    # A static SDK or binding archive can pull in Swift compatibility objects.
-    # Resolve them in the active toolchain for this SDK, including simulators.
-    execute_process(COMMAND "${_wind_xcrun}" --sdk "${_wind_sdk}" --find swiftc
-        OUTPUT_VARIABLE _swiftc OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
-    get_filename_component(_swift_bin "${_swiftc}" DIRECTORY)
-    # Xcode appends configuration subdirectories to LIBRARY_SEARCH_PATHS.
-    # These toolchain directories contain the archives directly.
-    foreach(_dir IN ITEMS "${_swift_bin}/../lib/swift/${_wind_sdkName}" "${_wind_sdk_path}/usr/lib/swift")
-        if(IS_DIRECTORY "${_dir}")
-            target_link_options(${target} PRIVATE "-L${_dir}")
-        endif()
-    endforeach()
+    _wind_apple_swift(${target})
     file(STRINGS "${_root}/linker-flags.txt" _flags)
     get_target_property(_linked ${target} LINK_LIBRARIES)
     get_target_property(_runtime_links dn2cpp::dn2cpp_runtime INTERFACE_LINK_LIBRARIES)
@@ -55,7 +44,16 @@ function(_wind_sdk_embed target root)
     if(_wind_cmakeSystem STREQUAL "Darwin")
         set(_path "Contents/Frameworks")
         set(_rpath "@executable_path/../Frameworks")
-    elseif(_wind_cmakeSystem STREQUAL "iOS")
+        if(_wind_machPlatform EQUAL 6 AND CMAKE_GENERATOR STREQUAL "Xcode" AND _wind_sign STREQUAL "-")
+            # Like Ninja, sign local Catalyst builds ad hoc. There is no
+            # team for library validation to match against embedded code.
+            # Resolve the actual Xcode identity at build time: "-" maps to
+            # "_" and switching to a signing certificate restores hardening.
+            set_target_properties(${target} PROPERTIES
+                XCODE_ATTRIBUTE_WINDAOT_HARDENED_RUNTIME_ NO
+                XCODE_ATTRIBUTE_ENABLE_HARDENED_RUNTIME "$(WINDAOT_HARDENED_RUNTIME$(CODE_SIGN_IDENTITY:identifier):default=YES)")
+        endif()
+    elseif(_wind_cmakeSystem MATCHES "^(iOS|tvOS)$")
         set(_path "Frameworks")
         set(_rpath "@executable_path/Frameworks")
     else()

@@ -279,8 +279,7 @@ internal static class ReportJson
             json.WriteString("contract", RuntimeBaseline.Contract);
             json.WriteString("managedSha256", pack.ManagedSha256);
             json.WriteString("coreLibSha256", pack.CoreLibSha256);
-            if (pack.Rid.StartsWith("osx-", StringComparison.Ordinal) ||
-                pack.Rid.StartsWith("ios-", StringComparison.Ordinal) || pack.Rid.StartsWith("iossimulator-", StringComparison.Ordinal))
+            if (AppleTarget.SystemFor(pack.Rid.Split('-')[0]) != null)
             {
                 json.WriteString("palMode", "bundled");
                 json.WritePropertyName("palSha256");

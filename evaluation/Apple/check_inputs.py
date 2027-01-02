@@ -166,18 +166,66 @@ def check_portable_roots(tool, pack, root):
                 f"{name} did not retain its reflection inputs")
 
 
-def check(tool, pack, root):
+def check_watch(tool, assembly, pack, root):
+    """Check exported plist ownership without signing or using an old linker."""
+    def export(name, cpu, settings, error=None):
+        source = root / (name + ".plist")
+        source.write_bytes(plistlib.dumps(settings))
+        output = root / name
+        run(tool, assembly, "--platform", "watchos", "--target", cpu, "--external-runtime-pack", pack,
+            "--apple-plist", source, "--invariant-globalization", "true", "--jobs", JOBS,
+            "-o", output, expect_error=error)
+        if error:
+            return
+        app = plistlib.loads((output / "apple/Info.plist").read_bytes())
+        if cpu == "armv7k":
+            return app, plistlib.loads((output / "apple/Extension.plist").read_bytes())
+        return app
+
+    companion = "org.windaot.phone"
+    paired = {"WKCompanionAppBundleIdentifier": companion}
+    app = export("Paired", "arm64_32", paired)
+    require(app["WKApplication"] and app["CFBundleIdentifier"] == companion + ".watchkitapp"
+            and app["WKCompanionAppBundleIdentifier"] == companion and "WKWatchOnly" not in app,
+            "Companion and watch-only settings must not overlap")
+    export("Conflict", "arm64_32", dict(paired, WKWatchOnly=True), "WKWatchOnly requires")
+    export("Prefix", "arm64_32", dict(paired, CFBundleIdentifier="org.other.watch"),
+           "must start with WKCompanionAppBundleIdentifier")
+    shell, extension = export("WatchOnly", "armv7k", {})
+    require(shell["WKWatchKitApp"] and extension["WKWatchOnly"] and "WKWatchOnly" not in shell
+            and "WKCompanionAppBundleIdentifier" not in shell, "Wrong watch-only extension settings")
+    shell, extension = export("Independent", "armv7k", dict(paired, WKRunsIndependentlyOfCompanionApp=True))
+    require(shell["WKCompanionAppBundleIdentifier"] == companion and "WKCompanionAppBundleIdentifier" not in extension
+            and extension["WKRunsIndependentlyOfCompanionApp"] and "WKRunsIndependentlyOfCompanionApp" not in shell
+            and "WKWatchOnly" not in extension, "Wrong paired extension settings")
+
+
+def check(tool, pack, root, watch_pack=None):
     check_portable_roots(tool, pack, root)
     managed = root / "managed"
     run("dotnet", "build", HERE.parent / "BclAbi", "-c", "Release", "-o", managed,
         "-m:1", "-nr:false", "--artifacts-path", root / "msbuild", "-p:NuGetAudit=false")
+    if watch_pack:
+        check_watch(tool, managed / "BclAbi.dll", watch_pack, root)
     cli = [tool, managed / "BclAbi.dll", "--runtime-pack", pack, "--jobs", JOBS]
     ios = [*cli, "--platform", "ios"]
     sim = [*ios, "--abi", "iossimulator-arm64"]
     entitlements = root / "Network Client.plist"
     entitlements.write_bytes(plistlib.dumps({"com.apple.security.network.client": True}))
 
+    for platform in ("visionos", "visionossimulator", "watchos", "watchossimulator"):
+        run(tool, "--apple-sdk-project", HERE.parent / "AppleSdk/AppleUI/AppleUI.csproj", "--platform", platform,
+            "--check", expect_error="portable net11.0 assembly and native host")
     for command, message in (
+            ([*cli, "--platform", "maccatalyst", "--abi", "device"], "no device/simulator ABI"),
+            ([*cli, "--platform", "tvos", "--abi", "ios-arm64"], "Invalid ABI"),
+            ([*cli, "--platform", "tvossimulator", "--abi", "tvos-arm64"], "device or simulator"),
+            ([*cli, "--platform", "visionos", "--abi", "simulator", "--target", "x64"], "Unsupported visionos"),
+            ([*cli, "--platform", "watchossimulator", "--target", "arm64_32"], "Unsupported watchos"),
+            ([*cli, "--platform", "watchos", "--abi", "watchos-arm64_32", "--target", "arm64"],
+             "must select the same CPU"),
+            ([*cli, "--platform", "watchos", "--target", "armv7k", "--apple-team", "ABCDE12345"],
+             "separate signing settings"),
             ([*ios, "--abi", "device", "--target", "x64"], "Unsupported ios target"),
             ([*sim, "--target", "x64"], "must select the same CPU"),
             ([*sim, "--apple-sdk", "14.0", "--min-os", "15.0"], "older than the deployment target"),
@@ -256,9 +304,11 @@ def check(tool, pack, root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tool", type=Path, required=True)
+    parser.add_argument("--watch-pack", type=Path, help="Also check an external pack with watchos-armv7k and watchos-arm64_32.")
     parser.add_argument("--pack", type=Path, required=True, help="Locked pack containing all three modern iOS RIDs")
     args = parser.parse_args()
     os.environ.setdefault("DOTNET_PROCESSOR_COUNT", "2")
     with tempfile.TemporaryDirectory(prefix="wind-apple-settings-") as tmp:
-        check(args.tool.resolve(strict=True), args.pack.resolve(strict=True), Path(tmp).resolve())
+        check(args.tool.resolve(strict=True), args.pack.resolve(strict=True), Path(tmp).resolve(),
+              args.watch_pack.resolve(strict=True) if args.watch_pack else None)
     print("PASS target, product, archive, resource and signing contracts")

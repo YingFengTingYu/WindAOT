@@ -45,22 +45,36 @@ static void CheckApple(string root)
     try
     {
         string imports = Path.Combine(tmp.FullName, "apple-pal-imports.txt");
-        File.WriteAllLines(imports, ["libSystem.Native\tSystemNative_Read",
+        string[] required = ["libSystem.Native\tSystemNative_Read",
             "libSystem.Globalization.Native\tGlobalizationNative_ToAscii",
-            "libSystem.Security.Cryptography.Native.Apple\tAppleCryptoNative_GetRandomBytes",
-            "libSystem.Net.Security.Native\tNetSecurityNative_AcceptSecContext"]);
+            "libSystem.Security.Cryptography.Native.Apple\tAppleCryptoNative_GetRandomBytes"];
+        const string gss = "libSystem.Net.Security.Native\tNetSecurityNative_AcceptSecContext";
+        var targets = doc.RootElement.GetProperty("targets");
         foreach (var (rid, min) in new[] { ("osx-arm64", "14.0"), ("osx-x64", "14.0"),
-            ("ios-arm64", "13.0"), ("iossimulator-arm64", "14.0"), ("iossimulator-x64", "13.0") })
+            ("ios-arm64", "13.0"), ("iossimulator-arm64", "14.0"), ("iossimulator-x64", "13.0"),
+            ("maccatalyst-arm64", "17.0"), ("maccatalyst-x64", "17.0"), ("tvos-arm64", "13.0"),
+            ("tvossimulator-arm64", "14.0"), ("tvossimulator-x64", "13.0") })
         {
             var p = RuntimePack.ExternalProfile(rid);
+            // Preserve the five-target macOS/iOS fixture. Larger bundles
+            // also exercise the workload PALs and tvOS's missing GSS library.
+            if (p.System is TargetSystem.MacCatalyst or TargetSystem.TvOS && !targets.TryGetProperty(rid, out _))
+                continue;
+            bool tv = p.System == TargetSystem.TvOS;
             var pack = Read(p);
-            Require(pack.NativeLibraries.Count == 5, "Missing Apple PAL for " + rid);
+            Require(pack.NativeLibraries.Count == (tv ? 4 : 5), "Wrong Apple PAL count for " + rid);
             Require(pack.Selection(p)!.AppleSimulator == p.Apple!.Simulator, "Wrong simulator selection " + rid);
             var floor = TargetProfile.Resolve(p.RidOS, p.Architecture, null, min);
+            File.WriteAllLines(imports, required);
             pack.ValidateApplePal(tmp.FullName, floor);
-            if (rid != "iossimulator-arm64") // The ABI itself already requires iOS 14.0.
-                Reject(() => pack.Selection(TargetProfile.Resolve(p.RidOS, p.Architecture, null,
-                    min == "14.0" ? "13.9" : "12.9")), "--min-os " + min);
+            File.AppendAllLines(imports, [gss]);
+            if (tv) Reject(() => pack.ValidateApplePal(tmp.FullName, floor), "lacks libSystem.Net.Security.Native.a");
+            else pack.ValidateApplePal(tmp.FullName, floor);
+            if (rid is not ("iossimulator-arm64" or "tvossimulator-arm64"))
+            {
+                string lower = $"{Version.Parse(min).Major - 1}.9";
+                Reject(() => pack.Selection(TargetProfile.Resolve(p.RidOS, p.Architecture, null, lower)), "--min-os " + min);
+            }
             pack.Verify();
         }
         var phone = Read(mobile);
@@ -72,6 +86,13 @@ static void CheckApple(string root)
         string path = phone.NativeLibraries.Single(p => Path.GetFileName(p) == "libSystem.Native.a");
         var bytes = File.ReadAllBytes(path);
         Reject(() => ApplePackPal.Read(bytes, path, simulator), "Mach-O ABI");
+        foreach (string other in new[] { "maccatalyst", "tvos", "tvossimulator", "watchos", "watchossimulator",
+                                        "visionos", "visionossimulator" })
+        {
+            var target = RuntimePack.ExternalProfile(other + "-arm64");
+            Reject(() => phone.Selection(target), "cannot be used");
+            Reject(() => ApplePackPal.Read(bytes, path, target), "Mach-O ABI");
+        }
         Reject(() => ApplePackPal.Read(bytes, path, Desktop("macos", "arm64")), "Mach-O ABI");
         Reject(() => ApplePackPal.Read(bytes, path, Desktop("iossimulator", "x64")), "Mach-O ABI");
         Reject(() => ApplePackPal.Read(bytes.AsSpan(0, bytes.Length - 1), path, mobile), "Mach-O ABI");
@@ -93,7 +114,7 @@ if (args is ["--apple", var appleRoot])
 
 if (args is ["--apple-objects"])
 {
-    // Exercise legacy LC_VERSION_MIN_* records with actual compiler output.
+    // Exercise LC_BUILD_VERSION and legacy LC_VERSION_MIN_* records with actual compiler output.
     // These freestanding objects need no headers, SDK or runtime library.
     var tmp = Directory.CreateTempSubdirectory("WindAOT-MachO-");
     try
@@ -114,7 +135,23 @@ if (args is ["--apple-objects"])
             ("osx-x86", "i386-apple-macos10.9", "10.9.0"),
             ("ios-armv6", "armv6-apple-ios4.2", "4.2.0"),
             ("ios-arm", "armv7-apple-ios8.0", "8.0.0"),
-            ("iossimulator-x64", "x86_64-apple-ios8.0-simulator", "8.0.0")
+            ("iossimulator-x64", "x86_64-apple-ios8.0-simulator", "8.0.0"),
+            ("osx-arm64", "arm64-apple-macos14.0", "14.0.0"),
+            ("ios-arm64", "arm64-apple-ios15.0", "15.0.0"),
+            ("iossimulator-arm64", "arm64-apple-ios15.0-simulator", "15.0.0"),
+            ("maccatalyst-arm64", "arm64-apple-ios17.0-macabi", "17.0.0"),
+            ("maccatalyst-x64", "x86_64-apple-ios13.1-macabi", "13.1.0"),
+            ("tvos-arm64", "arm64-apple-tvos9.0", "9.0.0"),
+            ("tvossimulator-x64", "x86_64-apple-tvos9.0-simulator", "9.0.0"),
+            ("tvossimulator-arm64", "arm64-apple-tvos15.0-simulator", "15.0.0"),
+            ("visionos-arm64", "arm64-apple-xros1.0", "1.0.0"),
+            ("visionossimulator-arm64", "arm64-apple-xros1.0-simulator", "1.0.0"),
+            ("watchos-armv7k", "armv7k-apple-watchos2.0", "2.0.0"),
+            ("watchos-arm64_32", "arm64_32-apple-watchos9.0", "9.0.0"),
+            ("watchos-arm64", "arm64-apple-watchos26.0", "26.0.0"),
+            ("watchossimulator-x86", "i386-apple-watchos2.0-simulator", "2.0.0"),
+            ("watchossimulator-x64", "x86_64-apple-watchos9.0-simulator", "9.0.0"),
+            ("watchossimulator-arm64", "arm64-apple-watchos9.0-simulator", "9.0.0")
         };
         foreach (var (rid, triple, floor) in fixtures)
         {
@@ -170,7 +207,10 @@ foreach (string cpu in new[] { "x86", "x64", "arm32", "arm64", "armv6", "ppc64le
 foreach (string abi in new[] { "arm64-v8a", "armeabi-v7a", "x86", "x86_64", "armeabi", "mips", "mips64", "riscv64" })
     profiles.Add(Android(abi));
 foreach (string rid in new[] { "osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64", "iossimulator-x64",
-    "osx-x86", "ios-arm", "ios-armv6" })
+    "osx-x86", "ios-arm", "ios-armv6", "maccatalyst-arm64", "maccatalyst-x64",
+    "tvos-arm64", "tvossimulator-arm64", "tvossimulator-x64", "visionos-arm64", "visionossimulator-arm64",
+    "watchos-arm64", "watchos-arm64_32", "watchos-armv7k", "watchossimulator-x86", "watchossimulator-x64",
+    "watchossimulator-arm64" })
     profiles.Add(RuntimePack.ExternalProfile(rid));
 
 const string Manifest = "windaot-runtime.json";
@@ -255,7 +295,17 @@ foreach (string root in args.Select(Path.GetFullPath))
         Require(pack.Rid == rid && pack.Flavor == "CoreCLR" && pack.SourceBuilt == source && pack.Bundled, rid);
         Require(pack.Assemblies.Count == 181 && pack.NativeNotices().All(File.Exists), rid);
         Require(pack.NativeLibraries.Count == (!RuntimeBaseline.HasOfficial(rid) || p.System == TargetSystem.Windows
-            ? 0 : p.IsApple ? 5 : p.System == TargetSystem.Linux ? 3 : 4), "Wrong PAL " + rid);
+            ? 0 : p.System == TargetSystem.TvOS ? 4 : p.IsApple ? 5 : p.System == TargetSystem.Linux ? 3 : 4), "Wrong PAL " + rid);
+        if (p.System is TargetSystem.WatchOS or TargetSystem.VisionOS)
+        {
+            // Only the audited IL layer can be reused. watchOS needs the
+            // tvOS System.Net.Security build without GSS.framework imports.
+            string donor = (p.System == TargetSystem.WatchOS ? "tvos" : "ios")
+                + (p.Apple!.Simulator ? "simulator-arm64" : "-arm64");
+            Require(JsonNode.DeepEquals(targets[rid]!["layers"], targets[donor]!["layers"]) &&
+                    !JsonNode.DeepEquals(targets[rid]!["coreLib"], targets[donor]!["coreLib"]),
+                "Wrong Apple IL layer or reused CoreLib " + rid);
+        }
         Require(pack.Assemblies.ContainsKey("System.Runtime.Numerics"), "Missing numerics " + rid);
         foreach (string path in pack.Assemblies.Values)
             if (path != pack.CoreLibPath) layerPaths.Add(Path.GetDirectoryName(path)!);
@@ -264,7 +314,7 @@ foreach (string root in args.Select(Path.GetFullPath))
         Require(TargetFrameworkAssets.RuntimePackVersion(reader) == pack.Version, "Wrong CoreLib version " + rid);
         var selection = pack.Selection(p)!;
         Require(selection.Cpu == p.Cpu && selection.PointerBits == p.PointerBits, "CPU selection " + rid);
-        Require(selection.AppleSimulator == rid.StartsWith("iossimulator-", StringComparison.Ordinal), "Simulator ABI " + rid);
+        Require(selection.AppleSimulator == (p.Apple?.Simulator == true), "Simulator ABI " + rid);
         Require(identities.Add(selection.Identity), "Shared target identity " + rid);
         var inputs = new[] { typeof(Program).Assembly.Location, pack.CoreLibPath, pack.Assemblies["System.Console"] };
         Require(selection.Classify(inputs, p.Platform).SetEquals([1, 2]), "Membership " + rid);
@@ -289,7 +339,10 @@ foreach (string root in args.Select(Path.GetFullPath))
         }
         pack.Verify();
     }
-    int expectedLayers = source ? 1 + profiles.Select(p => p.RidOS).Distinct().Count() : expected;
+    // visionOS and watchOS share audited IL (never CoreLib or PAL) with the matching iOS family.
+    int expectedLayers = source
+        ? 1 + profiles.Select(p => RuntimeBaseline.Layer(p.RidOS).GetProperty("source").GetString()).Distinct().Count()
+        : expected;
     Require(identities.Count == targets.Count && layerPaths.Count == expectedLayers, "Layer or RID coverage");
     Reject(() => RuntimePack.ResolveTarget(arm, root, sdkVersion: "11.0.999"), "SDK");
     var sdk = RuntimePack.ResolveTarget(arm, root, sdkVersion: RuntimeBaseline.Version);

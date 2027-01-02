@@ -8,11 +8,11 @@ internal sealed partial class AppleExport
 {
     internal static void ValidateResources(IEnumerable<string> runfiles, TargetProfile profile, string app)
     {
-        // A flat iOS bundle containing a root Resources/ or Contents/
+        // A flat mobile bundle containing a root Resources/ or Contents/
         // directory is interpreted as a different CFBundle layout. macOS
         // resources already live below Contents/Resources.
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "WindResources.sha256" };
-        if (profile.System == TargetSystem.IOS)
+        if (!profile.Apple!.MacBundle)
         {
             if (reserved.Contains(app))
                 throw new InvalidDataException("Executable name conflicts with the resource manifest.");
@@ -42,7 +42,20 @@ internal sealed partial class AppleExport
             if (Entry == "console")
             {
                 var console = Model.ConsoleHost!;
-                files.Add(Path.Combine(templates, console.Source), "apple/ConsoleMain.m");
+                if (console.Source == "WatchConsole.swift")
+                {
+                    Copy(console.Source);
+                    Copy("WatchMain.h");
+                }
+                else
+                {
+                    files.Add(Path.Combine(templates, console.Source), "apple/ConsoleMain.m");
+                    if (WatchKit)
+                    {
+                        Copy("Interface.storyboard");
+                        Copy("WatchKit.cmake");
+                    }
+                }
                 Frameworks.AddRange(console.Frameworks);
             }
             else Copy("ManagedMain.m");
@@ -109,7 +122,14 @@ internal sealed partial class AppleExport
         if (Identifier == null && values.TryGetValue("CFBundleIdentifier", out var id) &&
             id.Value is not ("$(PRODUCT_BUNDLE_IDENTIFIER)" or "${PRODUCT_BUNDLE_IDENTIFIER}"))
             Identifier = id.Value;
-        Identifier ??= "org.windaot." + app.Replace('_', '-').Replace('.', '-');
+        if (profile.System == TargetSystem.WatchOS && values.TryGetValue("WKCompanionAppBundleIdentifier", out var companion))
+        {
+            if (companion.Name != "string")
+                throw new InvalidDataException("WKCompanionAppBundleIdentifier must be a string.");
+            ValidateIdentifier(companion.Value);
+            Identifier ??= companion.Value + ".watchkitapp";
+        }
+        Identifier ??= "org.windaot." + app.Replace('_', '-').Replace('.', '-') + (WatchKit ? ".watchkitapp" : "");
         ValidateIdentifier(Identifier);
 
         static XElement Text(string value) => new("string", value);
@@ -125,34 +145,73 @@ internal sealed partial class AppleExport
         Set("CFBundlePackageType", Text("APPL"));
         values.Remove("MinimumOSVersion");
         values.Remove("LSMinimumSystemVersion");
-        Set(Model.MinimumKey, Text(profile.MinOS!));
+        // CMake resolves the Catalyst-to-macOS mapping using the selected SDK.
+        Set(Model.MinimumKey, profile.System == TargetSystem.MacCatalyst
+            ? new XElement("string", new XComment("WIND_MAC_MINIMUM")) : Text(profile.MinOS!));
         Set("CFBundleSupportedPlatforms", new XElement("array", Text(Model.PlatformName)));
         if (profile.System == TargetSystem.MacOS)
         {
             values.Remove("UIDeviceFamily");
             values.TryAdd("NSHighResolutionCapable", new XElement("true"));
         }
-        else if (profile.System == TargetSystem.IOS)
+        else
         {
-            Set("LSRequiresIPhoneOS", new XElement("true"));
-            values.TryAdd("UIDeviceFamily", new XElement("array", new XElement("integer", 1), new XElement("integer", 2)));
+            if (profile.System == TargetSystem.IOS) Set("LSRequiresIPhoneOS", new XElement("true"));
+            else values.Remove("LSRequiresIPhoneOS");
+            string[] allowed = profile.System switch
+            {
+                TargetSystem.IOS => ["1", "2"], TargetSystem.MacCatalyst => ["2", "6"],
+                TargetSystem.TvOS => ["3"], TargetSystem.WatchOS => ["4"], TargetSystem.VisionOS => ["7"],
+                _ => throw new InvalidOperationException()
+            };
+            var defaults = profile.System == TargetSystem.MacCatalyst ? allowed.Take(1) : allowed;
+            values.TryAdd("UIDeviceFamily", new XElement("array", defaults.Select(id => new XElement("integer", id))));
             var families = values["UIDeviceFamily"].Elements().ToArray();
             if (values["UIDeviceFamily"].Name != "array" || families.Length == 0 ||
-                families.Any(e => e.Name != "integer" || e.Value is not ("1" or "2")) ||
+                families.Any(e => e.Name != "integer" || !allowed.Contains(e.Value)) ||
                 families.Select(e => e.Value).Distinct().Count() != families.Length)
-                throw new InvalidDataException("UIDeviceFamily must contain iPhone (1), iPad (2) or both.");
+                throw new InvalidDataException($"Invalid UIDeviceFamily for {profile.Platform}. Expected {string.Join(" or ", allowed)}.");
             DeviceFamily = string.Join(",", families.Select(e => e.Value));
             // Xcode owns this key through TARGETED_DEVICE_FAMILY. Other
             // generators apply the same selection to the built bundle.
             values.Remove("UIDeviceFamily");
             int? sdkMajor = profile.Apple!.SdkVersion is { } sdk ? AppleTarget.VersionNumber(sdk, "--apple-sdk").Major : null;
-            if (sdkMajor is not < 14 && !values.ContainsKey("UILaunchStoryboardName"))
+            if (profile.System == TargetSystem.WatchOS)
+                ConfigureWatchIdentity(values, Identifier, profile.MinOS!);
+            if (WatchKit)
+            {
+                var extension = new Dictionary<string, XElement>(values, StringComparer.Ordinal);
+                foreach (string key in values.Keys.Where(k => k.StartsWith("WK", StringComparison.Ordinal)))
+                    extension.Remove(key);
+                // The two-target model puts the companion ID in the shell
+                // and the independent execution settings in the extension.
+                foreach (string key in new[] { "WKWatchOnly", "WKRunsIndependentlyOfCompanionApp" })
+                    if (values.Remove(key, out var setting)) extension[key] = setting;
+                extension["CFBundlePackageType"] = Text("XPC!");
+                string extensionId = Identifier + ".watchkitextension";
+                ValidateIdentifier(extensionId);
+                extension["CFBundleIdentifier"] = Text(extensionId);
+                var point = Dict("NSExtensionPointIdentifier", Text("com.apple.watchkit"));
+                point.Add(new XElement("key", "NSExtensionAttributes"), Dict("WKAppBundleIdentifier", Text(Identifier)));
+                extension["NSExtension"] = point;
+                Save(Path.Combine(Path.GetDirectoryName(output)!, "Extension.plist"), extension, false);
+
+                values.Remove("WKApplication");
+                Set("WKWatchKitApp", new XElement("true"));
+                Set("UIDeviceFamily", new XElement("array", new XElement("integer", 4)));
+            }
+            else if (profile.System == TargetSystem.WatchOS)
+            {
+                values.Remove("WKWatchKitApp");
+                Set("WKApplication", new XElement("true"));
+            }
+            if (profile.System == TargetSystem.IOS && sdkMajor is not < 14 && !values.ContainsKey("UILaunchStoryboardName"))
                 values.TryAdd("UILaunchScreen", new XElement("dict"));
-            if (Entry == "console")
+            if (Entry == "console" && Model.ConsoleHost?.Source == "UIKitConsole.m")
             {
                 // The console host is built without scene APIs on pre-13 SDKs.
                 values.Remove("UIApplicationSceneManifest");
-                if (sdkMajor is not < 13)
+                if (sdkMajor is not < 13 || profile.System is TargetSystem.VisionOS or TargetSystem.MacCatalyst)
                 {
                     var scene = Dict("UISceneDelegateClassName", Text("WindConsoleScene"));
                     scene.Add(new XElement("key", "UISceneConfigurationName"), Text("Console"));
@@ -164,6 +223,38 @@ internal sealed partial class AppleExport
                 values.Remove("NSMainNibFile");
             }
         }
+        Save(output, values, profile.System == TargetSystem.MacCatalyst);
+    }
+
+    private static void ConfigureWatchIdentity(Dictionary<string, XElement> values, string identifier, string minimum)
+    {
+        bool? watchOnly = values.GetValueOrDefault("WKWatchOnly")?.Name.LocalName switch
+        {
+            "true" => true, "false" => false, null => null,
+            _ => throw new InvalidDataException("WKWatchOnly must be a boolean.")
+        };
+        if (!values.TryGetValue("WKCompanionAppBundleIdentifier", out var companion))
+        {
+            if (AppleTarget.VersionNumber(minimum, "--min-os").Major >= 6 && watchOnly != false)
+            {
+                values["WKWatchOnly"] = new XElement("true");
+                return;
+            }
+            int split = identifier.LastIndexOf('.');
+            if (split <= 0)
+                throw new InvalidDataException("The watch app needs a bundle identifier prefixed by its companion app ID.");
+            companion = new XElement("string", identifier[..split]);
+            values.Add("WKCompanionAppBundleIdentifier", companion);
+        }
+        if (watchOnly == true)
+            throw new InvalidDataException("WKWatchOnly requires watchOS 6 or later and no companion iOS application.");
+        if (!identifier.StartsWith(companion.Value + ".", StringComparison.Ordinal))
+            throw new InvalidDataException("The watch app ID must start with WKCompanionAppBundleIdentifier followed by a dot.");
+        values.Remove("WKWatchOnly");
+    }
+
+    private static void Save(string output, Dictionary<string, XElement> values, bool catalyst)
+    {
         var data = new XElement("dict");
         foreach (var (key, value) in values)
             data.Add(new XElement("key", key), value);
@@ -176,6 +267,10 @@ internal sealed partial class AppleExport
         using (var writer = XmlWriter.Create(bytes, new XmlWriterSettings { Indent = true, Encoding = new System.Text.UTF8Encoding(false) }))
             result.Save(writer);
         string xml = System.Text.Encoding.UTF8.GetString(bytes.ToArray());
-        File.WriteAllText(output, xml.Replace("$", "&#36;").Replace("@", "&#64;"));
+        string template = xml.Replace("$", "&#36;").Replace("@", "&#64;");
+        if (catalyst)
+            template = System.Text.RegularExpressions.Regex.Replace(template,
+                @"<string>\s*<!--WIND_MAC_MINIMUM-->\s*</string>", "<string>@WIND_MAC_MINIMUM@</string>");
+        File.WriteAllText(output, template);
     }
 }

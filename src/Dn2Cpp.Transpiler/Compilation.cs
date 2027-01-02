@@ -7573,7 +7573,7 @@ internal sealed partial class Compilation
         // Platform-specific declarations can remain reachable in portable
         // assemblies. An implicit Windows import library cannot be a required
         // Unix link input. Keep the ordinary resolver and its call-time errors.
-        if (_targetOS is "linux" or "android" or "osx" or "ios" or "freebsd"
+        if ((UsesUnixPal || _targetOS == "freebsd")
             && pinv.ModuleName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             return false;
         // CoreCLR's one-shot CNG path probes Windows 10 before calling

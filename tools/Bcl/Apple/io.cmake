@@ -6,7 +6,9 @@ if(NOT APPLE OR NOT CMAKE_OSX_DEPLOYMENT_TARGET)
 endif()
 set(CLR_CMAKE_TARGET_APPLE ON)
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Werror=unguarded-availability")
-if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR CMAKE_SYSTEM_VARIANT STREQUAL "maccatalyst")
+    # Use the upstream Apple-mobile feature set (no fork or sendfile).
+    # CMake still targets the selected SDK, architecture and system.
     set(CLR_CMAKE_TARGET_IOS ON)
     set(CLR_CMAKE_TARGET_APPLE_MOBILE ON)
     # The SDK can declare fork even though the iOS kernel disallows it.

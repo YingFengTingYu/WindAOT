@@ -132,7 +132,9 @@ STATIC volatile AO_t GC_world_is_stopped = FALSE;
   STATIC GC_bool GC_retry_signals = TRUE;
 #endif
 
-#define UNITY_RETRY_SIGNALS
+#ifndef GC_WIND_WATCHOS
+# define UNITY_RETRY_SIGNALS
+#endif
 
 /*
  * We use signals to stop threads during GC.
@@ -208,7 +210,28 @@ GC_API int GC_CALL GC_get_thr_restart_signal(void)
   }
 #endif /* GC_EXPLICIT_SIGNALS_UNBLOCK */
 
-STATIC sem_t GC_suspend_ack_sem; /* also used to acknowledge restart */
+#ifdef GC_WIND_WATCHOS
+  /* Darwin has no usable unnamed POSIX semaphore. There is just one
+     consumer, the collector holding the allocation lock. Signal handlers
+     publish saved registers and stack pointer before acknowledging. */
+  static unsigned GC_stop_acks;
+  _Static_assert(__atomic_always_lock_free(sizeof(unsigned), 0),
+                 "watchOS requires signal-safe atomic acknowledgements");
+# define GC_post_ack() ((void)__atomic_fetch_add(&GC_stop_acks, 1, __ATOMIC_RELEASE))
+# define GC_read_acks(p) (*(p) = (int)__atomic_load_n(&GC_stop_acks, __ATOMIC_ACQUIRE))
+  static int GC_wait_ack(void)
+  {
+    while (!__atomic_load_n(&GC_stop_acks, __ATOMIC_ACQUIRE))
+      usleep(50);
+    (void)__atomic_fetch_sub(&GC_stop_acks, 1, __ATOMIC_ACQUIRE);
+    return 0;
+  }
+#else
+  STATIC sem_t GC_suspend_ack_sem; /* also used to acknowledge restart */
+# define GC_post_ack() sem_post(&GC_suspend_ack_sem)
+# define GC_read_acks(p) sem_getvalue(&GC_suspend_ack_sem, p)
+# define GC_wait_ack() sem_wait(&GC_suspend_ack_sem)
+#endif
 
 STATIC void GC_suspend_handler_inner(ptr_t dummy, void *context);
 
@@ -314,7 +337,7 @@ STATIC void GC_suspend_handler_inner(ptr_t dummy GC_ATTR_UNUSED,
 # ifdef GC_ENABLE_SUSPEND_THREAD
     if (AO_load(&me->suspended_ext)) {
       GC_store_stack_ptr(me);
-      sem_post(&GC_suspend_ack_sem);
+      GC_post_ack();
       suspend_self_inner(me);
 #     ifdef DEBUG_THREADS
         GC_log_printf("Continuing %p on GC_resume_thread\n", (void *)self);
@@ -352,7 +375,7 @@ STATIC void GC_suspend_handler_inner(ptr_t dummy GC_ATTR_UNUSED,
   /* Tell the thread that wants to stop the world that this     */
   /* thread has been stopped.  Note that sem_post() is          */
   /* the only async-signal-safe primitive in LinuxThreads.      */
-  sem_post(&GC_suspend_ack_sem);
+  GC_post_ack();
   AO_store_release(&me->stop_info.last_stop_count, my_stop_count);
 
   /* Wait until that thread tells us to restart by sending      */
@@ -381,7 +404,7 @@ STATIC void GC_suspend_handler_inner(ptr_t dummy GC_ATTR_UNUSED,
     /* less likely than losing the SUSPEND signal as we do not do       */
     /* much between the first sem_post and sigsuspend calls), more      */
     /* handshaking is provided to work around it.                       */
-    sem_post(&GC_suspend_ack_sem);
+    GC_post_ack();
 #   ifdef GC_NETBSD_THREADS_WORKAROUND
       if (GC_retry_signals)
 #   endif
@@ -400,7 +423,7 @@ static void suspend_restart_barrier(int n_live_threads)
     int i;
 
     for (i = 0; i < n_live_threads; i++) {
-      while (0 != sem_wait(&GC_suspend_ack_sem)) {
+      while (0 != GC_wait_ack()) {
         /* On Linux, sem_wait is documented to always return zero.      */
         /* But the documentation appears to be incorrect.               */
         /* EINTR seems to happen with some versions of gdb.             */
@@ -409,7 +432,7 @@ static void suspend_restart_barrier(int n_live_threads)
       }
     }
 #   ifdef GC_ASSERTIONS
-      sem_getvalue(&GC_suspend_ack_sem, &i);
+      GC_read_acks(&i);
       GC_ASSERT(0 == i);
 #   endif
 }
@@ -417,7 +440,11 @@ static void suspend_restart_barrier(int n_live_threads)
 static int resend_lost_signals(int n_live_threads,
                                int (*suspend_restart_all)(void))
 {
-#   define WAIT_UNIT 3000
+#   ifdef GC_WIND_WATCHOS
+#     define WAIT_UNIT 50
+#   else
+#     define WAIT_UNIT 3000
+#   endif
 #   define RETRY_INTERVAL 100000
 
     if (n_live_threads > 0) {
@@ -425,14 +452,14 @@ static int resend_lost_signals(int n_live_threads,
       for (;;) {
         int ack_count;
 
-        sem_getvalue(&GC_suspend_ack_sem, &ack_count);
+        GC_read_acks(&ack_count);
         if (ack_count == n_live_threads)
           break;
         if (wait_usecs > RETRY_INTERVAL) {
           int newly_sent = suspend_restart_all();
 
           GC_COND_LOG_PRINTF("Resent %d signals after timeout\n", newly_sent);
-          sem_getvalue(&GC_suspend_ack_sem, &ack_count);
+          GC_read_acks(&ack_count);
           if (newly_sent < n_live_threads - ack_count) {
             WARN("Lost some threads while stopping or starting world?!\n", 0);
             n_live_threads = ack_count + newly_sent;
@@ -499,7 +526,7 @@ static void suspend_restart_barrier_retry(int n_live_threads,
       acked_threads++;
     }
 #   ifdef GC_ASSERTIONS
-      sem_getvalue(&GC_suspend_ack_sem, &i);
+      GC_read_acks(&i);
       GC_ASSERT(0 == i);
 #   endif
 }
@@ -636,7 +663,7 @@ STATIC void GC_restart_handler(int sig)
       /* Wait for the thread to complete threads table lookup and   */
       /* stack_ptr assignment.                                      */
       GC_ASSERT(GC_thr_initialized);
-      while (sem_wait(&GC_suspend_ack_sem) != 0) {
+      while (GC_wait_ack() != 0) {
         if (errno != EINTR)
           ABORT("sem_wait for handler failed (suspend_self)");
       }
@@ -1245,8 +1272,10 @@ GC_INNER void GC_stop_init(void)
     if (GC_sig_suspend == GC_sig_thr_restart)
         ABORT("Cannot use same signal for thread suspend and resume");
 
+#   ifndef GC_WIND_WATCHOS
     if (sem_init(&GC_suspend_ack_sem, GC_SEM_INIT_PSHARED, 0) != 0)
         ABORT("sem_init failed");
+#   endif
 
 #   ifdef SA_RESTART
       act.sa_flags = SA_RESTART

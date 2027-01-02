@@ -841,7 +841,7 @@ internal sealed partial class Compilation
             if (cpu != TargetCpu.Auto && family.Arch switch
                 {
                     IsaArch.X86 => cpu is not (TargetCpu.X86 or TargetCpu.X64),
-                    IsaArch.Arm => cpu is not (TargetCpu.Arm32 or TargetCpu.Arm64 or TargetCpu.Armv5 or TargetCpu.Armv6),
+                    IsaArch.Arm => cpu is not (TargetCpu.Arm32 or TargetCpu.Arm64 or TargetCpu.Armv7k or TargetCpu.Arm64_32 or TargetCpu.Armv5 or TargetCpu.Armv6),
                     _ => false,
                 })
             {

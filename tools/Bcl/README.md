@@ -1,6 +1,6 @@
 # WindAOT 的目标 BCL
 
-给 Windows、Linux、Android、macOS 和 iOS 转换同一份应用 DLL 时，每次先选定一个目标，再做裁剪和代码生成。默认基线为 `net11.0`、`11.0.1`、`windaot-v1`。同一份应用 IL 可以复用。目标 CoreLib、裁剪结果、C++ 工程和原生输出都按目标区分。机器上运行编译器的 SDK 不参与 BCL 版本选择。
+给 Windows、Linux、Android 和各 Apple 平台 转换同一份应用 DLL 时，每次先选定一个目标，再做裁剪和代码生成。默认基线为 `net11.0`、`11.0.1`、`windaot-v1`。同一份应用 IL 可以复用。目标 CoreLib、裁剪结果、C++ 工程和原生输出都按目标区分。机器上运行编译器的 SDK 不参与 BCL 版本选择。
 
 ## 两种使用方式
 
@@ -11,9 +11,9 @@
 
 两种参数互斥。默认优先选择随工具安装的整套目录。若 `packs` 被文件占用、无法访问、缺清单、缺 RID、缺文件或摘要不符，转换就停止。显式目录也遵守同样规则。移动工具和包时保留内部目录结构。`-r` 只补充应用依赖，不能把程序旁的 BCL 或另一个 CoreLib 拼到选中集合里。
 
-为了支持现有薄工具，未安装 `packs/` 且未传参数时，允许用标记了本 RID 的 `framework/`，或在 `NUGET_PACKAGES`、默认用户 NuGet 缓存里读取**同一锁的官方包**。路径和目录名不足以通过校验，实际实现程序集必须逐字节符合该 RID 的登记摘要。这个兼容入口仅覆盖 19 个官方 RID。macOS 的 NativeAOT 薄工具在 `framework/native/` 中携带目标 PAL。从 NuGet 读取时，Apple 目标需要同一缓存中同一 RID、同一版本的 CoreCLR 和 NativeAOT 两个包。Linux 的独立静态 PAL 还须通过 CMake 的版本、RID 和文件摘要校验。不会加载 `dotnet/shared` 中的宿主 CoreLib、遍历 SDK 找最新补丁、自动选 Mono、从别的 RID 取缺失文件或联网还原。多个平台共同交付时建议直接安装完整 `packs/`。
+为了支持现有薄工具，未安装 `packs/` 且未传参数时，允许用标记了本 RID 的 `framework/`，或在 `NUGET_PACKAGES`、默认用户 NuGet 缓存里读取**同一锁的官方包**。路径和目录名不足以通过校验，实际实现程序集必须逐字节符合该 RID 的登记摘要。这个兼容入口仅覆盖 24 个官方 RID。macOS 的 NativeAOT 薄工具在 `framework/native/` 中携带目标 PAL。从 NuGet 读取时，Apple 目标需要同一缓存中同一 RID、同一版本的 CoreCLR 和 NativeAOT 两个包。Linux 的独立静态 PAL 还须通过 CMake 的版本、RID 和文件摘要校验。不会加载 `dotnet/shared` 中的宿主 CoreLib、遍历 SDK 找最新补丁、自动选 Mono、从别的 RID 取缺失文件或联网还原。多个平台共同交付时建议直接安装完整 `packs/`。
 
-桌面默认 OS 为工具所运行的平台，省略 `--target` 或选择 `auto` 时，Windows 和 Linux 默认 x64，Apple 默认 arm64，Intel Mac 上的 macOS 和模拟器默认 x64。跨平台任务请显式指定 OS 和 CPU。Android 使用 `--abi`。`runtimeconfig.json` 中的框架依赖视作最低版本，精确请求、禁用补丁升级和自包含应用要求精确匹配。较早版本应用如被重新定向会显示请求值和选择值。高于基线或不满足精确条件的请求会失败。即使只有 DLL，也会检查应用及本地依赖对框架的程序集引用，拒绝过高的程序集版本、不匹配的公钥标记或非中性区域性。
+桌面默认 OS 为工具所运行的平台，省略 `--target` 或选择 `auto` 时，Windows 和 Linux 默认 x64，Apple 默认 arm64，Intel Mac 上的 macOS、Mac Catalyst 和支持 x64 的模拟器默认 x64。跨平台任务请显式指定 OS 和 CPU。Android 使用 `--abi`。`runtimeconfig.json` 中的框架依赖视作最低版本，精确请求、禁用补丁升级和自包含应用要求精确匹配。较早版本应用如被重新定向会显示请求值和选择值。高于基线或不满足精确条件的请求会失败。即使只有 DLL，也会检查应用及本地依赖对框架的程序集引用，拒绝过高的程序集版本、不匹配的公钥标记或非中性区域性。
 
 ```powershell
 $tool = "artifacts/tool/windaot.dll"
@@ -40,19 +40,19 @@ dotnet $tool $app --platform linux --target x64 --external-runtime-pack D:/my-pa
 
 ## 包结构和复现
 
-[审计器](Audit/Program.cs) 检查同一产品提交的 19 对微软 CoreCLR 和 NativeAOT 包，分别覆盖 Windows x86、x64、arm64，Linux glibc 和 musl 的 arm、arm64、x64，Linux Bionic 的 arm64、x64，Android arm、arm64、x64，macOS x64、arm64，iOS 真机 arm64 和 iOS 模拟器 x64、arm64。对后者的 180 个实现程序集，19 份构建中没有一个 DLL 在所有 RID 上逐字节相同。只清零模块 MVID 并比对其余元数据、方法头与 IL、异常处理表、局部变量签名、资源和 FieldRVA 数据后，84 个候选在 19 组上通过，另 96 个名字按 OS 保留。这个检查是保守的文件选择依据，不能证明所有硬件路径语义等价。
+[审计器](Audit/Program.cs) 检查同一产品提交的 24 对微软 CoreCLR 和 NativeAOT 包，分别覆盖 Windows x86、x64、arm64，Linux glibc 和 musl 的 arm、arm64、x64，Linux Bionic 的 arm64、x64，Android arm、arm64、x64，macOS x64、arm64，iOS 与 tvOS 的设备 arm64、模拟器 x64 和 arm64，以及 Mac Catalyst x64、arm64。对 NativeAOT的 180 个实现程序集，24 份构建中没有一个 DLL 在所有 RID 上逐字节相同。只清零模块 MVID 并比对其余元数据、方法头与 IL、异常处理表、局部变量签名、资源和 FieldRVA 数据后，84 个候选在 24 组上通过，另 96 个名字按 OS 保留。这个检查是保守的文件选择依据，不能证明所有硬件路径语义等价。
 
 | 层 | 11.0.1 产物 | 可共享范围 |
 | --- | --- | --- |
-| 版本 | TFM、产品提交、契约、38 个 nupkg 的 SHA-512、程序集集合和原生文件 SHA-256 | 仅限该基线 |
+| 版本 | TFM、产品提交、契约、48 个 nupkg 的 SHA-512、程序集集合和原生文件 SHA-256 | 仅限该基线 |
 | 公共 IL | 84 个未经改写的 DLL，取自 NativeAOT linux-x64 的 managed 目录 | 经过审计的 OS 和 CPU 组合 |
-| OS IL | 每个平台 96 个未经改写的 DLL，分别取自 win-x64、linux-x64、android-arm64、osx-arm64、ios-arm64、iossimulator-arm64 | 同一平台，需通过目标 ABI 门槛 |
+| OS IL | 每个平台 96 个未经改写的 DLL，分别取自 win-x64、linux-x64、android-arm64、osx-arm64、ios-arm64、iossimulator-arm64、maccatalyst-arm64、tvos-arm64、tvossimulator-arm64 | 同一平台，需通过目标 ABI 门槛 |
 | CPU / ABI | 每个目标独立编译的 CoreCLR `System.Private.CoreLib.dll` | 不跨目标复用。每个目标总计 181 个实现程序集 |
 | 原生 PAL | 按需加入经过校验的目标静态库、Android 原生库或 WindAOT 自带的系统适配 | 按 OS、CPU、浮点调用约定、libc 和最低系统版本区分 |
 
-官方对照包保留每个 RID 的完整 181 个原文件，独立于上述七个共享目录。两套都使用 `windaot-runtime.json`。每层在 `layers/<sha256>/` 存一次，目标自有文件在 `targets/<rid>/`。集合摘要按文件名序数排序，依次输入 UTF-8 文件名、单个 NUL 和文件的 32 字节 SHA-256，再取 SHA-256。清单没有本机绝对路径。整包验证拒绝重复 JSON 属性、未登记文件、链接和额外目录。
+官方对照包保留每个 RID 的完整 181 个原文件，独立于上述十个共享目录。两套都使用 `windaot-runtime.json`。每层在 `layers/<sha256>/` 存一次，目标自有文件在 `targets/<rid>/`。集合摘要按文件名序数排序，依次输入 UTF-8 文件名、单个 NUL 和文件的 32 字节 SHA-256，再取 SHA-256。清单没有本机绝对路径。整包验证拒绝重复 JSON 属性、未登记文件、链接和额外目录。
 
-按这份锁生成的 62 目标源码包，逐目标平铺托管文件需 1,581,552,032 字节，共享后为 476,255,488 字节，减少 69.89%。加上 PAL、清单和许可证共 908 个文件、512,265,195 字节。这里计算文件内容的未压缩长度。
+按这份锁生成的 75 目标源码包，逐目标平铺托管文件需 1,914,863,664 字节，共享后为 607,856,608 字节，减少 68.26%。加上 PAL、清单和许可证共 1,257 个文件、653,053,732 字节。这里计算文件内容的未压缩长度。
 
 从仓库根目录使用 Python 3.9+。先按 [CoreLib 构建说明](CoreLib/README.md) 准备固定的源码、SDK、ILLink、生成器和平台工具链。输出只能作为 WindAOT 的输入。目标 CoreLib 使用上游公钥身份和延迟签名，不具有微软发布签名。已有完整内置包的使用者可以直接跳过生产步骤。
 
@@ -80,13 +80,24 @@ WindAOT 的统一源码包由 `pack.py create --cores` 生成，清单记录 `or
 | `ios-arm64` | `--platform ios --abi device --target arm64` | iOS 13.0 | 15.0 |
 | `iossimulator-arm64` | `--platform ios --abi simulator --target arm64` | iOS 14.0 | 15.0 |
 | `iossimulator-x64` | `--platform ios --abi simulator --target x64` | iOS 13.0 | 15.0 |
+| `maccatalyst-arm64`、`maccatalyst-x64` | `--platform maccatalyst --target arm64` 或 `x64` | Catalyst 17.0 | 17.0 |
+| `tvos-arm64` | `--platform tvos --abi device --target arm64` | tvOS 13.0 | 15.0 |
+| `tvossimulator-arm64`、`tvossimulator-x64` | `--platform tvos --abi simulator --target arm64` 或 `x64` | tvOS 14.0 / 13.0 | 15.0 |
+| `visionos-arm64`、`visionossimulator-arm64` | `--platform visionos --abi device` 或 `simulator` | 自建 PAL | 1.0 |
+| `watchos-armv7k`、`watchos-arm64_32`、`watchos-arm64` | `--platform watchos --abi device --target <CPU>` | 自建 PAL | 8.0 / 9.0 / 26.0 |
+| `watchossimulator-x86`、`watchossimulator-x64`、`watchossimulator-arm64` | `--platform watchos --abi simulator --target <CPU>` | 自建 PAL | 2.0 / 9.0 / 9.0 |
 
 `--apple-sdk` 选择 SDK 版本，`--min-os` 设置部署目标。平台绑定、SDK 和应用使用的 API 还可能要求更高版本。普通 `net11.0` IL 和平台 TFM 的应用均按目标 ABI 选包。真机和模拟器的 arm64 使用独立的 CoreLib、平台层及原生库。
 
-以下示例从 [CoreLib 构建说明](CoreLib/README.md) 的 `artifacts/apple-a` 生成五个目标的 portable BCL。可用 Bash 或 zsh，输出目录须不存在。
+visionOS 和 watchOS 均使用普通 `net11.0` 和原生宿主。它们仅复用已审计的纯 IL 层。visionOS 选用 iOS 的设备或模拟器层，watchOS 选用 tvOS 对应层，后者的 `System.Net.Security` 无需不可用的 GSS.framework。每个 RID 单独编译目标 CoreLib，并按 Mach-O 平台和 CPU 构建原生归档。`watchos-arm64_32` 的进程架构是 ARM64，`IntPtr`、`nint`、`CLong` 和 `NFloat` 都是 32 位。
+
+以下示例从 [CoreLib 构建说明](CoreLib/README.md) 的 `artifacts/apple-a` 生成包含四个扩展平台的 portable BCL。可用 Bash 或 zsh，输出目录须不存在。
 
 ```sh
-rids=(osx-arm64 osx-x64 ios-arm64 iossimulator-arm64 iossimulator-x64)
+rids=(osx-arm64 osx-x64 ios-arm64 iossimulator-arm64 iossimulator-x64
+      maccatalyst-arm64 maccatalyst-x64 tvos-arm64 tvossimulator-arm64 tvossimulator-x64
+      visionos-arm64 visionossimulator-arm64 watchos-armv7k watchos-arm64_32 watchos-arm64
+      watchossimulator-x86 watchossimulator-arm64 watchossimulator-x64)
 targets=()
 for rid in "${rids[@]}"; do targets+=(--target "$rid"); done
 bundle=artifacts/apple-source-bcl
@@ -98,7 +109,9 @@ dotnet artifacts/tool/windaot.dll artifacts/input/BclAbi.dll --runtime-pack "$bu
   --platform ios --abi simulator --target arm64 --min-os 15.0 --check
 ```
 
-五个目标按各自 RID 提取 NativeAOT 的 `libSystem.Native.a`、`libaotminipal.a`、`libSystem.Globalization.Native.a`、`libSystem.Net.Security.Native.a` 和 `libSystem.Security.Cryptography.Native.Apple.a`。外部包可在 `targets/<rid>/native/` 中提供所需子集。`libSystem.Native.a` 始终需要，必须导出安全随机数及自动释放池入口。若引用 `minipal_*`，则所链接的档案必须提供实现，可放在 `libaotminipal.a` 或同一静态库。其余能力按 `generated/apple-pal-imports.txt` 的实际导入检查。缺少全球化实现时可显式选择 `--invariant-globalization true`。每个存档须为单架构 BSD ar，逐个检查 Mach-O 对象的 CPU、子型、平台及最低版本，并核对已定义的外部符号。切换到更早部署目标时需提供相应的外部 PAL，不能只修改部署标记。
+visionOS 与 watchOS 的源码包仅含托管实现和许可证。使用前按[Apple PAL 配方](Apple/README.md)构建相应切片，使用 `--external-runtime-pack` 指向配套的完整外部包。只选纯 IL 包时，导出会明确报告缺少的 PAL。
+
+其余十个目标按各自 RID 提取 NativeAOT 的 `libSystem.Native.a`、`libaotminipal.a`、`libSystem.Globalization.Native.a`、`libSystem.Net.Security.Native.a` 和 `libSystem.Security.Cryptography.Native.Apple.a`。其中 tvOS 不提供 `libSystem.Net.Security.Native.a`，如应用需要其中的 GSS 接口，导出会报告具体导入。外部包可在 `targets/<rid>/native/` 中提供所需子集。`libSystem.Native.a` 始终需要，必须导出安全随机数及自动释放池入口。若引用 `minipal_*`，则所链接的档案必须提供实现，可放在 `libaotminipal.a` 或同一静态库。其余能力按 `generated/apple-pal-imports.txt` 的实际导入检查。缺少全球化实现时可显式选择 `--invariant-globalization true`。每个存档须为单架构 BSD ar，逐个检查 Mach-O 对象的 CPU、子型、平台及最低版本，并核对已定义的外部符号。切换到更早部署目标时需提供相应的外部 PAL，不能只修改部署标记。
 
 需要部署到 macOS 12 等早于官方 PAL 下限的系统时，可用[Apple PAL 重建脚本](Apple/README.md)从同一份固定的 .NET 源码生成五个静态库，搭配 portable BCL 封装成外部包。部署版本须在所选 SDK 支持范围内。脚本也可独立重建 iOS 真机或模拟器的五个静态库。
 
@@ -141,8 +154,8 @@ Linux 导入还会检查文件头中与调用约定冲突的标志。ARM 动态�
 
 | 目标 | `sizeof(void*)` | `sizeof(CLong/CULong)` | `sizeof(NFloat)` | 模型 |
 | --- | ---: | ---: | ---: | --- |
-| 32 位 Windows、Linux、Android、macOS、iOS | 4 | 4 | 4，float | ILP32 |
-| 64 位 Linux、Android、macOS、iOS | 8 | 8 | 8，double | LP64 |
+| 32 位 Windows、Linux、Android、macOS、iOS、watchOS（含 arm64_32） | 4 | 4 | 4，float | ILP32 |
+| 64 位 Linux、Android 和 Apple 平台 | 8 | 8 | 8，double | LP64 |
 | 64 位 Windows | 8 | 4 | 8，double | LLP64 |
 
 * 大端目标为 Linux s390x、ppc64、ppc32、mips32、mips64 和 sparc64。除整数读写之外，需核对非对齐访问、Decimal、Int128/UInt128 字段顺序、RVA 初始化和 SIMD 元素编号。仅改 `IsLittleEndian` 或转换 `sizeof` 无法修复错误的字段类型。

@@ -35,6 +35,8 @@ def verify(root, rid):
     require(record["rawSha256"] == sha(work / DLL), f"{rid}: raw IL")
     patch = sha(work / "architecture.patch") if needs_overlay(cpu) else None
     require(record["patchSha256"] == patch, f"{rid}: architecture overlay")
+    if rid.startswith(("watchos", "visionos")):
+        require(record["applePatchSha256"] == sha(work / "apple.patch"), f"{rid}: Apple OS overlay")
     for file, key in [("signatures", "signatures"), ("imports", "imports"), ("icalls", "internalCalls")]:
         require(audit[key + "Sha256"] == sha(folder / (file + ".txt")), f"{rid}: {file}")
     return record

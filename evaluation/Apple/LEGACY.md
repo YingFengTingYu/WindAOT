@@ -186,3 +186,32 @@ x64 对照使用上表的前五个程序，原生宿主也使用 `--minimal --wi
 | ARMv7 | 9.0 | 通过 | 原生线程存储、IPA 完整性通过 | 未运行 |
 
 另在 macOS ARM64 上选择 pthread 存储执行仓库的 [SharedThreadStatics](../SharedThreadStatics/Program.cs)，两种 GC 模式均通过。此项检查了泛型共享、静态初始化、线程本地标量、托管引用和 GC 后的值。它不能代替在旧版 iOS 上运行。
+
+## tvOS 9 和 watchOS 2
+
+准备 Xcode 7.3.1 的四个独立 SDK，保留其目录结构和符号链接。用[历史 PAL 配方](../../tools/Bcl/Apple/README.md#watchos-2-设备与历史模拟器)分别生成四个外部包。以下示例使用新版 Clang、Apple Command Line Tools 10.13 的 libc++ 头文件和老 SDK 的系统库。令 `legacy` 指向四个 SDK 的父目录，`tc` 指向上述 Command Line Tools 根目录，`tool` 指向构建好的 WindAOT。
+
+```sh
+(
+  export CXXFLAGS="-nostdinc++ -isystem \"$tc/usr/include/c++/v1\""
+  export CMAKE_BUILD_PARALLEL_LEVEL=1
+  probe() {
+    python3 -B evaluation/Apple/check_probe.py --tool "$tool" --rid "$1" \
+      --sysroot "$legacy/$2.sdk" --sdk "$3" --min-os "$4" --invariant \
+      --external "$PWD/artifacts/pal-$5"
+  }
+  probe tvos-arm64 AppleTVOS9.2 9.2 9.0 tv-arm64
+  probe tvossimulator-x64 AppleTVSimulator9.2 9.2 9.0 tv-x64
+  export LDFLAGS="-fuse-ld=\"$tc/usr/bin/ld\" -mlinker-version=305"
+  probe watchos-armv7k WatchOS2.2 2.2 2.0 watch-armv7k
+  for file in kernel pthread platform; do
+    stub="$tc/SDKs/MacOSX10.13.sdk/usr/lib/system/libsystem_$file.tbd"
+    export LDFLAGS="$LDFLAGS -Wl,-dylib_file,/usr/lib/system/libsystem_$file.dylib:\"$stub\""
+  done
+  probe watchossimulator-x86 WatchSimulator2.2 2.2 2.0 watch-i386
+)
+```
+
+tvOS 使用当前链接器。只有 `SDKSettings.plist` 的老 SDK 可能导致新 Clang 把部署目标当作链接 SDK 版本。导出工程探测链接器是否支持 `-platform_version`，从所选 SDK 的元数据传入实际版本，再检查最终镜像。armv7k 和 i386 需要仍支持该 CPU 的链接器。i386 命令中 macOS 的三个桩仅满足 Apple 模拟器库对宿主符号的间接引用。
+
+watchOS 2 的启动壳来自对应 SDK 的 WatchKit stub，托管入口、运行时、PAL 及资源在 `PlugIns/Probe.appex` 中。检查覆盖编译后的 storyboard、入口和扩展之间的标识符、各自的 CPU 与扩展的 Mach-O 最低版本、未配置签名身份的 IPA 内容。此处只检查编译与链接。实际部署早期 watchOS 还需配套 iOS 宿主、对应的描述文件和签名。

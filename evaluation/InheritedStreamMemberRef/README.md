@@ -1,0 +1,3 @@
+Inherited instance MemberRef: Stream APM regression (Linux x64)
+
+The unchanged probe fails export on the previous main 7424067 because LengthCheckStream inherits MemoryStream, and the latter inherits rather than declares BeginWrite. The fix resolves the exact inherited instance signature, retaining the actual Stream method and dispatch semantics. The same managed input exports, configures, links, and runs after the fix; native output matches the CoreCLR reference byte-for-byte, including callback invocation and AsyncState plus read/write behavior. This is a focused regression for the official System.IO.Pipelines obstacle, not a claim that its complete project has passed.

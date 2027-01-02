@@ -5,19 +5,21 @@ import hashlib
 import os
 from pathlib import Path
 import plistlib
+import re
 import subprocess
 import tempfile
 import zipfile
 
-from check import JOBS, ROOT, call, require_booted
-from check_references import SLICES
+from check import JOBS, ROOT, call
+from check_references import SLICES, app_info, check_destination, check_result, variants
 
 IDENTIFIER = "org.windaot.bindings.embedded"
 
 
 def frameworks(root, target):
-    sdk, triple, number = SLICES[target]
-    versioned = target == "macos"
+    selected = SLICES[target]
+    sdk, triple, number = selected.sdk, selected.triple, selected.result
+    versioned = selected.mac
     folder = root / target
     names = ["Origin", "Relay"]
     sources = [f"int origin(void) {{ return {number}; }}\n", """#import <Foundation/Foundation.h>
@@ -46,15 +48,20 @@ int relay(void) { return origin() + 17; }
             (package / "Versions/Current").symlink_to("A")
             (package / name).symlink_to("Versions/Current/" + name)
             (package / "Resources").symlink_to("Versions/Current/Resources")
-        (resources / "Info.plist").write_bytes(plistlib.dumps({
+        info = {
             "CFBundleExecutable": name, "CFBundleName": name, "CFBundleIdentifier": IDENTIFIER + "." + name,
             "CFBundlePackageType": "FMWK", "CFBundleShortVersionString": "1.0", "CFBundleVersion": "1",
-            "DTPlatformName": sdk}))
+            "DTPlatformName": sdk}
+        if target == "maccatalyst":
+            # The framework's plist describes macOS, its LC_BUILD_VERSION
+            # and application's deployment target describe Mac Catalyst.
+            info["LSMinimumSystemVersion"] = "14.0"
+        (resources / "Info.plist").write_bytes(plistlib.dumps(info))
         (resources / "delta.txt").write_text("5")
         source = folder / (name + ".m")
         source.write_text(body)
         install_id = "/opt/vendor/Origin.framework/Origin" if name == "Origin" else "@rpath/Relay.framework/Relay"
-        arches = ["arm64"] if target == "device" else ["arm64", "x86_64"]
+        arches = ["arm64"] if selected.device else ["arm64", "x86_64"]
         slices = []
         for arch in arches:
             image = folder / (name + "." + arch)
@@ -72,17 +79,17 @@ int relay(void) { return origin() + 17; }
 
 
 def prepare(work, target):
-    # All three libraries include the same symbols on ARM64. Only the
+    # All variants include the same symbols on ARM64. Only the
     # selected ABI has the expected return value and Mach-O platform.
-    inputs = {key: frameworks(work, key) for key in SLICES}
+    inputs = {key: frameworks(work, key) for key in variants(target)}
     binding = work / "Binding"
     app = work / "App"
     binding.mkdir()
     app.mkdir()
     items = [item for _, relay in inputs.values() for item in ("-framework", relay)]
     call("xcodebuild", "-create-xcframework", *items, "-output", binding / "Relay.xcframework")
-    tfm = "net11.0-macos" if target == "macos" else "net11.0-ios"
-    minimum = "14.0" if target == "macos" else "15.0"
+    tfm = "net11.0-" + SLICES[target].platform
+    minimum = SLICES[target].minimum
     (binding / "Binding.csproj").write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>{tfm}</TargetFramework>
@@ -118,11 +125,7 @@ namespace Binding {
   </ItemGroup>
 </Project>
 """)
-    (app / "Info.plist").write_bytes(plistlib.dumps({
-        "CFBundleIdentifier": IDENTIFIER, "CFBundleVersion": "1", "CFBundleShortVersionString": "1.0",
-        "UIDeviceFamily": [1, 2], "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": False},
-        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft",
-                                             "UIInterfaceOrientationLandscapeRight"]}))
+    (app / "Info.plist").write_bytes(app_info(IDENTIFIER, target))
     (app / "Main.cs").write_text("""using System;
 using System.Runtime.InteropServices;
 static class Program
@@ -152,20 +155,21 @@ def negative_checks(command, inputs, target):
     origin = inputs[target][0]
     image = origin / "Origin"
     original = image.read_bytes()
-    wrong = "simulator" if target == "device" else "device"
+    wrong = {"device": "simulator", "tvos-simulator": "tvos-device",
+             "tvos-device": "tvos-simulator", "maccatalyst": "macos"}.get(target, "device")
     image.write_bytes((inputs[wrong][0] / "Origin").read_bytes())
     reject(command, "Expected an MH_DYLIB image")
     image.write_bytes(original)
-    resources = origin / "Resources" if target == "macos" else origin
+    resources = origin / "Resources" if SLICES[target].mac else origin
     link = resources / "outside.txt"
     link.symlink_to(origin.parent / "Origin.m")
     reject(command, "Unsupported nested code or link")
     link.unlink()
     info = resources / "Info.plist"
     manifest = plistlib.loads(info.read_bytes())
-    manifest["LSMinimumSystemVersion" if target == "macos" else "MinimumOSVersion"] = "99.0"
+    manifest["LSMinimumSystemVersion" if SLICES[target].mac else "MinimumOSVersion"] = "99.0"
     info.write_bytes(plistlib.dumps(manifest))
-    reject(command, "requires --min-os 99.0")
+    reject(command, "No Mac Catalyst target for macOS 99.0" if target == "maccatalyst" else "requires --min-os 99.0")
 
 
 def check_staging(project, mac):
@@ -210,16 +214,30 @@ def check_staging(project, mac):
             raise RuntimeError("Framework retained a signature after disabling signing in Xcode.")
 
 
+def check_catalyst_signing(build):
+    # Evaluate changes in the generated project without selecting a developer
+    # team or using a certificate. Only the local identity should be special.
+    for identity, expected in ((None, "NO"), ("Apple Development", "YES"), ("Apple Distribution", "YES")):
+        command = ["xcodebuild", "-project", build / "WindApplication.xcodeproj",
+                   "-target", "program", "-configuration", "Release", "-showBuildSettings"]
+        if identity:
+            command.append("CODE_SIGN_IDENTITY=" + identity)
+        settings = subprocess.check_output(command, text=True)
+        actual = re.findall(r"^\s*ENABLE_HARDENED_RUNTIME = (\w+)\s*$", settings, re.MULTILINE)
+        if actual != [expected]:
+            raise RuntimeError(f"Unexpected Catalyst signing settings for {identity or 'ad hoc'}: {actual}")
+        print(f"Verified Catalyst build setting for {identity or 'ad hoc'}: Hardened Runtime {expected}.", flush=True)
+
+
 def check(args, work):
-    if args.simulator:
-        require_booted(args.simulator)
     inputs = prepare(work, args.target)
     original = (inputs[args.target][0] / "Origin").read_bytes()
-    mac = args.target == "macos"
-    device = args.target == "device"
+    selected = SLICES[args.target]
+    mac = selected.mac
+    device = selected.device
     tool = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
     command = [*tool, "--apple-sdk-project", work / "App/Embedded.csproj", "--target", args.arch, "--jobs", JOBS]
-    command += ["--platform", "macos"] if mac else ["--platform", "ios", "--abi", args.target]
+    command += selected.options
     if args.pack:
         command += ["--runtime-pack", args.pack]
     project = work / "export"
@@ -229,6 +247,8 @@ def check(args, work):
     build = project / ("xcode" if args.xcode else "build")
     if not args.xcode:
         call("cmake", "-G", "Ninja", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release")
+    elif args.target == "maccatalyst":
+        check_catalyst_signing(build)
     rebuild = ["cmake", "--build", build, "--target", "ipa" if device else "app",
                "--config", "Release", "--parallel", JOBS]
     resource = Path("Resources/delta.txt" if mac else "delta.txt")
@@ -242,18 +262,16 @@ def check(args, work):
     if original != (inputs[args.target][0] / "Origin").read_bytes():
         raise RuntimeError("An input binary was modified.")
     if args.run or args.simulator:
-        run = [main] if mac else ["xcrun", "simctl", "spawn", args.simulator, main]
-        status = subprocess.run(run, timeout=30).returncode
-        if status != SLICES[args.target][2]:
-            raise RuntimeError(f"Unexpected framework result {status}.")
+        check_result(args, main)
     if args.negative:
         check_staging(project, mac)
         negative_checks(command, inputs, args.target)
 
 
 def verify_product(args, build, resource, removed):
-    mac = args.target == "macos"
-    device = args.target == "device"
+    selected = SLICES[args.target]
+    mac = selected.mac
+    device = selected.device
     bundle = build / "bin" / ("Release" if args.xcode else "") / "Embedded.app"
     contents = bundle / "Contents" if mac else bundle
     main = contents / ("MacOS/Embedded" if mac else "Embedded")
@@ -274,6 +292,9 @@ def verify_product(args, build, resource, removed):
         if architecture != ("arm64" if args.arch == "arm64" else "x86_64"):
             raise RuntimeError(f"Wrong architecture in {binary}: {architecture}.")
         commands = subprocess.check_output(["otool", "-l", binary], text=True)
+        platforms = re.findall(r"^\s*platform\s+(\d+)\s*$", commands, re.MULTILINE)
+        if platforms != [str(selected.mach)]:
+            raise RuntimeError(f"Wrong Mach-O platform in {binary}: {platforms}.")
         if "/opt/vendor" in commands or (device and "LC_CODE_SIGNATURE" in commands):
             raise RuntimeError(f"Unexpected install name, rpath or signature in {binary}.")
         if mac and binary != main:
@@ -311,13 +332,12 @@ if __name__ == "__main__":
     parser.add_argument("--pack", type=Path)
     parser.add_argument("--arch", choices=["arm64", "x64"], default="arm64")
     parser.add_argument("--xcode", action="store_true")
-    parser.add_argument("--run", action="store_true", help="Run the macOS binary.")
-    parser.add_argument("--simulator", metavar="UDID", help="Use simctl spawn on this already booted simulator.")
+    parser.add_argument("--run", action="store_true", help="Run the macOS or Mac Catalyst binary.")
+    parser.add_argument("--simulator", metavar="auto|UDID", help="Use a temporary simulator or the only booted one.")
     parser.add_argument("--negative", action="store_true", help="Reject the wrong ABI, a foreign symlink and a newer minimum OS.")
     opts = parser.parse_args()
-    if opts.arch == "x64" and (opts.target == "device" or opts.negative):
-        parser.error("The iOS device and same-CPU negative checks require arm64.")
-    if (opts.run and opts.target != "macos") or (opts.simulator and opts.target != "simulator"):
-        parser.error("Use --run for macos or --simulator UDID for simulator.")
+    if opts.arch == "x64" and (SLICES[opts.target].device or opts.negative):
+        parser.error("Devices and same-CPU negative checks require arm64.")
+    check_destination(parser, opts)
     with tempfile.TemporaryDirectory(prefix="WindAOT-Embedded-") as temp:
         check(opts, Path(temp).resolve())

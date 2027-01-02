@@ -24,9 +24,16 @@ LINUX = ("libSystem.Native.a", "libSystem.Globalization.Native.a",
          "libSystem.Security.Cryptography.Native.OpenSsl.a")
 APPLE = ("libaotminipal.a", "libSystem.Native.a", "libSystem.Globalization.Native.a",
          "libSystem.Security.Cryptography.Native.Apple.a", "libSystem.Net.Security.Native.a")
-APPLE_TARGETS = ("osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64", "iossimulator-x64")
+APPLE_TARGETS = ("osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64", "iossimulator-x64",
+                 "maccatalyst-arm64", "maccatalyst-x64", "tvos-arm64", "tvossimulator-arm64", "tvossimulator-x64")
 SOURCES = {"win": "win-x64", "linux": "linux-x64", "android": "android-arm64",
-           "osx": "osx-arm64", "ios": "ios-arm64", "iossimulator": "iossimulator-arm64"}
+           "osx": "osx-arm64", "ios": "ios-arm64", "iossimulator": "iossimulator-arm64",
+           "maccatalyst": "maccatalyst-arm64", "tvos": "tvos-arm64", "tvossimulator": "tvossimulator-arm64"}
+# Only audited pure IL is shared on Apple platforms without workload packs.
+# watchOS and tvOS lack GSS.framework. Their System.Net.Security IL must
+# not import GSS for SslStream. Always build CoreLib and PAL for the exact RID.
+MOBILE_IL = {"visionos": "ios", "visionossimulator": "iossimulator",
+             "watchos": "tvos", "watchossimulator": "tvossimulator"}
 CONTROLS = ("win-x64", "win-x86", "win-arm64", "linux-x64", "linux-arm", "linux-arm64",
             "android-arm", "android-arm64", "android-x64", *APPLE_TARGETS,
             "linux-musl-x64", "linux-musl-arm64", "linux-musl-arm", "linux-bionic-x64", "linux-bionic-arm64")
@@ -138,7 +145,9 @@ def payload(nupkg, lock, suffix):
             # runtime package. AUTO archives come from the NativeAOT package.
             pal = LINUX if aot else ("libSystem.Security.Cryptography.Native.OpenSsl.so",)
         if aot and rid in APPLE_TARGETS:
-            pal = APPLE
+            # No GSS.framework or libSystem.Net.Security.Native on tvOS.
+            pal = tuple(name for name in APPLE if not (
+                rid.startswith("tvos") and name == "libSystem.Net.Security.Native.a"))
         return libraries, {name: z.read(native + name) for name in pal}, {name: z.read(name) for name in NOTICES}
 
 
@@ -215,6 +224,8 @@ def audit(args, lock):
             members = {name: row["sha256"] for name, row in tables[source].items()
                        if (name in common) == (layer == "common")}
             candidate["layers"][layer] = dict(source="nativeaot." + source, sha256=inventory(members))
+        for name, donor in MOBILE_IL.items():
+            candidate["layers"][name] = candidate["layers"][donor]
         candidate["common"] = common
         # Names define the net11.0 compatibility boundary, independently of file
         # hashes. The facades also forward types from optional NuGet packages.
@@ -274,16 +285,16 @@ def create(args, lock):
             base = root / "targets" / rid
             if args.cores:
                 for layer in ("common", platform(rid)):
-                    if layer in staged:
-                        continue
                     info = lock["layers"][layer]
+                    if info["sha256"] in staged:
+                        continue
                     suffix = info["source"]
                     libs = load(suffix)
                     selected = {name: value for name, value in libs.items()
                                 if (name in lock["common"]) == (layer == "common")}
                     require(inventory(hashes(selected)) == info["sha256"], f"Layer mismatch: {layer}")
                     stage(root / "layers" / info["sha256"], selected)
-                    staged.add(layer)
+                    staged.add(info["sha256"])
                 src = args.cores / rid / CORE
                 data = src.read_bytes()
                 require(not src.is_symlink() and digest(data) == target["coreLib"], f"Unapproved source build: {src}")

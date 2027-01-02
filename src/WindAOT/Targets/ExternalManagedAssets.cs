@@ -137,8 +137,10 @@ internal static class ExternalManagedAssets
         if (p.IsApple)
         {
             Literal("System.OperatingSystem", "IsMacOS", p.System == TargetSystem.MacOS ? 1 : 0);
-            Literal("System.OperatingSystem", "IsIOS", p.System == TargetSystem.IOS ? 1 : 0);
-            Literal("System.OperatingSystem", "IsMacCatalyst", 0);
+            Literal("System.OperatingSystem", "IsIOS", p.System is TargetSystem.IOS or TargetSystem.MacCatalyst ? 1 : 0);
+            Literal("System.OperatingSystem", "IsMacCatalyst", p.System == TargetSystem.MacCatalyst ? 1 : 0);
+            Literal("System.OperatingSystem", "IsTvOS", p.System == TargetSystem.TvOS ? 1 : 0);
+            Literal("System.OperatingSystem", "IsWatchOS", p.System == TargetSystem.WatchOS ? 1 : 0);
         }
         Literal(interop + "RuntimeInformation", "get_ProcessArchitecture", p.ArchitectureCode);
         foreach (string type in new[] { "System.IntPtr", "System.UIntPtr", interop + "NFloat" })
@@ -180,7 +182,7 @@ internal static class ExternalManagedAssets
                 metadata.Add(key, r.ReadSerializedString());
         }
         if (p.ArchitectureCode < 0 || p is { System: TargetSystem.Linux, Cpu: TargetCpu.Armv5 } ||
-            metadata.ContainsKey("WindAOT.Target"))
+            p.Apple is { HasWorkload: false } || metadata.ContainsKey("WindAOT.Target"))
             Require(metadata.GetValueOrDefault("WindAOT.Target") == p.ImplementationIdentifier, "WindAOT.Target");
     }
 }

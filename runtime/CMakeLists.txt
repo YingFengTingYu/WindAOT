@@ -423,7 +423,7 @@ endif()
 
 # Ordinary iOS console builds are suitable for simctl spawn. Applications
 # explicitly enable MACOSX_BUNDLE on their own target in the export.
-if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+if(CMAKE_SYSTEM_NAME MATCHES "^(iOS|tvOS|watchOS|visionOS)$")
     set(CMAKE_MACOSX_BUNDLE OFF)
 endif()
 if(WINDAOT_LOCKED_APPLE_PAL)
@@ -703,6 +703,15 @@ else()
             set(_dn2cpp_gc_root "${DN2CPP_ROOT}/third_party/bdwgc")
         endif()
         add_library(dn2cpp_gc STATIC "${_dn2cpp_gc_root}/extra/gc.c")
+        if(CMAKE_SYSTEM_NAME STREQUAL "watchOS")
+            # watchOS excludes the Mach thread state/suspend interfaces. Use
+            # the collector's pthread stop protocol, including for simulators.
+            if(NOT DN2CPP_GC_BACKEND STREQUAL "unity")
+                message(FATAL_ERROR "watchOS requires the bundled Unity collector")
+            endif()
+            target_compile_definitions(dn2cpp_gc PUBLIC GC_WIND_WATCHOS
+                PRIVATE SIG_SUSPEND=SIGUSR1 SIG_THR_RESTART=SIGUSR2 GC_EXPLICIT_SIGNALS_UNBLOCK)
+        endif()
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "musl")
             # Older collector ports infer main-image DATASTART from __environ,
             # which in musl resides in libc rather than the executable's crt0.
@@ -2395,7 +2404,8 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
         if(WINDAOT_LOCKED_APPLE_PAL)
             # The runtime already publishes libobjc. CoreLib also imports
             # objc_msgSend directly, which would otherwise add a second -lobjc.
-            list(REMOVE_ITEM DN2CPP_PINVOKE_LIBS objc)
+            # Apple exports link matching --apple-native archives by path.
+            list(REMOVE_ITEM DN2CPP_PINVOKE_LIBS objc ${WINDAOT_APPLE_ARCHIVE_MODULES})
         endif()
         # WindowsApp.lib provides the device-family API contracts. Linking
         # extra desktop import libraries here would defeat its link checks.

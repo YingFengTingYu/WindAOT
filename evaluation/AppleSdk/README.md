@@ -1,6 +1,8 @@
 # Apple 工作负载与原生回调验证
 
-`Desk` 是 `net11.0-macos` AppKit 窗口，`Mobile` 是 `net11.0-ios` UIKit 场景。两者使用系统控件切换配色。应用从 `NSBundle` 读取随包分发的 `Palette.txt`，在完整 GC 后检查同一对象的跟踪内存和句柄，再向按钮发送原生操作。首次回调打印 `Palette selected Tide` 并更新界面。两个项目都只依赖标准 .NET 11 平台工作负载。
+`Desk` 是 `net11.0-macos` AppKit 窗口，`Mobile` 是 `net11.0-ios` UIKit 场景。[AppleUI](AppleUI/) 通过 `net11.0-maccatalyst` 和 `net11.0-tvos` 复用 Mobile 的 UIKit 源码。三个项目均使用系统控件切换配色。应用从 `NSBundle` 读取随包分发的 `Palette.txt`，在完整 GC 后检查同一对象的跟踪内存和句柄，再向按钮发送原生操作。首次回调打印 `Palette selected Tide` 并更新界面。三个项目都只依赖标准 .NET 11 平台工作负载。
+
+`AppleUI` 的项目文件用 `RuntimeHostConfigurationOption` 传递已求值的 `$(TargetFramework)/$(RuntimeIdentifier)`。进入 UIKit 前，应用分别打印从 `AppContext` 读取的值和 `RuntimeInformation.RuntimeIdentifier`。执行测试时，脚本核对两者与请求的 TFM、RID 一致，再结合按钮回调验证原项目的配置和运行时选择。
 
 `Tracker` 使用普通 `net11.0` 入口和原生 C++ 回调。它检查原生引用是否阻止回收、终结器入队通知、消息发送重定向、待处理异常和反向 P/Invoke 异常传播。后者同时覆盖函数指针和委托。测试还将同一句柄的目标清空并改为另一个对象，确认旧对象能够终结，新对象在原生端持有引用时继续存活，再清空后也能终结。运行时分别使用 STW 和增量 GC。
 
@@ -24,11 +26,37 @@ python3 evaluation/AppleSdk/check.py macos --pack artifacts/apple-source-bcl --x
 python3 evaluation/AppleSdk/check.py simulator --pack artifacts/apple-bcl --xcode --simulator "$UDID"
 python3 evaluation/AppleSdk/check.py simulator --pack artifacts/apple-bcl --arch x64
 python3 evaluation/AppleSdk/check.py device --pack artifacts/apple-bcl
+python3 evaluation/AppleSdk/check.py maccatalyst --pack artifacts/apple-source-bcl --xcode --run
+python3 evaluation/AppleSdk/check.py tvos-simulator --pack artifacts/apple-source-bcl --simulator auto
+python3 evaluation/AppleSdk/check.py tvos-device --pack artifacts/apple-source-bcl --xcode
+python3 evaluation/AppleSdk/check.py maccatalyst --pack artifacts/apple-source-bcl --msbuild \
+  --sdk "$(xcrun --sdk macosx --show-sdk-version)" --xcode --run
+python3 evaluation/AppleSdk/check.py tvos-simulator --pack artifacts/apple-source-bcl --msbuild \
+  --sdk "$(xcrun --sdk appletvsimulator --show-sdk-version)" --simulator auto
 ```
 
-默认只构建。设置 `CMAKE_BUILD_PARALLEL_LEVEL=1` 可串行编译。使用 `--run` 时，AppKit 窗口会在收到按钮回调后关闭。`--simulator` 只接受唯一已启动的 iOS 模拟器的 UDID，不会启动或关闭模拟器。如果同一标识的应用已经存在，脚本会在安装前停止。脚本最后移除自己安装的测试应用和临时构建目录。设备路径仅检查未签名 IPA 及其资源，真机运行需要有效的签名和描述文件。
+默认只构建。设置 `CMAKE_BUILD_PARALLEL_LEVEL=1` 可串行编译。使用 `--run` 时，macOS 或 Catalyst 窗口会在收到按钮回调后关闭。`check.py --simulator auto` 在构建和检查结束后启动一台临时 iOS 或 tvOS 模拟器，结束时立刻关闭并删除。已有模拟器在运行时会停止。也可用 `--simulator <UDID>` 测试唯一已启动的对应平台模拟器，传入的设备由调用者管理。如果同一标识的应用已经存在，脚本会在安装前停止。脚本最后移除自己安装的测试应用和临时构建目录。设备路径仅检查未签名 IPA 及其资源，真机运行需要有效的签名和描述文件。
 
-## iOS HTTP 处理器
+普通调用从命令行传入原项目、TFM 和目标。`--msbuild` 从同一项目执行 `WindAOT` 目标，由随工具发布的 `WindAOT.targets` 从 `TargetFramework` 和 `RuntimeIdentifier` 推导平台与 ABI。`--sdk` 可以显式选择 SDK 版本，Mac Catalyst 使用 macOS SDK 版本。两条路径都检查应用资源和绑定回调。Tracker 为普通 `net11.0`，不使用本脚本的 `--msbuild` 选项。
+
+## Flipside
+
+[check_flipside.py](check_flipside.py) 先分别执行 `git fetch origin main`，按两边的远端提交将源码导出到新的 `--work` 目录，并写入 `revisions.json`。该流程不会切换源仓库分支，也不使用工作区的未提交改动。构建需要受信任的 FlipsideReloaded 和 WindEngine 本地仓库、游戏依赖的 .NET 10、.NET 11 以及匹配的官方 Catalyst 和 tvOS 工作负载。
+
+脚本在快照内沿用游戏的 iOS 启动代码，选择相应的 WindEngine 平台委托。游戏库仍使用自己的 TFM，平台入口和对应的引擎宿主使用官方 .NET 11 平台 TFM。引擎与打包工具从源码构建，启用游戏已有的 `FlipsideSwitchReplay`，用原有 MSBuild 资源目标和真实赛道进行双人回放。无需制作或推送临时 NuGet 包。
+
+```sh
+args=(--game ../FlipsideReloaded --engine ../WindEngine --jobs 1
+      --tool "$PWD/artifacts/tool/windaot" --pack "$PWD/artifacts/apple-source-bcl")
+python3 -B evaluation/AppleSdk/check_flipside.py "${args[@]}" \
+  --work artifacts/game-run --rid maccatalyst-arm64 --rid tvossimulator-arm64 --run
+python3 -B evaluation/AppleSdk/check_flipside.py "${args[@]}" \
+  --work artifacts/game-device --rid tvos-arm64
+```
+
+可将 `--rid` 换为 `maccatalyst-x64` 或 `tvossimulator-x64`。`--sdk` 选择 SDK 版本，`--generator Xcode` 切换生成器。每次调用使用新目录。模拟器只在执行阶段启动一台，退出时关闭并移除。每个已构建的应用都会检查 Mach-O、资源摘要和包结构。加上 `--run` 还会检查 Metal 驱动、双人分屏、GPU 效果、软件回退计数和比赛结算值，最后确认回到标题界面。中途截图、控制台输出和结果在工作目录下的 `evidence`。设备路径只检查未配置签名身份的 IPA。[本轮提交与结果](../Apple/EXPANDED.md#flipside)。
+
+## UIKit HTTP 处理器
 
 [Http](Http/) 通过普通 `HttpClient` 异步读取本机回环服务器的 UTF-8 响应。一次沿用 macios 的默认 `NSUrlSessionHandler`，另一次设置 `UseNativeHttpHandler=false` 使用 `SocketsHttpHandler`。脚本同时确认与 SDK 冲突的 `--feature` 会被拒绝，`Trim="false"` 的自定义开关只在运行时通过 `AppContext` 读取。
 
@@ -36,10 +64,16 @@ python3 evaluation/AppleSdk/check.py device --pack artifacts/apple-bcl
 
 ```sh
 python3 -B evaluation/AppleSdk/check_http.py --tool artifacts/tool/windaot \
-  --pack artifacts/apple-source-bcl --simulator "$UDID"
+  --pack artifacts/apple-source-bcl --simulator auto
+python3 -B evaluation/AppleSdk/check_http.py --tool artifacts/tool/windaot \
+  --pack artifacts/apple-source-bcl --platform maccatalyst --run
+python3 -B evaluation/AppleSdk/check_http.py --tool artifacts/tool/windaot \
+  --pack artifacts/apple-source-bcl --platform tvos --simulator auto
 ```
 
-省略 `--simulator` 时只导出、编译、链接并校验清单和签名。指定 UDID 时在唯一启动的 ARM64 模拟器上先运行 UIKit 程序，再用 `simctl spawn` 运行同一映像的无界面入口。服务只监听 `127.0.0.1` 的临时端口，每次运行必须恰好请求一次 `/probe`。
+省略 `--simulator` 和 `--run` 时只导出、编译、链接并校验清单和签名。默认为 iOS 和 arm64。其他平台在临时目录沿用原始 C# 文件，调整项目 TFM、部署版本和设备清单。执行时分别测试两种 GC。模拟器先运行 UIKit 程序，再用 `simctl spawn` 运行同一映像的无界面入口。可用 `--simulator auto` 临时启动一台设备，也可传入唯一已启动设备的 UDID。服务只监听 `127.0.0.1` 的临时端口，每次运行必须恰好请求一次 `/probe`。
+
+Mac Catalyst 的无界面入口用 `open -n -g -j -W` 通过 Launch Services 启动，核对实际应用的成功标志和服务端请求数。此次在 macOS 27.2 直接执行包内二进制文件时，默认 NSURLSession 请求在发出前超时。采样中 CFNetwork 打开缓存时正在等待 RunningBoard 的连接。纯 Objective-C 对照也能复现。通过 Launch Services 启动后，同一份应用的两种 HTTP 处理器、窗口与无界面入口、两种 GC 共八次请求全部通过。
 
 macios 在调用 `Main` 之前安装 UIKit 同步上下文。窗口应用让 `UIApplication.Main` 运行事件循环，网络请求完成后用 `NSThread.IsMain` 和托管线程身份检查界面更新。无界面的 SDK 入口不启动主循环，库方法用 `ConfigureAwait(false)` 继续执行，避免挂起的主线程等待需要它自己执行的回调。
 
@@ -64,15 +98,18 @@ python3 evaluation/AppleSdk/check_upstream.py AppWithOnDemandResources \
 
 ## 多目标项目与静态原生库
 
-`check_references.py` 在临时目录创建一个同时面向 macOS 和 iOS 的项目，通过 `ProjectReference` 引用普通 `net11.0` 类库。它为同一个 C 函数编译三个 ARM64 静态库，用 `xcodebuild -create-xcframework` 合成 XCFramework，再通过项目的 `NativeReference` 引入。脚本逐字节确认 SDK 根据平台和设备类型选择的切片，检查 `ForceLoad`、弱链接及签名设置。它还核对项目声明的 `RdXmlFile` 和 `TrimmerRootDescriptor` 的摘要，运行时通过反射调用保留的方法。macOS 额外链接一个静态 Framework。`--negative` 同时从项目和命令行传入这两份文件，检查去重，并验证工作负载对生成文件的 IL2008 警告豁免不会掩盖用户文件中的类型名错误。
+`check_references.py` 在临时目录创建多目标项目，通过 `ProjectReference` 引用普通 `net11.0` 类库。项目包括 macOS、iOS 和本次指定的额外平台。脚本为同一个 C 函数编译多份 ARM64 静态库，用 `xcodebuild -create-xcframework` 合成 XCFramework，再通过项目的 `NativeReference` 引入。脚本逐字节确认 SDK 根据平台和设备类型选择的切片，检查 `ForceLoad`、弱链接及签名设置。它还核对项目声明的 `RdXmlFile` 和 `TrimmerRootDescriptor` 的摘要，运行时通过反射调用保留的方法。macOS 和 Mac Catalyst 额外链接一个静态 Framework。`--negative` 同时从项目和命令行传入这两份文件，检查去重，并验证工作负载对生成文件的 IL2008 警告豁免不会掩盖用户文件中的类型名错误。
 
 ```sh
 python3 evaluation/AppleSdk/check_references.py macos --pack artifacts/apple-bcl --run --negative
 python3 evaluation/AppleSdk/check_references.py simulator --pack artifacts/apple-bcl --xcode --simulator "$UDID"
 python3 evaluation/AppleSdk/check_references.py device --pack artifacts/apple-bcl
+python3 -B evaluation/AppleSdk/check_references.py maccatalyst --pack artifacts/apple-bcl --run --negative
+python3 -B evaluation/AppleSdk/check_references.py tvos-simulator --pack artifacts/apple-bcl --simulator auto
+python3 -B evaluation/AppleSdk/check_references.py tvos-device --pack artifacts/apple-bcl --xcode
 ```
 
-脚本将二进制权限模板与项目中的布尔、字符串、数组和删除项合并，覆盖包标识，检查 macOS 应用签名和模拟器可执行文件的 XML、DER 权限段。设备版本保留 `$(AppIdentifierPrefix)` 等变量，供 Xcode 签名时展开。执行 macOS 和模拟器程序时，脚本会分别检查原生函数的返回值 53 和 52。设备构建不安装应用。
+脚本将二进制权限模板与项目中的布尔、字符串、数组和删除项合并，覆盖包标识，检查 macOS、Mac Catalyst 应用签名和模拟器可执行文件的 XML、DER 权限段。设备版本保留 `$(AppIdentifierPrefix)` 等变量，供 Xcode 签名时展开。原生函数在 macOS、Mac Catalyst、iOS 模拟器和 tvOS 模拟器上分别返回 53、54、52 和 55。设备构建不安装应用。`--simulator auto` 在产物检查结束后临时启动一台设备，执行结束时立即关闭并删除。
 
 独立 Objective-C 绑定项目、动态 Framework 的资源、相对加载路径、嵌入和签名验证见[动态 Framework](EMBEDDED.md)。
 

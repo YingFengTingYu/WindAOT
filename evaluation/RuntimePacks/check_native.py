@@ -8,11 +8,16 @@ import subprocess
 from check import digest, require
 
 
-def mach_image(handle, header, os_name, cpu, profile):
+APPLE = {"osx": 1, "ios": 2, "tvos": 3, "watchos": 4, "maccatalyst": 6,
+         "iossimulator": 7, "tvossimulator": 8, "watchossimulator": 9,
+         "visionos": 11, "visionossimulator": 12}
+
+
+def mach_image(handle, header, os_name, cpu, profile, sysroot=None):
     """Verify the single-architecture executable, independently of the PAL archives."""
     magic, machine, subtype, kind, count, size = struct.unpack_from("<6I", header)
     expected = {"x64": (0x1000007, 3), "x86": (7, 3), "arm64": (0x100000c, 0),
-                "arm": (12, 9), "armv6": (12, 6)}
+                "arm": (12, 9), "armv6": (12, 6), "armv7k": (12, 12), "arm64_32": (0x200000c, 1)}
     require((machine, subtype) == expected[cpu], "Wrong Mach-O CPU or subtype")
     ptr = 8 if machine & 0x1000000 else 4
     require(magic == (0xfeedfacf if ptr == 8 else 0xfeedface) and kind == 2,
@@ -30,15 +35,17 @@ def mach_image(handle, header, os_name, cpu, profile):
         if command == 0x32:  # LC_BUILD_VERSION
             require(length >= 24, "Truncated LC_BUILD_VERSION")
             versions.append(struct.unpack_from("<3I", commands, cursor + 8))
-        elif command in (0x24, 0x25):  # LC_VERSION_MIN_MACOSX / LC_VERSION_MIN_IPHONEOS
+        elif command in (0x24, 0x25, 0x2f, 0x30):  # LC_VERSION_MIN_{MACOSX,IPHONEOS,TVOS,WATCHOS}
             require(length == 16, "Invalid Mach-O version command")
-            platform = 1 if command == 0x24 else (7 if cpu in ("x86", "x64") else 2)
+            platform = {0x24: 1, 0x25: 2, 0x2f: 3, 0x30: 4}[command]
+            if platform != 1 and cpu in ("x86", "x64"):
+                platform += 5
             versions.append((platform, *struct.unpack_from("<2I", commands, cursor + 8)))
         cursor += length
     require(cursor == size and len(versions) == 1, "Missing or conflicting Mach-O platform commands")
     platform, minimum, sdk = versions[0]
-    require(platform == profile["machPlatform"] == {"osx": 1, "ios": 2, "iossimulator": 7}[os_name]
-            and profile["simulator"] == (platform == 7), "Wrong Mach-O platform")
+    require(platform == profile["machPlatform"] == APPLE[os_name]
+            and profile["simulator"] == (platform in (7, 8, 9, 12)), "Wrong Mach-O platform")
 
     def version(value):
         return (value >> 16, value >> 8 & 255, value & 255)
@@ -49,7 +56,17 @@ def mach_image(handle, header, os_name, cpu, profile):
 
     require(version(minimum) == requested(profile["minOS"]), "Wrong Mach-O deployment target")
     if profile.get("sdkVersion"):
-        require(version(sdk) == requested(profile["sdkVersion"]), "Wrong Mach-O SDK version")
+        expected_sdk = profile["sdkVersion"]
+        if platform == 6:
+            # The command records the Catalyst version, while --apple-sdk
+            # selects a macOS SDK. These may have different major versions.
+            if sysroot is None:
+                sysroot = Path(subprocess.check_output(["xcrun", "--sdk", profile["sdk"], "--show-sdk-path"],
+                                                       text=True).strip())
+            settings = json.loads((sysroot / "SDKSettings.json").read_bytes())
+            require(requested(settings["Version"]) == requested(expected_sdk), "Wrong macOS SDK")
+            expected_sdk = settings["VersionMap"]["macOS_iOSMac"][settings["Version"]]
+        require(version(sdk) == requested(expected_sdk), "Wrong Mach-O SDK version")
     return machine, ptr, dict(machPlatform=platform, minimum=version(minimum), sdk=version(sdk))
 
 
@@ -58,6 +75,7 @@ def main():
     for name in ("project", "image", "input", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--rid", required=True)
+    parser.add_argument("--sysroot", type=Path, help="Standalone macOS SDK for a Catalyst version map")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--inspect-only", action="store_true", help="Record a header check without executing the program")
     mode.add_argument("--runner", nargs=argparse.REMAINDER, default=[], help="Optional runner command and arguments")
@@ -83,8 +101,8 @@ def main():
             ptr, little = (4 if cpu in ("x86", "arm") else 8), True
             handle.seek(18, 1)
             require(struct.unpack("<H", handle.read(2))[0] == (0x10b if ptr == 4 else 0x20b), "Wrong PE width")
-        elif os_name in ("osx", "ios", "iossimulator"):
-            machine, ptr, details = mach_image(handle, header, os_name, cpu, profile)
+        elif os_name in APPLE:
+            machine, ptr, details = mach_image(handle, header, os_name, cpu, profile, args.sysroot)
             little = True
         else:
             require(os_name == "linux" and header[:4] == b"\x7fELF" and header[4] in (1, 2) and header[5] in (1, 2),

@@ -1,6 +1,12 @@
 using CoreGraphics;
 using ObjCRuntime;
 
+#if MACCATALYST || TVOS
+var target = AppContext.GetData("WindAOT.Test.AppleTarget") as string;
+var runtime = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+Console.WriteLine($"Apple SDK target {target} runtime {runtime}");
+#endif
+
 UIApplication.Main(args, null, typeof(PaletteDelegate));
 
 [Register("PaletteDelegate")]
@@ -38,13 +44,18 @@ sealed class PaletteScene : UIResponder, IUIWindowSceneDelegate
         };
         button.SetTitle("Next color", UIControlState.Normal);
         button.SetTitleColor(UIColor.Black, UIControlState.Normal);
-        button.AddTarget(this, new Selector("advance:"), UIControlEvent.TouchUpInside);
+#if TVOS
+        const UIControlEvent select = UIControlEvent.PrimaryActionTriggered;
+#else
+        const UIControlEvent select = UIControlEvent.TouchUpInside;
+#endif
+        button.AddTarget(this, new Selector("advance:"), select);
         view.AddSubview(label);
         view.AddSubview(button);
         Window.RootViewController = controller;
         Window.MakeKeyAndVisible();
         palette = new Palette(this);
-        button.SendActionForControlEvents(UIControlEvent.TouchUpInside);
+        button.SendActionForControlEvents(select);
     }
 
     [Export("advance:")]

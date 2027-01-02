@@ -16,6 +16,16 @@ snapshot as a development-only alternate backend, selected with
 
 ## Local modifications
 
+- On watchOS only, `GC_WIND_WATCHOS` selects the existing pthread
+  signal protocol and Darwin stack bounds. The watchOS SDK excludes
+  Mach thread suspend/resume and register access. Darwin also lacks
+  unnamed POSIX semaphores, so this port uses lock-free acknowledgements
+  from signal handlers and the existing lost-signal retry loop. Both
+  collection modes keep the same write barriers and stack scanning.
+  The runtime reserves SIGUSR1/SIGUSR2. Managed execution must use
+  regular threads, as Darwin workqueue threads reject pthread_kill.
+  The SwiftUI host creates a dedicated Foundation Thread for Main.
+
 - `include/gc_tiny_fl.h` defaults to 96 thread-local size classes when
   WindAOT enables `DN2CPP_GC_MEDIUM_LISTS` on Windows desktop x64 with
   16-byte granules and normal heap blocks. Each thread keeps an extra

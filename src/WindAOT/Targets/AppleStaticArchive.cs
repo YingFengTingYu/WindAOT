@@ -103,6 +103,8 @@ internal static class AppleStaticArchive
         TargetCpu.X86 => (7, 3), TargetCpu.X64 => (0x01000007, 3),
         TargetCpu.Armv6 => (12, 6), TargetCpu.Arm32 => (12, 9),
         TargetCpu.Arm64 => (0x0100000c, 0),
+        // CPU_ARCH_ABI64_32 uses a 32-bit Mach header and nlist, not nlist_64.
+        TargetCpu.Arm64_32 => (0x0200000c, 1), TargetCpu.Armv7k => (12, 12),
         _ => throw new InvalidDataException($"Unsupported Mach-O CPU {cpu}.")
     };
 
@@ -138,7 +140,13 @@ internal static class AppleStaticArchive
                     break;
                 case 0x24: // LC_VERSION_MIN_MACOSX
                 case 0x25: // LC_VERSION_MIN_IPHONEOS predates arm64 simulators.
-                    int legacyPlatform = U32(command, 0) == 0x24 ? 1 : cpu is TargetCpu.X86 or TargetCpu.X64 ? 7 : 2;
+                case 0x2f: // LC_VERSION_MIN_TVOS
+                case 0x30: // LC_VERSION_MIN_WATCHOS
+                    bool intel = cpu is TargetCpu.X86 or TargetCpu.X64;
+                    int legacyPlatform = U32(command, 0) switch
+                    {
+                        0x24 => 1, 0x25 => intel ? 7 : 2, 0x2f => intel ? 8 : 3, _ => intel ? 9 : 4
+                    };
                     if (minimum != 0 || length != 16 || legacyPlatform != platform) return 0;
                     minimum = U32(command, 8);
                     if (minimum == 0) return 0;

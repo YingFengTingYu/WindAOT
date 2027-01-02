@@ -2,6 +2,34 @@
 
 这个普通 `net11.0` 程序先调用 CoreLib 规范化 API，再检查 RID、libc、线程优先级、GC 栈根、异常栈、反射、UTF-8 路径、文件与句柄的创建时间、德语与瑞典语排序以及中日文日期往返。最后在回环地址上运行一次 `HttpClient` 到 `SslStream` 的 HTTPS 请求。测试先确认系统不信任新生成的自签名身份，再仅在本次请求的 `X509ChainPolicy` 中指定锚点。测试不会更改系统信任库。
 
+## 扩展平台
+
+Mac Catalyst、tvOS、visionOS 和 watchOS 使用同一个 `ApplePal.dll`。使用完整的原生 PAL，按[对应 RID 的配方](../../tools/Bcl/Apple/README.md)在构建前准备好包。精简的历史 PAL 缺少本例所需的全球化和 TLS 接口。以下以 watchOS 模拟器为例。其他平台调整 RID 和包路径，Mac Catalyst 与 tvOS 可直接使用 `--runtime-pack`。
+
+```sh
+export CMAKE_BUILD_PARALLEL_LEVEL=1 DOTNET_PROCESSOR_COUNT=2
+dotnet build evaluation/ApplePal -c Release -m:1 -o artifacts/pal-input
+"$WINDAOT" artifacts/pal-input/ApplePal.dll --platform watchos --abi watchossimulator-arm64 \
+  --apple-output app --apple-entry console --external-runtime-pack "$WATCH_PACK" -o artifacts/pal-app
+cmake -G Ninja -S artifacts/pal-app -B artifacts/pal-build -DCMAKE_BUILD_TYPE=Release
+cmake --build artifacts/pal-build --target app --parallel 1
+python3 -B evaluation/Apple/run_app.py watchossimulator-arm64 \
+  artifacts/pal-build/bin/ApplePal.app --work artifacts/pal-logs --pal
+```
+
+该运行器在没有其他活动模拟器时创建一台临时设备，运行两种 GC 后关闭并删除。也可以将上面的程序集交给 [check_probe.py](../Apple/check_probe.py)，在临时目录内自动导出、编译并检查每个产物。下面复用同一份 IL，分别验证模拟器执行和设备 ILP32 链接。设备命令仅检查未配置签名身份的 IPA。
+
+```sh
+python3 -B evaluation/Apple/check_probe.py --tool "$WINDAOT" --external "$WATCH_PACK" \
+  --pal --assembly artifacts/pal-input/ApplePal.dll --rid watchossimulator-arm64 \
+  --run --report artifacts/pal-results/watch-simulator.json
+python3 -B evaluation/Apple/check_probe.py --tool "$WINDAOT" --external "$WATCH_PACK" \
+  --pal --assembly artifacts/pal-input/ApplePal.dll --rid watchos-arm64_32 \
+  --xcode --report artifacts/pal-results/watch-device.json
+```
+
+每份报告包含输入、目标 CoreLib、原生归档和 Mach-O 的 SHA-256，可用来确认不同目标复用同一个程序集、各自选用匹配的底层实现。还可省略 `--assembly` 临时编译程序集，或改用 `--msbuild` 验证项目集成。详见[扩展平台结果](../Apple/EXPANDED.md#输入和执行)。
+
 ## 构建与执行
 
 在仓库根目录使用 Bash，设定 `WINDAOT` 为 CLI 程序路径、`PACK` 为含对应 RID 的锁定包目录。设置 `UDID` 为一台已启动的 ARM64 iOS 模拟器。以下命令不启动模拟器，不安装应用。iOS 使用 `--apple-entry managed` 验证控制台进程，UIKit 安装与启动另见 [Apple 工程测试](../Apple/)。
@@ -72,14 +100,14 @@ check=(python3 -B evaluation/ApplePal/check_transport.py "$work/fixtures/Fixture
 
 测试完可删除本次创建的临时目录 `$work`。
 
-## 本轮验证范围
+## 早期 macOS 和 iOS 专项验证
 
-在 Apple Silicon 上使用 .NET 11.0.1 的目标包、Apple SDK 27.3 和 C++11。矩阵使用 Ninja、Release 配置和 `-O0 -DNDEBUG`。macOS 最低版本为 14.0，iOS 为 15.0。部署目标只说明链接产物携带的最低版本。
+以下保留原始测试范围。扩展平台主探针的复测结果单独列在[验证矩阵](../Apple/EXPANDED.md)。在 Apple Silicon 上使用 .NET 11.0.1 的目标包、Apple SDK 27.3 和 C++11。矩阵使用 Ninja、Release 配置和 `-O0 -DNDEBUG`。macOS 最低版本为 14.0，iOS 为 15.0。部署目标只说明链接产物携带的最低版本。
 
 | RID | 原生编译 | 链接 | 运行 |
 | --- | --- | --- | --- |
 | osx-arm64 | 通过 | 含严格链接通过 | macOS 27.2 主探针通过 |
-| osx-x64 | 通过 | 原包常规通过，重建包严格通过 | 当前主机不能执行 x86_64 镜像 |
+| osx-x64 | 通过 | 原包常规通过，重建包严格通过 | 当时未执行 x86_64 镜像 |
 | iossimulator-arm64 | 通过 | 含严格链接通过 | iOS 27.2 模拟器进程通过 |
 | iossimulator-x64 | 通过 | 原包常规通过，重建包严格通过 | 未在 Intel 模拟器运行 |
 | ios-arm64 | 通过 | 含严格链接通过 | 未签名，未在真机运行 |

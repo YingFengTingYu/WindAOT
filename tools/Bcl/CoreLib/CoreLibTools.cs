@@ -80,7 +80,7 @@ static class CoreLibTools
               metadata["WindAOT.DataModel"] == model && metadata["WindAOT.ByteOrder"] == byteOrder &&
               metadata["WindAOT.PointerBits"] == bits.ToString() && metadata["WindAOT.VmrCommit"] == Version.Split('+')[1] &&
               metadata["WindAOT.RuntimeCommit"] == "ee358105ac01d75539f3b08a5afd8230664af4ff" &&
-              info == $"11.0.1-windaot.coreclr.{target}+{Version.Split('+')[1]}", "Wrong identity or ABI metadata");
+              info == $"11.0.1-windaot.coreclr.{target.Replace('_', '-')}+{Version.Split('+')[1]}", "Wrong identity or ABI metadata");
 
         int bytes = bits / 8;
         bool little = byteOrder == "little", windows = platform == "win";
@@ -93,10 +93,12 @@ static class CoreLibTools
             Check(Convert.ToInt32(Field(Interop + "Architecture", name).Constant) == architecture, "Architecture");
         Check(module.GetType(Interop + "Architecture").Fields.Count(f => f.Name.StartsWith("Wind", StringComparison.Ordinal))
             == (architecture >= 100 ? 1 : 0), "Unexpected private enum");
-        string osName = platform == "iossimulator" ? "ios" : platform;
+        string osName = platform.Replace("simulator", "", StringComparison.Ordinal);
         foreach (var (os, id) in new[] { ("Linux", "linux"), ("Android", "android"), ("Windows", "win"),
-                     ("MacOS", "osx"), ("IOS", "ios"), ("MacCatalyst", "maccatalyst") })
-            Check(Literal(Get("System.OperatingSystem", "Is" + os)) == (osName == id ? 1 : 0), "OperatingSystem.Is" + os);
+                     ("MacOS", "osx"), ("IOS", "ios"), ("MacCatalyst", "maccatalyst"),
+                     ("TvOS", "tvos"), ("WatchOS", "watchos") })
+            Check(Literal(Get("System.OperatingSystem", "Is" + os)) ==
+                (osName == id || os == "IOS" && osName == "maccatalyst" ? 1 : 0), "OperatingSystem.Is" + os);
         foreach (string type in new[] { "System.IntPtr", "System.UIntPtr", Interop + "NFloat" })
             Check(Literal(Get(type, "get_Size")) == bytes, type + ".Size");
         Check(Field(Interop + "CLong", "_value").FieldType.FullName == (windows ? "System.Int32" : "System.IntPtr"), "CLong");

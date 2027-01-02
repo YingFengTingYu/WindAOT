@@ -54,6 +54,9 @@
 #elif defined(_M_X64) || defined(__x86_64__)
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_X64
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "x64"
+#elif defined(__APPLE__) && defined(__ARM_ARCH_7K__)
+#define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_ARM
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "armv7k"
 #elif defined(_M_ARM) || defined(__arm__)
 #if defined(__linux__) && !defined(__ANDROID__) && defined(__ARM_ARCH) && __ARM_ARCH == 5
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_ARM
@@ -67,7 +70,11 @@
 #endif
 #elif defined(_M_ARM64) || defined(__aarch64__)
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_ARM64
+#if defined(__APPLE__) && defined(__ILP32__)
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "arm64_32"
+#else
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "arm64"
+#endif
 #elif defined(__wasm32__) || defined(__wasm64__)
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_WASM
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "wasm"

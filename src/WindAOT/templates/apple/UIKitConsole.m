@@ -5,6 +5,17 @@
 #include <stdio.h>
 #include <unistd.h>
 
+// visionOS and Catalyst always create windows from a UIWindowScene. Use
+// the real tvOS SDK version, not the iOS compatibility macros it defines.
+#if TARGET_OS_VISION || TARGET_OS_XR || TARGET_OS_MACCATALYST
+#define WIND_SCENE_ONLY 1
+#elif TARGET_OS_TV
+#define WIND_SCENE_ONLY (__TV_OS_VERSION_MIN_REQUIRED >= 130000)
+#else
+#define WIND_SCENE_ONLY (__IPHONE_OS_VERSION_MIN_REQUIRED >= 130000)
+#endif
+#define WIND_HAS_SCENES (WIND_SCENE_ONLY || (TARGET_OS_TV ? __TV_OS_VERSION_MAX_ALLOWED : __IPHONE_OS_VERSION_MAX_ALLOWED) >= 130000)
+
 extern int __managed__Main(int argc, char **argv);
 static int managedArgc;
 static char **managedArgv;
@@ -19,7 +30,9 @@ static char **managedArgv;
 - (void)loadView
 {
     UITextView *terminal = [[UITextView alloc] initWithFrame:CGRectZero];
+#if !TARGET_OS_TV
     terminal.editable = NO;
+#endif
     terminal.alwaysBounceVertical = YES;
 #if __IPHONE_OS_VERSION_MIN_REQUIRED >= 70000
     terminal.textContainerInset = UIEdgeInsetsMake(16, 12, 16, 12);
@@ -27,10 +40,14 @@ static char **managedArgv;
     terminal.font = [UIFont fontWithName:@"Menlo-Regular" size:14];
     self.title = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleDisplayName"]
         ?: [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"];
-#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 130000
-    if (@available(iOS 13.0, *)) {
+#if WIND_HAS_SCENES
+    if (@available(iOS 13.0, tvOS 13.0, *)) {
         terminal.textColor = UIColor.labelColor;
+#if TARGET_OS_TV
+        terminal.backgroundColor = UIColor.clearColor;
+#else
         terminal.backgroundColor = UIColor.systemBackgroundColor;
+#endif
     }
 #endif
     self.view = terminal;
@@ -145,7 +162,11 @@ static char **managedArgv;
 
 - (void)showResult:(NSNumber *)code
 {
+#if TARGET_OS_TV
+    self.title = [NSString stringWithFormat:@"%@ · Exit code %d", self.title, code.intValue];
+#else
     self.navigationItem.prompt = [NSString stringWithFormat:@"Exit code %d", code.intValue];
+#endif
 }
 
 - (void)runManaged:(id)unused
@@ -197,8 +218,8 @@ static void showConsole(UIWindow *window)
     [window makeKeyAndVisible];
 }
 
-#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 130000
-API_AVAILABLE(ios(13.0))
+#if WIND_HAS_SCENES
+API_AVAILABLE(ios(13.0), tvos(13.0))
 @interface WindConsoleScene : UIResponder <UIWindowSceneDelegate>
 @property(nonatomic, strong) UIWindow *window;
 @end
@@ -219,6 +240,7 @@ API_AVAILABLE(ios(13.0))
 @end
 
 @implementation WindConsoleDelegate
+#if !WIND_SCENE_ONLY
 - (void)installConsole
 {
     UIWindow *window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
@@ -238,12 +260,13 @@ API_AVAILABLE(ios(13.0))
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options
 {
-#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 130000
-    if (@available(iOS 13.0, *)) return YES;
+#if WIND_HAS_SCENES
+    if (@available(iOS 13.0, tvOS 13.0, *)) return YES;
 #endif
     [self installConsole];
     return YES;
 }
+#endif
 @end
 
 int main(int argc, char **argv)

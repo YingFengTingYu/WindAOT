@@ -16,8 +16,7 @@ internal sealed partial class Compilation
         "windows" => "win-",
         "linux" => _targetLibc switch { "musl" => "linux-musl-", "bionic" => "linux-bionic-", _ => "linux-" },
         "android" => "android-",
-        "osx" => "osx-",
-        "ios" => _appleSimulator ? "iossimulator-" : "ios-",
+        _ when TargetsApple => _targetOS + (_appleSimulator ? "simulator-" : "-"),
         _ => null,
     };
 
@@ -36,7 +35,7 @@ internal sealed partial class Compilation
     internal bool NeedsCalendarNlsProbe { get; set; }
     internal bool TargetsLinux => _targetOS == "linux";
     internal bool TargetsAndroid => _targetOS == "android";
-    internal bool TargetsApple => _targetOS is "osx" or "ios";
+    internal bool TargetsApple => AppleTarget.SystemFor(_targetOS) != null;
     internal bool UsesUnixPal => TargetsLinux || TargetsAndroid || TargetsApple;
     internal bool UsesUnixWaitSubsystem => TargetsLinux || TargetsApple;
     internal bool TargetsWindows => _targetOS == "windows";
@@ -56,7 +55,7 @@ internal sealed partial class Compilation
     // liveness, the reachability cut and lowering. Unknown targets keep the IL.
     private void RegisterTargetPredicates(Module module)
     {
-        if (_targetOS is not ("windows" or "linux" or "android" or "osx" or "ios" or "freebsd")
+        if (!TargetsApple && _targetOS is not ("windows" or "linux" or "android" or "freebsd")
             || module.AssemblyName != "System.Private.CoreLib" || module.Index == 0)
             return;
         var reader = module.Reader;
@@ -69,7 +68,7 @@ internal sealed partial class Compilation
                 if (reader.StringComparer.Equals(reader.GetModuleReference(SRME.ModuleReferenceHandle(i)).Name,
                         "libSystem.Globalization.Native"))
                 {
-                    if (_targetOS == "ios") UseAppleHybridDateData = true;
+                    if (TargetsApple && _targetOS != "osx") UseAppleHybridDateData = true;
                     else UseIcuDateData = true;
                     break;
                 }
@@ -94,9 +93,11 @@ internal sealed partial class Compilation
                     "IsMacOS" => _targetOS == "osx",
                     "IsFreeBSD" => _targetOS == "freebsd",
                     "IsAndroid" => TargetsAndroid,
-                    "IsIOS" => _targetOS == "ios",
-                    "IsBrowser" or "IsMacCatalyst"
-                        or "IsTvOS" or "IsWatchOS" or "IsWasi" => false,
+                    "IsIOS" => _targetOS is "ios" or "maccatalyst",
+                    "IsMacCatalyst" => _targetOS == "maccatalyst",
+                    "IsTvOS" => _targetOS == "tvos",
+                    "IsWatchOS" => _targetOS == "watchos",
+                    "IsBrowser" or "IsWasi" => false,
                     _ => null,
                 };
                 if (value is not { } answer)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Exercise the shipped CLI and MSBuild targets on one Apple slice. Never boot a simulator."""
+"""Exercise Apple exports. Only --libraries-only --simulator auto boots a temporary simulator."""
 import argparse
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -20,8 +21,18 @@ PLATFORMS = {
     "osx": ("macosx", "MACOS", 1, "14.0", "macOS"),
     "ios": ("iphoneos", "IOS", 2, "15.0", "iOS"),
     "iossimulator": ("iphonesimulator", "IOSSIMULATOR", 7, "15.0", "iOS Simulator"),
+    "maccatalyst": ("macosx", "MACCATALYST", 6, "17.0", "macOS,variant=Mac Catalyst"),
+    "tvos": ("appletvos", "TVOS", 3, "15.0", "tvOS"),
+    "tvossimulator": ("appletvsimulator", "TVOSSIMULATOR", 8, "15.0", "tvOS Simulator"),
+    "visionos": ("xros", "VISIONOS", 11, "1.0", "visionOS"),
+    "visionossimulator": ("xrsimulator", "VISIONOSSIMULATOR", 12, "1.0", "visionOS Simulator"),
+    "watchos": ("watchos", "WATCHOS", 4, "9.0", "watchOS"),
+    "watchossimulator": ("watchsimulator", "WATCHOSSIMULATOR", 9, "9.0", "watchOS Simulator"),
 }
 RIDS = ("osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64", "iossimulator-x64")
+LIBRARY_RIDS = ("maccatalyst-arm64", "maccatalyst-x64", "tvos-arm64", "tvossimulator-arm64",
+                "tvossimulator-x64", "visionos-arm64", "visionossimulator-arm64", "watchos-arm64_32",
+                "watchos-arm64", "watchossimulator-arm64", "watchossimulator-x64")
 ARGUMENTS = ["two words", "雪"]
 LIBRARY = "AppleLibrary"
 
@@ -87,13 +98,20 @@ class Slice:
         self.options = options
         self.root = root
         self.os, cpu = options.rid.split("-")
-        self.arch = {"arm64": "arm64", "x64": "x86_64"}[cpu]
+        self.arch = "x86_64" if cpu == "x64" else cpu
         sdk, self.platform, self.mach, minimum, self.destination = PLATFORMS[self.os]
+        if options.rid == "watchos-arm64":
+            minimum = "26.0"
         self.minimum = options.min_os or minimum
         self.sdk = sdk + (options.sdk or "")
         self.sdk_version = run("xcrun", "--sdk", self.sdk, "--show-sdk-version").stdout.strip()
         if options.sdk:
             require(version(self.sdk_version) == version(options.sdk), "SDK version mismatch")
+        self.image_sdk = self.sdk_version
+        if self.os == "maccatalyst":
+            root_sdk = Path(run("xcrun", "--sdk", self.sdk, "--show-sdk-path").stdout.strip())
+            settings = json.loads((root_sdk / "SDKSettings.json").read_bytes())
+            self.image_sdk = settings["VersionMap"]["macOS_iOSMac"][self.sdk_version]
         self.xcode = options.xcode
         self.pack = (options.pack or options.external).resolve(strict=True)
         self.tool = options.tool.resolve(strict=True)
@@ -118,7 +136,7 @@ class Slice:
         output = run("xcrun", "vtool", "-show-build", binary).stdout
         require(re.search(r"\bplatform\s+" + self.platform + r"\b", output)
                 and version(re.search(r"\bminos\s+([\d.]+)", output)[1]) == version(self.minimum)
-                and version(re.search(r"\bsdk\s+([\d.]+)", output)[1]) == version(self.sdk_version), output)
+                and version(re.search(r"\bsdk\s+([\d.]+)", output)[1]) == version(self.image_sdk), output)
 
     def build(self, project, configure=True, target="app"):
         build = self.check(project)
@@ -265,8 +283,11 @@ class Slice:
         run("dotnet", "build", HERE / "Library" / (LIBRARY + ".csproj"), "-o", managed,
             "-c", "Release", "-m:1", "-nr:false", "-p:NuGetAudit=false",
             "--artifacts-path", self.root / "msbuild")
-        minimum = {"osx": "macosx", "ios": "iphoneos", "iossimulator": "ios-simulator"}[self.os]
-        slice_flags = ["-arch", self.arch, f"-m{minimum}-version-min={self.minimum}"]
+        family = self.os.removesuffix("simulator")
+        system = {"osx": "macos", "maccatalyst": "ios", "visionos": "xros"}.get(family, family)
+        suffix = "-simulator" if self.os.endswith("simulator") else "-macabi" if family == "maccatalyst" else ""
+        slice_flags = ["-target", f"{self.arch}-apple-{system}{self.minimum}{suffix}"]
+        clients = []
         native = self.root / "libPlatform.a"
         compile_c = ("xcrun", "--sdk", self.sdk, "clang", *slice_flags, "-c", HERE / "Library/Platform.c",
                      "-o", self.root / "Platform.o")
@@ -276,7 +297,7 @@ class Slice:
             project = self.root / product
             run(self.tool, managed / (LIBRARY + ".dll"), "--platform", self.os, "--abi", self.options.rid,
                 "--min-os", self.minimum, "--jobs", JOBS, "--apple-output", product,
-                "--apple-native", native,
+                "--apple-native", native, "--direct-pinvoke", "Platform!ApplePlatform",
                 "--runtime-pack" if self.options.pack else "--external-runtime-pack", self.pack,
                 *(["--apple-sdk", self.options.sdk] if self.options.sdk else []),
                 "--xcode-project" if self.xcode else "-o", project)
@@ -285,6 +306,8 @@ class Slice:
                     "Wrong library slice")
             flags = [library, "@" + str(library.with_suffix(".rsp"))]
             if product == "static":
+                require("-lPlatform" not in library.with_suffix(".rsp").read_text().splitlines(),
+                        "Bundled archive leaked into the static client's link requirements")
                 # Only a dependent archive changed. The generated objects
                 # remain up to date, but the delivered .a must be repacked.
                 replacement = project / "apple/native" / native.name
@@ -312,12 +335,20 @@ class Slice:
                 require("@rpath/" + library.name in run("xcrun", "otool", "-L", client).stdout,
                         "The dynamic client did not link via @rpath")
             result = self.report["products"][product] = {"linked": True, "ran": False}
-            if self.options.simulator or self.options.run:
-                prefix = []
-                if self.options.simulator:
-                    simulator(self.options.simulator)
-                    prefix = ["xcrun", "simctl", "spawn", self.options.simulator]
-                for cmd in ([[host, library], [client]] if product == "dylib" else [[host]]):
+            clients.append((result, [[host, library], [client]] if product == "dylib" else [[host]]))
+        if not (self.options.simulator or self.options.run):
+            return
+        if self.options.simulator == "auto":
+            from run_app import simulator as temporary_simulator
+            device = temporary_simulator(self.mach, self.options.rid.split("-")[1], None, None)
+        else:
+            device = nullcontext(self.options.simulator)
+        with device as udid:
+            if udid and self.options.simulator != "auto":
+                simulator(udid)
+            prefix = ["xcrun", "simctl", "spawn", udid] if udid else []
+            for result, commands in clients:
+                for cmd in commands:
                     require("PASS Apple native library" in run(*prefix, *cmd, timeout=60).stdout, "Host failed")
                 result["ran"] = True
 
@@ -328,22 +359,29 @@ def main():
     packs = parser.add_mutually_exclusive_group(required=True)
     packs.add_argument("--pack", type=Path)
     packs.add_argument("--external", type=Path)
-    parser.add_argument("--rid", choices=RIDS, required=True)
+    parser.add_argument("--rid", choices=RIDS + LIBRARY_RIDS, required=True)
     parser.add_argument("--xcode", action="store_true")
     parser.add_argument("--pthread-tls", action="store_true", help="Exercise legacy thread storage with Ninja.")
     parser.add_argument("--min-os")
     parser.add_argument("--sdk")
-    parser.add_argument("--libraries", action="store_true", help="Also build the static and dynamic library fixtures.")
+    products = parser.add_mutually_exclusive_group()
+    products.add_argument("--libraries", action="store_true", help="Also build the static and dynamic library fixtures.")
+    products.add_argument("--libraries-only", action="store_true", help="Build the native-library hosts only.")
     parser.add_argument("--report", type=Path)
     runtime = parser.add_mutually_exclusive_group()
-    runtime.add_argument("--run", action="store_true", help="Run the matching macOS binaries.")
-    runtime.add_argument("--simulator", metavar="UDID", help="Use the single already booted simulator.")
+    runtime.add_argument("--run", action="store_true", help="Run the matching Mac binaries.")
+    runtime.add_argument("--simulator", metavar="UDID|auto", help="Use the booted iOS device or auto for library hosts.")
     args = parser.parse_args()
     if args.xcode and args.pthread_tls:
         parser.error("--pthread-tls uses the Ninja generator")
-    if args.run and not args.rid.startswith("osx-"):
-        parser.error("--run requires a macOS RID")
-    if args.simulator:
+    if args.rid in LIBRARY_RIDS and not args.libraries_only:
+        parser.error("Use --libraries-only for this RID or check_probe.py for app tests.")
+    if args.run and not args.rid.startswith(("osx-", "maccatalyst-")):
+        parser.error("--run requires a macOS or Mac Catalyst RID")
+    if args.simulator == "auto":
+        if not args.libraries_only or "simulator-" not in args.rid:
+            parser.error("--simulator auto requires --libraries-only and a simulator RID")
+    elif args.simulator:
         if not args.rid.startswith("iossimulator-"):
             parser.error("--simulator requires a simulator RID")
         simulator(args.simulator)
@@ -354,8 +392,9 @@ def main():
     # the simulated filesystem for --stdout and --stderr. Use a shared path.
     with tempfile.TemporaryDirectory(prefix=".wind-apple-", dir=Path.home() if args.simulator else None) as tmp:
         target = Slice(args, Path(tmp).resolve())
-        target.bundle()
-        if args.libraries:
+        if not args.libraries_only:
+            target.bundle()
+        if args.libraries or args.libraries_only:
             target.libraries()
         text = json.dumps(target.report, ensure_ascii=False, indent=2) + "\n"
         if args.report:

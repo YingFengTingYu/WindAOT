@@ -233,7 +233,7 @@ internal sealed partial class RuntimePack
             new JsonDocumentOptions { AllowDuplicateProperties = false });
         var selected = RuntimeBaseline.Select(doc.RootElement, Rid);
         SourceBuilt = selected.GetProperty("origin").GetString() == "source";
-        Version = RuntimeBaseline.Version + (SourceBuilt ? "-windaot.coreclr." + Rid : "");
+        Version = RuntimeBaseline.Version + (SourceBuilt ? "-windaot.coreclr." + Rid.Replace('_', '-') : "");
         string target = Path.Combine(root, "targets", Rid);
         string[] layers = selected.GetProperty("layers").EnumerateArray().Select(x => x.GetString()!).ToArray();
         foreach (string digest in layers)
