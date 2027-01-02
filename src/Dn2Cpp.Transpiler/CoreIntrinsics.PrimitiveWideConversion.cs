@@ -45,8 +45,39 @@ internal static partial class CoreIntrinsics
         _ => null,
     };
 
+    // A closed non-CoreLib numeric reference type can participate in the same
+    // genuine primitive conversion MethodImpl. Check the actual inherited
+    // INumberBase<TSelf> interface identity rather than recognizing a user name.
+    // Reject all canonical/open/malformed shapes; no synthetic success/failure.
+    private static bool IsClosedNumericReferenceTarget(TypeDesc type)
+    {
+        if (type is not { Kind: TypeKind.Class, IsCanonPlaceholder: false, Class: { } target }
+            || target.IsValueType || target.IsInterface || target.IsAbstract || target.IsByRefLike
+            || target.Handle.IsNil || target.Module.AssemblyName == "System.Private.CoreLib"
+            || !target.ShapeReady || Compilation.ContainsCanonPlaceholder(type) || Compilation.ContainsGenericVar(type))
+            return false;
+        var pending = new Stack<ClassInfo>();
+        var seen = new HashSet<ClassInfo>();
+        pending.Push(target);
+        while (pending.Count != 0)
+        {
+            var candidate = pending.Pop();
+            if (!seen.Add(candidate) || !candidate.ShapeReady) continue;
+            if (candidate.IsInterface && candidate.Module.AssemblyName == "System.Private.CoreLib"
+                && !candidate.Handle.IsNil
+                && candidate.Context.TypeArgs is [{ Kind: TypeKind.Class, IsCanonPlaceholder: false, Class: var self }]
+                && self == target
+                && BinaryIntegerEndianContract.IsNamedType(candidate.Module.Reader, candidate.Handle,
+                    "System.Numerics", "INumberBase`1"))
+                return true;
+            foreach (var implemented in candidate.Interfaces) pending.Push(implemented);
+            if (candidate.BaseClass is { } parent) pending.Push(parent);
+        }
+        return false;
+    }
+
     internal static bool IsWideConversionPair(string owner, TypeDesc other) =>
-        IsPrimitiveWideConversionTarget(other)
+        IsPrimitiveWideConversionTarget(other) || IsClosedNumericReferenceTarget(other)
         || owner == "System.Decimal" && other is { Kind: TypeKind.Primitive, IsCanonPlaceholder: false,
             Primitive: PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr }
         || owner is "System.IntPtr" or "System.UIntPtr" && WideConversionOwner(other) == "System.Decimal";

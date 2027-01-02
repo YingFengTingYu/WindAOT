@@ -4655,6 +4655,69 @@ internal sealed partial class MethodCompiler
             HandleKind.MethodDefinition => _reader.GetString(_reader.GetMethodDefinition((MethodDefinitionHandle)handle).Name),
             _ => "",
         };
+        // Exact IFloatingPoint<float/double> instance metadata. The CoreLib
+        // bodies return format constants independent of the number's value.
+        // This is needed for generic algorithms using custom floating-point
+        // wrappers (e.g. Random.NextBinaryFloat<T>).
+        if (c is { Kind: TypeKind.Primitive, IsCanonPlaceholder: false,
+                Primitive: PrimitiveTypeCode.Single or PrimitiveTypeCode.Double }
+            && name is "GetSignificandBitLength" or "GetSignificandByteCount" or "GetExponentByteCount"
+            && handle.Kind == HandleKind.MemberReference
+            && _reader.GetMemberReference((MemberReferenceHandle)handle).Parent is { Kind: HandleKind.TypeSpecification } floatParent
+            && _reader.GetTypeSpecification((TypeSpecificationHandle)floatParent)
+                .DecodeSignature(_c.SigProvider, _method.Context) is { Kind: TypeKind.Class, Class: { IsInterface: true } floatItf }
+            && floatItf.Module.AssemblyName == "System.Private.CoreLib"
+            && !floatItf.Handle.IsNil
+            && BinaryIntegerEndianContract.IsNamedType(floatItf.Module.Reader, floatItf.Handle, "System.Numerics", "IFloatingPoint`1")
+            && floatItf.Context.TypeArgs is [{ Kind: TypeKind.Primitive, IsCanonPlaceholder: false } floatSelf]
+            && floatSelf.Primitive == c.Primitive
+            && ConstrainedCalleeSig(handle) is { Header.IsInstance: true, GenericParameterCount: 0,
+                ParameterTypes.Length: 0, ReturnType: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 } })
+        {
+            var receiver = Pop();
+            Emit($"(void)dn2cpp_null_check(({CppTypes.StorageOf(c)}*)({receiver.Expr}));");
+            bool single = c.Primitive == PrimitiveTypeCode.Single;
+            int value = name switch { "GetSignificandBitLength" => single ? 24 : 53,
+                "GetSignificandByteCount" => single ? 4 : 8, _ => single ? 1 : 2 };
+            Push(StackKind.I4, "int32_t", value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return true;
+        }
+        // Exact IBinaryInteger<TSelf> instance metadata; preserve native pointer
+        // width and signed two's-complement shortest-bit semantics, including zero.
+        if (c is { Kind: TypeKind.Primitive, IsCanonPlaceholder: false }
+            && (IsIntegerPrimitive(c.Primitive) || c.Primitive == PrimitiveTypeCode.Char)
+            && name is "GetShortestBitLength" or "GetByteCount"
+            && handle.Kind == HandleKind.MemberReference
+            && _reader.GetMemberReference((MemberReferenceHandle)handle).Parent is { Kind: HandleKind.TypeSpecification } integerParent
+            && _reader.GetTypeSpecification((TypeSpecificationHandle)integerParent)
+                .DecodeSignature(_c.SigProvider, _method.Context) is { Kind: TypeKind.Class, Class: { IsInterface: true } integerItf }
+            && integerItf.Module.AssemblyName == "System.Private.CoreLib" && !integerItf.Handle.IsNil
+            && BinaryIntegerEndianContract.IsNamedType(integerItf.Module.Reader, integerItf.Handle, "System.Numerics", "IBinaryInteger`1")
+            && integerItf.Context.TypeArgs is [{ Kind: TypeKind.Primitive, IsCanonPlaceholder: false } integerSelf]
+            && integerSelf.Primitive == c.Primitive
+            && ConstrainedCalleeSig(handle) is { Header.IsInstance: true, GenericParameterCount: 0,
+                ParameterTypes.Length: 0, ReturnType: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 } })
+        {
+            var receiver = Pop();
+            string storage = CppTypes.StorageOf(c);
+            if (name == "GetByteCount")
+            {
+                Emit($"(void)dn2cpp_null_check(({storage}*)({receiver.Expr}));");
+                Push(StackKind.I4, "int32_t", $"((int32_t)sizeof({storage}))");
+                return true;
+            }
+            string value = NewTemp(storage);
+            Emit($"{value} = ({storage})({ConstrainedReceiverRead(c, receiver)});");
+            bool signed = c.Primitive is PrimitiveTypeCode.SByte or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.Int32
+                or PrimitiveTypeCode.Int64 or PrimitiveTypeCode.IntPtr;
+            string bits = NewTemp("uint64_t");
+            Emit(signed
+                ? $"{bits} = {value} < 0 ? ((uint64_t)~((int64_t){value})) : ((uint64_t){value});"
+                : $"{bits} = (uint64_t){value};");
+            string length = $"(64 - ({BitCountExpression("LeadingZeroCount", bits, 64)}))";
+            Push(StackKind.I4, "int32_t", signed ? $"({length} + ({value} < 0 ? 1 : 0))" : length);
+            return true;
+        }
         if (c is { Kind: TypeKind.Class, Class: { } vector }
             && CoreIntrinsics.IsVectorValueCandidate(vector, name))
         {
