@@ -7,7 +7,9 @@ internal sealed partial class Compilation
     // Store 8.x has no app-partition Winsock PAL. A StreamSocket is not a
     // native SOCKET: prevent unsupported methods from inspecting or sharing
     // an uninitialized SafeSocketHandle, including through a method group.
-    private bool UsesStoreTcp => TargetsWindows && WindowsAppModel == "store";
+    // Phone has a public synchronous Winsock subset. Only use this
+    // replacement for Phone when the caller selected it for the whole app.
+    private bool UsesStoreTcp { get; }
 
     internal bool ReplacesStoreSocketBody(MethodInfo m)
     {

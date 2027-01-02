@@ -34,6 +34,8 @@ internal sealed class Arguments
     internal string CryptoBackend => Crypto.NativeBackend();
     internal string? TlsProvider { get; private set; }
     internal string? ChainProvider { get; private set; }
+    internal string? WindowsSocketProvider { get; private set; }
+    internal bool PhoneStreamSocket => WindowsSocketProvider == "streamsocket" && Profile.Windows?.Model is "phone80" or "phone81";
     internal ManagedCryptoRoute Tls => Crypto.TlsRoute(Platform, TlsProvider, Profile.Windows?.Model);
     internal ManagedCryptoRoute Chain => Crypto.ChainRoute(Platform, ChainProvider, Profile.Windows?.Model, Tls);
 
@@ -133,6 +135,7 @@ internal sealed class Arguments
         --windows-publisher <subject>     Package publisher, e.g. "CN=Example".
         --windows-version <version>       Four-part package version (default 1.0.0.0).
         --windows-product-id <guid>       Stable phone product identifier.
+        --windows-socket-provider <name>  Phone 8.x: winsock (default) or streamsocket (outbound TCP only).
         --windows-internet-client         Declare internetClient in a generated AppX or ID_CAP_NETWORKING in a Phone 8.0 XAP.
         --winmd <Windows.winmd>           SDK metadata for raw WinRT interface bindings.
         --uwp-configuration <name>       Build a modern .NET UWP project with MSBuild (default Release).
@@ -340,6 +343,9 @@ internal sealed class Arguments
                 case "--windows-publisher" when publisher == null: publisher = Next(); break;
                 case "--windows-version" when version == null: version = Next(); break;
                 case "--windows-product-id" when productId == null: productId = Next(); break;
+                case "--windows-socket-provider" when result.WindowsSocketProvider == null:
+                    result.WindowsSocketProvider = Next().ToLowerInvariant();
+                    break;
                 case "--windows-internet-client" when !internetClient: internetClient = true; break;
                 case "--uwp-configuration" when configuration == null: configuration = Next(); break;
                 case "--uwp-msbuild" when msbuild == null: msbuild = Next(); break;
@@ -576,6 +582,13 @@ internal sealed class Arguments
                 result.Apple = apple;
             }
             AndroidProject.ValidateToolchain(result.Profile, result.LegacyAndroid);
+        }
+        if (result.WindowsSocketProvider != null)
+        {
+            if (result.WindowsSocketProvider is not ("winsock" or "streamsocket"))
+                throw new ArgumentException("--windows-socket-provider requires winsock or streamsocket.");
+            if (result.Profile.Windows?.Model is not ("phone80" or "phone81"))
+                throw new ArgumentException("--windows-socket-provider requires --windows-model phone80 or phone81.");
         }
         if (internetClient && result.Uwp != null)
             throw new ArgumentException("Set internetClient in the UWP project's package manifest instead of using --windows-internet-client.");

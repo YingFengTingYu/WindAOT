@@ -155,6 +155,7 @@ internal static class Program
                 StackTraceLineNumbers = options.StackTraceSupport && options.StackTraceLineNumbers,
                 CompactConsole = options.CompactConsole,
                 EmitCooperativeGcPolls = options.WindowsApp != null && options.Profile.Windows!.Model != "uwp",
+                PhoneStreamSocket = options.PhoneStreamSocket,
                 WindowsAppModel = options.WindowsApp == null ? null : options.Profile.Windows!.Model,
                 CompactTypeof = options.CompactTypeof,
                 MaxDegreeOfParallelism = options.Jobs,

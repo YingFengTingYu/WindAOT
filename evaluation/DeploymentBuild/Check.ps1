@@ -67,6 +67,14 @@ Test-Arguments windowsChain @($output, "-p:WindAOTRuntimePack=$path", '-p:WindAO
     '-p:WindAOTChainProvider=System', '-p:WindAOTTlsProvider=mbedtls') @(
     '-o', $path, '--platform', 'windows', '--tls-provider', 'mbedtls', '--chain-provider', 'System',
     '--target', 'x64', '--windows-model', 'uwp', '--runtime-pack', $path)
+Test-Arguments phoneStream @($output, "-p:WindAOTRuntimePack=$path", '-p:WindAOTPlatform=windows', '-p:WindAOTWindowsModel=phone81',
+    '-p:WindAOTWindowsSocketProvider=StreamSocket', '-p:WindAOTWindowsInternetClient=true') @(
+    '-o', $path, '--platform', 'windows', '--windows-model', 'phone81',
+    '--windows-socket-provider', 'StreamSocket', '--windows-internet-client', '--runtime-pack', $path)
+Test-Arguments phoneWinsock @($output, "-p:WindAOTRuntimePack=$path", '-p:WindAOTPlatform=windows', '-p:WindAOTWindowsModel=phone80',
+    '-p:WindAOTWindowsSocketProvider=winsock') @(
+    '-o', $path, '--platform', 'windows', '--windows-model', 'phone80', '--windows-socket-provider', 'winsock', '--runtime-pack', $path)
+Test-Arguments badSocket @($output, '-p:WindAOTWindowsSocketProvider=winsock --check') -Diagnostic 'WindAOTWindowsSocketProvider to winsock'
 Test-Arguments windowsInternet @($output, "-p:WindAOTRuntimePack=$path", '-p:WindAOTPlatform=windows',
     '-p:WindAOTWindowsModel=phone80', '-p:WindAOTWindowsInternetClient=True') @(
     '-o', $path, '--platform', 'windows', '--windows-model', 'phone80', '--windows-internet-client', '--runtime-pack', $path)

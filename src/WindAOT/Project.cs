@@ -84,6 +84,7 @@ internal static class Project
         string project = template.Replace("@APP_NAME@", app).Replace("@PLATFORM@", options.Platform)
             .Replace("@RUNTIME_ROOT@", shared ? ".." : "native")
             .Replace("@ABI@", options.Profile.Abi).Replace("@LIBC@", options.Profile.Libc).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
+            .Replace("@PHONE_STREAM_SOCKET@", options.PhoneStreamSocket ? "ON" : "OFF")
             .Replace("@WINDOWS_MODEL@", options.WindowsApp == null ? "" : options.Profile.Windows!.Model)
             .Replace("@CUSTOM_NATIVE_MAIN@", options.WindowsLibrary ? "shared" : options.CustomNativeMain ?? "")
             .Replace("@WINDOWS_SDK@", options.Profile.Windows?.Sdk ?? "")
@@ -160,6 +161,8 @@ internal static class Project
                 json.WriteBoolean("gui", options.Apple?.Bundle ?? (inputs.Main.Gui || options.WindowsApp != null));
                 json.WriteNumber("win32Resources", resources?.Count ?? 0);
                 json.WriteBoolean("ilDiet", options.Trim);
+                if (options.WindowsSocketProvider is { } provider)
+                    json.WriteString("windowsSocketProvider", provider);
                 json.WriteString("httpTransport", options.FrameworkHttp ? "framework" : "portable");
                 ReportJson.TargetOptions(json, options);
                 if (globalization != null)

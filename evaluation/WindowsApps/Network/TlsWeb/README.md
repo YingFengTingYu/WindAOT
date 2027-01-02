@@ -41,3 +41,11 @@ Windows 11 10.0.26300.0 上的 12 次激活均通过 TCP、认证、ALPN 及 HTT
 在上述导出参数中改用 `--windows-model phone80 --windows-sdk 8.0` 或 `--windows-model phone81 --windows-sdk 8.1`，两者搭配 `--crypto-backend portable`，架构选择 x86、ARM32。[四份包](phone-winsock.json)都通过链接、目标架构和 PublicAPI 检查，未部署。
 
 `SocketAsyncEventArgs` 的可达实现会保留 `StartThreadpoolIo` 和 `SetFileCompletionNotificationModes`。[SDK 矩阵](../../Capabilities/sdk.json)中，这两个入口在两代 Phone 的两个架构均缺少应用分区声明、导入和 PublicAPI 支持。修复前这四次导出都因两个外部符号缺失而无法链接。修复后逐项核对生成的框架方法均抛出 `PlatformNotSupportedException`，没有引入这两个 PE 导入。异步绑定也可能先遇到已有的线程池 I/O 拒绝。默认 Winsock 的同步 UDP 仍使用系统 `sendto` 和 `recvfrom`。这些包只能证明不支持的调用有明确的失败路径，不计作真实 TLS 联网成功。
+
+## Phone 显式 StreamSocket
+
+在相同 Phone 参数上加 `--windows-socket-provider streamsocket` 可让 `TcpClient` 和 `NetworkStream` 复用[出站 TCP 适配](../Tcp/README.md)。用 `py -3 -B evaluation/WindowsApps/Network/TlsWeb/check_phone.py --winsock <默认导出目录列表> --streamsocket <显式导出目录列表> --out <结果文件>` 对照两组包。每个目录列表由空格分开的多个路径组成。
+
+[四个显式包](phone-streamsocket.json)与[四个默认包](phone-winsock.json)使用同一份 `TlsWeb.dll`，分别检查两代 Phone SDK 的 x86 和 ARM32。显式包中核对了创建、连接、收发、租约、取消、关闭及释放调用，内联的 `SafeHandle.ReleaseHandle` 同样检查。显式包均没有 `ws2_32.dll` 或被禁止的线程池 I/O 导入。四对包仅做静态验证，未在 Phone 上联网。
+
+Phone 8.0 x86 显式 `winsock` 和省略选项的导出具有相同的 `pinvoke-symbols.txt` 摘要。CLI 拒绝把该选项用于桌面、UWP、Store，拒绝未知值和重复指定。另用 [MSBuild 测试](../../../DeploymentBuild/Check.ps1)核对两种取值、联网能力和非法参数。

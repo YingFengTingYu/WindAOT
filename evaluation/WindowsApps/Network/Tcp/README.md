@@ -1,6 +1,8 @@
-# Store 8.x 出站 TCP
+# Store 与 Phone 8.x 出站 TCP
 
-Store 8.0、8.1 使用原有 .NET 11 的 `TcpClient` 和 `NetworkStream`。[编译器](../../../../src/Dn2Cpp.Transpiler/Compilation.StoreTcp.cs) 在目标框架的 `Socket` 实例入口按完整参数及返回类型查找[适配方法](../../../../src/Dn2Cpp.Runtime/StoreTcp.cs)。[原生层](../../../../src/WindAOT/templates/windows/StoreTcp.cpp) 调用 WinRT 的 `StreamSocket` 和输入、输出流。这个路径不改变 Phone 或 UWP，也不为应用增加联网权限。
+Store 8.0、8.1 使用原有 .NET 11 的 `TcpClient` 和 `NetworkStream`。[编译器](../../../../src/Dn2Cpp.Transpiler/Compilation.StoreTcp.cs) 在目标框架的 `Socket` 实例入口按完整参数及返回类型查找[适配方法](../../../../src/Dn2Cpp.Runtime/StoreTcp.cs)。[原生层](../../../../src/WindAOT/templates/windows/StoreTcp.cpp) 调用 WinRT 的 `StreamSocket` 和输入、输出流。Store 固定使用该路径。Phone 8.0 Native 和 8.1 WinRT 可加 `--windows-socket-provider streamsocket` 或 `WindAOTWindowsSocketProvider=streamsocket` 复用这套实现。UWP 仍使用系统 Winsock，以上选项只供 Phone 使用。联网声明独立配置。
+
+Phone 的选择作用于整个应用的 `Socket`。省略该选项或显式指定 `winsock` 均保留原有同步 UDP 能力，异步操作所需的桌面线程池 I/O 无法使用。选用 `streamsocket` 后只有出站 TCP，应用不能同时使用这条路径和 Winsock 的 UDP。该选择不改变 `HttpClient` 的系统传输。见[两条路径的对照与验证](../TlsWeb/README.md#phone-显式-streamsocket)。
 
 ## 范围
 

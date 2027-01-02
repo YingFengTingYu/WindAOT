@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | UWP | 测试本机名、同步和异步 IPv4 正向解析 | 同步 IPv4 UDP、异步 TCP 和 [SslStream](TlsTcp/README.md) | Windows.Web.Http 或 WinHTTP |
 | Store 8.0、8.1 | [WinRT 本机名与同步、异步正向解析](Forward/README.md) | [出站 TCP、TcpClient 和 NetworkStream](Tcp/README.md) | StreamSocket |
-| Phone 8.0 Native、8.1 WinRT | [WinRT 本机名与同步、异步正向解析](Forward/README.md) | 测试同步 IPv4 UDP | StreamSocket |
+| Phone 8.0 Native、8.1 WinRT | [WinRT 本机名与同步、异步正向解析](Forward/README.md) | 默认 Winsock 可用同步 IPv4 UDP。另可显式选择 [StreamSocket 出站 TCP](Tcp/README.md) | StreamSocket |
 
 [四个 TCP 包的记录](tcp.json)包含源程序集、包、导入库、PE 摘要和桌面对照退出码。Store 8.0 x64 和 8.1 x86 都验证了出站 TCP 的关闭、取消和异常。Store 8.0 x64 与 UWP x64 还通过 SNI、同步 TLS 1.2 和异步 TLS 1.3 的双向传输检查。没有更改 AppContainer 的回环策略。
 

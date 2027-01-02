@@ -696,6 +696,8 @@ internal sealed partial class Compilation
         EmitWebGcLiveness = options.EmitWebGcLiveness;
         EmitCooperativeGcPolls = options.EmitCooperativeGcPolls;
         WindowsAppModel = options.WindowsAppModel;
+        UsesStoreTcp = TargetsWindows && (WindowsAppModel == "store" ||
+            (options.PhoneStreamSocket && WindowsAppModel is "phone80" or "phone81"));
         // Otherwise select the console path lazily from the loaded reference pack.
         _compactConsole = options.CompactConsole;
         // Set before the first LoadModule, which already asks ConstFoldedGetter.

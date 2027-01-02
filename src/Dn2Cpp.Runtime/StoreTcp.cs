@@ -124,7 +124,7 @@ internal static class StoreTcp
     {
         if (family is not (AddressFamily.Unspecified or AddressFamily.InterNetwork or AddressFamily.InterNetworkV6)
             || type != SocketType.Stream || protocol is not (ProtocolType.Tcp or ProtocolType.Unspecified))
-            throw new PlatformNotSupportedException("Store apps support outbound IP StreamSocket TCP only.");
+            throw new PlatformNotSupportedException("The StreamSocket provider supports outbound IP TCP only.");
         Connections.Add(socket, new Connection(family));
     }
 

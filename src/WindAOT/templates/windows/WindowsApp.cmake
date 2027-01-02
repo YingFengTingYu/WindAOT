@@ -76,7 +76,7 @@ function(wind_windows_host target)
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyHash.cpp"
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/StoreHttp.cpp")
         target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyDns.cpp")
-        if(WIND_WINDOWS_MODEL STREQUAL "store")
+        if(WIND_WINDOWS_MODEL STREQUAL "store" OR WIND_PHONE_STREAM_SOCKET)
             target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/StoreTcp.cpp")
         endif()
         if(DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
