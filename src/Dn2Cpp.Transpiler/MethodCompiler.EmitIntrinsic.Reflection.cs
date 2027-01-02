@@ -860,19 +860,22 @@ internal sealed partial class MethodCompiler
                 Pop();
                 Push(StackKind.I4, "int32_t", "0");
                 return true;
-            // Each linked assembly has one manifest module.
-            case ("System.Reflection.Assembly", "GetModules") when sig.ParameterTypes.Length <= 1:
+            // Each linked assembly has one manifest module, already loaded.
+            case ("System.Reflection.Assembly", "get_Modules") when sig.ParameterTypes.Length == 0:
+            case ("System.Reflection.Assembly", "GetModules" or "GetLoadedModules")
+                when sig.ParameterTypes.Length == 0 || sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Boolean }]:
             {
                 if (sig.ParameterTypes.Length == 1)
                     Pop(); // getResourceModules — no resource modules exist
                 var asm = Pop();
+                string moduleAssembly = $"dn2cpp_asm_name(dn2cpp_null_check({Cast(asm, "Dn2CppObject*")}))";
                 // The signature is Module[], but the allocation is RuntimeModule[].
                 const string runtimeModuleName = "System.Reflection.RuntimeModule";
                 var runtimeModule = Comp.FindClassByFullName(runtimeModuleName) is { } cls
                     ? TypeDesc.MakeClass(cls)
                     : TypeDesc.MakeExternal(runtimeModuleName);
                 PushReflectionMemberArray(
-                    $"dn2cpp_assembly_get_modules({AssemblyNameOf(asm)})", TypeDesc.MakeSZArray(runtimeModule));
+                    $"dn2cpp_assembly_get_modules({moduleAssembly})", TypeDesc.MakeSZArray(runtimeModule));
                 Top = Top with { StaticType = sig.ReturnType };
                 return true;
             }
