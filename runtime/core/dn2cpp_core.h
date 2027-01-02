@@ -5300,7 +5300,8 @@ Dn2CppString* dn2cpp_exception_message(Dn2CppObject* ex);
 Dn2CppString* dn2cpp_exception_stacktrace(Dn2CppObject* ex);
 Dn2CppString* dn2cpp_exception_serialization_trace(Dn2CppExceptionObject* ex, bool remote);
 void dn2cpp_exception_restore_trace(Dn2CppExceptionObject* ex, Dn2CppString* text, bool remote);
-void dn2cpp_exception_restore_dispatch(Dn2CppObject* ex, Dn2CppString* snapshot);
+Dn2CppObject* dn2cpp_exception_capture_dispatch(Dn2CppObject* ex, Dn2CppString** text);
+void dn2cpp_exception_restore_dispatch(Dn2CppObject* ex, Dn2CppString* snapshot, Dn2CppObject* frames);
 
 // Diagnostic-only names for emitted methods without reflection member rows.
 struct Dn2CppStackName
@@ -5442,6 +5443,9 @@ struct Dn2CppStackTrace : Dn2CppObject
                               // would skew FrameCount/GetFrame(s) skip/count arithmetic
                               // and be iterated as if it were a method (the exception-side
                               // kind-1 render treats dropped as a line too, not an entry)
+    struct Segment { int32_t start, dropped; };
+    Segment* segments;        // only for a trace spanning dispatch boundaries
+    int32_t segmentCount;
 };
 extern const Dn2CppTypeInfo dn2cpp_stacktrace_type;
 extern const Dn2CppTypeInfo dn2cpp_stackframe_type;

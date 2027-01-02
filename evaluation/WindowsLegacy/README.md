@@ -33,7 +33,10 @@ an override on a MemoryStream subclass calls Stream's inherited asynchronous
 read and write methods, including the callback and state. `UnmanagedCallbackReachability` calls
 an unmanaged function pointer in the presence of an unused callback and
 a named export. The driver also checks the exact export name in the
-linked executable. All three probes require the full .NET 11 transcript.
+linked executable. `ScalarFrames` runs with `--dispatch-trace` on the host and
+guest to check the original frames after repeated and nested exception
+dispatch. Collection requires both argument records from the current guest
+runner. All four probes require the full .NET 11 transcript.
 `LegacyImports` checks that
 application P/Invokes with the same entry point as a framework import
 remain bound to the requested module, even when XP lacks that entry point.

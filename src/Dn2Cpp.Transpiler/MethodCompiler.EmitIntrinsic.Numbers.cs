@@ -301,7 +301,7 @@ internal sealed partial class MethodCompiler
                 string ct = CppTypes.Of(sig.ReturnType);
                 string state = NewTemp(ct);
                 Emit($"{state} = {CppTypes.ZeroInitExpr(ct)};");
-                Emit($"{state}.f_RemoteStackTrace = dn2cpp_exception_stacktrace((Dn2CppObject*)({ex.Expr}));");
+                Emit($"{state}.f_StackTrace = dn2cpp_exception_capture_dispatch((Dn2CppObject*)({ex.Expr}), &{state}.f_RemoteStackTrace);");
                 Push(CppTypes.KindOf(sig.ReturnType), ct, state);
                 return true;
             }
@@ -312,7 +312,7 @@ internal sealed partial class MethodCompiler
             {
                 var state = Pop();
                 var ex = Pop();
-                Emit($"dn2cpp_exception_restore_dispatch((Dn2CppObject*)({ex.Expr}), ({state.Expr})->f_RemoteStackTrace);");
+                Emit($"dn2cpp_exception_restore_dispatch((Dn2CppObject*)({ex.Expr}), ({state.Expr})->f_RemoteStackTrace, ({state.Expr})->f_StackTrace);");
                 return true;
             }
             // System.Exception.SetRemoteStackTrace(string): stamps _remoteStackTraceString

@@ -70,6 +70,26 @@ static class RepeatedDeclaringTypeForStackTraceChecks
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Replay(ExceptionDispatchInfo dispatch, int prefix)
+    {
+        try { dispatch.Throw(); }
+        catch (InvalidOperationException again) when (ReferenceEquals(again, dispatch.SourceException))
+        {
+            Check(again.StackTrace, nameof(Fail));
+            var trace = new StackTrace(again);
+            Check(trace.ToString(), nameof(Outer));
+            Check(trace.ToString(), nameof(Replay));
+            if (trace.FrameCount <= prefix || trace.GetFrames().Length != trace.FrameCount ||
+                trace.GetFrame(0)?.ToString()?.Contains(nameof(Fail)) != true ||
+                new StackTrace(again, prefix, true).FrameCount != trace.FrameCount - prefix ||
+                new StackTrace(again, trace.FrameCount).FrameCount != 0)
+                throw new Exception("Incorrect dispatch frame boundaries");
+            return trace.FrameCount;
+        }
+        throw new Exception("Exception was lost");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Verify(bool checkReplay)
     {
         Check(Live(), nameof(Live));
@@ -79,16 +99,16 @@ static class RepeatedDeclaringTypeForStackTraceChecks
         {
             Check(ex.StackTrace, nameof(Fail));
             Check(new StackTrace(ex, true).ToString(), nameof(Outer));
-            // Additional diagnostic for the dispatch state intrinsics. On
-            // the baseline a replay loses its original stack even with PDBs.
             if (!checkReplay) return;
-            try { ExceptionDispatchInfo.Capture(ex).Throw(); }
-            catch (InvalidOperationException again) when (ReferenceEquals(again, ex))
-            {
-                Check(again.StackTrace, nameof(Fail));
-                Check(new StackTrace(again).ToString(), nameof(Outer));
-                return;
-            }
+            int original = new StackTrace(ex).FrameCount;
+            var dispatch = ExceptionDispatchInfo.Capture(ex);
+            int first = Replay(dispatch, original);
+            var nested = ExceptionDispatchInfo.Capture(ex);
+            GC.Collect();
+            if (Replay(dispatch, original) != first)
+                throw new Exception("A repeated replay accumulated frames");
+            Replay(nested, first);
+            return;
         }
         throw new Exception("Exception was lost");
     }

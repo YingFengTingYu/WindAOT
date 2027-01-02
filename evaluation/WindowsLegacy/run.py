@@ -17,7 +17,9 @@ SYSTEMS = {"xp": "5.1.2600 sp=3 arch=0", "win7": "6.1.7601 sp=1 arch=9", "win8":
 NUMERIC = ("FloatBoundaries", "FloatingFormats", "FloatingSpanFormats")
 REFLECTION = ("TypeSerializable", "TypeGenericVirtual")
 APP_CONTEXT = ("AppContextActivitySwitch", "AppContextRuntimeProperties")
-RUNTIME_CONTRACTS = ("TaskWaitAllArray", "UnmanagedCallbackReachability", "InheritedStreamMemberRef")
+RUNTIME_CONTRACTS = ("TaskWaitAllArray", "UnmanagedCallbackReachability", "InheritedStreamMemberRef",
+                     "ScalarFrames")
+ARGUMENTS = {"ScalarFrames": ("--dispatch-trace",)}
 COMPARE = (*NUMERIC, *REFLECTION, *APP_CONTEXT, *RUNTIME_CONTRACTS, "LegacyProviders")
 SMOKE = dict((p.split("/")[-1], p) for p in (
     "FrameworkStrings/Baseline", "Exceptions/Exceptions", "UnitTests/UnitTests",
@@ -226,14 +228,17 @@ def build_case(args, case, path, row, runtimes):
     image = args.out / "images" / exe.name
     shutil.copyfile(exe, image)
     row["image"] = image.name
+    arguments = ARGUMENTS.get(case, ())
+    if arguments:
+        row["arguments"] = arguments
 
     def execute(prefix):
-        return [run(path / f"{prefix}{gc}.log", [image], {**os.environ, "DN2CPP_GC_INCREMENTAL": gc},
+        return [run(path / f"{prefix}{gc}.log", [image, *arguments], {**os.environ, "DN2CPP_GC_INCREMENTAL": gc},
                     timeout=300) for gc in ("0", "1")]
     row["host"] = execute("host")
     if case in COMPARE or case == "UserInterfaceCulture":
         control = path / "control.log"
-        row["control"] = run(control, ["dotnet", path / "managed" / (case + ".dll")], timeout=300)
+        row["control"] = run(control, ["dotnet", path / "managed" / (case + ".dll"), *arguments], timeout=300)
         row["matches_control"] = [same_text(control, path / f"host{gc}.log") for gc in (0, 1)]
     if case == "Exceptions":
         with single_cpu():
@@ -388,6 +393,10 @@ def guest(args):
                     records("image") != ["image=" + row["image"]] or
                     records("affinity") != (["affinity=one"] if single else [])):
                 raise ValueError(f"Image or affinity mismatch for {name}")
+            arguments = ARGUMENTS.get(case, ())
+            if (tuple(row.get("arguments", ())) != arguments or
+                    records("args") != (["args=" + " ".join(arguments)] * 2 if arguments else [])):
+                raise ValueError(f"Guest arguments mismatch for {name}")
             system = lines[0]
             if records("version") != [system] or args.system and system != "version=" + SYSTEMS[args.system]:
                 raise ValueError(f"Unexpected guest for {name}: {system}")

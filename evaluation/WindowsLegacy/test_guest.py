@@ -118,6 +118,32 @@ class GuestTests(unittest.TestCase):
             run.guest(args)
         self.assertFalse(list(self.root.glob("*.ready")))
 
+    def test_dispatch_must_run_with_the_same_argument_twice(self):
+        case = "ScalarFrames"
+        self.base = self.root / ("job-" + case)
+        args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None, system="xp")
+        (self.root / "images").mkdir()
+        image = self.root / "images" / (case + ".exe")
+        image.write_bytes(b"fixture")
+        (self.root / case).mkdir()
+        (self.root / case / "control.log").write_text("ok", encoding="ascii")
+        run.save(self.root / "results.json", {"cases": {case: {
+            "image": image.name, "sha256": run.sha(image), "expected": 0,
+            "arguments": ["--dispatch-trace"], "control": 0}}})
+        self.assertEqual(run.guest(args), 0)
+        args.action = "collect"
+        self.logs("ok", "ok")
+        receipt = self.base.with_suffix(".result")
+        header = "version=" + run.SYSTEMS["xp"] + "\nimage=ScalarFrames.exe\n"
+        runs = "".join(f"args=--dispatch-trace\ngc={mode} exit=0 ms=1\n" for mode in (0, 1))
+        for invalid in (runs.replace("args=--dispatch-trace\n", ""), runs.replace("--dispatch-trace", "", 1),
+                        runs.replace("args=--dispatch-trace\n", "", 1)):
+            receipt.write_text(header + invalid, encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "arguments"):
+                run.guest(args)
+        receipt.write_text(header + runs, encoding="ascii")
+        self.assertEqual(run.guest(args), 0)
+
     def test_receipt_must_match_os_modes_image_and_hash(self):
         args = SimpleNamespace(out=self.root, share=self.root, action="stage", label="job", case=None, system="win8")
         (self.root / "images").mkdir()

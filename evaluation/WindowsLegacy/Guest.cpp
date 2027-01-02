@@ -91,6 +91,11 @@ static void run(const Path& dir, const Path& base, const Path& image, int mode, 
     Path exe = dir + L"\\" + image;
     Path args = L"\"" + exe + L"\"";
     if (image == L"Flipside.Checks.exe") args += L" replay";
+    if (image == L"ScalarFrames.exe")
+    {
+        args += L" --dispatch-trace";
+        fprintf(report, "args=--dispatch-trace\n");
+    }
     if (game)
     {
         args += L" --data-root \"" + data + L"\"";
