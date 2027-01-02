@@ -1,6 +1,7 @@
 """Check the shared simulator guard without starting CoreSimulator."""
 import signal
 import sys
+import tempfile
 import unittest
 from unittest.mock import call, patch
 
@@ -20,6 +21,11 @@ class SimulatorGuard(unittest.TestCase):
 
         runtime = dict(identifier="runtime", name="test", buildversion="1")
         model = dict(identifier="model", name="Watch")
+        # Exercise real flock and re-entry without sharing the lock of a
+        # running device test. All simulator operations below are mocked.
+        guard = tempfile.NamedTemporaryFile()
+        self.addCleanup(guard.close)
+        replace(run_app, "__file__", new=guard.name)
         replace(run_app, "print", create=True)
         self.choose = replace(run_app, "choose", return_value=(runtime, model))
         self.active = replace(run_app, "active", side_effect=[[], ["test-id"], []])
