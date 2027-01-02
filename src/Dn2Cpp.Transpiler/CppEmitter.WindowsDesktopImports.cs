@@ -104,6 +104,33 @@ internal sealed partial class CppEmitter
             + downlevel + "\n#else\n" + EmitPInvokeDecl(pinv, alias, ret, ps) + "\n#endif";
     }
 
+    // TeredoHelper owns exactly one SafeCancelMibChangeNotify per pending
+    // notification. Track both ends together, including on Vista+ targets.
+    // A user selecting a direct binding for either end opts out of the pair.
+    private bool TrackAddressNotification(MethodInfo method, PInvokeInfo pinv)
+    {
+        if (method.Module.AssemblyName != "System.Net.NetworkInformation" ||
+            !pinv.ModuleName.Equals("iphlpapi.dll", StringComparison.OrdinalIgnoreCase))
+            return false;
+        string? other = pinv.EntryPoint switch
+        {
+            "NotifyStableUnicastIpAddressTable" => "CancelMibChangeNotify2",
+            "CancelMibChangeNotify2" => "NotifyStableUnicastIpAddressTable",
+            _ => null
+        };
+        if (other == null) return false;
+        foreach (var m in _c.PInvokeCalls)
+        {
+            if (m.Module != method.Module || m.PInvoke is not { } peer || peer.EntryPoint != other ||
+                peer.ModuleName != pinv.ModuleName || !_c.IsDesktopFrameworkImport(m, peer))
+                continue;
+            var (ret, ps) = peer.NativeSignature(m.Signature);
+            if (DesktopImportFloor(m.Module.AssemblyName, peer, ret, ps) != null)
+                return true;
+        }
+        return false;
+    }
+
     // Only redirect recognized framework declarations. The ABI includes
     // x86 stack cleanup as well as the result and all argument widths.
     private static string? DesktopImportFloor(string assembly, PInvokeInfo pinv, string ret, string[] ps)

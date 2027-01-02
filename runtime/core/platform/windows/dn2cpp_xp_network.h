@@ -10,8 +10,7 @@
 #include <cstdint>
 #include <cstring>
 #include <new>
-
-[[noreturn]] void dn2cpp_throw_platform_not_supported(const char* message);
+#include "dn2cpp_desktop_notifications.h"
 
 namespace dn2cpp_xp
 {
@@ -31,21 +30,6 @@ static_assert(offsetof(IP_ADAPTER_UNICAST_ADDRESS_XP, LeaseLifetime) + sizeof(UL
 static_assert(offsetof(MIB_IF_ROW2, InterfaceIndex) == 8 && offsetof(MIB_IF_ROW2, InOctets) == 1208 &&
     offsetof(MIB_IF_ROW2, OutOctets) == 1280 && offsetof(MIB_IF_ROW2, OutQLen) == 1344 &&
     sizeof(MIB_IF_ROW2) == 1352, "MibIfRow2 layout");
-
-// TeredoHelper can release the table or cancel on a different thread.
-// Require the whole lifetime contract before accepting a registration.
-struct Notifications
-{
-    decltype(&::NotifyStableUnicastIpAddressTable) notify;
-    decltype(&::FreeMibTable) release;
-    decltype(&::CancelMibChangeNotify2) cancel;
-
-    void require() const
-    {
-        if (!notify || !release || !cancel)
-            dn2cpp_throw_platform_not_supported("Stable unicast address notifications require Windows Vista");
-    }
-};
 
 // XP has no per-adapter configuration record for the software loopback.
 // SystemIPv4InterfaceProperties only consumes the APIPA flags. The loopback

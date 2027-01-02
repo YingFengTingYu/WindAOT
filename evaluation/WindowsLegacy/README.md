@@ -172,6 +172,13 @@ XP omits per-adapter settings for software loopback. Only a matching
 cancellation and table-release contract. A single instantaneous list would
 give a different guarantee, so the probe expects unsupported (77) on XP.
 Both tests require diagnostics from both GC modes for an unsupported result.
+On Windows 7 run `LegacyUnicast` immediately after a cold boot and again
+after address assignment. A stable table can return synchronously. A pending
+one must keep the task scheduler waiting for the native callback until the
+thread-pool worker takes over. Record the elapsed time and the result of
+each run. A quick success alone does not exercise that scheduling path.
+The in-memory checks also cover registration failure, cancellation failure,
+two pending handles and a notification before registration returns.
 
 Run the in-memory layout and error tests in each architecture's developer
 shell. For x64 substitute `0x0502` for both version defines.

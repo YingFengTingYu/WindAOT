@@ -1,6 +1,7 @@
 #if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP)
 #include <winsock2.h>
 #include "dn2cpp_xp.h"
+#include "dn2cpp_desktop_notifications.h"
 
 #ifdef DN2CPP_WIN32_XP
 #include "dn2cpp_core.h"
@@ -24,9 +25,9 @@ decltype(&::GetIfEntry2) native_entry()
     return entry;
 }
 
-const Notifications& notifications()
+const dn2cpp_desktop::AddressNotifications& notifications()
 {
-    DN2CPP_LOCAL_STATIC(auto, api, Notifications{
+    DN2CPP_LOCAL_STATIC(auto, api, dn2cpp_desktop::AddressNotifications{
         reinterpret_cast<decltype(&::NotifyStableUnicastIpAddressTable)>(ip_helper("NotifyStableUnicastIpAddressTable")),
         reinterpret_cast<decltype(&::FreeMibTable)>(ip_helper("FreeMibTable")),
         reinterpret_cast<decltype(&::CancelMibChangeNotify2)>(ip_helper("CancelMibChangeNotify2"))});
@@ -148,5 +149,30 @@ extern "C" uint32_t WINAPI dn2cpp_win_CancelMibChangeNotify2(intptr_t handle)
 {
     return notifications().cancel(reinterpret_cast<HANDLE>(handle));
 }
+#else
+#include <cstdint>
+namespace
+{
+const dn2cpp_desktop::AddressNotifications& notifications()
+{
+    static const dn2cpp_desktop::AddressNotifications api{
+        ::NotifyStableUnicastIpAddressTable, ::FreeMibTable, ::CancelMibChangeNotify2};
+    return api;
+}
+}
 #endif
+
+extern "C" uint32_t WINAPI dn2cpp_win_tracked_NotifyStableUnicastIpAddressTable(int32_t family,
+    void* table, void* callback, intptr_t context, void* handle)
+{
+    return notifications().start(static_cast<ADDRESS_FAMILY>(family),
+        static_cast<PMIB_UNICASTIPADDRESS_TABLE*>(table),
+        reinterpret_cast<PSTABLE_UNICAST_IPADDRESS_TABLE_CALLBACK>(callback),
+        reinterpret_cast<void*>(context), static_cast<HANDLE*>(handle));
+}
+
+extern "C" uint32_t WINAPI dn2cpp_win_tracked_CancelMibChangeNotify2(intptr_t handle)
+{
+    return notifications().stop(reinterpret_cast<HANDLE>(handle));
+}
 #endif

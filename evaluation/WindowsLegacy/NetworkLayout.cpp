@@ -4,6 +4,7 @@
 #include <cstdlib>
 
 using namespace dn2cpp_xp::network;
+using Notifications = dn2cpp_desktop::AddressNotifications;
 
 struct Unsupported {};
 [[noreturn]] void dn2cpp_throw_platform_not_supported(const char*) { throw Unsupported{}; }
@@ -20,6 +21,24 @@ DWORD WINAPI notify(ADDRESS_FAMILY, PMIB_UNICASTIPADDRESS_TABLE*,
     PSTABLE_UNICAST_IPADDRESS_TABLE_CALLBACK, PVOID, HANDLE*) { std::abort(); }
 void WINAPI release(PVOID) { std::abort(); }
 DWORD WINAPI cancel(HANDLE) { std::abort(); }
+
+static int outstanding;
+static DWORD registration, cancellation;
+static bool early;
+void dn2cpp_native_task_join() { ++outstanding; }
+void dn2cpp_native_task_leave() { if (--outstanding < 0) std::abort(); }
+DWORD WINAPI end_notification(HANDLE)
+{
+    if (!outstanding) std::abort();
+    return cancellation;
+}
+DWORD WINAPI begin_notification(ADDRESS_FAMILY, PMIB_UNICASTIPADDRESS_TABLE*,
+    PSTABLE_UNICAST_IPADDRESS_TABLE_CALLBACK, PVOID context, HANDLE*)
+{
+    if (!outstanding) std::abort();
+    if (early) static_cast<const Notifications*>(context)->stop(nullptr);
+    return registration;
+}
 
 DWORD ip(const SOCKET_ADDRESS& socket)
 {
@@ -197,5 +216,21 @@ int main()
     if (loopback_config(31, &config, size, &size, lookup) || config.AutoconfigEnabled ||
         config.AutoconfigActive) return 25;
     std::puts("XP APIPA projection limited to a verified loopback interface");
+    Notifications api{begin_notification, release, end_notification};
+    auto start = [&] { return api.start(AF_UNSPEC, nullptr, nullptr, &api, nullptr); };
+    if (start() != NO_ERROR || outstanding) return 26;
+    registration = ERROR_ACCESS_DENIED;
+    if (start() != ERROR_ACCESS_DENIED || outstanding) return 27;
+    registration = ERROR_IO_PENDING;
+    if (start() != ERROR_IO_PENDING || start() != ERROR_IO_PENDING || outstanding != 2) return 28;
+    if (api.stop(nullptr) || outstanding != 1) return 29;
+    cancellation = ERROR_INVALID_HANDLE;
+    if (api.stop(nullptr) != ERROR_INVALID_HANDLE || outstanding) return 30;
+    early = true;
+    cancellation = 0;
+    if (start() != ERROR_IO_PENDING || outstanding) return 31;
+    api.notify = nullptr;
+    if (!rejects(start) || outstanding) return 32;
+    std::puts("Synchronous, failed, pending and early address notifications balanced scheduler work");
     return 0;
 }

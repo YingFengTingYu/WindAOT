@@ -9644,7 +9644,9 @@ internal sealed partial class CppEmitter
             {
                 // The native project can select the baseline after export.
                 // Preserve the SDK import in higher-baseline builds.
-                decls[alias] = DesktopImport(pinv, alias, ret, ps, floor);
+                decls[alias] = TrackAddressNotification(m, pinv)
+                    ? EmitPInvokeDecl(pinv with { EntryPoint = "dn2cpp_win_tracked_" + pinv.EntryPoint }, alias, ret, ps)
+                    : DesktopImport(pinv, alias, ret, ps, floor);
                 continue;
             }
             if (_c.WindowsAppModel is { } model && m.Module.IsTargetFramework &&
