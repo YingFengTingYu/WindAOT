@@ -1,0 +1,120 @@
+{
+  "project": "src/libraries/System.Runtime.CompilerServices.VisualC/tests/System.Runtime.CompilerServices.VisualC.Tests.csproj",
+  "assembly": "System.Runtime.CompilerServices.VisualC.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 3.82,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 8.32,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.32,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 67.26,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 1.22,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 220.87,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.02,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.03,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "6ad03c9af46744eb2c724d8cf02ec70acc87080b7b75df3041df5a3d0469251b",
+  "input_path": "official-runtime/artifacts/bin/System.Runtime.CompilerServices.VisualC.Tests/Release/net11.0/publish/System.Runtime.CompilerServices.VisualC.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.Runtime.CompilerServices.VisualC.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "21:27:31",
+      "total": "3",
+      "passed": "3",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.101",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Runtime.CompilerServices.Tests.RequiredAttributeAttributeTests.Ctor_RequiredContract": {
+        "Pass": 2
+      },
+      "System.Runtime.CompilerServices.Tests.EmptyAttributeTests.EmptyAttributes_Ctor_Success": {
+        "Pass": 1
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "driveinfo-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": null
+  },
+  "elf_sha256": "81406398811aada0ee18981593681827e3e254fa458348d5c6644a4fd32a001f",
+  "native": {
+    "assembly": {
+      "name": "System.Runtime.CompilerServices.VisualC.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "21:32:20",
+      "total": "3",
+      "passed": "3",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.001",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Runtime.CompilerServices.Tests.RequiredAttributeAttributeTests.Ctor_RequiredContract": {
+        "Pass": 2
+      },
+      "System.Runtime.CompilerServices.Tests.EmptyAttributeTests.EmptyAttributes_Ctor_Success": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true,
+  "case_names_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_changes": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "xml": {
+    "native": {
+      "sha256": "a1ba97b19a49b7ade9b8f2c20d1e6069a16af5f19d5773b581263850e268c20e",
+      "gzip_sha256": "d86830c6347a1da7dfcd6fba6cf2ceac6dcf0632d56408efc21e1a8d47057db7"
+    },
+    "reference": {
+      "sha256": "6e75bef450f4325b9aecd674bc979391a181967c72f2b961c94a3fb6d2985bcf",
+      "gzip_sha256": "b9f95fc189b3343989c9b91435bc4d6a0487602549698f5d93bcd8b46e98406d"
+    }
+  }
+}
