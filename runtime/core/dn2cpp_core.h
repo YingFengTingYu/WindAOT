@@ -1479,6 +1479,7 @@ struct Dn2CppMethodGenericParameter
     int32_t attrs;
     const Dn2CppBindingSignature* constraints;
     int32_t constraintCount;
+    int32_t metadataToken; // Actual GenericParam table token, 0 for synthetic rows.
 };
 
 struct Dn2CppGenericParameterCustomAttributes

@@ -4349,6 +4349,7 @@ static Dn2CppFormalType* dn2cpp_formal_skeleton(const Dn2CppTypeInfo* owner,
     node->type.base = valueType ? dn2cpp_meta_valuetype() : &dn2cpp_object_type;
     node->type.flags = DN2CPP_TF_GENERICPARAM | DN2CPP_TF_NESTED | (valueType ? DN2CPP_TF_VALUETYPE : 0);
     node->reflection.assemblyName = dn2cpp_ti_assembly_name(owner);
+    node->reflection.metadataToken = descriptor != nullptr ? descriptor->metadataToken : 0;
     node->type.reflectionData = &node->reflection;
     g_formal_types[&node->type] = node;
     return node;

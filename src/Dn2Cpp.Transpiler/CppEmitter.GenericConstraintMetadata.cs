@@ -243,7 +243,8 @@ internal sealed partial class CppEmitter
                 var constraints = ConstraintTypes(module, handle);
                 string vector = RenderConstraintVector(constraints, use);
                 entries[parameter.Index] = "{ \"" + CLiteral(module.Reader.GetString(parameter.Name))
-                    + "\", " + (int)parameter.Attributes + ", " + vector + ", " + constraints.Length + " }";
+                    + "\", " + (int)parameter.Attributes + ", " + vector + ", " + constraints.Length + ", "
+                    + System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(handle) + " }";
             }
             string symbol = "constraint_params_" + _constraintSequence++;
             string initializer = string.Join(", ", entries);
