@@ -24,8 +24,25 @@
 | macOS arm64 Mbed TLS，ILDiet 开关各一轮 | 27 / 27 / 4 | 56 | 双端 WindAOT 20、原版 .NET 客户端 16、独立 Node 服务端 16 |
 | Mac Catalyst arm64，Mbed TLS | 27 / 27 / 4 | 56 | 双端 WindAOT 20、原版 .NET 客户端 16、独立 Node 服务端 16 |
 | iOS 27.2 arm64 模拟器进程，Mbed TLS | 27 / 27 / 4 | 56 | 双端 WindAOT 20、原版 .NET 客户端 16、独立 Node 服务端 16 |
+| tvOS 27.2、watchOS 27.3、visionOS 27.3 arm64 模拟器进程，Mbed TLS，每端 | 27 / 27 / 4 | 56 | 双端 WindAOT 20、原版 .NET 客户端 16、独立 Node 服务端 16 |
 | macOS arm64 禁用 | 链与认证拒绝、零写入共 4 | 未握手 | 未握手 |
 
 表内为每轮通过的断言或互操作用例数。另用 [Apple 取熵测试](../evaluation/ApplePal/entropy.c) 检查了系统取熵、空缓冲区和系统调用失败的返回值。握手包括成功传输及预期拒绝，两端会检查证书身份、SNI、数据或拒绝原因。Mbed TLS 接收端还检查无关闭通知的截断。额外对照中，原版 .NET 11.0.1 使用 Network.framework 作 TLS 1.3 服务端，首组 RSA 同步握手已协商版本，但服务端的 `TargetHostName` 未通过 SNI 断言。该方向单列失败，未从测试中删除断言。
 
 Mac Catalyst 的 TLS 1.3 错误用途用例中，服务端会拒绝自己的客户端专用证书。原版 .NET 的 Network.framework 客户端偶尔先收到传输 EOF。测试只在双方均未认证、未写入应用数据且服务端明确报告 Mbed TLS 握手失败时接受这种结果。它不计作客户端检查了证书用途。客户端用途检查另由 Node 提供错误证书并要求 Mbed TLS 返回相应错误位。同步及异步服务端拒绝另复跑了 20 次。
+
+macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS，链、策略、密钥和 108 项 TLS 交互通过。这组管道测试没有调用 HTTP 处理器。模拟器管道测试通过 `simctl spawn` 启动，应用沙箱需另测。
+
+### 旧系统上的时间和线程
+
+根据所选 SDK、架构及最低系统版本进行编译探测。缺少可用的 `clock_gettime` 时，协议计时器使用 `mach_absolute_time`。证书有效期仍按墙钟计算。缺少原生线程局部存储的目标通过运行时的 pthread 槽隔离显式验证时间。macOS arm64 在正常路径及强制两项回退时都通过了嵌套、无效时间、跨线程隔离与计时递增检查。强制回退的完整程序也通过了上述 58 项链、策略和密钥检查及 108 项握手检查。
+
+| 最低系统 | SDK | 安全动态库和验证程序均已链接的架构 | 本轮执行 |
+| --- | --- | --- | --- |
+| macOS 10.9 | 10.13 | i386、x86_64 | x86_64 在 macOS 27.2 上经 Rosetta 运行时钟测试通过 |
+| iOS 4.0 | 4.0 | armv6 | 未运行 |
+| iOS 7.0 | 9.3 | armv7、arm64 | 未运行 |
+| tvOS 9.0 | 9.2 | arm64、模拟器 x86_64 | 未运行 |
+| watchOS 2.0 | 2.2 | armv7k、模拟器 i386 | 未运行 |
+
+均检查了 Mach-O 架构、部署版本、SDK、链和 TLS 导出、系统取熵及计时符号。未引用 `clock_gettime`。这里的独立原生库不要求托管 Apple 密码 PAL。完整应用依然需要匹配的该归档。

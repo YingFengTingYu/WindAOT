@@ -1,4 +1,5 @@
 #include "policy.h"
+#include "../../dn2cpp_thread_local.h"
 #include <mbedtls/asn1.h>
 #include <mbedtls/md.h>
 #include <mbedtls/threading.h>
@@ -12,8 +13,11 @@
 #endif
 
 namespace {
-thread_local bool override_active = false;
-thread_local time_t verification_time = 0;
+struct ClockOverride {
+    bool active;
+    time_t value;
+};
+DN2CPP_THREAD_SLOT(ClockOverride, verification_clock)
 
 #if defined(MBEDTLS_THREADING_ALT)
 void init_mutex(mbedtls_threading_mutex_t* m) {
@@ -50,26 +54,25 @@ bool equal(const mbedtls_x509_buf& a, const mbedtls_x509_buf& b) {
 // Only a synchronous chain verification runs under this scope. Other threads,
 // TLS handshakes and all calls outside the scope read the real system clock.
 extern "C" time_t wa_mbed_time(time_t* out) {
-    const time_t value = override_active ? verification_time : std::time(nullptr);
+    const auto& clock = verification_clock();
+    const time_t value = clock.active ? clock.value : std::time(nullptr);
     if (out) *out = value;
     return value;
 }
 
 namespace wa_security {
 VerificationTime::VerificationTime(int64_t seconds)
-    : previous_active(override_active), previous_value(verification_time), valid(false) {
+    : previous_active(verification_clock().active), previous_value(verification_clock().value), valid(false) {
     const time_t value = static_cast<time_t>(seconds);
     if ((!std::numeric_limits<time_t>::is_signed && seconds < 0) ||
         static_cast<int64_t>(value) != seconds) return;
     mbedtls_x509_time date = {};
     if (mbedtls_x509_time_gmtime(value, &date) != 0 || date.year < 1 || date.year > 9999) return;
-    verification_time = value;
-    override_active = true;
+    verification_clock() = {true, value};
     valid = true;
 }
 VerificationTime::~VerificationTime() {
-    override_active = previous_active;
-    verification_time = previous_value;
+    verification_clock() = {previous_active, previous_value};
 }
 
 // Reject policy-bearing extensions outside the admitted subset, including

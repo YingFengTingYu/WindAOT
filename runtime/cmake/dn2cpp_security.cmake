@@ -60,6 +60,23 @@ function(dn2cpp_configure_security)
     set(DN2CPP_TLS_PROVIDER "${tls}" PARENT_SCOPE)
 endfunction()
 
+# Older SDKs omit clock_gettime. Later ones can declare it even when the
+# deployment target cannot call it. Probe with the selected sysroot and ABI.
+function(dn2cpp_apple_mbed_clock target)
+    include(CheckCSourceCompiles)
+    include(CMakePushCheckState)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_FLAGS "-Werror=unguarded-availability")
+    check_c_source_compiles("#include <time.h>
+        int main(void) { struct timespec t; return clock_gettime(CLOCK_MONOTONIC, &t); }"
+        DN2CPP_APPLE_HAS_MONOTONIC_CLOCK)
+    cmake_pop_check_state()
+    if(NOT DN2CPP_APPLE_HAS_MONOTONIC_CLOCK)
+        target_sources(${target} PRIVATE "${DN2CPP_ROOT}/runtime/core/platform/apple/dn2cpp_apple_mbed_clock.c")
+        target_compile_definitions(${target} PUBLIC MBEDTLS_PLATFORM_MS_TIME_ALT)
+    endif()
+endfunction()
+
 # One vendored Mbed TLS configuration for the managed PAL, curl and any
 # platform-specific key adapter using the same archive. The standalone test
 # target calls the same function so the threading and clock ABI cannot drift.
@@ -86,6 +103,12 @@ function(dn2cpp_add_security_pal target)
         find_package(Threads REQUIRED)
         target_link_libraries(${target} PUBLIC Threads::Threads)
         if(APPLE)
+            dn2cpp_apple_mbed_clock(${target})
+            # The PAL is a separate archive, outside dn2cpp_runtime's usage
+            # requirements. Standalone probes can also use the keyed fallback.
+            if(NOT DN2CPP_HAS_APPLE_THREAD_LOCAL)
+                target_compile_definitions(${target} PRIVATE DN2CPP_PTHREAD_TLS)
+            endif()
             # Sandboxed applications need no device-file access for entropy.
             target_sources(${target} PRIVATE
                 "${DN2CPP_ROOT}/runtime/core/platform/apple/dn2cpp_apple_entropy.c")
