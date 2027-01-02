@@ -42,19 +42,11 @@ internal sealed partial class Compilation
             root = argument;
         else
         {
-            // The non-generic overload accepts an explicit typeof(T) followed
-            // by an options load. An arbitrary earlier type token could belong
-            // to another expression, so match only the direct argument here.
-            if (!serializer) return;
-            var parameters = api.Signature.ParameterTypes;
-            if (parameters.Length < 2 || parameters[^2].Class?.FullName != "System.Type" || index < 3
-                || code[index - 1].OpCode is not (ILOpCode.Ldnull or ILOpCode.Ldsfld
-                    or ILOpCode.Ldarg or ILOpCode.Ldarg_s or ILOpCode.Ldarg_0 or ILOpCode.Ldarg_1 or ILOpCode.Ldarg_2 or ILOpCode.Ldarg_3
-                    or ILOpCode.Ldloc or ILOpCode.Ldloc_s or ILOpCode.Ldloc_0 or ILOpCode.Ldloc_1 or ILOpCode.Ldloc_2 or ILOpCode.Ldloc_3)
-                || code[index - 3].OpCode != ILOpCode.Ldtoken || code[index - 2].OpCode != ILOpCode.Call
-                || ClassifyTypeIdentityCall(caller.Module, code[index - 2].Token) != TypeIdentityCall.GetTypeFromHandle
-                || ResolveTypeTokenForScan(caller.Module, SRME.EntityHandle(code[index - 3].Token), caller.Context)
-                    is not { } declared) return;
+            // The non-generic options overloads have an explicit Type argument.
+            // Async variants also have a trailing CancellationToken; recover only
+            // direct arguments whose stack source is unambiguous.
+            if (!serializer || ResolveJsonModelArgument(caller, api, code, index, live) is not { } declared)
+                return;
             root = SignatureForm(declared);
         }
         var visited = new HashSet<(Module, TypeDefinitionHandle)>();
@@ -85,6 +77,96 @@ internal sealed partial class Compilation
         static bool ContainsObject(TypeDesc type) => type.IsObject
             || type.Kind == TypeKind.SZArray && ContainsObject(type.Element!)
             || type.Class?.Context.TypeArgs.Any(ContainsObject) == true;
+    }
+
+    private TypeDesc? ResolveJsonModelArgument(MethodInfo caller, MethodInfo api, List<Instruction> code,
+        int index, BranchLiveness? live)
+    {
+        var parameters = api.Signature.ParameterTypes;
+        int options = parameters.Length - 1;
+        int load = index - 1;
+        if (options >= 0 && parameters[options].Class?.FullName == "System.Threading.CancellationToken")
+        {
+            // A directly loaded token, or the common initobj / ldloc default-token
+            // sequence. Do not skip an arbitrary call or expression.
+            if (load < 0 || !JsonSimpleLoad(code[load].OpCode)) return null;
+            if (load >= 2 && code[load - 1].OpCode == ILOpCode.Initobj
+                && code[load - 2].OpCode is (ILOpCode.Ldloca or ILOpCode.Ldloca_s)
+                && ILDecoder.LocalIndex(code[load]) == ILDecoder.LocalIndex(code[load - 2])
+                && ResolveTypeTokenForScan(caller.Module, SRME.EntityHandle(code[load - 1].Token), caller.Context)
+                    ?.Class?.FullName == "System.Threading.CancellationToken")
+                load -= 3;
+            else
+                load--;
+            options--;
+        }
+        if (options < 1 || parameters[options].Class?.FullName != "System.Text.Json.JsonSerializerOptions"
+            || parameters[options - 1].Class?.FullName != "System.Type"
+            || load < 2 || !JsonSimpleLoad(code[load].OpCode) || !JsonStraightLine(caller, code, load - 2, index, live))
+            return null;
+        var typeSource = code[load - 2];
+        var typeCall = code[load - 1];
+        if (typeSource.OpCode == ILOpCode.Ldtoken && typeCall.OpCode == ILOpCode.Call
+            && ClassifyTypeIdentityCall(caller.Module, typeCall.Token, verifyScope: true) == TypeIdentityCall.GetTypeFromHandle)
+            return ResolveTypeTokenForScan(caller.Module, SRME.EntityHandle(typeSource.Token), caller.Context);
+        if (typeCall.OpCode is not (ILOpCode.Call or ILOpCode.Callvirt)
+            || ClassifyTypeIdentityCall(caller.Module, typeCall.Token, verifyScope: true) != TypeIdentityCall.ObjectGetType
+            || typeSource.OpCode is not (ILOpCode.Ldloc or ILOpCode.Ldloc_s or ILOpCode.Ldloc_0
+                or ILOpCode.Ldloc_1 or ILOpCode.Ldloc_2 or ILOpCode.Ldloc_3)
+            || ILDecoder.LocalIndex(typeSource) is not int local) return null;
+
+        // GetType on a non-escaping local with one proven construction. A single
+        // object-initializer setter leaves the duplicated new object on the
+        // stack. Other assignments, addresses and unknown expressions do not
+        // establish the exact runtime type.
+        int store = -1;
+        for (int i = 0; i < code.Count; i++)
+        {
+            if (ILDecoder.LocalIndex(code[i]) != local) continue;
+            if (code[i].OpCode is ILOpCode.Ldloca or ILOpCode.Ldloca_s) return null;
+            if (!ILDecoder.IsStoreLocal(code[i].OpCode)) continue;
+            if (store >= 0) return null;
+            store = i;
+        }
+        if (store < 1 || store >= load - 2) return null;
+        int allocation = store - 1;
+        if (code[allocation].OpCode != ILOpCode.Newobj)
+        {
+            if (store < 4 || code[store - 4].OpCode != ILOpCode.Newobj || code[store - 3].OpCode != ILOpCode.Dup
+                || !JsonSimpleLoad(code[store - 2].OpCode)
+                || code[store - 1].OpCode is not (ILOpCode.Call or ILOpCode.Callvirt)
+                || ResolveCallTarget(caller.Module, SRME.EntityHandle(code[store - 1].Token), caller.Context) is not { } setter)
+                return null;
+            setter.EnsureSignature();
+            if (!setter.Signature.Header.IsInstance || setter.Signature.ParameterTypes.Length != 1
+                || !setter.Signature.ReturnType.IsVoid) return null;
+            allocation = store - 4;
+        }
+        if (!JsonStraightLine(caller, code, allocation, store, live)
+            || ResolveCallTarget(caller.Module, SRME.EntityHandle(code[allocation].Token), caller.Context) is not { } ctor)
+            return null;
+        return TypeDesc.MakeClass(ctor.DeclaringClass);
+    }
+
+    private static bool JsonSimpleLoad(ILOpCode op) => op is ILOpCode.Ldnull or ILOpCode.Ldsfld
+        or ILOpCode.Ldarg or ILOpCode.Ldarg_s or ILOpCode.Ldarg_0 or ILOpCode.Ldarg_1 or ILOpCode.Ldarg_2 or ILOpCode.Ldarg_3
+        or ILOpCode.Ldloc or ILOpCode.Ldloc_s or ILOpCode.Ldloc_0 or ILOpCode.Ldloc_1 or ILOpCode.Ldloc_2 or ILOpCode.Ldloc_3
+        or ILOpCode.Ldstr or ILOpCode.Ldc_i4_s or ILOpCode.Ldc_i4 or ILOpCode.Ldc_i8 or ILOpCode.Ldc_r4 or ILOpCode.Ldc_r8
+        or (>= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4_8);
+
+    private static bool JsonStraightLine(MethodInfo method, List<Instruction> code, int start, int end, BranchLiveness? live)
+    {
+        int first = code[start].Offset, last = code[end].Offset;
+        bool Interior(int offset) => offset > first && offset <= last;
+        for (int i = start; i <= end; i++)
+            if (live != null && !live.LiveAt(code[i].Offset)) return false;
+        foreach (var insn in code)
+            if ((ILDecoder.IsBranch(insn.OpCode) && Interior((int)insn.Operand))
+                || insn.SwitchTargets?.Any(Interior) == true) return false;
+        foreach (var region in method.GetBody().ExceptionRegions)
+            if (Interior(region.HandlerOffset) || region.Kind == ExceptionRegionKind.Filter && Interior(region.FilterOffset)
+                || Interior(region.TryOffset)) return false;
+        return true;
     }
 
     private void ReachJsonFactory(Module json, string name, params TypeDesc[] arguments)

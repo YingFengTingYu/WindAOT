@@ -7391,6 +7391,8 @@ internal sealed partial class Compilation
                         if (t is { DeclaringClass.IsInterface: true } && NoteMissingInterfaceMethod(m, handle, t, insn.Offset))
                             return;
                         if (t?.Name is "Serialize" or "Deserialize" or "SerializeToUtf8Bytes" or "SerializeToElement" or "SerializeToNode"
+                            || t?.Module.AssemblyName == "System.Text.Json" && t.Name is
+                                ("SerializeAsync" or "DeserializeAsync" or "DeserializeAsyncEnumerable")
                             || t?.Module.AssemblyName == "System.Net.Http.Json" && t.Name is
                                 ("Create" or "GetFromJsonAsync" or "GetFromJsonAsAsyncEnumerable" or "PostAsJsonAsync"
                                 or "PutAsJsonAsync" or "PatchAsJsonAsync" or "DeleteFromJsonAsync"
