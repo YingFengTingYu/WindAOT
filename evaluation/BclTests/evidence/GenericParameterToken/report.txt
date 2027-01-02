@@ -1,0 +1,1 @@
+Main 45697335c3c6ab9b067554bc3881710404876423. Linux x64 CoreCLR/native exact output (8 observations). Actual GenericParam table IDs are preserved for type/method formals, five distinct tokens, repeat access consistent. No invented token for synthetic descriptors.
