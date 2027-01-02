@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants Condition="Exists('Official/Calls.cs')">$(DefineConstants);UPSTREAM</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Limits.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('Official/Calls.cs')">
+    <Reference Include="xunit.assert" HintPath="deps/xunit.assert.dll" />
+    <Reference Include="xunit.v3.common" HintPath="deps/xunit.v3.common.dll" />
+    <Reference Include="xunit.v3.core" HintPath="deps/xunit.v3.core.dll" />
+  </ItemGroup>
+</Project>

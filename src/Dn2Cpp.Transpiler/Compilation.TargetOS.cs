@@ -38,7 +38,7 @@ internal sealed partial class Compilation
     internal bool TargetsIosArmv6 => _targetOS == "ios" && _targetCpu == TargetCpu.Armv6;
     internal bool TargetsApple => AppleTarget.SystemFor(_targetOS) != null;
     internal bool UsesUnixPal => TargetsLinux || TargetsAndroid || TargetsApple;
-    internal bool UsesUnixWaitSubsystem => TargetsLinux || TargetsApple;
+    internal bool UsesUnixWaitSubsystem => UsesUnixPal;
     internal bool TargetsWindows => _targetOS == "windows";
     internal bool TargetsX86Desktop => TargetsWindows && WindowsAppModel == null && _targetCpu == TargetCpu.X86;
     internal bool UsePortableMemoryMaps { get; }

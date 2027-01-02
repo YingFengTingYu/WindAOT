@@ -11,8 +11,9 @@ internal sealed partial class MethodCompiler
         && sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }, { } mode]
         && (mode.Class?.FullName ?? mode.ExternalName) == "System.Threading.EventResetMode";
 
-    private static bool IsLinuxNamedEventConstructor(MethodSignature<TypeDesc> sig)
+    private bool IsLinuxNamedEventConstructor(MethodSignature<TypeDesc> sig)
     {
+        if (!Comp.TargetsLinux && !Comp.TargetsAndroid) return false;
         var ps = sig.ParameterTypes;
         if (!sig.Header.IsInstance || sig.GenericParameterCount != 0 || !sig.ReturnType.IsVoid
             || ps.Length < 3 || ps.Length > 5
@@ -25,11 +26,11 @@ internal sealed partial class MethodCompiler
             || (ps.Length == 5 && options && ps[4].Kind == TypeKind.ByRef);
     }
 
-    // Linux CoreLib accepts a null name, rejects all non-null names, and sets
+    // Linux and Android CoreLib accept a null name, reject all non-null names, and set
     // createdNew only after successful allocation. The options struct is unused.
     private bool TryEmitLinuxNamedEventConstructor(MethodSignature<TypeDesc> sig, bool newobj)
     {
-        if (!Comp.TargetsLinux || !IsLinuxNamedEventConstructor(sig)) return false;
+        if (!IsLinuxNamedEventConstructor(sig)) return false;
         var ps = sig.ParameterTypes;
         var args = new StackEntry[ps.Length];
         for (int i = ps.Length - 1; i >= 0; --i) args[i] = Pop();
@@ -484,7 +485,7 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_thread_set_name({Cast(th, "Dn2CppThread*")}, {Cast(n, "Dn2CppString*")});");
                 return true;
             }
-            case ("System.Threading.EventWaitHandle", ".ctor") when Comp.TargetsLinux && IsLinuxNamedEventConstructor(sig):
+            case ("System.Threading.EventWaitHandle", ".ctor") when IsLinuxNamedEventConstructor(sig):
                 return TryEmitLinuxNamedEventConstructor(sig, false);
             case ("System.Threading.EventWaitHandle", ".ctor") when IsUnnamedEventConstructor(sig):
             {
