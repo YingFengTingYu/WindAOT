@@ -72,6 +72,22 @@ internal static class Program
             file.SetLength(17);
             Require(file.Length == 17, "truncate");
             Console.WriteLine("Unaligned view across 4 GiB and truncation passed");
+
+            // Exercise growth by the section itself. Pre-sizing the file
+            // would miss a truncated high DWORD in the XP mapping path.
+            file.Position = 5;
+            using (var map = MemoryMappedFile.CreateFromFile(file, null, length, MemoryMappedFileAccess.ReadWrite,
+                HandleInheritability.None, leaveOpen: true))
+            {
+                Require(RandomAccess.GetLength(handle) == length, "map extended file before first view");
+                using var tail = map.CreateViewAccessor(length - 1, 1);
+                tail.Write(0, (byte)90);
+                tail.Flush();
+            }
+            Require(file.Position == 5 && file.Length == length, "map growth preserved position");
+            file.Position = length - 1;
+            Require(file.ReadByte() == 90 && file.ReadByte() == -1, "mapped end of file");
+            Console.WriteLine("Mapping extended a 17-byte file beyond 4 GiB and preserved the stream position");
         }
         finally { File.Delete(path); }
     }
