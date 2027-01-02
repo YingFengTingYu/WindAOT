@@ -1,0 +1,83 @@
+{
+  "project": "src/libraries/System.Private.Xml.Linq/tests/axes/System.Xml.Linq.Axes.Tests.csproj",
+  "assembly": "System.Xml.Linq.Axes.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 10.03,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 14.3,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.52,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 110.07,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 3.77,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 198.13,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.07,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "ff445efc1a171b882e3108be5d3c14c4ea1a919e70c62ecd3ab3059b8d33b845",
+  "input_path": "official-runtime/artifacts/bin/System.Xml.Linq.Axes.Tests/Release/net11.0/publish/System.Xml.Linq.Axes.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "39ae7f5fe95be4492a4d16846c1c486893de518f03d12fee6b44ccb3b98e1428",
+  "method_multiplicity_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "counts": {
+    "reference": {
+      "total": 36,
+      "passed": 36,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 36,
+      "passed": 36,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "9aa936e4f6979c5e17a4bdea3cd582fe872adb63cdee2153a983a5adfed5dd5c",
+      "gzip_sha256": "9a76dbc84a43b56686a81d8bea569feb965fb534a96e9c474f0a97d211793a03"
+    },
+    "native": {
+      "sha256": "cff1f8f3bb0ee33e2256e5c84ae234ba2cc6f2888ebf28bd2bbaa4b631172039",
+      "gzip_sha256": "1ad17030448ca6304780b891648d9dbb873f88fa7815a4623c59d61ba1e8b167"
+    }
+  },
+  "scope": "All 36 original XML LINQ Axes cases passed in native and CoreCLR with matching method/status multiplicity."
+}
