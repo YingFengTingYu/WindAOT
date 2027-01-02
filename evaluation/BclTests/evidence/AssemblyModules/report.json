@@ -1,0 +1,8 @@
+{
+  "main_commit": "6673cfc7e894ae3a5fcc34ff813abd25284ea4ca",
+  "target": "linux-x64",
+  "exact_stdout": true,
+  "native_exit": 0,
+  "observations": 8,
+  "scope": "three linked assemblies, real enumeration, manifest identity, null receiver"
+}
