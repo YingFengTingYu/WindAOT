@@ -143,6 +143,7 @@ struct Api
     Case upper = nullptr;
     Case lower = nullptr;
     Module module = nullptr;
+    int libraryMajor = 0;
     int suffix = 0;
     Locale name = nullptr;
     Locale language = nullptr;
@@ -198,6 +199,7 @@ Function load(Module module, const char* symbol, int major)
 bool bind(Api& api, Module module, int major)
 {
     api.module = module;
+    api.libraryMajor = major;
     api.suffix = major;
     api.name = load<Api::Locale>(module, "uloc_getName", major);
     if (api.name == nullptr)
@@ -247,7 +249,12 @@ Api resolve()
         if (Module module = ::dlopen(soname, RTLD_NOW | RTLD_LOCAL))
         {
             if (bind(api, module, major) || bind(api, module, 0))
+            {
+                // U_DISABLE_RENAMING removes the export suffix, not the
+                // shared library's major version. Keep the matching i18n ABI.
+                api.libraryMajor = major;
                 return api;
+            }
             ::dlclose(module);
         }
     }
@@ -384,11 +391,10 @@ CollationApi resolveCollation()
         return {};
     Module module = core.module;
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
-    // Versioned ICU installations require both the soname and the same
-    // suffix on every export. Do not mix collators from different versions.
+    // Match the core soname independently of the C symbol naming policy.
     char library[40];
-    if (core.suffix != 0)
-        std::snprintf(library, sizeof(library), "libicui18n.so.%d", core.suffix);
+    if (core.libraryMajor != 0)
+        std::snprintf(library, sizeof(library), "libicui18n.so.%d", core.libraryMajor);
     else
         std::snprintf(library, sizeof(library), "libicui18n.so");
     module = ::dlopen(library, RTLD_LOCAL | RTLD_NOW);
