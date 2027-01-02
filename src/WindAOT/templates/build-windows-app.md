@@ -12,7 +12,7 @@ python -B windows/build.py --jobs 4 --diagnostics
 - 通过系统包激活运行。普通 DLL 的宿主将启动参数以一个完整字符串传给 `Main`。调用 `WindowsSurface` 时加上 `--direct3d`。Phone 8.0 原生宿主总会启用 Direct3D。构建时需要所选 SDK 的 `fxc.exe`，着色器按 9_3 功能级别编译并嵌入可执行文件。
 - 如果 `windowsPackage.project` 存在，入口由项目的 `CoreApplication.Run` 或 `Application.Start` 管理。程序通过 WinRT 接收激活并管理图形表面，此时不能加 `--direct3d`。保留原有的 PRI、XBF 和导出内容，不要向资源目录添加其他可执行文件。
 - 启用 `--diagnostics` 时，可在应用 LocalState 中读取 `windaot-stdout.txt` 和 `windaot-stderr.txt`。只有托管入口返回或宿主报告失败时才写入 `windaot-result.txt`。系统关闭图形窗口可能直接结束进程。
-- 当前应用包要求不依赖区域性数据的运行时，并禁用独立的托管 TLS 提供程序。UWP 的 DnHttp 使用系统 HTTP 和证书验证，仍受包能力限制。静态导入检查无法保证较早系统提供所有 WinRT 接口和功能。Windows 11 上的激活记录只验证该主机。
+- 当前应用包要求不依赖区域性数据的运行时，默认禁用独立的托管 TLS 提供程序。UWP 可在导出时选择 `--tls-provider mbedtls`，仅支持显式自定义根、关闭证书下载且明确不检查吊销的离线策略。请求系统根或吊销的程序不能改用此配置。UWP 的 DnHttp 使用系统 HTTP 和证书验证，仍受包能力限制。静态导入检查无法保证较早系统提供所有 WinRT 接口和功能。Windows 11 上的激活记录只验证该主机。
 
 ### 应用联网
 

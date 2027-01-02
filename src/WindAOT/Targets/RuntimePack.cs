@@ -88,7 +88,8 @@ internal sealed partial class RuntimePack
         if (profile.IsApple) CheckAppleDeployment(profile);
         if (crypto == CryptoProvider.OpenSsl && profile.System == TargetSystem.Linux && OpenSslLibrarySha256 == null)
             throw new InvalidDataException($"The {Rid} runtime pack lacks a declared dynamic OpenSSL PAL ({OpenSslLibrary}).");
-        var tls = crypto.TlsRoute(profile.Platform, tlsProvider);
+        string? app = profile.Windows is { Packaged: true } windows ? windows.Model : null;
+        var tls = crypto.TlsRoute(profile.Platform, tlsProvider, app);
         if (profile.System == TargetSystem.Android && tls == ManagedCryptoRoute.MbedTls)
         {
             AndroidCryptoAsset(AndroidPackPal.CryptoLibrary);
@@ -97,8 +98,8 @@ internal sealed partial class RuntimePack
         if (Origin == "legacy" && tlsProvider != null)
             throw new InvalidDataException("Explicit TLS providers require a verified CoreCLR pack.");
         return Origin == "legacy" ? null :
-            new(profile.Platform, $"{RuntimeBaseline.Contract}/{Origin}/{Rid}/{Version}/{ManagedSha256}/{crypto.NativeBackend()}/{tls.NativeTls()}",
-                _assemblies, _hashes, crypto, tlsProvider)
+            new(profile.Platform, $"{RuntimeBaseline.Contract}/{Origin}/{Rid}/{Version}/{ManagedSha256}/{crypto.NativeBackend()}/{tls.NativeTls()}" +
+                (app == null ? "" : "/" + app), _assemblies, _hashes, crypto, tlsProvider, app)
                 { PointerBits = profile.PointerBits, Cpu = profile.Cpu, AppleSimulator = profile.Apple?.Simulator == true };
     }
     internal static string? Installed => FindInstalledPack(AppContext.BaseDirectory);

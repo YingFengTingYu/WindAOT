@@ -47,6 +47,19 @@ class WindowsImports(unittest.TestCase):
         with patch.object(audit, 'read_pe', return_value=image), patch.dict(os.environ, {'ProgramFiles(x86)': '.'}):
             return audit.verify(self.tools, None, rules)
 
+    def test_uwp_sdk_partition_precedes_certification_list(self):
+        for dll, name in [('kernel32.dll', 'CreateFileW'), ('advapi32.dll', 'CryptAcquireContextW'),
+                          ('sspicli.dll', 'InitializeSecurityContextW'),
+                          ('api-ms-win-security-base-l1-1-0.dll', 'ImpersonateLoggedOnUser')]:
+            with self.subTest(dll=dll, name=name):
+                self.write(member(name, dll))
+                rules = self.lib.parent / 'test.xml'
+                rules.write_text(f'<APIs><API ModuleName="{dll}" Name="{name}"/></APIs>')
+                image = dict(imports={dll: [name], 'msvcp140_app.dll': ['Example']})
+                with patch.object(audit, 'read_pe', return_value=image), self.assertRaisesRegex(
+                        ValueError, 'UWP SDK application partition'):
+                    audit.verify(self.tools, None, rules)
+
     def test_x86_stdcall_and_ordinal(self):
         self.write(member('_SysAllocStringLen@8', 'OLEAUT32.dll', kind=0, machine=0x14c, ordinal=4),
                    member('_CreateFile2@20', 'api-ms-win-core-file-l1-2-0.dll', kind=3, machine=0x14c))

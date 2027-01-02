@@ -33,7 +33,7 @@ internal sealed class Arguments
     internal CryptoProvider Crypto { get; private set; }
     internal string CryptoBackend => Crypto.NativeBackend();
     internal string? TlsProvider { get; private set; }
-    internal ManagedCryptoRoute Tls => Crypto.TlsRoute(Platform, TlsProvider);
+    internal ManagedCryptoRoute Tls => Crypto.TlsRoute(Platform, TlsProvider, Profile.Windows?.Model);
 
     // The desktop BCL depends on the target's TLS and socket PALs. Keep
     // portable Linux exports usable without a matching NativeAOT pack.
@@ -584,8 +584,6 @@ internal sealed class Arguments
             // packaged activation. Use the UTF-8 PAL and the host-owned streams.
             result.CompactConsole = true;
             result.TlsProvider ??= "disabled";
-            if (result.Tls != ManagedCryptoRoute.Disabled)
-                throw new ArgumentException("Packaged Windows applications currently require --tls-provider disabled.");
         }
         else if ((package ?? publisher ?? version ?? productId ?? winmd) != null)
             throw new ArgumentException("Package identity options and --winmd require a packaged --windows-model.");

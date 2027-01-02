@@ -27,9 +27,23 @@ internal static class CryptoPolicy
     };
 
     // Primitive/key storage and the chain/stream PAL have different platform
-    // boundaries. In particular, Windows key handles must stay in the system PAL.
-    internal static ManagedCryptoRoute TlsRoute(this CryptoProvider provider, string platform, string? choice)
+    // boundaries. Desktop Windows and UWP key handles stay in the system PAL.
+    internal static ManagedCryptoRoute TlsRoute(this CryptoProvider provider, string platform, string? choice,
+        string? windowsModel = null)
     {
+        if (platform == "windows" && windowsModel is "uwp" or "store" or "phone80" or "phone81")
+        {
+            if (provider != CryptoProvider.Platform)
+                throw new ArgumentException($"Use --crypto-backend auto or system for {windowsModel}.");
+            return choice?.ToLowerInvariant() switch
+            {
+                null or "disabled" => ManagedCryptoRoute.Disabled,
+                "mbedtls" when windowsModel == "uwp" => ManagedCryptoRoute.MbedTls,
+                _ => throw new ArgumentException($"Unsupported --tls-provider '{choice}' for {windowsModel}. " +
+                    "The Windows app SDK does not expose Schannel's SSPI stream API. " +
+                    "Use disabled or explicitly select mbedtls for UWP.")
+            };
+        }
         if (platform != "linux" && provider != CryptoProvider.Platform)
             throw new ArgumentException($"Alternate --crypto-backend providers require a Linux target. Use auto or system for {platform}.");
         return (provider, choice?.ToLowerInvariant()) switch

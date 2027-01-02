@@ -17,3 +17,12 @@ time_t wa_mbed_time(time_t*);
 }
 #endif
 #define MBEDTLS_PLATFORM_TIME_MACRO wa_mbed_time
+
+#if defined(DN2CPP_WINDOWS_APP)
+// TLS records, DER and key material arrive through explicit buffers only.
+#undef MBEDTLS_NET_C
+#undef MBEDTLS_FS_IO
+#undef MBEDTLS_PSA_ITS_FILE_C
+#undef MBEDTLS_PSA_CRYPTO_STORAGE_C
+#undef MBEDTLS_TIMING_C
+#endif

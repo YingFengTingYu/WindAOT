@@ -155,7 +155,7 @@ Store 和 Phone 可用上述 DLL 导出命令替换输入，使用 `--compact-co
 
 `Activate.ps1 -View -Capture` 可检查持续运行的窗口。脚本核对进程包身份和可见的 CoreWindow，只采集目标窗口。可用 `-ViewAction` 传入脚本块，对参数中的窗口执行额外检查。关闭请求、进程退出码、是否由注销触发退出和包移除结果单独记录。窗口可见或帧哈希变化本身不能证明输入生效或应用正常返回。测试使用独立的包身份，遇到已安装的同名应用会中止。
 
-[CoreApplication](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.core.coreapplication.run) 激活窗口并向 Main 传递单个完整参数。默认入口使用 MTA 工作线程，标有 STAThread 的入口使用窗口线程。首次激活后不重复初始化运行时。应用包目前使用 invariant globalization 和 UTF-8 精简控制台，独立托管 TLS 处于禁用状态。运行期间可用 `--diagnostics` 将输出记录在 LocalState。启用 `--direct3d` 后，`WindowsSurface` 提供固定尺寸的 BGRA8 帧提交。
+[CoreApplication](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.core.coreapplication.run) 激活窗口并向 Main 传递单个完整参数。默认入口使用 MTA 工作线程，标有 STAThread 的入口使用窗口线程。首次激活后不重复初始化运行时。应用包目前使用 invariant globalization 和 UTF-8 精简控制台，独立托管 TLS 默认禁用。UWP 可显式启用 [Mbed TLS 的 X509Chain 和 SslStream](Security/README.md)。运行期间可用 `--diagnostics` 将输出记录在 LocalState。启用 `--direct3d` 后，`WindowsSurface` 提供固定尺寸的 BGRA8 帧提交。
 
 Direct3D 构建使用目标 SDK 的 `fxc.exe` 预编译着色器。用上面的 DLL 步骤将输入换成 [FrameProbe](Frames/FrameProbe.csproj) 默认 MTA 版本，构建时选择 `--direct3d --diagnostics`。执行 `pwsh -File evaluation/WindowsApps/Check-Gradient.ps1 -Appx $package -Out $newDirectory`，旧 Store 包按需附加 `-Framework $matchingSignedVCLibs`。脚本用 `hold` 激活，等待 24 帧完成，取样最后一帧再发出关闭请求。六个窗口宽度的 1/4、1/2、3/4 处 RGB 均为 (192,230,63)、(128,230,127)、(64,230,191)。该模式验证显示与关闭，普通启动另行验证 Main。首次 Store 8.0 x86 取样成功后遇到日志文件共享冲突，改为共享读取并对锁冲突限时重试后全部复测通过。
 

@@ -218,6 +218,25 @@ def verify(tools, exe, allowlist=None):
             numbers[dll, symbol] = name[1:]
             name = symbol
         named.add((dll, name))
+    if tools.modern:
+        # WindowsApp.lib and the PC WACK lists can both admit desktop names.
+        # The app partitions of fileapi.h, securitybaseapi.h, wincrypt.h and
+        # sspi.h in the 22621 and 26100 SDKs still exclude these calls.
+        desktop = {
+            'CreateFileW', 'CancelSynchronousIo', 'ImpersonateLoggedOnUser', 'RevertToSelf',
+            'CryptAcquireContextW', 'CryptCreateHash', 'CryptDecrypt', 'CryptDeriveKey',
+            'CryptDestroyHash', 'CryptDestroyKey', 'CryptDuplicateKey', 'CryptEncrypt',
+            'CryptExportKey', 'CryptGenKey', 'CryptGenRandom', 'CryptGetDefaultProviderW',
+            'CryptGetHashParam', 'CryptGetKeyParam', 'CryptGetProvParam', 'CryptGetUserKey',
+            'CryptHashData', 'CryptImportKey', 'CryptSetHashParam', 'CryptSetKeyParam',
+            'CryptSetProvParam', 'CryptSignHashW', 'CryptVerifySignatureW',
+            'AcquireCredentialsHandleW', 'AcceptSecurityContext', 'ApplyControlToken',
+            'DecryptMessage', 'DeleteSecurityContext', 'EncryptMessage', 'FreeContextBuffer',
+            'FreeCredentialsHandle', 'InitializeSecurityContextW', 'QueryContextAttributesW',
+            'SetCredentialsAttributesW',
+        }
+        outside = {(dll, name) for dll, name in named if name in desktop}
+        require(not outside, f'Outside the UWP SDK application partition: {sorted(outside)}')
     crt = {dll for dll in info['imports'] if re.fullmatch(r'(?:msvc[pr]|vcruntime|concrt)\d+(?:_\d+)?(?:_app)?\.dll', dll)}
     suffix = '140_app.dll' if tools.modern else '120_app.dll' if tools.sdk == '8.1' else '110.dll'
     require('msvcp' + suffix in crt, f'Expected Store CRT msvcp{suffix}, found {sorted(crt)}')

@@ -24,7 +24,9 @@ function(dn2cpp_configure_security)
     # First allowed value is the default. Portable primitives alone do not
     # opt into managed TLS. Their independent curl transport still has HTTPS.
     if(backend STREQUAL "AUTO")
-        if(WINDOWS_STORE OR WIND_WINDOWS_MODEL)
+        if(WIND_WINDOWS_MODEL STREQUAL "uwp")
+            set(providers DISABLED MBEDTLS)
+        elseif(WINDOWS_STORE OR WIND_WINDOWS_MODEL)
             set(providers DISABLED)
         elseif(WIN32 OR ANDROID)
             set(providers SYSTEM MBEDTLS DISABLED)
@@ -51,7 +53,7 @@ function(dn2cpp_configure_security)
 
     # The vendored curl transport cannot switch to the dynamic OpenSSL PAL.
     # Keep plain HTTP for that case and for explicitly disabled TLS.
-    if(tls STREQUAL "DISABLED" OR backend STREQUAL "OPENSSL")
+    if(tls STREQUAL "DISABLED" OR backend STREQUAL "OPENSSL" OR WINDOWS_STORE OR WIND_WINDOWS_MODEL)
         set(_dn2cpp_curl_tls OFF PARENT_SCOPE)
     else()
         set(_dn2cpp_curl_tls ON PARENT_SCOPE)
@@ -70,7 +72,11 @@ function(dn2cpp_add_security_pal target)
     target_compile_definitions(${target} PUBLIC MBEDTLS_USER_CONFIG_FILE="windaot_mbed_config.h")
     target_compile_features(${target} PRIVATE cxx_std_11)
     if(WIN32)
-        if(WINDAOT_MIN_OS AND WINDAOT_MIN_OS VERSION_LESS "6.0" AND NOT WIND_WINDOWS_MODEL AND NOT WINDOWS_STORE)
+        if(WIND_WINDOWS_MODEL)
+            # The host supplies the app-family import library. SslStream uses
+            # managed I/O. No desktop Winsock or file-system APIs are needed.
+            target_compile_definitions(${target} PRIVATE MBEDTLS_TEST_SW_INET_PTON)
+        elseif(WINDAOT_MIN_OS AND WINDAOT_MIN_OS VERSION_LESS "6.0" AND NOT WINDOWS_STORE)
             # Keep the vendored library intact. Its Windows entropy and X509
             # sources otherwise bind BCryptGenRandom and inet_pton on XP.
             target_sources(${target} PRIVATE

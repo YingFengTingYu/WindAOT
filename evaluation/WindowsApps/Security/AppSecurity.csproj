@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <StartupObject>PackageEntry</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Keep the same public API assertions as the desktop/Android lane. -->
+    <Compile Include="../../PortableTLS/Managed/Probe/Program.cs" Link="Chains.cs" />
+    <Compile Include="../../PortableTLS/Managed/Probe/Streams.cs" Link="Streams.cs" />
+  </ItemGroup>
+</Project>

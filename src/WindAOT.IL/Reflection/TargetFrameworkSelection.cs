@@ -14,13 +14,16 @@ public sealed class TargetFrameworkSelection
     internal int? PointerBits { get; init; }
     internal TargetCpu Cpu { get; init; }
     internal bool AppleSimulator { get; init; }
+    internal string? WindowsAppModel { get; }
     internal CryptoProvider Crypto { get; }
     internal ManagedCryptoRoute Tls { get; }
 
     internal TargetFrameworkSelection(string platform, string identity, IReadOnlyDictionary<string, string> assemblies,
-        IReadOnlyDictionary<string, string> hashes, CryptoProvider crypto, string? tlsProvider = null)
+        IReadOnlyDictionary<string, string> hashes, CryptoProvider crypto, string? tlsProvider = null,
+        string? windowsAppModel = null)
     {
-        Tls = crypto.TlsRoute(platform, tlsProvider);
+        WindowsAppModel = windowsAppModel;
+        Tls = crypto.TlsRoute(platform, tlsProvider, windowsAppModel);
         Crypto = crypto;
         Platform = platform;
         Identity = identity;

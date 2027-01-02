@@ -256,6 +256,15 @@ foreach (string os in new[] { "windows", "linux", "android", "macos", "ios", "ma
     Require(primitives.TlsRoute(os, "MbedTLS") == ManagedCryptoRoute.MbedTls, "Explicit portable PAL");
     Reject(() => primitives.TlsRoute(os, "openssl"), "tls-provider");
 }
+foreach (string model in new[] { "uwp", "store", "phone80", "phone81" })
+{
+    Require(CryptoProvider.Platform.TlsRoute("windows", null, model) == ManagedCryptoRoute.Disabled, "Packaged default");
+    Reject(() => CryptoProvider.Platform.TlsRoute("windows", "system", model), "tls-provider");
+    Reject(() => CryptoProvider.Platform.TlsRoute("windows", "openssl", model), "tls-provider");
+    Reject(() => CryptoProvider.OpenSsl.TlsRoute("windows", null, model), "crypto-backend");
+}
+Require(CryptoProvider.Platform.TlsRoute("windows", "MbedTLS", "uwp") == ManagedCryptoRoute.MbedTls, "UWP TLS");
+Reject(() => CryptoProvider.MbedTls.TlsRoute("windows", null, "uwp"), "crypto-backend");
 Require(CryptoProvider.OpenSsl.TlsRoute("linux", null).NativeTls() == "OPENSSL", "Implicit OpenSSL PAL");
 Reject(() => CryptoProvider.Platform.TlsRoute("linux", "mbedtls"), "tls-provider");
 Reject(() => CryptoProvider.OpenSsl.TlsRoute("linux", "system"), "tls-provider");
