@@ -1,5 +1,6 @@
 // Link with the --minimal --with-io archives. These layouts follow .NET 11's
 // pal_interfaceaddresses.h and pal_networkstatistics.h. Inspect only lo0.
+#include <sys/socket.h>
 #include <net/if.h>
 #include <stdint.h>
 #include <stdio.h>

@@ -107,6 +107,17 @@ def configure_io(native, work, root, platform, arch, minimum, tools):
                           "c_static_assert(sizeof(short) == 2);")):
             require(text.count(old) == 1, "Recheck the pinned Darwin socket linger bound")
             text = text.replace(old, new)
+    if (probes / "rfc2292").read_text().strip():
+        # RFC 2292 uses IPV6_PKTINFO for the receive option and the cmsg.
+        # The upstream !HAVE_IN_PKTINFO path handles IP_RECVDSTADDR.
+        old = "*optName = IPV6_RECVPKTINFO;"
+        require(text.count(old) == 1, "Recheck the pinned IPv6 packet-info option")
+        text = text.replace(old, "*optName = IPV6_PKTINFO;")
+        old = "if (addrs->ifa_addr->sa_family == AF_INET &&"
+        require(text.count(old) == 1, "Recheck the pinned IPv4 interface lookup")
+        text = text.replace(old, "if (addrs->ifa_addr != NULL && addrs->ifa_name != NULL &&\n"
+                                 "                addrs->ifa_addr->sa_len >= sizeof(struct sockaddr_in) &&\n"
+                                 "                addrs->ifa_addr->sa_family == AF_INET &&")
     # The upstream fallback resets the pointer itself, leaving its caller
     # with an undefined byte count. Plain connect sends no initial data.
     old = "    sent = 0;\n    return SystemNative_Connect("
@@ -217,7 +228,8 @@ def build(source, work, root, platform, arch, minimum, have_buf, tools, sdk_vers
             command.append("-DTARGET_MACCATALYST")
         else:
             command.append("-DTARGET_" + platform.system.upper())
-        command.append("-D__APPLE_USE_RFC_3542")
+        old_packets = (work / "probes/rfc2292").read_text().strip()
+        command.append("-D__APPLE_USE_RFC_2292" if old_packets else "-D__APPLE_USE_RFC_3542")
     else:
         (work / "pal_config.h").write_text("#define HAVE_POSIX_MEMALIGN 1\n#define HAVE_MALLOC_SIZE 1\n")
     (work / "minipalconfig.h").write_text(f"#define HAVE_ARC4RANDOM_BUF {int(have_buf)}\n")

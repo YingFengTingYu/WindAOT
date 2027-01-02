@@ -178,7 +178,7 @@ def check(opt, root):
         project = HERE / "LegacyBcl"
         app_name = LEGACY_APPS[opt.target]
         identifier = "org.windaot.tests.bcl." + opt.target
-        network = opt.target != "armv6"
+        network = opt.legacy_network if opt.legacy_network is not None else opt.target != "armv6"
         properties = [f"-p:AssemblyName={app_name}", f"-p:LegacyNetwork={str(network).lower()}"]
         extended = opt.legacy_crypto and version(opt.min_os) >= version("5.0")
         if opt.legacy_crypto:
@@ -321,6 +321,8 @@ if __name__ == "__main__":
                       help="Build the LegacyBcl iOS console probe with networking on ARMv7 and ARM64.")
     parser.add_argument("--legacy-crypto", action="store_true",
                         help="Test the optional --with-crypto PAL in LegacyBcl.")
+    parser.add_argument("--legacy-network", action=argparse.BooleanOptionalAction,
+                        help="Override LegacyBcl networking, e.g. enable the iOS 4 packet-info PAL on ARMv6.")
     parser.add_argument("--save-ipa", type=Path, metavar="NEW_FILE", help="Save the verified unsigned iOS IPA.")
     parser.add_argument("--tool", type=Path)
     parser.add_argument("--external", type=Path)
@@ -331,6 +333,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.legacy_crypto and not args.legacy_bcl:
         parser.error("--legacy-crypto requires --legacy-bcl")
+    if args.legacy_network is not None and not args.legacy_bcl:
+        parser.error("--legacy-network requires --legacy-bcl")
     if args.save_ipa:
         if args.hosts_only or args.archive_only or args.link_host or args.run_host or args.target not in IOS:
             parser.error("--save-ipa requires an iOS app build")

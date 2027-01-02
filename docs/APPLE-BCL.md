@@ -20,7 +20,7 @@
 | [全球化](#全球化与日历) | ICU、混合模式、规范化、排序、日期、纪年、IANA 时区及不变模式 | 不变模式不提供完整文化数据 | 混合模式不支持数字排序。数据版本随系统变化 | 动态切换系统时区、全部文化和历法 |
 | [进程与控制台](#进程与控制台) | macOS 子进程和终端、Mac Catalyst CPU 时间、移动进程身份与控制台查询 | 不额外模拟缺失的平台操作 | 移动进程时间和交互式终端受限 | 沙箱内启动外部进程、访问其他应用 |
 | [反射](#反射与裁剪) | 特性、委托、闭合泛型、按引用写回、异常和两种发现策略 | AOT 依赖保留的元数据与可达实例化 |  | 任意动态泛型组合 |
-| [Legacy](#精简-io-pal) | macOS 10.9 目标的 x64 产物在当前 Mac 的 Rosetta 上抽测 | 精简包没有完整全球化、GSS 和 Apple 加密 PAL | 需要匹配的 SDK、C++ 库和链接器。历史切片只按实际检查范围记录 | 本轮未在历史系统上启动应用 |
+| [Legacy](#精简-io-pal) | 10.9 目标的 x64 程序在 Rosetta 运行。旧收包路径在当前 Mac 和 iPad 模拟器实跑 | 精简包可选 CommonCrypto，没有完整全球化、GSS 或证书 PAL | 需要匹配的 SDK、C++ 库和链接器 | 三种旧 iOS 未签名应用均待真机验证 |
 
 ## 自带 BCL 的静态导入
 
@@ -39,7 +39,7 @@
 
 按[完整包配方](../tools/Bcl/Apple/README.md#gss-名称属性)重建 macOS 12、Mac Catalyst 13.1 / 14、iOS 15（含两种模拟器）及 visionOS 1.0 的九个切片后，GSS 均为 22/22。每个切片均强制链接所有归档成员，并链接独立的属性查询探针。四个桌面切片在当前 Mac 上与微软原包逐项对照，均报告不支持查询，属性不存在且未经认证，缓冲区长度和指针归零。macOS 另核对两个入口的解析地址。原包的 x64 桌面链接仍有 OID 对齐警告，重建包使用系统 OID，严格链接通过。另重建 tvOS 15 arm64 模拟器和 watchOS 9 arm64_32 设备包，确认全成员链接通过且未加入 GSS。此结果不代表已登录域或取得 Kerberos 身份。
 
-[精简 I/O 包](#精简-io-pal)只检查 System.Native 时，macOS 10.9 匹配 226/229，缺少 `MkDirAt`、`OpenAt`、`UnlinkAt`。iOS 7 的 ARMv7、ARM64 以及 tvOS 9、watchOS 2 设备补齐接口枚举和网络统计后均由 191/204 增至 204/204。后两者的 Intel 模拟器也各有 204/204。设备包中九项协议统计和连接查询仍返回 `ENOTSUP`。iOS 4 ARMv6 只有 132/204，未提供 Socket。上述精简包均没有独立全球化、GSS 或 Apple 密码归档。
+[精简 I/O 包](#精简-io-pal)只检查 System.Native 时，macOS 10.9 匹配 226/229，缺少 `MkDirAt`、`OpenAt`、`UnlinkAt`。iOS 7 的 ARMv7、ARM64 以及 tvOS 9、watchOS 2 设备补齐接口枚举和网络统计后均由 191/204 增至 204/204。后两者的 Intel 模拟器也各有 204/204。设备包中九项协议统计和连接查询仍返回 `ENOTSUP`。iOS 4 ARMv6 增加[旧收包接口](#旧版-ios-收包接口)后由 132/204 提高到 204/204。这些精简包均不含全球化和 GSS，仅显式选择 `--with-crypto` 时会加入精简密码归档。
 
 复测时传入一个源码包或外部包的根目录。报告包含包和归档摘要、最低版本、缺失入口及其声明程序集。
 
@@ -281,6 +281,8 @@ macOS arm64 的 GenericReflectionCalls（显式传入项目的 `rd.xml`）、Ref
 
 以上结论只覆盖生成时保留的元数据与可达实例化。未验证任意运行时泛型组合或动态代码生成。
 
+以 `--verbose` 核对 `LegacyBcl` 的导出诊断时，唯一返回默认值的 QCall 是 `DebugDebugger_IsManagedDebuggerAttached`，结果固定为 false。上述反射检查不依赖这个返回值。未据此验证托管调试器。
+
 ## 精简 I/O PAL
 
 面向旧 iOS 的 [LegacyBcl 测试包和复现步骤](../evaluation/Apple/LEGACY.md#旧-ios-的托管-bcl-测试)把检查延伸到 UIKit 中实际运行的文件、线程、反射、内存映射、随机数和回环网络。基础版 12 组和网络版 18 组都已在现代 iPad 模拟器以两种 GC 实跑。iOS 4.0 ARMv6、7.0 ARMv7、7.0 ARM64 三个设备包只验证到未签名 IPA。此前 iPad mini 4 的真机记录只涉及 `BclAbi`。
@@ -292,7 +294,7 @@ macOS arm64 的 GenericReflectionCalls（显式传入项目的 `rd.xml`）、Ref
 | 目标和部署版本 | SDK | 每切片两个归档的对象总数 | 连接路径 | C 程序 |
 | --- | --- | ---: | --- | --- |
 | macOS 10.9 i386、x86_64 | 10.13 | 33 | `connect`，无 `connectx`、`disconnectx` | i386 链接，x86_64 在当前主机的 Rosetta 运行 |
-| iOS 4.0 ARMv6 | 4.0 | 26 | 旧 IPv6 选项，未提供 Socket | 链接，线程 ID 走 Mach |
+| iOS 4.0 ARMv6 | 4.0 | 32 | `connect`，IPv6 使用 RFC 2292 | 链接，线程 ID 走 Mach |
 | iOS 7.0 ARMv7、ARM64 | 9.3 | 32 | `connect`，无 `connectx`、`disconnectx` | 链接 |
 | tvOS 9.0 ARM64、模拟器 x86_64 | 9.2 | 32 | `connectx` | 链接 |
 | watchOS 2.0 ARMv7k、模拟器 i386 | 2.2 | 32 | `connectx` | 链接 |
@@ -315,13 +317,23 @@ xcrun clang -target x86_64-apple-macos10.9 -isysroot "$tc/SDKs/MacOSX10.13.sdk" 
 
 再用同一批精简包和 `--invariant-globalization true` 导出托管程序。macOS 10.9 目标的 [UnixSockets](../evaluation/UnixSockets) 在 i386、x86_64 都链接成功，后者在 Rosetta 下两种 GC 的全部输出与 CoreCLR 相同。iOS 7.0 两种架构、tvOS 9.0 和 watchOS 2.0 的设备与模拟器用 [Sockets](../evaluation/ApplePal/Sockets.cs) 单独构建，核对 Socket 和事件端口导入。iOS 4.0 ARMv6 使用[同步](../evaluation/ApplePal/Synchronization.cs)和[内存映射](../evaluation/ApplePal/Mappings.cs)子集。上述移动目标只做链接和检查。设备包核对未签名 IPA 内容，旧模拟器包使用本地临时签名。watchOS 同时核对 WatchKit 外壳和扩展中的实际代码。ARMv7 编译器报告 64 位原子操作在四字节对齐处可能较慢，未在设备上测量。
 
-iPhoneOS 9.3、AppleTVOS 9.2 和 WatchOS 2.2 的设备 SDK 缺少 `net/if_types.h`。增加[结构与链接探测](../tools/Bcl/Apple/io.cmake)后，四个设备切片各新增四个对象，原有 28 个对象摘要未变，独立重建的归档一致。接口地址和单接口统计可以链接。固定版源码在缺少 `netinet/tcp_var.h` 时，TCP、UDP、IPv4、ICMPv4/v6 全局统计和四个连接或监听查询均返回错误。iPhoneOS 4.0 保持 26 个对象且未引入 Socket。
+iPhoneOS 9.3、AppleTVOS 9.2 和 WatchOS 2.2 的设备 SDK 缺少 `net/if_types.h`。增加[结构与链接探测](../tools/Bcl/Apple/io.cmake)后，四个设备切片各新增四个对象，原有 28 个对象摘要未变，独立重建的归档一致。接口地址和单接口统计可以链接。固定版源码在缺少 `netinet/tcp_var.h` 时，TCP、UDP、IPv4、ICMPv4/v6 全局统计和四个连接或监听查询均返回错误。当时的 iPhoneOS 4.0 包只有 26 个对象，后续单独验证了它的 Socket 路径。
 
-[接口类型与布局检查](../evaluation/ApplePal/legacy_interfaces.c)在除 ARMv6 外的八个目标通过链接，仅 macOS x86_64 在 Rosetta 上执行，验证类型映射、回环地址、索引和 MTU。可用上方命令替换 C 源文件并去掉 `-DCHECK_PLAIN_CONNECT` 复测。[回环接口回归](../evaluation/ApplePal/Interfaces.cs)在 macOS 和 Mac Catalyst arm64 的独立原生程序上匹配 CoreCLR。精简 macOS 10.9 的 i386 通过链接，x86_64 两种 GC 在 Rosetta 上匹配 CoreCLR。检查接口索引、MTU、回环地址、前缀、字节计数以及不能获取 DHCP 状态和发送丢弃计数时的异常。不记录主机适配器列表或非回环地址。
+[接口类型与布局检查](../evaluation/ApplePal/legacy_interfaces.c)在上述九个目标均通过链接，在 macOS x86_64 的 Rosetta 上执行，验证类型映射、回环地址、索引和 MTU。可用上方命令替换 C 源文件并去掉 `-DCHECK_PLAIN_CONNECT` 复测。[回环接口回归](../evaluation/ApplePal/Interfaces.cs)在 macOS 和 Mac Catalyst arm64 的独立原生程序上匹配 CoreCLR。精简 macOS 10.9 的 i386 通过链接，x86_64 两种 GC 在 Rosetta 上匹配 CoreCLR。检查接口索引、MTU、回环地址、前缀、字节计数以及不能获取 DHCP 状态和发送丢弃计数时的异常。不记录主机适配器列表或非回环地址。
 
-当查询期间网络接口消失时，精简包只遍历 `sysctl` 实际返回的完整记录。以固定源码的构建副本重新封装上表九个切片，入口数不变，九个 I/O 程序和八个接口程序通过链接。macOS 10.9 目标另链接[受控返回值测试](../evaluation/ApplePal/legacy_interface_records.c)，i386 未运行，x86_64 在 Rosetta 上通过空列表、截断、无匹配、忽略地址记录、选择正确接口和零记录长度检查。测试程序单独替换 `sysctl`，实际回环测试使用系统接口。均未修改 SDK 或上游源码。
+当查询期间网络接口消失时，精简包只遍历 `sysctl` 实际返回的完整记录。首次以此修复重建九个切片时，入口数不变，九个 I/O 程序和当时八个带网络的接口程序通过链接。macOS 10.9 目标另链接[受控返回值测试](../evaluation/ApplePal/legacy_interface_records.c)，i386 未运行，x86_64 在 Rosetta 上通过空列表、截断、无匹配、忽略地址记录、选择正确接口和零记录长度检查。测试程序单独替换 `sysctl`，实际回环测试使用系统接口。均未修改 SDK 或上游源码。
 
 精简 macOS 包不能直接导出默认 [HttpLoopback](../evaluation/HttpLoopback)。补齐 `SystemNative_GetNativeIPInterfaceStatistics` 后，在 x86_64 上复测，导出明确报告缺少 `libSystem.Net.Security.Native.a` 的 `NetSecurityNative_AcceptSecContext`。完整包的同一程序还保留了 Apple 加密和 GSS 依赖。未用空实现绕过导入检查。
+
+### 旧版 iOS 收包接口
+
+iPhoneOS 4.0 SDK 单独包含 `net/if.h` 会因缺少套接字结构而失败。它也只提供 RFC 2292 的 IPv6 数据包信息接口。`--minimal --with-io` 优先使用 RFC 3542。只有常规探测失败、iOS 部署版本至少为 4.0 且 DNS、kqueue、收发消息、地址和接口查询等旧 API 通过编译链接时，才选择旧路径。IPv6 用 SDK 的 `IPV6_PKTINFO` 开启接收并识别控制消息。IPv4 沿用固定版 `IP_RECVDSTADDR` 和按地址查询接口的代码，跳过缺失地址、地址长度不足或无名称的记录。全局协议统计仍受 SDK 限制。
+
+ARMv6 的 I/O 包新增六个网络对象。与改动前的归档逐项比较，原有的 26 个对象及可选密码对象均逐字节相同，iOS 7 ARMv7 和 macOS 10.9 x64 两个对照包的所有对象也未变化。[收包测试](../evaluation/ApplePal/legacy_packets.c)和 [I/O 测试](../evaluation/ApplePal/legacy_io.c)在 iOS 4.0 目标链接成功。前者分别核对套接字选项、控制消息、应用数据、地址、端口与回环索引。可在上面的 C 链接命令中替换测试源，ARMv6 的收包测试使用 `-DCHECK_RFC2292`，其他八个目标不加该宏。
+
+真实收发在当前 Mac arm64 和 Rosetta x64 上执行。常规包使用 RFC 3542。另用仅供测试的 PAL 副本选择 RFC 2292，编译时隐藏较新的 IPv4 数据包信息声明，两组均通过。套接字和接口查询使用真实的系统调用。旧设备只做了未签名应用打包和检查，详见 [ARMv6 设备探针](../evaluation/Apple/LEGACY.md#armv6-网络测试)。
+
+macOS arm64 和 iOS 27.2 arm64 模拟器还使用上述旧路径的对照包实跑 `LegacyBcl`，包含 DNS、TCP、UDP、HTTP 和接口查询，两种 GC 各通过 20 组。iOS 4.0 ARMv6 的设备 IPA 检查了这组调用的实际导入。另重建不含 CommonCrypto 的同目标 I/O 包，两个基础归档的 32 个对象内容不受密码开关影响。
 
 ### 精简包的安全随机数
 

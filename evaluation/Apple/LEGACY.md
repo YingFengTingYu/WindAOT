@@ -247,6 +247,12 @@ python3 -B evaluation/Apple/check_legacy_log.py --rid ios-armv6 --crypto basic a
 
 Mac arm64 和 iOS 27.2 arm64 模拟器两种 GC 分别通过 14 组和 22 组。Mac 的逐行输出与 CoreCLR 一致。模拟器核对了控制台与容器日志，第二次启动还比对了上轮备份的每个字节。缺少组、重复组、目标错误、非预期跳过或缺少末行的日志会被拒绝。
 
+### ARMv6 网络测试
+
+保留原有 ARMv6 基础测试配置。若 iPhoneOS 4.0 的 `--minimal --with-io` 构建记录显示 `WIND_HAVE_RFC2292` 和 `WIND_HAVE_LEGACY_INTERFACES` 均成功，在 ARMv6 的 `check_legacy` 命令加上 `--legacy-network` 即可加测六组回环网络。该开关也允许选择 `--no-legacy-network` 单独检查基础功能。新旧精简包不能混用，缺少网络入口时导出失败。iOS 3.2 的基础 I/O 路径不启用旧收包适配。
+
+含 `--legacy-crypto` 的 ARMv6 网络版预期为 20 OK、0 FAIL、2 SKIP。无 IPv6 时为 19 OK、0 FAIL、3 SKIP。判读时可用 `python3 -B evaluation/Apple/check_legacy_log.py --rid ios-armv6 --network --crypto basic armv6.log`。它与基础 ARMv6 版共用应用 ID，按需选用。SDK 4.0、最低版本 4.0 的未签名 IPA 已验证，实际 iOS 10 设备运行待测。
+
 ## iPad mini 4 真机验证
 
 2027 年 1 月 2 日，在一台 iPad mini 4（`iPad5,1`，iOS 10.0.2，14A456）上分别安装三份开发签名的单切片应用。三份应用都使用 [a9792c1a](https://github.com/YingFengTingYu/WindAOT/commit/a9792c1a18cae317580902992a0cc7217f1d5b80) 的同一份 `net11.0` [BclAbi](../BclAbi/Program.cs) 输入、原始 UIKit 控制台入口、各自的 portable CoreLib 和匹配的基础 PAL。通过 `--apple-native` 加入的本地观察代码从进程主映像读取 CPU 类型和子类型，将日志保存到应用的 Documents 目录。
