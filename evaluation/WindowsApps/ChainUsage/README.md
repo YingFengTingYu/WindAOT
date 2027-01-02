@@ -35,4 +35,4 @@ Windows .NET 11 对照通过 16 项，涵盖服务器、客户端和私有 OID�
 | Phone 8.0 Native | 225 / 无 / 217 / 无 | 仅交叉编译 |
 | Phone 8.1 WinRT | 218 / 无 / 214 / 无 | 仅交叉编译 |
 
-另用 [AppSecurity](../Security/README.md) 验证便携 TLS 与链同时启用的情况。[联合记录](combined.json)中，UWP x64 桌面对照通过 84 项，Store 8.0 x64 通过 101 项。UWP 和两代 Store 的 ARM32 包均通过静态核验。包内结果单列于 [ARM32 来宾](../ArmLab/README.md)。
+另用 [AppSecurity](../Security/README.md) 验证便携 TLS 与链同时启用的情况。[联合记录](combined.json)中，UWP x64 桌面对照通过 84 项，Store 8.0 x64 通过 101 项。六个独立链包和两个联合包在[本机签名激活](../Signed.md)后也完成相同断言，八个进程码均为 1。UWP 和两代 Store 的 ARM32 独立链包均完成 20 项，联合包另见 [ARM32 来宾](../ArmLab/README.md#修复后复测)记录的 UWP 超时和 Store 退出码。

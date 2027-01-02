@@ -6,7 +6,7 @@
 
 2027-01-02 桌面 CoreCLR 通过 14 项，含 PFX 中仅有同一公开证书的断言。四份 Store PC 桌面对照各通过 18 项，覆盖名称、SAN 优先级、五种类型化扩展、PEM 集合、内容识别、异常输入、系统存储和四种 PFX 加载入口的显式拒绝。最后五项要求 `PlatformNotSupportedException`。运行器使用 `portable-proof`，通过后返回 100 加实际断言数，避免旧 CRT 无标准输出时误判。常规激活参数为 `portable`。
 
-[十个目标的记录](portable.json)覆盖两代 Store 的 x86、x64、ARM32 和两代 Phone 的 x86、ARM32。Store 8.0 x64、Store 8.1 x86 以及两个 Phone x86 采用官方运行时包，其余采用锁定的源码包。Store 8.1 x86 关闭 ILDiet。所有 PE 均未导入 Crypt32、BCrypt 或 NCrypt。ARM 和 Phone 的此表只包含交叉构建。
+[十个目标的记录](portable.json)覆盖两代 Store 的 x86、x64、ARM32 和两代 Phone 的 x86、ARM32。Store 8.0 x64、Store 8.1 x86 以及两个 Phone x86 采用官方运行时包，其余采用锁定的源码包。Store 8.1 x86 关闭 ILDiet。所有 PE 均未导入 Crypt32、BCrypt 或 NCrypt。另在[ARM32 来宾](../ArmLab/README.md#修复后复测)中运行两代 Store 包，均完成 18 项检查并返回 0。8.0 的进程码为 1，8.1 缺少进程证据。Phone 仅交叉构建。
 
 ## 复现
 

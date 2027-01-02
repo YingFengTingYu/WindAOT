@@ -50,7 +50,7 @@ template<class Operation> static void finish(Operation op)
     check_hresult(result.ExtendedErrorCode());
 }
 
-static void activate(const wstring& familyName, const wchar_t* argument)
+static bool activate(const wstring& familyName, const wstring& fullName, const wchar_t* argument)
 {
     com_ptr<IApplicationActivationManager> manager;
     check_hresult(CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_ALL,
@@ -58,9 +58,15 @@ static void activate(const wstring& familyName, const wchar_t* argument)
     CoAllowSetForegroundWindow(manager.get(), nullptr);
     DWORD pid = 0;
     check_hresult(manager->ActivateApplication((familyName + L"!App").c_str(), argument, AO_NONE, &pid));
-    wprintf(L"activated pid=%lu\n", pid);
     handle process{ OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
-    if (!process) throw_last_error();
+    const auto openError = process ? ERROR_SUCCESS : GetLastError();
+    wprintf(L"activated pid=%lu\n", pid);
+    if (!process) throw_hresult(HRESULT_FROM_WIN32(openError));
+    wchar_t package[PACKAGE_FULL_NAME_MAX_LENGTH + 1]{};
+    UINT32 size = ARRAYSIZE(package);
+    check_win32(GetPackageFullName(process.get(), &size, package));
+    wprintf(L"package %ls\n", package);
+    if (fullName != package) throw_hresult(E_UNEXPECTED);
     HANDLE raw = nullptr;
     check_bool(OpenProcessToken(process.get(), TOKEN_QUERY, &raw));
     handle token{ raw };
@@ -72,7 +78,7 @@ static void activate(const wstring& familyName, const wchar_t* argument)
     DWORD status = 0;
     check_bool(GetExitCodeProcess(process.get(), &status));
     wprintf(L"wait=%lu exit=%08lx\n", wait, status);
-    if (sandbox != 1 || wait != WAIT_OBJECT_0 || status != 0) throw_hresult(E_FAIL);
+    return sandbox == 1 && wait == WAIT_OBJECT_0 && status == 0;
 }
 
 static bool collect(const wstring& stem, const wstring& familyName)
@@ -116,12 +122,11 @@ int wmain(int argc, wchar_t** argv)
         auto full = installed(id);
         if (full.empty()) return 5;
         wprintf(L"installed %ls\n", full.c_str());
-        bool activated = true;
-        try { activate(id, argc == 3 ? argv[2] : L""); }
+        bool activated = false;
+        try { activated = activate(id, full, argc == 3 ? argv[2] : L""); }
         catch (hresult_error const& e)
         {
             wprintf(L"activation failure %08x %ls\n", static_cast<unsigned>(e.code().value), e.message().c_str());
-            activated = false;
         }
         bool logged = collect(stem, id);
         finish(pm.RemovePackageAsync(full));

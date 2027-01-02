@@ -8,7 +8,7 @@ UWP 首选 [GetFinalPathNameByHandleW](https://learn.microsoft.com/en-us/windows
 
 - 在有 x86 和 x64 C++ 工具链、Windows SDK 26100 和 NTFS 临时目录的 Windows 上运行 `py -3 -B evaluation/WindowsApps/Files/check.py`。[本机测试](Directory.cpp)使用实际内核句柄，在文件名查询处分别注入访问拒绝和无效句柄。验证两层 Unicode 枚举、非法子项、普通文件、关闭后登记清除。将打开的目录改名并在原路径放置不同目录，拒绝沿旧路径进入替代目录。两种架构均通过。该测试不具有包身份。
 - 按[导出步骤](../README.md)指定匹配目标的 Windows.winmd，应用程序使用 `UwpFiles.dll`。将 `--exports <目录1> <目录2> … --out report.json` 附加到上面的命令，先检查导出分派及 PE，再运行本机测试。[14 个静态结果](directories.json)覆盖 UWP 的四个架构、两代 Store 的三个架构及两代 Phone 的两个架构。只有 UWP 导入了句柄路径查询。每个目标都需要真实的 `CreateFile2` 和 `CloseHandle`。
-- [ARM32 来宾首轮结果](../ArmLab/README.md)记录了触发本次修改的拒绝访问。主机注入的失败可复现相同错误类型，不能据此断定旧系统中哪个内部调用返回了错误。
+- [ARM32 来宾复测](../ArmLab/README.md#修复后复测)确认两种目录路径查询均被拒绝（错误 5），文件 ID 查询成功。两份 UWP 包均取得包全名、AppContainer 令牌以及入口和进程码 0，其中 Lasync 还验证了异步文件操作。
 
 ### UWP 异步文件
 

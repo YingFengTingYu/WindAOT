@@ -17,7 +17,7 @@
 
 Windows 10 ARM32 构建 15035 的原生对照中，`CreateFromByteArray(0, …)` 返回 `S_OK` 和空指针，影响 Store 8.0 的空消息 HMAC 以及两代 Store 的空消息 CCM。改为通过目标 [WinMD](../Capabilities/sdk.json) 中的 `IBufferFactory.Create(0)` 构造有效的零长度输入。直接调用系统 WinRT 的同机对照确认 HMAC 签名有 32 字节，GCM、CCM 的标签有 16 字节，错误标签均返回 `0x80070017`。空消息仍需验证标签。
 
-2027-01-02 的[修复后八份 PE 记录](empty.json)覆盖两代 Store 的三个架构和 Phone 8.1 的两个架构。四个 Store x86/x64 桌面对照均退出 0，8.1 无重定向输出。宿主 x64 三个原生后端还用 Python 的 HMAC 结果逐项核对空密钥、空消息和重置后的状态。ARM32 跨架构包与原生对照分别统计。
+2027-01-02 的[修复后八份 PE 记录](empty.json)覆盖两代 Store 的三个架构和 Phone 8.1 的两个架构。四个 Store x86/x64 桌面对照均退出 0，8.1 无重定向输出。宿主 x64 三个原生后端还用 Python 的 HMAC 结果逐项核对空密钥、空消息和重置后的状态。[ARM32 包内复测](../ArmLab/README.md#修复后复测)的两代 Store 系统密码库和各 8 项上游用例均通过，四份包的入口和进程码均为 0。
 
 ## 本机复现
 

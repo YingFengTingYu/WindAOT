@@ -19,6 +19,22 @@
 
 同机原生 WinRT 对照定位到[空输入缓冲区问题](../Crypto/README.md#旧版-winrt-的空输入)。[窗口关闭对照](../WindowClose.md)也观察过进程码 1，无法据此推断本次每个进程的退出原因。桌面控制台重链接程序在该 ARM 系统上未进入 Main，四次均为 `0xC000A200`，未计为激活证据。
 
+## 修复后复测
+
+[第二轮 21 份记录](arm32.json)使用新的独立来宾副本。运行器在激活返回后立即打开进程，用 `GetPackageFullName` 对照已安装包，再读令牌及退出码。全部 21 个包均安装、激活、写回结果并卸载。20 个入口通过，其中 11 个取得包全名、AppContainer 令牌与退出码 0。严格检查脚本保留全部结果并返回 1。
+
+| Main 与进程结果 | 测试 ID | 范围 |
+| --- | --- | --- |
+| 0、0 | Lnewfiles、Lasync | UWP 递归枚举和异步读写。目录规范化路径、打开路径均返回错误 5，文件 ID 成功 |
+| 0、0 | E80、E81、LsysFacts80、LsysFacts81 | 两代 Store 系统密码库，含空输入 HMAC、GCM 和 CCM；每代另有 8/8 上游 Fact |
+| 0、0 | LchainAfter、LfactsAfter、LbasicAfter、LEkuUwp | UWP 系统链 28 项、上游 8/8、基础 BCL 和应用用途 20 项 |
+| 0、0 | LmapAfter | Store 8.0 的 Unicode 文件映射 |
+| 0、1 | Lcert80、Lfinal80、Lfinal81 | Store 8.0 证书 18 项，两代 Store 各 101 项 TLS 与证书检查 |
+| 0、进程证据不足 | Lnewf80、Lnewf81、Lcert81、LdefaultAfter、LEku80、LEku81 | 两代 Store 文件枚举、8.1 证书、UWP 禁用策略和两代 Store 应用用途。进程查询报 `0x80070057` |
+| 1、1 | LfinalUwp | TLS 1.3 ECDSA 异步握手未选择 ALPN 的断言通过，随后读配对内存管道超时，完成 82/84 项 |
+
+首轮四个功能失败点均已通过对应复测。最后一项的异常为 `System.TimeoutException: TLS pipe read`，发生在 20 秒等待上限，原因未确定。[同类 PC 签名包](../Signed.md)的完整断言不能代替本行 ARM32 结果。两轮均未启用虚拟网卡。
+
 ## 如何复核
 
 1. 使用独立测试系统、已安装的匹配 VCLibs 和唯一的测试 ID。在主机按[各专项说明](../README.md)生成 `$exports/<ID>`，指定 `--target arm32 --windows-package WindAOT.Bcl.<ID>`，启用 `build.py --diagnostics`。签名前必须通过目标架构、导入库及适用的应用 API 检查。
@@ -38,4 +54,4 @@ echo Luwp !errorlevel! !time! >>..\OUT\run.txt
 echo COMPLETE >>..\OUT\run.txt
 ```
 
-本次先确认未受信任的签名被拒绝，错误码为 `0x800B0109`。之后仅在一次性来宾副本内为可信应用部署配置测试签名叶证书。宿主机的证书存储和部署设置、原始虚拟机、系统时钟、TLS 根存储和网络隔离均未更改。未使用回环豁免。测试后清除此副本，并核对原始系统盘 SHA-256。[微软包签名文档](https://learn.microsoft.com/en-us/windows/msix/package/create-certificate-package-signing) [可信应用部署](https://learn.microsoft.com/en-us/windows/application-management/sideload-apps-in-windows)
+只有复查首版运行器的存档才使用 `--legacy-runner`。首轮先确认未受信任的签名被拒绝，错误码为 `0x800B0109`。两轮分别在一次性来宾副本内为可信应用部署配置测试签名叶证书，与[本机 PC 签名身份](../Signed.md)分开。两轮均未改动原始虚拟机、系统时钟、TLS 根存储和网络隔离。关机后清理副本，并核对原始系统盘 SHA-256。[微软包签名文档](https://learn.microsoft.com/en-us/windows/msix/package/create-certificate-package-signing) [可信应用部署](https://learn.microsoft.com/en-us/windows/application-management/sideload-apps-in-windows)

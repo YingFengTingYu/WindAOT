@@ -1,6 +1,8 @@
 # UWP 上的 dotnet/runtime 库测试
 
-这里直接调用九个上游 `[Fact]`，另附 WindAOT 自有的 I/O 回调压力探针。两组分开计数。所有 PC 运行结果均来自 CoreCLR 或[桌面对照宿主](../console_host.py)。宿主重链接已打包项目的目标文件，替换应用入口，沿用生成代码和运行时。没有注册或激活 AppX，未验证 AppContainer 内的网络授权、环回策略或设备行为。
+这里直接调用九个上游 `[Fact]`，另附 WindAOT 自有的 I/O 回调压力探针。两组分开计数。下列 PC 对照来自 CoreCLR 或[桌面对照宿主](../console_host.py)。宿主重链接已打包项目的目标文件，替换应用入口，沿用生成代码和运行时。该组没有激活 AppX，未验证 AppContainer 内的网络授权或环回策略。
+
+另在 Windows 10 ARM32 上[激活 UWP 和两代 Store](../ArmLab/README.md#修复后复测)，每份各通过 8 个无需 TCP 的 Fact。三份都取得正确包身份、AppContainer 令牌和进程码 0。首轮 Store 8.0 的两项空输入 HMAC 失败保留在[原始记录](../ArmLab/arm32-initial.json)中。
 
 ## 上游来源与断言
 
