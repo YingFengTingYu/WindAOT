@@ -1,0 +1,108 @@
+{
+  "project": "src/libraries/System.Private.Xml.Linq/tests/SDMSample/System.Xml.Linq.SDMSample.Tests.csproj",
+  "assembly": "System.Xml.Linq.SDMSample.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 4.39,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 7.51,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.37,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 106.79,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 1,
+      "elapsed": 2.15,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "configure-shared-runtime-1": {
+      "exit": 1,
+      "elapsed": 0.42,
+      "log": "configure-shared-runtime-1.log"
+    },
+    "configure-shared-runtime-2": {
+      "exit": 1,
+      "elapsed": 0.43,
+      "log": "configure-shared-runtime-2.log"
+    },
+    "configure-shared-runtime-3": {
+      "exit": 1,
+      "elapsed": 0.42,
+      "log": "configure-shared-runtime-3.log"
+    },
+    "configure-shared-runtime-4": {
+      "exit": 1,
+      "elapsed": 0.32,
+      "log": "configure-shared-runtime-4.log"
+    },
+    "configure": {
+      "exit": 0,
+      "elapsed": 22.36,
+      "log": "configure.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 536.79,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.32,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "f93a078bdadb537ec58035eb1049838df6f017ba69ee0afa34caaed0704f4af2",
+  "input_path": "official-runtime/artifacts/bin/System.Xml.Linq.SDMSample.Tests/Release/net11.0/publish/System.Xml.Linq.SDMSample.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "5ec240688b1606ab6bec878d66c7e385e246c60772f9632a31dc563263f74b1e",
+  "method_multiplicity_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "counts": {
+    "reference": {
+      "total": 110,
+      "passed": 110,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 110,
+      "passed": 110,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "2e0802d1194df0b6230e34c6d75f26d46bd8c76b5995099d7eb8eca4d30d8f24",
+      "gzip_sha256": "3ae61549e797c7094afc4a5f894872779456b95f207b1c511588490557989e78"
+    },
+    "native": {
+      "sha256": "efdd94f07f523ff154e1a20db7870cd5cb81ee51ae9226cb6ad0174c28e00721",
+      "gzip_sha256": "57f359eaac119313e9cad042a803800f35004ae7971709de96180a41c627e97b"
+    }
+  },
+  "scope": "All 110 original XML LINQ SDMSample cases passed in native and CoreCLR with matching method/status multiplicity."
+}
