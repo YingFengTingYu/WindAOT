@@ -1,0 +1,108 @@
+{
+  "project": "src/libraries/System.Net.Security/tests/UnitTests/System.Net.Security.Unit.Tests.csproj",
+  "assembly": "System.Net.Security.Unit.Tests",
+  "tfm": "net11.0-unix",
+  "target": "linux-x64",
+  "state": "native_differences",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 3.29,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 13.66,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 22.25,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 90.85,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 1,
+      "elapsed": 1.69,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "configure-shared-runtime-1": {
+      "exit": 1,
+      "elapsed": 0.37,
+      "log": "configure-shared-runtime-1.log"
+    },
+    "configure-shared-runtime-2": {
+      "exit": 1,
+      "elapsed": 0.32,
+      "log": "configure-shared-runtime-2.log"
+    },
+    "configure-shared-runtime-3": {
+      "exit": 1,
+      "elapsed": 0.37,
+      "log": "configure-shared-runtime-3.log"
+    },
+    "configure-shared-runtime-4": {
+      "exit": 1,
+      "elapsed": 0.42,
+      "log": "configure-shared-runtime-4.log"
+    },
+    "configure": {
+      "exit": 0,
+      "elapsed": 18.66,
+      "log": "configure.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 470.38,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 1,
+      "elapsed": 21.07,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "f4a790b78429bd50a66fc6d6a072c3a7e69d11dc8462449e9032f3fcf8b52bc3",
+  "input_path": "official-runtime/artifacts/bin/System.Net.Security.Unit.Tests/Release/net11.0-unix/publish/System.Net.Security.Unit.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "292c7f6958689e58f9290391cf04730847607e81076c8e0ceb77bb59ccf9ee0e",
+  "method_multiplicity_status_match": false,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "scope": "Unmodified official assembly and assertions. Partial: native 99 pass / 9 fail (all OpenSsl initializer), reference 124 pass + 13 skip. Native runner discovered fewer test cases; no full pass claimed. Explicit OpenSSL backend recheck pending.",
+  "counts": {
+    "reference": {
+      "total": 137,
+      "passed": 124,
+      "failed": 0,
+      "skipped": 13
+    },
+    "native": {
+      "total": 108,
+      "passed": 99,
+      "failed": 9,
+      "skipped": 0
+    }
+  },
+  "xml": {
+    "reference": {
+      "sha256": "bd951d969c952d3e0e735c04d832146f4f6cbe86c6033ae78dfec425171ccbf9",
+      "gzip_sha256": "8343fbea2d2be37e52cc26bec62978648869b2c984903306a3ba360a6ccf227c"
+    },
+    "native": {
+      "sha256": "afd833a374f9088a4bd9c8d0bfd73790de09d902cffe82be5acf6c88db7dd25b",
+      "gzip_sha256": "27f1af91f681483de7f63104a2d6e1baf3e62b426a5ace59cc1a7d178c203ecb"
+    }
+  }
+}
