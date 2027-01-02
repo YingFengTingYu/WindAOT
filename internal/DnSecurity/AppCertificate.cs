@@ -11,8 +11,8 @@ namespace WindAOT.Security;
 // fields to the framework without pretending to own a native CERT_CONTEXT.
 public sealed class AppCertificate : IDisposable
 {
-    private readonly byte[] _raw, _serial, _issuer, _subject, _spki, _parameters, _keyValue;
-    private readonly byte[]? _issuerAlt, _subjectAlt;
+    private readonly byte[] _raw, _serial, _issuer, _subject, _spki, _keyValue;
+    private readonly byte[]? _parameters, _issuerAlt, _subjectAlt;
     private readonly List<X509Extension> _extensions = new();
     private AsymmetricAlgorithm? _private;
 
@@ -25,7 +25,7 @@ public sealed class AppCertificate : IDisposable
     public byte[] RawData => (byte[])_raw.Clone();
     public byte[] SerialNumber => (byte[])_serial.Clone();
     public byte[] Thumbprint => SHA1.HashData(_raw);
-    public byte[] KeyAlgorithmParameters => (byte[])_parameters.Clone();
+    public byte[]? KeyAlgorithmParameters => (byte[]?)_parameters?.Clone();
     public byte[] PublicKeyValue => (byte[])_keyValue.Clone();
     public X500DistinguishedName IssuerName => new(_issuer);
     public X500DistinguishedName SubjectName => new(_subject);
@@ -76,7 +76,7 @@ public sealed class AppCertificate : IDisposable
         var spki = tbs.ReadSequence();
         var algorithm = spki.ReadSequence();
         KeyAlgorithm = algorithm.ReadObjectIdentifier();
-        _parameters = algorithm.HasData ? algorithm.ReadEncodedValue().ToArray() : Array.Empty<byte>();
+        _parameters = algorithm.HasData ? algorithm.ReadEncodedValue().ToArray() : null;
         algorithm.ThrowIfNotEmpty();
         _keyValue = spki.ReadBitString(out int unused);
         if (unused != 0) throw Unsupported("a non-octet-aligned public key");
@@ -164,9 +164,21 @@ public sealed class AppCertificate : IDisposable
     {
         // The framework also compares public parameters before calling the PAL.
         if (HasPrivateKey) throw new InvalidOperationException("The certificate already has a private key.");
-        if (!key.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(_spki))
+        if (!MatchesPublicKey(key))
             throw new ArgumentException("The private key does not match the certificate.", nameof(key));
         return new AppCertificate(_raw) { _private = CloneKey(key) };
+    }
+
+    private static bool IsRsa(string? oid, byte[]? parameters) =>
+        oid == "1.2.840.113549.1.1.1" && parameters is null or [] or [5, 0];
+
+    private bool MatchesPublicKey(AsymmetricAlgorithm key)
+    {
+        // The RSA encoder always adds DER NULL. Compare the PKCS#1 public key
+        // within the BIT STRING so an absent parameter keeps its original form.
+        if (key is RSA rsa)
+            return IsRsa(KeyAlgorithm, _parameters) && rsa.ExportRSAPublicKey().AsSpan().SequenceEqual(_keyValue);
+        return key.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(_spki);
     }
 
     private static AsymmetricAlgorithm CloneKey(AsymmetricAlgorithm key)
@@ -201,10 +213,9 @@ public sealed class AppCertificate : IDisposable
         catch { key.Dispose(); throw; }
     }
 
-    public static AsymmetricAlgorithm DecodePublicKey(Oid oid, byte[] data, byte[] parameters)
+    public static AsymmetricAlgorithm DecodePublicKey(Oid oid, byte[] data, byte[]? parameters)
     {
-        if (oid.Value != "1.2.840.113549.1.1.1" ||
-            !(parameters.Length == 0 || parameters is [5, 0])) throw Unsupported("the public key algorithm");
+        if (!IsRsa(oid.Value, parameters)) throw Unsupported("the public key algorithm");
         var key = AppKeys.CreateRSA();
         try
         {
