@@ -2,6 +2,8 @@
 
 这个普通 `net11.0` 程序先调用 CoreLib 规范化 API，再检查 RID、libc、线程优先级、GC 栈根、异常栈、反射、UTF-8 路径、文件与句柄的创建时间、德语与瑞典语排序、中日文日期往返以及 [IANA 时区的夏令时边界](TimeZones.cs)。还会检查文件编码与异常、内存映射、密码运算，以及从 `HttpClient` 到 `SslStream` 的 HTTPS 回环请求。默认系统模式先确认不信任新生成的自签名身份，再仅在本次请求的 `X509ChainPolicy` 中指定锚点。选用 Mbed TLS 时使用独立的签发 CA。测试不会更改系统信任库。
 
+[反射检查](Reflection.cs)要求直接读取、反射调用、委托及属性读取一致。原生应用的[日志检查](../Apple/run_app.py)还要求动态代码支持和编译标志均为 false，并单独核对文件复制、重名、覆盖和截断的成功标记。
+
 ## 扩展平台
 
 Mac Catalyst、tvOS、visionOS 和 watchOS 使用同一个 `ApplePal.dll`。使用完整的原生 PAL，按[对应 RID 的配方](../../tools/Bcl/Apple/README.md)在构建前准备好包。精简的历史 PAL 缺少本例所需的全球化和 TLS 接口。以下以 watchOS 模拟器为例。其他平台调整 RID 和包路径，Mac Catalyst 与 tvOS 可直接使用 `--runtime-pack`。

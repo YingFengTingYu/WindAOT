@@ -327,7 +327,9 @@ macOS arm64 的下列原生程序均与 CoreCLR 输出逐行相同。
 
 macOS arm64 的 GenericReflectionCalls（显式传入项目的 `rd.xml`）、ReflectionInvokers、ReflectionBaseMethods、MappedMethods、MappedConstructors、MethodAttributes 和 AssemblyAttributes 均在两种 GC 下与 CoreCLR 的输出和返回码相同。[ReflectionDiscovery](../evaluation/ReflectionDiscovery)需区分两种契约。默认严格模式传入 `strict`，包括裁剪后缺失元数据的 6 项预期均通过。显式 `--reflection-discovery retained`、无运行参数时，11 项均通过。两种模式都返回 100。用默认生成参数运行要求保留元数据的整套用例会失败。
 
-以上结论只覆盖生成时保留的元数据与可达实例化。未验证任意运行时泛型组合或动态代码生成。
+同一检查还比较直接读取、反射调用 getter、创建委托及读取属性四条路径的 `RuntimeFeature.IsDynamicCodeSupported` 和 `IsDynamicCodeCompiled`。macOS arm64 上的 WindAOT 在系统和 Mbed TLS 配置、两种 GC 下均报告两个 false，独立 CoreCLR JIT 对照的两项均为 true。[InterpreterDelegates](../evaluation/InterpreterDelegates)、[PropertyExpressions](../evaluation/PropertyExpressions) 和 [ExpressionOperators](../evaluation/ExpressionOperators) 的 macOS arm64 原生运行在两种 GC 下均与 CoreCLR 输出及退出码一致。
+
+以上结论只覆盖生成时保留的元数据、可达实例化及这些表达式用例。不能据此推断支持 JIT、Reflection.Emit 或任意运行时泛型组合。
 
 以 `--verbose` 核对 `LegacyBcl` 的导出诊断时，唯一返回默认值的 QCall 是 `DebugDebugger_IsManagedDebuggerAttached`，结果固定为 false。上述反射检查不依赖这个返回值。未据此验证托管调试器。
 

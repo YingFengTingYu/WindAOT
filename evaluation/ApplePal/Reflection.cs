@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 internal static partial class Program
 {
@@ -22,8 +23,23 @@ internal static partial class Program
         }
     }
 
+    private static void CheckFeature(string name, bool direct)
+    {
+        PropertyInfo property = typeof(RuntimeFeature).GetProperty(name)!;
+        MethodInfo getter = property.GetMethod!;
+        Func<bool> read = getter.CreateDelegate<Func<bool>>();
+        Check((bool)getter.Invoke(null, null)! == direct && read() == direct &&
+            (bool)property.GetValue(null)! == direct, name);
+    }
+
     private static void Reflection()
     {
+        bool supported = RuntimeFeature.IsDynamicCodeSupported;
+        bool compiled = RuntimeFeature.IsDynamicCodeCompiled;
+        CheckFeature(nameof(RuntimeFeature.IsDynamicCodeSupported), supported);
+        CheckFeature(nameof(RuntimeFeature.IsDynamicCodeCompiled), compiled);
+        Console.WriteLine($"PASS RuntimeFeature dynamic code supported={supported} compiled={compiled}");
+
         Type sampleType = typeof(Sample<>).MakeGenericType(typeof(string));
         Check(sampleType == typeof(Sample<string>) && sampleType.Assembly == typeof(Program).Assembly,
             "closed generic type");
