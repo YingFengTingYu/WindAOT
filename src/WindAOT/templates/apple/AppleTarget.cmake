@@ -274,6 +274,32 @@ function(wind_apple_target target)
         wind_apple_static(${target})
         return()
     endif()
+    if(_wind_machPlatform EQUAL 2 AND _wind_nativeArchitecture STREQUAL "armv7")
+        # Exercise the selected C++ link driver and build configuration. The
+        # probe is a dependency only, never linked into or signed with the app.
+        set(_probe "${_wind_root}/apple/Armv7Init.cpp")
+        if(_wind_shared)
+            add_library(wind_armv7_probe SHARED EXCLUDE_FROM_ALL "${_probe}")
+        else()
+            add_executable(wind_armv7_probe EXCLUDE_FROM_ALL "${_probe}")
+        endif()
+        # Global toolchain flags are inherited. Forward any app-specific
+        # linker selection too, without copying its entry point or exports.
+        foreach(_flag IN LISTS DN2CPP_APP_LINK_FLAGS_LIST)
+            if(_flag MATCHES "^(-fuse-ld=|--ld-path=|-mlinker-version=|(-Wl,)?-ld_(classic|new)$)")
+                target_link_options(wind_armv7_probe PRIVATE "${_flag}")
+            endif()
+        endforeach()
+        set_target_properties(wind_armv7_probe PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/armv7-check"
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/armv7-check"
+            XCODE_GENERATE_SCHEME OFF XCODE_ATTRIBUTE_SKIP_INSTALL YES XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
+        add_custom_target(wind_armv7_check
+            COMMAND "${CMAKE_COMMAND}" "-Dxcrun=${_wind_xcrun}" "-Dimage=$<TARGET_FILE:wind_armv7_probe>"
+                -P "${_wind_root}/apple/CheckArmv7.cmake"
+            DEPENDS wind_armv7_probe VERBATIM)
+        add_dependencies(${target} wind_armv7_check)
+    endif()
     set(_order "${_wind_root}/generated/apple-order.txt")
     if(EXISTS "${_order}")
         set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_order}")
