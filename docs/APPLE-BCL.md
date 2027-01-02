@@ -151,6 +151,8 @@ Unix 的 `EventWaitHandle` 带名称构造重载在 Apple 目标上曾无法导�
 
 公共路径另与分支起点 `71c73705` 构建的独立工具比较。固定同一份应用 IL、官方包和内置依赖 DLL 后，Windows x64 的 LegacyEvents、Linux x64 的 LinuxNamedEventOverloads 以及 Windows x64、Linux x64、Android arm64 的文件编码程序，均产生逐字节相同的 `generated` 目录。Windows 桌面把 Linux 专项程序的带选项重载当成不支持的构造，两版均拒绝导出。上述对照未在其他操作系统运行。
 
+对带名称的派生事件和空名事件分别以 true、false 预置输出参数，每次构造失败都检查原值。macOS 和 Mac Catalyst arm64 的两种 GC 均通过。该方法在 CoreCLR 通过，包含打开和尝试打开重载的 Linux x64 独立输入完成导出。Mac Catalyst 还核对了无参数和带布尔参数的 `Console.ReadKey` 均按移动控制台约定抛出平台不支持异常。
+
 ## 进程与控制台
 
 Mac Catalyst 的 `Process.TotalProcessorTime` 原先被替换成默认值，在计算两秒后仍为零。所有 Apple 目标现在执行目标 BCL 的原始方法体。[应用检查](../evaluation/ApplePal/Processes.cs) 只访问自身进程。

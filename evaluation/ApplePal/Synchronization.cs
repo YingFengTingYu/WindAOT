@@ -18,11 +18,15 @@ internal static partial class Program
         Check(WaitHandle.WaitAny([automatic, manual], 0) == 1 && manual.Reset() &&
             WaitHandle.WaitAny([automatic, manual], 0) == WaitHandle.WaitTimeout, "WaitAny and reset");
 
-        created = false;
-        Unsupported(() => new LocalEvent("named", out created).Dispose(), "derived named event");
-        Unsupported(() => new EventWaitHandle(false, EventResetMode.AutoReset, "", out created).Dispose(),
-            "empty event name");
-        Check(!created, "event failed creation modified out parameter");
+        foreach (bool sentinel in new[] { true, false })
+        {
+            created = sentinel;
+            Unsupported(() => new LocalEvent("named", out created).Dispose(), "derived named event");
+            Check(created == sentinel, "failed derived event creation modified out parameter");
+            Unsupported(() => new EventWaitHandle(false, EventResetMode.AutoReset, "", out created).Dispose(),
+                "empty event name");
+            Check(created == sentinel, "failed empty-name creation modified out parameter");
+        }
         try
         {
             using var invalid = new EventWaitHandle(true, (EventResetMode)17, "invalid");

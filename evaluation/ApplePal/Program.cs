@@ -86,7 +86,8 @@ internal static partial class Program
         Unsupported(() => _ = Console.CapsLock, "caps lock");
         Unsupported(() => _ = Console.NumberLock, "number lock");
 #pragma warning restore CA1416
-        Unsupported(() => _ = Console.ReadKey(true), "read key");
+        Unsupported(() => _ = Console.ReadKey(), "read key with default intercept");
+        Unsupported(() => _ = Console.ReadKey(true), "read intercepted key");
         Console.WriteLine("PASS Apple mobile console capabilities");
     }
 

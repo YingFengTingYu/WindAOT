@@ -184,6 +184,8 @@ def run(bundle, platform, rid, mode, work, test, udid):
         if udid and "PASS mobile FileSystemWatcher unavailable" not in trace:
             raise RuntimeError(f"Missing mobile watcher check in {log}")
         if test != "pal-watch":
+            if platform != PLATFORMS["osx"] and "PASS Apple mobile console capabilities" not in trace:
+                raise RuntimeError(f"Missing mobile console check in {log}")
             cpu = "PASS process CPU time unavailable" if udid else "PASS process CPU time"
             if cpu not in trace.splitlines():
                 raise RuntimeError(f"Missing process CPU check in {log}")
