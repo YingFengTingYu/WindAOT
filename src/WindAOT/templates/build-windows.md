@@ -35,6 +35,8 @@ MSVC 19.16 在优化个别大型方法时可能长时间停留在同一源文件
 
 Windows 7 的 x86 和 x64 工程未指定工具集时，如果当前环境为 v145，脚本优先选用已安装的 v143。v145 的静态标准库可能直接导入 Windows 8 才提供的 `GetSystemTimePreciseAsFileTime`。可将 `WINDAOT_V143_ROOT` 指向独立安装的版本目录（包含 `bin`、`include`、`lib`，如 `VC\Tools\MSVC\14.44.35207`）。切换工具集时请使用新的构建目录。显式指定的 `--windows-toolset` 优先。
 
+若需要切换工具集，脚本优先搜索适用的 `WINDAOT_V141_ROOT` 或 `WINDAOT_V143_ROOT`。需要另找 SDK 时，先查开发者环境的 `WindowsSdkDir`，再查标准安装目录。可通过 `-GcBackend unity`（默认）或 `-GcBackend upstream`（开发对照）为新构建选择 GC 源码。此参数与运行时的增量回收开关 `DN2CPP_GC_INCREMENTAL=0/1` 分开。
+
 默认使用 Release。显式传入 `-Configuration Debug` 可调试原生代码。
 发布构建使用 `-Symbols keep` 或 `-Symbols separate` 都会让 MSVC 生成独立的 PDB。
 调试文件位于构建目录内的 `symbols/<配置>`，不进入 `bin`。
