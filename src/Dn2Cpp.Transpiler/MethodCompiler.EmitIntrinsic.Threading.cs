@@ -63,6 +63,18 @@ internal sealed partial class MethodCompiler
             // Keep CoreLib's timeout validation on all public overloads. The
             // common overload passes the context-flow flag to the portable
             // wait manager, matching the get_UseWindowsThreadPool intrinsic.
+            // CoreLib's Unix implementation unconditionally rejects the Windows
+            // overlapped-I/O queue, including a null NativeOverlapped pointer.
+            case ("System.Threading.ThreadPool", "UnsafeQueueNativeOverlapped")
+                when Comp.TargetsLinux && !sig.Header.IsInstance && sig.GenericParameterCount == 0
+                    && sig.ReturnType.Primitive == PrimitiveTypeCode.Boolean
+                    && sig.ParameterTypes is [{ Kind: TypeKind.Pointer, Element.Class.FullName: "System.Threading.NativeOverlapped" }]:
+            {
+                Pop();
+                Emit("dn2cpp_throw_platform_not_supported(\"This API is specific to the way in which Windows handles asynchronous I/O, and is not supported on this platform.\");");
+                Push(StackKind.I4, "int32_t", "0");
+                return true;
+            }
             case ("System.Threading.ThreadPool", "RegisterWaitForSingleObject" or "UnsafeRegisterWaitForSingleObject")
                 when !sig.Header.IsInstance && sig.GenericParameterCount == 0
                     && sig.ReturnType.Class is { FullName: "System.Threading.RegisteredWaitHandle",
