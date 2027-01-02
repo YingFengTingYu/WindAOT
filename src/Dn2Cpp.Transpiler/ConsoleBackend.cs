@@ -195,13 +195,8 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine("        starting = false;");
         sb.AppendLine("        return true;");
         sb.AppendLine("    };");
-        sb.AppendLine("#ifdef DN2CPP_WIN32_DLL_TLS");
-        sb.AppendLine("    static std::once_flag once;");
-        sb.AppendLine("    std::call_once(once, initialize);");
-        sb.AppendLine("#else");
-        sb.AppendLine("    static const bool ready = initialize();");
+        sb.AppendLine("    DN2CPP_LOCAL_STATIC(const bool, ready, initialize());");
         sb.AppendLine("    (void)ready;");
-        sb.AppendLine("#endif");
         sb.AppendLine("}");
     }
 

@@ -30,7 +30,7 @@ static Dn2CppString* dn2cpp_format_int_exact(unsigned long long mag, bool neg, c
 
 char16_t* dn2cpp_write_decimal(char16_t* end, uint64_t v)
 {
-    static const auto pairs = [] {
+    DN2CPP_LOCAL_STATIC(const auto, pairs, [] {
         std::array<char16_t, 200> t{};
         for (int i = 0; i < 100; i++)
         {
@@ -38,7 +38,7 @@ char16_t* dn2cpp_write_decimal(char16_t* end, uint64_t v)
             t[i * 2 + 1] = static_cast<char16_t>(u'0' + i % 10);
         }
         return t;
-    }();
+    }());
     while (v >= 100)
     {
         end -= 2;

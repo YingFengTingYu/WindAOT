@@ -1574,8 +1574,8 @@ struct Dn2CppExcFrameIndex
 
 static std::vector<Dn2CppExcFrameEntry>& dn2cpp_exc_fn_index()
 {
-    static Dn2CppExcFrameIndex& state = dn2cpp_never_destroyed<Dn2CppExcFrameIndex>();
-    std::call_once(state.once, []
+    DN2CPP_LOCAL_STATIC(Dn2CppExcFrameIndex&, state, dn2cpp_never_destroyed<Dn2CppExcFrameIndex>());
+    std::call_once(state.once, [&]
     {
         std::vector<Dn2CppExcFrameEntry> rows;
         auto addMethod = [&rows](Dn2CppMetadataHandle<Dn2CppMethodInfo> mi)

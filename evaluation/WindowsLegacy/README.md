@@ -91,6 +91,9 @@ and run the driver twice with `DN2CPP_GC_INCREMENTAL` set to 0 and 1.
 Each run must return 100. Two native threads enter the same module and
 use separate scalar and reference thread statics. The original thread
 checks both the shared count and its own fresh slots after a second load.
+Eight additional workers register with the library before a barrier and
+then access the canceled token, empty array pool and invariant number
+format concurrently. Repeat with fresh processes to exercise first use.
 
 The ILC-specific `HardwareIntrinsics/X64Baseline` executable-size and
 instruction-set policy test is outside the default selection. Keep separate

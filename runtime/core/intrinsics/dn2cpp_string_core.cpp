@@ -40,13 +40,13 @@ Dn2CppString* dn2cpp_string_literal(const char16_t* chars, int32_t length)
     // instance instead of a pool probe per call.
     if (length == 0)
     {
-        static Dn2CppString* const empty = [] {
+        DN2CPP_LOCAL_STATIC(Dn2CppString* const, empty, [] {
             auto* s = static_cast<Dn2CppString*>(dn2cpp_alloc(sizeof(Dn2CppString)));
             s->type = &dn2cpp_string_type;
             s->length = static_cast<Dn2CppLength>(0);
             s->chars = u"";
             return dn2cpp_string_intern(s);
-        }();
+        }());
         return empty;
     }
     auto* s = static_cast<Dn2CppString*>(dn2cpp_alloc(sizeof(Dn2CppString)));

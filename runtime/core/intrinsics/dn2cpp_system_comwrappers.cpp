@@ -52,7 +52,7 @@ constexpr int32_t e_fail = static_cast<int32_t>(0x80004005u);
 
 std::mutex& transition()
 {
-    static std::mutex& mutex = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(std::mutex&, mutex, dn2cpp_never_destroyed<std::mutex>());
     return mutex;
 }
 

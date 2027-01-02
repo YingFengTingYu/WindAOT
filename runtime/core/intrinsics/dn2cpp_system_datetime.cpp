@@ -1081,7 +1081,7 @@ DN2CPP_FORCE_INLINE Dn2CppArrayRef* dn2cpp_dtfi_get_literal_array(Dn2CppDateTime
 
 Dn2CppArrayRef* dn2cpp_dtfi_invariant_month_names(const Dn2CppTypeInfo* arrType, bool abbreviated)
 {
-    static Dn2CppDateTimeFormatPool& pool = dn2cpp_never_destroyed<Dn2CppDateTimeFormatPool>();
+    DN2CPP_LOCAL_STATIC(Dn2CppDateTimeFormatPool&, pool, dn2cpp_never_destroyed<Dn2CppDateTimeFormatPool>());
     static const char16_t* const names[2][13] = {
         {u"January",u"February",u"March",u"April",u"May",u"June",u"July",u"August",u"September",u"October",u"November",u"December",u""},
         {u"Jan",u"Feb",u"Mar",u"Apr",u"May",u"Jun",u"Jul",u"Aug",u"Sep",u"Oct",u"Nov",u"Dec",u""}};
@@ -1092,7 +1092,7 @@ Dn2CppArrayRef* dn2cpp_dtfi_invariant_day_names(const Dn2CppTypeInfo* arrType, i
 {
     if (static_cast<uint32_t>(width) >= 3)
         dn2cpp_throw_invalid_operation_msg("Invalid invariant day-name table");
-    static Dn2CppDateTimeFormatPool& pool = dn2cpp_never_destroyed<Dn2CppDateTimeFormatPool>();
+    DN2CPP_LOCAL_STATIC(Dn2CppDateTimeFormatPool&, pool, dn2cpp_never_destroyed<Dn2CppDateTimeFormatPool>());
     static const char16_t* const names[3][7] = {
         {u"Sunday",u"Monday",u"Tuesday",u"Wednesday",u"Thursday",u"Friday",u"Saturday"},
         {u"Sun",u"Mon",u"Tue",u"Wed",u"Thu",u"Fri",u"Sat"},
@@ -1112,7 +1112,7 @@ Dn2CppArrayRef* dn2cpp_dtfi_invariant_patterns(const Dn2CppTypeInfo* arrType, in
 {
     if (static_cast<uint32_t>(kind) >= 5)
         dn2cpp_throw_invalid_operation_msg("Invalid invariant date/time pattern table");
-    static Dn2CppDateTimeFormatPool& pool = dn2cpp_never_destroyed<Dn2CppDateTimeFormatPool>();
+    DN2CPP_LOCAL_STATIC(Dn2CppDateTimeFormatPool&, pool, dn2cpp_never_destroyed<Dn2CppDateTimeFormatPool>());
     return dn2cpp_dtfi_get_literal_array(pool, arrType, kind, s_dtInvariantPatterns, s_dtInvariantPatternCounts);
 }
 

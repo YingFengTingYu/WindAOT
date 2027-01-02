@@ -29,6 +29,7 @@
 #include "dn2cpp_wide_product.h"
 #include "dn2cpp_process_architecture.h"
 #include "dn2cpp_thread_local.h"
+#include "dn2cpp_local_static.h"
 
 template<class T, size_t N>
 constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
@@ -4166,7 +4167,7 @@ void dn2cpp_thread_finish_waits();
 // takes precedence when the entry point returns.
 inline std::atomic<int32_t>& dn2cpp_environment_exit_code()
 {
-    static std::atomic<int32_t> value{0};
+    DN2CPP_LOCAL_DIRECT(std::atomic<int32_t>, value, 0);
     return value;
 }
 

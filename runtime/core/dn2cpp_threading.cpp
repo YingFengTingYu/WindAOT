@@ -294,7 +294,7 @@ static int64_t dn2cpp_parallel_width()
     static const unsigned hw = std::min(static_cast<unsigned>(dn2cpp_environment_processor_count()),
                                         std::max(1u, std::thread::hardware_concurrency()));
 #else
-    static const unsigned hw = std::thread::hardware_concurrency();
+    DN2CPP_LOCAL_STATIC(const unsigned, hw, std::thread::hardware_concurrency());
 #endif
     return hw == 0 ? 4 : static_cast<int64_t>(hw);
 }

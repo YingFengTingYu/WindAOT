@@ -2396,7 +2396,7 @@ static const Dn2CppTypeInfo* dn2cpp_reflection_base(const Dn2CppTypeInfo* ti)
     // type or introducing a runtime dependency on its public name.
     if (ti->flags & DN2CPP_TF_ARRAY)
     {
-        static const Dn2CppTypeInfo* const arrayBase = []() -> const Dn2CppTypeInfo* {
+        DN2CPP_LOCAL_STATIC(const Dn2CppTypeInfo* const, arrayBase, []() -> const Dn2CppTypeInfo* {
             for (int32_t i = 0; i < dn2cpp_type_registry_handle_count(); ++i)
             {
                 const auto* type = dn2cpp_type_registry_handle(i);
@@ -2404,7 +2404,7 @@ static const Dn2CppTypeInfo* dn2cpp_reflection_base(const Dn2CppTypeInfo* ti)
                     return type;
             }
             return nullptr;
-        }();
+        }());
         return arrayBase;
     }
     // DeclaredOnly reads its own rows without resolving unrelated constraints.
@@ -4277,7 +4277,7 @@ static const Dn2CppInterfaceEntry* dn2cpp_definition_interfaces(const Dn2CppType
 {
     std::lock_guard<std::recursive_mutex> lock(g_formal_types_mtx);
     dn2cpp_require_metadata(type);
-    static auto& cache = dn2cpp_never_destroyed<std::unordered_map<const Dn2CppTypeInfo*, std::vector<Dn2CppInterfaceEntry>>>();
+    DN2CPP_LOCAL_STATIC(auto&, cache, dn2cpp_never_destroyed<std::unordered_map<const Dn2CppTypeInfo*, std::vector<Dn2CppInterfaceEntry>>>());
     auto found = cache.find(type);
     if (found == cache.end())
     {
@@ -5154,7 +5154,7 @@ static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_open_method(
 // its base. Null when the image emitted none; a value type then reaches no gated row.
 static const Dn2CppTypeInfo* dn2cpp_meta_valuetype()
 {
-    static const Dn2CppTypeInfo* const valueType = dn2cpp_type_registry_find("System.ValueType", 16);
+    DN2CPP_LOCAL_STATIC(const Dn2CppTypeInfo* const, valueType, dn2cpp_type_registry_find("System.ValueType", 16));
     return valueType;
 }
 
@@ -6295,7 +6295,7 @@ struct Dn2CppPointerTiNode
 // to the argument check.
 static const Dn2CppTypeInfo* dn2cpp_pointer_ti(const Dn2CppTypeInfo* pointee, int32_t depth)
 {
-    static std::mutex& mtx = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(std::mutex&, mtx, dn2cpp_never_destroyed<std::mutex>());
     static Dn2CppPointerTiNode* head = nullptr;
     std::lock_guard<std::mutex> lk(mtx);
     for (int32_t level = 0; level < depth; level++)
@@ -9839,7 +9839,7 @@ static int32_t dn2cpp_reflbind_class_slot(const Dn2CppReflBind* bind)
         if (renamed != nullptr && renamed->classSlot >= 0)
             return renamed->classSlot;
     }
-    static std::once_flag& once = dn2cpp_never_destroyed<std::once_flag>();
+    DN2CPP_LOCAL_STATIC(std::once_flag&, once, dn2cpp_never_destroyed<std::once_flag>());
     static const Dn2CppItfImplIndex* index;
     std::call_once(once, [] {
         index = new Dn2CppItfImplIndex(dn2cpp_itf_impl_image);
@@ -10176,9 +10176,9 @@ static Dn2CppTypeReflection dn2cpp_constructor_metadata(const Dn2CppTypeInfo* ti
     using Signatures = std::unordered_map<int32_t, Signature>;
     using Constructors = std::vector<Dn2CppMethodDelta>;
     using Arrays = std::unordered_map<const Dn2CppTypeInfo*, Constructors>;
-    static auto& signatures = dn2cpp_never_destroyed<Signatures>();
-    static auto& arrays = dn2cpp_never_destroyed<Arrays>();
-    static auto& mutex = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(auto&, signatures, dn2cpp_never_destroyed<Signatures>());
+    DN2CPP_LOCAL_STATIC(auto&, arrays, dn2cpp_never_destroyed<Arrays>());
+    DN2CPP_LOCAL_STATIC(auto&, mutex, dn2cpp_never_destroyed<std::mutex>());
     std::lock_guard<std::mutex> lock(mutex);
     auto found = arrays.find(ti);
     if (found == arrays.end())
@@ -11954,7 +11954,7 @@ static Dn2CppArrayRef* dn2cpp_attr_table_to_array(Dn2CppMetadataTable<Dn2CppAttr
     {
         // Open definitions cannot be array elements. Even an empty result
         // for Marker<> has System.Attribute[] as its actual array type.
-        static const auto* const attribute = dn2cpp_type_registry_find("System.Attribute", 16);
+        DN2CPP_LOCAL_STATIC(const auto* const, attribute, dn2cpp_type_registry_find("System.Attribute", 16));
         element = attribute != nullptr && dn2cpp_type_is_a(filter, attribute) ? attribute : nullptr;
     }
     if (element != nullptr)
@@ -12407,7 +12407,7 @@ static std::string dn2cpp_manifest_resource_key(Dn2CppType* scope, Dn2CppString*
 // real game reads cannot be derived statically, so it is measured here.
 static bool dn2cpp_manifest_trace_on()
 {
-    static const bool on = dn2cpp_pal_getenv("DN2CPP_MANIFEST_TRACE") != nullptr;
+    DN2CPP_LOCAL_STATIC(const bool, on, dn2cpp_pal_getenv("DN2CPP_MANIFEST_TRACE") != nullptr);
     return on;
 }
 
@@ -13027,7 +13027,7 @@ Dn2CppString* dn2cpp_reflection_handle_tostring(Dn2CppObject* member)
 // The registration is name-checked because a few native handles alias Type shapes.
 static std::unordered_map<const Dn2CppTypeInfo*, int32_t>& dn2cpp_runtime_type_attrs()
 {
-    static auto& attrs = dn2cpp_never_destroyed<std::unordered_map<const Dn2CppTypeInfo*, int32_t>>();
+    DN2CPP_LOCAL_STATIC(auto&, attrs, dn2cpp_never_destroyed<std::unordered_map<const Dn2CppTypeInfo*, int32_t>>());
     return attrs;
 }
 

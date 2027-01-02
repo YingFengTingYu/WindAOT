@@ -103,7 +103,7 @@ struct Dn2CppTaskSchedulerStatics
 
 static Dn2CppTaskSchedulerStatics& dn2cpp_taskscheduler_statics()
 {
-    static Dn2CppTaskSchedulerStatics state;
+    DN2CPP_LOCAL_DEFAULT(Dn2CppTaskSchedulerStatics, state);
     return state;
 }
 
@@ -133,7 +133,7 @@ int32_t* dn2cpp_taskscheduler_id_counter()
 // task allocation (dn2cpp_task_default_completed) can ask for an id.
 static int32_t dn2cpp_task_next_id()
 {
-    static std::atomic<int32_t> next{1};
+    DN2CPP_LOCAL_DIRECT(std::atomic<int32_t>, next, 1);
     return next.fetch_add(1, std::memory_order_relaxed);
 }
 
@@ -4237,11 +4237,11 @@ Dn2CppCancelSource* dn2cpp_cts_new()
 Dn2CppCancelSource* dn2cpp_cts_canceled()
 {
     // Boolean token construction shares the BCL's permanently canceled source.
-    static DN2CPP_GC_STATIC_ROOT Dn2CppCancelSource* source = [] {
+    DN2CPP_LOCAL_STATIC(DN2CPP_GC_STATIC_ROOT Dn2CppCancelSource*, source, [] {
         auto* s = dn2cpp_cts_new();
         s->canceled.store(1, std::memory_order_relaxed);
         return s;
-    }();
+    }());
     return source;
 }
 
@@ -6822,7 +6822,7 @@ static unsigned dn2cpp_process_concurrency()
     }();
     return available;
 #elif defined(_WIN32) && !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS)
-    static const unsigned available = []() -> unsigned {
+    DN2CPP_LOCAL_STATIC(const unsigned, available, []() -> unsigned {
         DWORD_PTR mask, system;
         if (!GetProcessAffinityMask(GetCurrentProcess(), &mask, &system))
             return 1u;
@@ -6832,7 +6832,7 @@ static unsigned dn2cpp_process_concurrency()
         for (; mask; mask &= mask - 1)
             ++count;
         return count;
-    }();
+    }());
     return available;
 #else
     return std::thread::hardware_concurrency();
