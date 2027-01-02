@@ -37,7 +37,7 @@ Windows SDK 10.0.22621.0 和 10.0.26100.0 的 `sspi.h` 在桌面、系统或游�
 默认不启用便携证书。显式选择 `--crypto-backend portable` 才会在经验证的 .NET 11 IL 实现中接入[单证书 PAL](../../../internal/DnSecurity/AppCertificate.cs)。Mbed TLS 检查 DER，框架 ASN.1 解码器读取元数据。TLS 对端验证和独立链验证都使用原始 DER。显示名称的选取参照 [CertGetNameStringW](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certgetnamestringw)，不参与域名校验。根证书由调用方提供，样本中的私钥只供本地测试。
 
 - [证书检查](Certificates.cs)覆盖文件、DER、单个 PEM、版本、名称、序列号、摘要、扩展、复制与私钥关联。拒绝截断、尾随内容、多段 PEM、错误密钥和已释放输入。
-- 可从公开 BCL 方法取得 [RSA 与 ECDsa 密钥](../CryptoKeys/README.md)。证书只导出 DER。Windows `CERT_CONTEXT`、持久化密钥、系统证书存储、PFX 导出和多值 X.500 名称显示不可用，相关路径抛出 `PlatformNotSupportedException`。未提供 PKCS#12 加载器或通用系统 OID 注册表。
+- 可从公开 BCL 方法取得 [RSA 与 ECDsa 密钥](../CryptoKeys/README.md)。证书只导出 DER。[扩展和名称测试](../CertificateInfo/README.md)覆盖类型化扩展、备用名称和 DER、PEM 内容识别。Windows `CERT_CONTEXT`、持久化密钥、系统证书存储、PFX 加载与导出、多值 X.500 名称显示不可用，相关路径抛出 `PlatformNotSupportedException`。未提供通用系统 OID 注册表。
 - 再选 `--tls-provider mbedtls` 后，使用与 UWP 相同的链和握手验证。只支持显式根、`NoCheck` 和禁用下载的策略，不能用来满足系统根或吊销检查要求。支持的协议、选项及拒绝清单见[验证策略](../../../docs/MANAGED-TLS.md#支持的策略)。
 - 两个 Phone SDK 的库含 `GetCPInfo`，但应用分区头文件和公开清单均排除它。框架查询明确失败，锁定的 `Marshal.GetSystemMaxDBCSCharSize` 自行使用失败回退值 2。Store 和 UWP 仍用实际系统查询。8.x 不提供的桌面令牌查询在框架调用边界拒绝。
 

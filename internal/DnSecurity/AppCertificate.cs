@@ -138,6 +138,16 @@ public sealed class AppCertificate : IDisposable
     }
 
     public static AppCertificate LoadFile(string path) => Load(File.ReadAllBytes(path));
+
+    // Detect only the formats that this provider actually parses. An ASN.1
+    // SEQUENCE or a PEM label alone is not evidence of a certificate.
+    public static X509ContentType GetCertContentType(ReadOnlySpan<byte> data)
+    {
+        using var certificate = Load(data);
+        return X509ContentType.Cert;
+    }
+    public static X509ContentType GetCertContentType(string path) => GetCertContentType(File.ReadAllBytes(path));
+
     public static AppCertificate FromBlob(ReadOnlySpan<byte> data, X509KeyStorageFlags flags) =>
         flags == X509KeyStorageFlags.DefaultKeySet ? Load(data) : throw Unsupported("private key storage flags");
     public static AppCertificate FromFile(string path, X509KeyStorageFlags flags) =>

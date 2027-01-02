@@ -56,6 +56,26 @@ internal sealed partial class SecurityOverlay
         Loader(StaticMethod(pal, "FromBlob", iPal, span, password, flags), StaticMethod(impl, "FromBlob", app, span, flags));
         Loader(StaticMethod(pal, "FromFile", iPal, "System.String", password, flags),
             StaticMethod(impl, "FromFile", app, "System.String", flags));
+        foreach (var source in new[] { span, "System.String" })
+            ForwardStatic(Require(x509, "GetCertContentType", X509 + "X509ContentType", source),
+                StaticMethod(impl, "GetCertContentType", X509 + "X509ContentType", source));
+
+        // StorePal and the final step of the Windows PKCS#12 loader require
+        // Crypt32 stores. Refuse these operations before opening files,
+        // handling passwords or attempting to create a key container.
+        Refuse(Require(Type(m, X509 + "X509Store"), "Open", "System.Void", X509 + "OpenFlags"));
+        const string chars = "System.ReadOnlySpan`1<System.Char>";
+        const string limits = X509 + "Pkcs12LoaderLimits";
+        foreach (string suffix in new[] { "", "Collection" })
+        {
+            string name = "LoadPkcs12" + suffix;
+            string result = X509 + "X509Certificate2" + suffix;
+            Refuse(StaticMethod(loader, name, result, "System.Byte[]", "System.String", flags, limits));
+            Refuse(StaticMethod(loader, name, result, span, chars, flags, limits));
+            Refuse(StaticMethod(loader, name + "FromFile", result, "System.String", "System.String", flags, limits));
+            Refuse(StaticMethod(loader, name + "FromFile", result, "System.String", chars, flags, limits));
+        }
+
         var copy = Body(StaticMethod(pal, "FromOtherCert", iPal, X509 + "X509Certificate"));
         copy.Emit(OpCodes.Ldarg_0);
         copy.Emit(OpCodes.Call, getPal);
