@@ -11313,7 +11313,7 @@ static int32_t dn2cpp_collect_member_matches(const Dn2CppTypeInfo* type, Dn2CppS
 {
     int32_t n = 0;
     if (memberTypes & DN2CPP_MT_METHOD)
-        n = dn2cpp_collect_method_rows(type, flags, out, name, true, nullptr);
+        n = dn2cpp_collect_methods(type, flags, out, name, true);
     if (memberTypes & DN2CPP_MT_CONSTRUCTOR)
         n += dn2cpp_collect_ctors(type, flags, out != nullptr ? out + n : nullptr, name);
     if (memberTypes & DN2CPP_MT_PROPERTY)
