@@ -15,6 +15,30 @@ def invoke(command, role, options, ends, report):
                             stderr=report, close_fds=True)
 
 
+def eku_rejection(client, version, c, s):
+    # Mbed TLS can reject its own unsuitable server certificate before
+    # presenting it. A generic pair of failed handshakes is inconclusive.
+    rejected = "PASS certificate rejected eku "
+    ended = "PASS peer ended handshake "
+    if ended not in s:
+        return None
+    error = next((line for line in c.splitlines() if rejected in line), "")
+    if error:
+        flags = re.search(r"certificate flags (\d+)", error)
+        if ((client == "native" and flags and int(flags.group(1)) & 4096) or
+                (client == "stock" and "NotValidForUsage" in error)):
+            return "client rejected certificate usage"
+    # MBEDTLS_ERR_SSL_HANDSHAKE_FAILURE (-0x6e00). Network.framework
+    # sometimes sees EOF before the alert. This never proves client EKU
+    # validation, and is accepted only for the stock TLS 1.3 client.
+    if ended + "Mbed TLS failed (native -28160," not in s:
+        return None
+    eof = client == "stock" and version == "13" and "PASS client transport ended during handshake" in c
+    if error or eof:
+        return "server rejected handshake with client-only identity"
+    return None
+
+
 def run_pair(commands, pair, key, version, test, mode, timeout, portable):
     client, server = pair.split("-")
     label = f"{pair} {key} TLS1.{version[-1]} {test} {mode}"
@@ -50,20 +74,13 @@ def run_pair(commands, pair, key, version, test, mode, timeout, portable):
         evidence = next((line.strip() for line in c.splitlines() if "PASS certificate rejected " in line), "")
         if test not in ("ok", "truncate"):
             if test == "eku" and portable and server == "native":
-                # Mbed TLS can reject its own unsuitable identity before
-                # presenting a certificate. This proves no data was delivered,
-                # not that the peer evaluated this particular EKU.
-                if "PASS peer ended handshake" not in s:
-                    marker = "missing server rejection"
-                elif (client == "stock" and version == "13" and
-                      "PASS client transport ended during handshake" in c):
-                    # The stock Apple client can observe EOF before the alert.
-                    # Require MBEDTLS_ERR_SSL_HANDSHAKE_FAILURE (-0x6e00) at
-                    # the server. An arbitrary I/O exception never suffices.
-                    marker = ("PASS client transport ended during handshake"
-                              if "PASS peer ended handshake Mbed TLS failed (native -28160," in s
-                              else "missing server handshake failure")
-                evidence = "server refused unsuitable identity"
+                evidence = eku_rejection(client, version, c, s)
+                if evidence is None:
+                    print(f"FAIL {label} missing EKU or server diagnostic\nclient\n{c[-1600:]}\n"
+                          f"server\n{s[-1600:]}", flush=True)
+                    return False
+                if marker not in c:
+                    marker = "PASS client transport ended during handshake"
             elif portable and client == "native":
                 bits = {"name": 4, "root": 8, "expired": 1, "eku": 4096}
                 flag = re.search(r"certificate flags (\d+)", evidence)

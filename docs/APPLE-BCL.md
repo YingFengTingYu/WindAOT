@@ -31,6 +31,8 @@
 
 Mac Catalyst 的 TLS 1.3 错误用途用例中，服务端会拒绝自己的客户端专用证书。原版 .NET 的 Network.framework 客户端偶尔先收到传输 EOF。测试只在双方均未认证、未写入应用数据且服务端明确报告 Mbed TLS 握手失败时接受这种结果。它不计作客户端检查了证书用途。客户端用途检查另由 Node 提供错误证书并要求 Mbed TLS 返回相应错误位。同步及异步服务端拒绝另复跑了 20 次。
 
+管道测试的错误用途用例现在区分客户端报告的用途错误（Mbed TLS 的错误位掩码 4096或原版 .NET 的 `NotValidForUsage`）和 Mbed TLS 服务端在发证前报告的握手失败（`-0x6e00`）。仅两端报错不足以通过。[诊断回归](../evaluation/PortableTLS/Managed/test_wire.py)的四组检查及 macOS arm64 的 58 项托管断言、108 项握手复测通过。与原版 .NET TLS 1.2 服务端配对时，WindAOT 客户端的同步与异步用例都报告了用途位。
+
 macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS，链、策略、密钥和 108 项 TLS 交互通过。这组管道测试没有调用 HTTP 处理器。模拟器管道测试通过 `simctl spawn` 启动，应用沙箱需另测。
 
 ### HTTPS 应用回环
