@@ -2505,6 +2505,13 @@ internal sealed partial class MethodCompiler : IEvalStack
             ("System.String", "Empty") => "dn2cpp_string_literal(u\"\", 0)",
             ("System.Boolean", "TrueString") => "dn2cpp_string_literal(u\"True\", 4)",
             ("System.Boolean", "FalseString") => "dn2cpp_string_literal(u\"False\", 5)",
+            // Match the existing runtime-owned ConstructorInfo reflection field rows.
+            ("System.Reflection.ConstructorInfo", "ConstructorName" or "TypeConstructorName")
+                when fld.DeclaringClass.Module.AssemblyName == "System.Private.CoreLib"
+                    && fld.Type.IsString && fld.Attributes == (System.Reflection.FieldAttributes.Public
+                        | System.Reflection.FieldAttributes.Static | System.Reflection.FieldAttributes.InitOnly)
+                => fld.Name == "ConstructorName" ? "dn2cpp_string_literal(u\".ctor\", 5)"
+                    : "dn2cpp_string_literal(u\".cctor\", 6)",
             _ => null,
         };
 
