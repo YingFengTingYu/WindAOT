@@ -305,6 +305,42 @@ if (args is ["--crypto"])
     Console.WriteLine("PASS managed crypto and TLS provider selection");
     return;
 }
+if (args is ["--windows-app-r2r"])
+{
+    foreach (string cpu in new[] { "x86", "x64", "arm64" })
+    {
+        var app = TargetProfile.Resolve("windows", cpu, null, null, windowsModel: "uwp", windowsSdk: "10.0.26100.0");
+        var pack = RuntimePack.ResolveTarget(app, null, invariant: true);
+        var target = pack.Selection(app, tlsProvider: "mbedtls")!;
+        var desktop = pack.Selection(Desktop("windows", cpu), tlsProvider: "mbedtls")!;
+        Require(pack.Origin == "official" && target.OfficialWindowsApp && !desktop.OfficialWindowsApp,
+            "Expected a locked Windows runtime and an app-only opt-in");
+        foreach (string name in new[] { "System.Security.Cryptography", "System.Net.Security" })
+        {
+            byte[] bytes = File.ReadAllBytes(target.Paths[name]);
+            target.CheckSecurityReadyToRun(name, bytes);
+            Reject(() => target.CheckSecurityReadyToRun("System.Private.CoreLib", bytes), "locked Windows");
+            Reject(() => desktop.CheckSecurityReadyToRun(name, bytes), "locked Windows");
+            // Supply the real image and matching digest to isolate header
+            // validation from the separate runtime inventory check.
+            TargetFrameworkSelection TestSelection(TargetCpu testCpu, bool official) =>
+                new("windows", "test", new Dictionary<string, string> { [name] = target.Paths[name] },
+                    new Dictionary<string, string> { [target.Paths[name]] = Convert.ToHexString(SHA256.HashData(bytes)) },
+                    CryptoProvider.Platform, "mbedtls", "uwp") { Cpu = testCpu, OfficialWindowsApp = official };
+            Reject(() => TestSelection(target.Cpu, false).CheckSecurityReadyToRun(name, bytes), "locked Windows");
+            var wrong = target.Cpu == TargetCpu.X64 ? TargetCpu.X86 : TargetCpu.X64;
+            Reject(() => TestSelection(wrong, true).CheckSecurityReadyToRun(name, bytes), "ReadyToRun target");
+            using var pe = new PEReader(new MemoryStream(bytes, writable: false));
+            var header = pe.PEHeaders.CorHeader!.ManagedNativeHeaderDirectory;
+            Require(pe.PEHeaders.TryGetDirectoryOffset(header, out int offset), "Missing native header");
+            bytes[offset + 8] |= 0x20; // component of a composite image
+            Reject(() => target.CheckSecurityReadyToRun(name, bytes), "locked Windows");
+            Reject(() => TestSelection(target.Cpu, true).CheckSecurityReadyToRun(name, bytes), "ReadyToRun IL layout");
+        }
+        Console.WriteLine($"PASS {pack.Rid} locked security IL and refusal cases");
+    }
+    return;
+}
 foreach (string root in args.Select(Path.GetFullPath))
 {
     var json = File.ReadAllText(Path.Combine(root, Manifest));

@@ -102,7 +102,10 @@ internal sealed partial class RuntimePack
             new(profile.Platform, $"{RuntimeBaseline.Contract}/{Origin}/{Rid}/{Version}/{ManagedSha256}/{crypto.NativeBackend()}/{tls.NativeTls()}" +
                 (app == null ? "" : "/" + app) + (chain == tls ? "" : "/chain-" + chain.NativeTls()),
                 _assemblies, _hashes, crypto, tlsProvider, app, chainProvider)
-                { PointerBits = profile.PointerBits, Cpu = profile.Cpu, AppleSimulator = profile.Apple?.Simulator == true };
+                {
+                    PointerBits = profile.PointerBits, Cpu = profile.Cpu, AppleSimulator = profile.Apple?.Simulator == true,
+                    OfficialWindowsApp = app != null && Origin == "official"
+                };
     }
     internal static string? Installed => FindInstalledPack(AppContext.BaseDirectory);
 

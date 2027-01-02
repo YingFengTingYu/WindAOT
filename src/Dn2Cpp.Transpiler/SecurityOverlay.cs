@@ -17,11 +17,13 @@ internal sealed partial class SecurityOverlay : IDisposable
     private readonly bool _portableAppCrypto;
     private readonly bool _managedTls;
     private readonly bool _managedChain;
+    private readonly TargetFrameworkSelection _framework;
     private readonly List<string> _files = new();
 
     private SecurityOverlay(string directory, TargetFrameworkSelection framework)
     {
         _directory = directory;
+        _framework = framework;
         _adapter = Path.Combine(directory, Adapter + ".dll");
         _portableAppCrypto = framework.UsePortableAppCrypto;
         _managedTls = framework.Tls == ManagedCryptoRoute.MbedTls;
@@ -59,7 +61,7 @@ internal sealed partial class SecurityOverlay : IDisposable
         var adapterIndexes = indexes.Where(i => set.AssemblyName(i).Equals(Adapter, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (adapterIndexes is not [int adapterIndex] || set.Paths[adapterIndex] != _adapter)
             throw new InvalidDataException($"The {Adapter} assembly is reserved for the verified TLS adapter.");
-        using var resolver = new Resolver(set);
+        using var resolver = new Resolver(set, _framework);
         var adapter = resolver.Load(adapterIndex).MainModule;
         if (_portableAppCrypto || _managedChain) Bind(Crypto, (module, pal) =>
         {
@@ -94,16 +96,29 @@ internal sealed partial class SecurityOverlay : IDisposable
 
     // Never ask Cecil's default resolver to search a GAC, working directory or
     // installed SDK while writing a target assembly.
-    private sealed class Resolver(AssemblyLoadSet set) : IAssemblyResolver
+    private sealed class Resolver(AssemblyLoadSet set, TargetFrameworkSelection framework) : IAssemblyResolver
     {
         private readonly Dictionary<int, AssemblyDefinition> _loaded = new();
         public AssemblyDefinition Load(int i)
         {
             if (_loaded.TryGetValue(i, out var a)) return a;
-            a = AssemblyDefinition.ReadAssembly(set.Paths[i], new ReaderParameters
+            var parameters = new ReaderParameters
             {
                 AssemblyResolver = this, InMemory = true, ReadingMode = ReadingMode.Deferred
-            });
+            };
+            if (framework.OfficialWindowsApp && set.TargetFrameworkIndexes.Contains(i) &&
+                set.AssemblyName(i) is Crypto or Security)
+            {
+                byte[] image = File.ReadAllBytes(set.Paths[i]);
+                framework.CheckSecurityReadyToRun(set.AssemblyName(i), image);
+                a = AssemblyDefinition.ReadAssembly(new MemoryStream(image, writable: false), parameters);
+                // Only the private Cecil output is written. Restore the original
+                // platform-neutral IL shape, discarding the native R2R sections.
+                a.MainModule.Architecture = TargetArchitecture.I386;
+                a.MainModule.Attributes = ModuleAttributes.ILOnly;
+            }
+            else
+                a = AssemblyDefinition.ReadAssembly(set.Paths[i], parameters);
             _loaded.Add(i, a);
             return a;
         }

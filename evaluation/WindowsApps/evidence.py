@@ -43,9 +43,13 @@ def image_record(folder, stock):
         exe, package = output / 'bin' / (project['app'] + '.exe'), output / source['package']
         exe_hash, package_hash = source['image']['sha256'], source['sha256']
         pack = project['runtimePack']
+        # Only source packs have an external manifest. Official runtime packs
+        # are pinned by the digest of their managed assembly set instead.
+        pack_digest = 'managedSha256' if pack['origin'] == 'official' else 'manifestSha256'
+        require(len(bytes.fromhex(pack[pack_digest])) == 32, 'Missing runtime pack digest')
         detail = dict(minimum=target['minOS'], device=target['device'], family=target['deviceFamily'],
                       frontend=source['frontend'],
-                      runtime={k: pack[k] for k in ('rid', 'origin', 'version', 'manifestSha256', 'coreLibSha256')},
+                      runtime={k: pack[k] for k in ('rid', 'origin', 'version', pack_digest, 'coreLibSha256')},
                       inputSha256=project['assemblies'][0]['Sha256'], winmd=source['winmd'],
                       bindingsSha256=fingerprint(project['windowsPackage'].get('bindings', [])),
                       importLibrariesSha256=fingerprint(source['image']['libraries']),

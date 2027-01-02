@@ -1,4 +1,6 @@
 using System.Collections.Frozen;
+using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
 namespace Dn2Cpp;
@@ -14,6 +16,7 @@ public sealed class TargetFrameworkSelection
     internal int? PointerBits { get; init; }
     internal TargetCpu Cpu { get; init; }
     internal bool AppleSimulator { get; init; }
+    internal bool OfficialWindowsApp { get; init; }
     internal string? WindowsAppModel { get; }
     internal bool UsePortableAppCrypto => WindowsAppModel is "store" or "phone80" or "phone81"
         && Crypto == CryptoProvider.MbedTls;
@@ -53,5 +56,45 @@ public sealed class TargetFrameworkSelection
             result.Add(i);
         }
         return result;
+    }
+
+    // The two official Windows 11.0.1 security libraries retain complete IL
+    // alongside ReadyToRun code. Recheck the precise bytes given to the IL
+    // reader against the locked inventory, without admitting mixed-mode input
+    // from an application, an external runtime or a different target.
+    internal void CheckSecurityReadyToRun(string name, byte[] image)
+    {
+        if (!OfficialWindowsApp || Platform != "windows" || WindowsAppModel == null ||
+            name is not ("System.Security.Cryptography" or "System.Net.Security") ||
+            !Paths.TryGetValue(name, out var file) ||
+            Convert.ToHexString(SHA256.HashData(image)) != _hashes[Path.GetFullPath(file)])
+            throw new InvalidDataException($"Expected the locked Windows app implementation of {name}.");
+
+        var machine = Cpu switch
+        {
+            TargetCpu.X86 => Machine.I386,
+            TargetCpu.X64 => Machine.Amd64,
+            TargetCpu.Arm64 => Machine.Arm64,
+            _ => throw new InvalidDataException("No official Windows app ReadyToRun pack for " + Cpu)
+        };
+        using var pe = new PEReader(ImmutableCollectionsMarshal.AsImmutableArray(image));
+        var headers = pe.PEHeaders;
+        var cor = headers.CorHeader;
+        if (headers.CoffHeader.Machine != machine || cor == null ||
+            cor.Flags != (CorFlags.ILLibrary | CorFlags.StrongNameSigned) ||
+            cor.VtableFixupsDirectory.Size != 0 || cor.ExportAddressTableJumpsDirectory.Size != 0 ||
+            cor.EntryPointTokenOrRelativeVirtualAddress != 0 || cor.ManagedNativeHeaderDirectory.Size < 16)
+            throw new InvalidDataException($"Unexpected ReadyToRun target or CLR header in {name}.");
+
+        // READYTORUN_HEADER from dotnet/runtime src/coreclr/inc/readytorun.h.
+        // Lock 26.1 and the flags observed in the audited standalone libraries
+        // (platform-neutral IL, skip type validation, nonshared P/Invokes,
+        // multimodule version bubble). No composite or stripped-IL images.
+        var native = cor.ManagedNativeHeaderDirectory;
+        var reader = pe.GetSectionData(native.RelativeVirtualAddress).GetReader();
+        if (reader.RemainingBytes < native.Size || reader.ReadUInt32() != 0x00525452 ||
+            reader.ReadUInt16() != 26 || reader.ReadUInt16() != 1 || reader.ReadUInt32() != 0x4b ||
+            16L + 12L * reader.ReadUInt32() != native.Size)
+            throw new InvalidDataException($"Unexpected ReadyToRun IL layout in {name}.");
     }
 }

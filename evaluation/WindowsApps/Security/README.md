@@ -85,4 +85,17 @@ py -3 -B "$root/store/windows/build.py" --kits $storeKits --clang $clang --diagn
 py -3 -B evaluation/WindowsApps/Security/check.py "$root/store" --kits $storeKits --controls --out "$root/store.json"
 ```
 
-使用正式应用入口时，8.x 传 `legacy` 或 `legacy-disabled`，不带 `-proof`。测试工程和私有适配层需要已验证的 IL 实现包。含预编译原生代码的实现可能不满足 IL 改写条件，遇到拒绝应使用锁定的源码构建包。
+使用正式应用入口时，8.x 传 `legacy` 或 `legacy-disabled`，不带 `-proof`。
+
+## 官方 ReadyToRun 实现包
+
+2027-01-02 另用锁定的 Microsoft.NETCore.App.Runtime.win-* 11.0.1 复测。复现时省略上面的 `--runtime-pack $pack`。[九份静态记录和六份桌面对照](readytorun.json)使用官方包的托管程序集集合摘要。UWP x86 和 Store 8.1 x86 关闭 ILDiet，其余保持默认。
+
+| 目标 | x86 / x64 / ARM64 的 PE 导入数 | 无包身份的 Windows 桌面对照 |
+| --- | --- | --- |
+| UWP | 305 / 310 / 309 | x86、x64 各 74 项 |
+| Store 8.0 | 230 / 232 / 无此目标 | x86、x64 各 91 项 |
+| Store 8.1 | 225 / 228 / 无此目标 | x86、x64 各 91 项 |
+| Phone 8.0 Native / Phone 8.1 WinRT | x86 分别 229 / 222 | 仅交叉编译 |
+
+[ReadyToRun](https://learn.microsoft.com/en-us/dotnet/core/deploying/ready-to-run) 的独立程序集可以同时包含 IL 和原生代码。仅对 Windows 打包应用的显式便携适配验证两份实现的文件摘要、目标机器、CLR 标志和[固定版本的原生头](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/inc/readytorun.h)。私有副本只输出 IL，原始运行时包只读。ARM32 仍使用锁定的源码实现包。`dotnet run --project evaluation/RuntimePacks -c Release -- --windows-app-r2r` 验证三个架构和错误摘要、来源、架构、复合映像等拒绝路径。

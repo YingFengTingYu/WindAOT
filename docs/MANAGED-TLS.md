@@ -21,6 +21,8 @@ MSBuild 属性为 `WindAOTCryptoBackend`、`WindAOTTlsProvider` 和 `WindAOTChai
 
 打包的 Windows 应用允许用 `--chain-provider` 单独选择公开 `X509Chain` 的后端。未指定时跟随 `--tls-provider`。`system` 只适用于 UWP，`mbedtls` 在 8.x 还需要 `--crypto-backend portable`，`disabled` 使 `X509Chain.Build` 抛出 `PlatformNotSupportedException`。例如 UWP 使用 `--chain-provider system --tls-provider mbedtls` 时，独立链可采用系统策略，流的握手仍由 Mbed TLS 按下述离线策略验证，不能从独立链推断系统已信任该连接。CMake 使用 `DN2CPP_CHAIN_PROVIDER`，导出记录中的系统托管链显示为 `framework`。
 
+打包应用可直接使用锁定的官方 .NET 11.0.1 Windows x86、x64 和 ARM64 [ReadyToRun 实现包](../evaluation/WindowsApps/Security/README.md#官方-readytorun-实现包)。仅当选择托管便携适配时，转换器从已校验的两份安全程序集读取 IL。ARM32 需要相应架构的源码实现包。外部混合模式程序集仍不接受改写。
+
 `--portable-http` 或 `WindAOTPortableHttp=true` 只选择便携 HTTP 传输。`false` 和省略该属性都保留目标原有的选择。随附的 curl 可以在 Windows 桌面（Vista 起）、Apple、Android 和 Linux 使用 Mbed TLS 处理 HTTPS。选择动态 OpenSSL 或禁用 TLS 时，curl 只支持明文 HTTP，也拒绝跳转到 HTTPS。打包的 Windows 应用默认使用 `--tls-provider disabled`，各自的 HTTP 宿主单独处理网络请求。
 
 Linux 的便携密钥实现对应 `CryptoNative_*`。Apple 框架调用 `AppleCryptoNative_*`，Windows 桌面、UWP 和 Android 使用各自的平台密钥接口。Apple 可以选择便携 HTTP，托管证书链和流目前只接受 `system` 或 `disabled`。例如在 macOS 上可同时使用 `--portable-http --tls-provider system`。
