@@ -203,7 +203,9 @@ internal sealed class WindowsPackage
                 new XAttribute("Version", version), new XAttribute("Genre", "apps.normal"),
                 new XAttribute("Author", publisher[3..]), new XAttribute("Description", app),
                 new XAttribute("Publisher", publisher[3..]), new XAttribute("PublisherID", StableId(publisher).ToString("B")),
-                Asset("IconPath", "ApplicationIcon"), new XElement("Capabilities"),
+                Asset("IconPath", "ApplicationIcon"),
+                new XElement("Capabilities", internetClient
+                    ? new XElement("Capability", new XAttribute("Name", "ID_CAP_NETWORKING")) : null),
                 new XElement("Tasks", new XElement("DefaultTask", new XAttribute("Name", "_default"),
                     new XAttribute("ImagePath", app + ".exe"), new XAttribute("ImageParams", ""))),
                 new XElement("Tokens", new XElement("PrimaryToken", new XAttribute("TokenID", "AppToken"),

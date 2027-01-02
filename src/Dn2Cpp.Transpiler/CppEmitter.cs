@@ -9780,7 +9780,8 @@ internal sealed partial class CppEmitter
             };
             return known ? "windaot_" + pinv.EntryPoint : null;
         }
-        if (model == "store" && pinv.ModuleName.Equals("advapi32.dll", StringComparison.OrdinalIgnoreCase)
+        if (model is "store" or "phone80" or "phone81"
+            && pinv.ModuleName.Equals("advapi32.dll", StringComparison.OrdinalIgnoreCase)
             && ret == "int32_t")
         {
             bool known = pinv.EntryPoint switch
@@ -9814,7 +9815,7 @@ internal sealed partial class CppEmitter
                 "OpenThread" when model == "store" => ret == "intptr_t" && ps is ["int32_t", "int32_t", "int32_t"],
                 "StartThreadpoolIo" when model == "store" => ret == "void" && ps is ["intptr_t"],
                 "DeleteVolumeMountPointW" when model == "store" => ret == "int32_t" && ps is ["void*"],
-                "ExpandEnvironmentStringsW" when model == "store" => ret == "uint32_t" && ps is ["void*", "void*", "uint32_t"],
+                "ExpandEnvironmentStringsW" => ret == "uint32_t" && ps is ["void*", "void*", "uint32_t"],
                 "CreateThreadpoolIo" => ret == "intptr_t" && ps is ["intptr_t", "void*", "intptr_t", "intptr_t"],
                 "CancelThreadpoolIo" or "CloseThreadpoolIo" => ret == "void" && ps is ["intptr_t"],
                 "CancelIoEx" => ret == "int32_t" && ps is ["intptr_t", "void*"],

@@ -78,8 +78,9 @@ internal static class Program
             "Invalid HTTP status line." or "Conflicting HTTP response framing." or
             "Unsupported or conflicting HTTP transfer coding." or "Unsupported HTTP request header." or
             "Truncated HTTP response." or "Truncated HTTP response body." or
-            "Windows Store HTTP does not implement custom connection pool settings." or
-            "Windows Store HTTP transport failure.")
+            "StreamSocket HTTP supports HTTP/1.0 and HTTP/1.1 only." or
+            "StreamSocket HTTP does not implement custom connection pool settings." or
+            "StreamSocket HTTP transport failure.")
             Console.Error.WriteLine(text);
     }
 

@@ -1,4 +1,4 @@
-// DnHttp for Windows Store 8.0 / 8.1. StreamSocket is in both app partitions.
+// DnHttp for Windows Store and Windows Phone 8.0 / 8.1. All four expose StreamSocket.
 // One request per socket, no ambient cookies, credentials, cache or redirects.
 // Schannel validates the original peer name. Never retry a failed TLS handshake.
 #include "dn2cpp_core.h"
@@ -127,7 +127,7 @@ struct Request
             throw "Invalid HTTP request body.";
         if ((requested != 10 && requested != 11 && requested != 20) || policy < 0 || policy > 2 ||
             (requested == 20 && policy != 0))
-            throw "Windows Store supports HTTP/1.0 and HTTP/1.1 only.";
+            throw "StreamSocket HTTP supports HTTP/1.0 and HTTP/1.1 only.";
         const bool http10 = requested == 10 && policy != 2;
         head = !strcmp(method, "HEAD");
         streaming = mode == 2;
@@ -303,7 +303,7 @@ struct Dn2CppHttp2Call
         }
         catch (Failure f) { stop(f.message, f.hr); }
         catch (const char* message) { stop(message); }
-        catch (...) { stop("Windows Store HTTP transport failure."); }
+        catch (...) { stop("StreamSocket HTTP transport failure."); }
         return failure;
     }
 
@@ -580,7 +580,7 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(const char* method, const char* url, con
     catch (...) { return nullptr; }
     c->invoke([&] {
         if ((idle && idle != 60) || lifetime || maxConnections || multipleH2)
-            throw "Windows Store HTTP does not implement custom connection pool settings.";
+            throw "StreamSocket HTTP does not implement custom connection pool settings.";
         c->request.requested = version ? version : 11;
         c->request.policy = policy;
         c->request.prepare(method, url ? url : "", headers, count, mode, body, length);

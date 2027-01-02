@@ -1,0 +1,30 @@
+# Windows 应用 HTTP 回环对照
+
+在 Windows x64 上使用 .NET 11、PowerShell 7、x64 Python 3.11 以上版本、MSVC Store CRT 和 Windows SDK。在仓库根目录执行以下脚本。
+
+```powershell
+py -3 -B evaluation/WindowsApps/Network/http_bridge.py --sdk 10.0.26100.0
+py -3 -B evaluation/WindowsApps/Http/store.py
+py -3 -B evaluation/WindowsApps/Http/check.py --web
+py -3 -B evaluation/WindowsApps/Http/check.py
+```
+
+第一项将 [DnHttp 的实际发送入口](../../../../internal/DnHttp/src/DnHttp/DnHttpBackend.cs) 编进宿主测试程序，逐个装入由 Windows 模板编译的本地 DLL。明文和 TLS 服务器只绑定 `127.0.0.1` 的临时端口。不安装证书，不修改回环豁免。其余三项覆盖原生 ABI、请求与响应内容、重定向、取消和传输策略。
+
+2027-01-02 在 Windows x64 上使用 SDK 10.0.26100.0 实测，三条传输的同步 `Send` 和异步 `SendAsync` 均通过以下断言。
+
+- 自定义服务器证书回调、证书链策略、在线吊销检查和自定义目标名均在发送前触发 `PlatformNotSupportedException`。测试服务器拒绝任何落入这些路径的请求。
+- 普通 HTTP 404 保留状态码和响应正文 `abcdef`。
+- 临时自签名证书被拒绝。托管调用收到没有 HTTP 状态码的 `HttpRequestException`，消息保留原始传输错误。
+
+| 模板 | 部署选择 | 回环证书错误 |
+| --- | --- | --- |
+| StoreHttp.cpp | Store 8.0/8.1、Phone 8.0/8.1 | `0x800B0109` |
+| WindowsWebHttp.cpp | 早期 UWP 路径 | `0x80072F0D` |
+| WindowsHttp.cpp | UWP 的 SDK 与最低系统均达到 10.0.20348.0 | `12175` |
+
+上表的运行结果来自桌面进程。它没有运行生成的 AppX 或 XAP，也未验证历史系统上的证书库、联网能力或 TLS 版本协商。Store 和 Phone 的 SDK 8.0 提供 `SocketProtectionLevel_Ssl`，8.1 提供 `Tls12`。8.0 目标只在检测到 `IStreamSocket2` 时请求较新的保护级别。握手失败直接返回错误。
+
+使用 WindAOT 从 DLL 生成清单时，`--windows-internet-client` 为 Store、UWP 和 Phone 8.1 的 AppX 添加 `internetClient`，为 Phone 8.0 的原生 XAP 添加 `ID_CAP_NETWORKING`。省略选项时不添加联网能力。UWP 项目使用自己的清单，不能用此选项覆盖。
+
+同日使用 [HttpProbe](../../Http/Managed/README.md) 交叉编译并核验清单。Phone 8.0 x86 XAP 检查了 213 个导入和 Marketplace `AllowList.xml`，ARM32 XAP 也通过检查。Phone 8.1 x86 AppX 的 206 个导入通过 `AllowList81.xml` 检查。未在手机上激活。

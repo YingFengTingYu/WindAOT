@@ -1,4 +1,6 @@
-# Windows Store 8.x 托管 HTTP 探针
+# Windows Store 与 Phone 8.x 托管 HTTP 探针
+
+构建脚本针对 Store。Phone 使用同一 DLL，将下方导出命令的模型改为 `phone80` 或 `phone81`，SDK 分别选 `8.0` 或 `8.1`，目标架构选 `x86` 或 `arm32`。用对应 Phone Kits 执行导出目录的 `windows/build.py`。Phone 8.0 检查 XAP 的 `ID_CAP_NETWORKING`，Phone 8.1 检查 AppX 的 `internetClient`。另见[三种 HTTP 传输的回环测试](../../Network/HttpBridge/README.md)。
 
 `HttpProbe` 通过 `System.Net.Http.HttpClient` 发送请求。在仓库根目录用 PowerShell 7.2 以上版本构建。准备 .NET 11、Python 3.11 以上版本、带 Store HTTP 支持的 WindAOT、相应的旧版 SDK、VCLibs 及 Windows App Certification Kit 的 6.2 和 6.3 API 列表。下例使用已配置的 `WINDAOT_TOOL`（CLI 的 DLL 路径）、`WINDAOT_WINDOWS_KITS` 和 `WINDAOT_CLANG_CL`，也可以传 `-Tool`、`-Kits` 和 `-Clang`。
 

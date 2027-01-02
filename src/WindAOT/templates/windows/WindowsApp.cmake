@@ -69,13 +69,13 @@ function(wind_windows_host target)
     target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsFiles.cpp")
     if(NOT WIND_WINDOWS_MODEL STREQUAL "uwp")
         list(APPEND host "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyCrt.cpp")
-        target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyFiles.cpp")
+        target_sources(dn2cpp_runtime PRIVATE
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyFiles.cpp"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/StoreHttp.cpp")
         if(WIND_WINDOWS_MODEL STREQUAL "store")
             set_property(SOURCE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsHost.cpp" TARGET_DIRECTORY ${target}
                          APPEND PROPERTY COMPILE_DEFINITIONS WIND_STORE_VIEW)
-            target_sources(dn2cpp_runtime PRIVATE
-                "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyHash.cpp"
-                "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/StoreHttp.cpp")
+            target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyHash.cpp")
         endif()
     else()
         # The app partition only acquired the full WinHTTP import surface

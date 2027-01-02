@@ -131,7 +131,7 @@ internal sealed class Arguments
         --windows-publisher <subject>     Package publisher, e.g. "CN=Example".
         --windows-version <version>       Four-part package version (default 1.0.0.0).
         --windows-product-id <guid>       Stable phone product identifier.
-        --windows-internet-client         Declare internetClient in a Windows Store 8.x AppX manifest.
+        --windows-internet-client         Declare internetClient in a generated AppX or ID_CAP_NETWORKING in a Phone 8.0 XAP.
         --winmd <Windows.winmd>           SDK metadata for raw WinRT interface bindings.
         --uwp-configuration <name>       Build a modern .NET UWP project with MSBuild (default Release).
         --uwp-msbuild <path|dotnet>      MSBuild.exe for UWP/XAML (default) or dotnet for a custom CoreWindow project.
@@ -569,8 +569,10 @@ internal sealed class Arguments
             }
             AndroidProject.ValidateToolchain(result.Profile, result.LegacyAndroid);
         }
-        if (internetClient && result.Profile.Windows?.Model != "store")
-            throw new ArgumentException("--windows-internet-client requires --windows-model store.");
+        if (internetClient && result.Uwp != null)
+            throw new ArgumentException("Set internetClient in the UWP project's package manifest instead of using --windows-internet-client.");
+        if (internetClient && result.Profile.Windows is not { Packaged: true })
+            throw new ArgumentException("--windows-internet-client requires a packaged Windows target.");
         if (result.PortableHttp && result.Profile.Windows is { Packaged: false, Minimum: "5.1" or "5.2" })
             throw new ArgumentException("--portable-http requires Windows Vista or later. For XP omit this option to use the default desktop HTTP transport.");
         if (result.Profile.Windows is { Packaged: true } deployment)

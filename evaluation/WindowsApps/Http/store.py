@@ -1,4 +1,4 @@
-"""Exercise the Windows Store 8.x StreamSocket DnHttp ABI on loopback.
+"""Exercise the Store and Phone 8.x StreamSocket DnHttp ABI on loopback.
 
 py -3 -B evaluation/WindowsApps/Http/store.py
 Build a desktop-CRT test DLL using the host x64 tools. This tests neither
@@ -198,7 +198,7 @@ def test():
         cancellation(api, server, url)
         print('PASS cancellation', flush=True)
     untrusted_tls(api)
-    print('PASS Windows Store 8.x StreamSocket HTTP local ABI')
+    print('PASS Store and Phone 8.x StreamSocket HTTP local ABI')
 
 
 def main():
@@ -208,7 +208,7 @@ def main():
     args = parser.parse_args()
     require(c.sizeof(c.c_void_p) == 8, 'Use x64 Python')
     tools = WindowsTools(args, 'x64', 'uwp', args.sdk, None)
-    with tempfile.TemporaryDirectory(prefix='wind-store-http-', dir=Path(__file__).resolve().parent) as work:
+    with tempfile.TemporaryDirectory(prefix='wind-store-http-') as work:
         tools.env['TEMP'] = tools.env['TMP'] = work
         desktop = build_probe(tools, work, WINDOWS / 'StoreHttp.cpp', store=True)
         subprocess.run([sys.executable, '-B', Path(__file__).resolve(), '--probe'],
