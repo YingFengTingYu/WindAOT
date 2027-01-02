@@ -1,0 +1,623 @@
+{
+  "project": "src/libraries/System.Runtime/tests/System.Diagnostics.Debug.Tests/System.Diagnostics.Debug.Tests.csproj",
+  "assembly": "System.Diagnostics.Debug.Tests",
+  "tfm": "net11.0-unix",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 5.1,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 12.16,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.91,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 64.77,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 1.57,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 281.06,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.02,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.11,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "9b962d16e7bc9ffb9aef243dd6262975788f87583c0fe2af5cef979578efad0d",
+  "input_path": "official-runtime/artifacts/bin/System.Diagnostics.Debug.Tests/Release/net11.0-unix/publish/System.Diagnostics.Debug.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.Diagnostics.Debug.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-assembly, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "22:26:14",
+      "total": "123",
+      "passed": "123",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.665",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Diagnostics.Tests.DebuggerBrowsableAttributeTests.Ctor_State": {
+        "Pass": 4
+      },
+      "System.Diagnostics.Tests.DebuggerBrowsableAttributeTests.Ctor_InvalidState_ThrowsArgumentOutOfRangeException": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerDisplayAttributeTests.Target_SetNull_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerDisplayAttributeTests.Type_Set_GetReturnsExpected": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerDisplayAttributeTests.TargetTypeName_Set_GetReturnsExpected": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerDisplayAttributeTests.Name_Set_GetReturnsExpected": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerDisplayAttributeTests.Ctor_Value": {
+        "Pass": 3
+      },
+      "System.Diagnostics.Tests.DebuggerDisplayAttributeTests.Target_Set_GetReturnsExpected": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTests.NotifyOfCrossThreadDependency": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTests.IsAttached": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTests.Log": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTests.IsLogging": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTypeProxyAttributeTests.Ctor_NullType_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTypeProxyAttributeTests.Ctor_Type": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerTypeProxyAttributeTests.Target_Set_GetReturnsExpected": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTypeProxyAttributeTests.TargetTypeName_Set_GetReturnsExpected": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerTypeProxyAttributeTests.Target_SetNull_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTypeProxyAttributeTests.Ctor_TypeName": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_VisualizerTypeName": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_VisualizerTypeName_VisualizerObjectSourceTypeName": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_VisualizerType_VisualizerObjectSourceType": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_NullVisualizerObjectSourceType_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Target_SetValid_GetReturnsExpected": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_NullVisualizerType_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_VisualizerType": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_VisualizerType_VisualizerObjectSourceTypeName": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_VisualizerTypeName_VisualizerObjectSourceType": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Target_SetNull_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.EmptyAttributeTests.Ctor_Default_DoesNotThrow": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.IndentSize_Set_GetReturnsExpected": {
+        "Pass": 6
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteIfHandler_AppendOverloads_MatchStringBuilderHandler": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteLineIf_Interpolation_Syntax": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.DebugHandler_AppendOverloads_MatchStringBuilderHandler": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteIf_Interpolation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Condition_ShouldAppend_Matches": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Debug_WriteLine_Indents": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteIf_Interpolation_Syntax": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Debug_WriteLine_WontIndentAfterWrite": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Fail": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteLine": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Asserts_Interpolation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteIf": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Asserts_Interpolation_Syntax": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Debug_WriteNull_SkipsIndentation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteLineIf_Interpolation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteLineIf": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.IndentLevel_Set_GetReturnsExpected": {
+        "Pass": 3
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Debug_WriteLineNull_IndentsEmptyStringProperly": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Asserts": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Print": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Write": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Debug_Write_Indents": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Debug_WriteLineNull_IndentsEmptyStringProperly": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_AssertUiEnabledFalse_SkipsFail": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_Write_TraceListenerAlwaysIndentsOnFirstCall": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_ClearTraceListeners_StopsWritingToDebugger": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.TraceWriteLineIf": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Debug_WriteLine_WontIndentAfterWrite": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Asserts": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.TraceWriteIf": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_WriteLine_WontIndentAfterWrite": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteIf_Interpolation_Syntax": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteLineIf_Interpolation_Syntax": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteLineIf": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteLineIf_Interpolation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_WriteLine_Indents": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Write": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Fail": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Asserts_Interpolation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteIf_Interpolation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Debug_Write_Indents": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_UpdatingDebugIndentation_UpdatesTraceIndentation_AndViceVersa": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_Write_Indents": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_WriteNull_SkipsIndentation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Asserts_Interpolation_Syntax": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Debug_WriteLine_Indents": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_Refresh_ResetsIndentSize": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Print": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Condition_ShouldAppend_Matches": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.IndentLevel_Set_GetReturnsExpected": {
+        "Pass": 3
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Debug_WriteNull_SkipsIndentation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_WriteLineNull_IndentsEmptyStringProperly": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteIfHandler_AppendOverloads_MatchStringBuilderHandler": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.IndentSize_Set_GetReturnsExpected": {
+        "Pass": 6
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteLine": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Debug_WriteLine_SameIndentationForBothTraceAndDebug": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.DebugHandler_AppendOverloads_MatchStringBuilderHandler": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteIf": {
+        "Pass": 1
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "driveinfo-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": null
+  },
+  "elf_sha256": "5fec8af850ea8bab1c4079f98ad35e64fd18dc4e4b1cf4bdf5433acbdbe6c659",
+  "native": {
+    "assembly": {
+      "name": "System.Diagnostics.Debug.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-assembly, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "22:32:02",
+      "total": "123",
+      "passed": "123",
+      "failed": "0",
+      "skipped": "0",
+      "time": "0.049",
+      "errors": "0"
+    },
+    "by_method": {
+      "System.Diagnostics.Tests.DebuggerBrowsableAttributeTests.Ctor_State": {
+        "Pass": 4
+      },
+      "System.Diagnostics.Tests.DebuggerBrowsableAttributeTests.Ctor_InvalidState_ThrowsArgumentOutOfRangeException": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerDisplayAttributeTests.Target_SetNull_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerDisplayAttributeTests.Type_Set_GetReturnsExpected": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerDisplayAttributeTests.TargetTypeName_Set_GetReturnsExpected": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerDisplayAttributeTests.Name_Set_GetReturnsExpected": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerDisplayAttributeTests.Ctor_Value": {
+        "Pass": 3
+      },
+      "System.Diagnostics.Tests.DebuggerDisplayAttributeTests.Target_Set_GetReturnsExpected": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTests.NotifyOfCrossThreadDependency": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTests.IsAttached": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTests.Log": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTests.IsLogging": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTypeProxyAttributeTests.Ctor_NullType_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTypeProxyAttributeTests.Ctor_Type": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerTypeProxyAttributeTests.Target_Set_GetReturnsExpected": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTypeProxyAttributeTests.TargetTypeName_Set_GetReturnsExpected": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerTypeProxyAttributeTests.Target_SetNull_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerTypeProxyAttributeTests.Ctor_TypeName": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_VisualizerTypeName": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_VisualizerTypeName_VisualizerObjectSourceTypeName": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_VisualizerType_VisualizerObjectSourceType": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_NullVisualizerObjectSourceType_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Target_SetValid_GetReturnsExpected": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_NullVisualizerType_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_VisualizerType": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_VisualizerType_VisualizerObjectSourceTypeName": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Ctor_VisualizerTypeName_VisualizerObjectSourceType": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebuggerVisualizerAttributeTests.Target_SetNull_ThrowsArgumentNullException": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.EmptyAttributeTests.Ctor_Default_DoesNotThrow": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.IndentSize_Set_GetReturnsExpected": {
+        "Pass": 6
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteIfHandler_AppendOverloads_MatchStringBuilderHandler": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteLineIf_Interpolation_Syntax": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.DebugHandler_AppendOverloads_MatchStringBuilderHandler": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteIf_Interpolation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Condition_ShouldAppend_Matches": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Debug_WriteLine_Indents": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteIf_Interpolation_Syntax": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Debug_WriteLine_WontIndentAfterWrite": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Fail": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteLine": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Asserts_Interpolation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteIf": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Asserts_Interpolation_Syntax": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Debug_WriteNull_SkipsIndentation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteLineIf_Interpolation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.WriteLineIf": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.IndentLevel_Set_GetReturnsExpected": {
+        "Pass": 3
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Debug_WriteLineNull_IndentsEmptyStringProperly": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Asserts": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Print": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Write": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsNoListeners.Debug_Write_Indents": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Debug_WriteLineNull_IndentsEmptyStringProperly": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_AssertUiEnabledFalse_SkipsFail": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_Write_TraceListenerAlwaysIndentsOnFirstCall": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_ClearTraceListeners_StopsWritingToDebugger": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.TraceWriteLineIf": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Debug_WriteLine_WontIndentAfterWrite": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Asserts": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.TraceWriteIf": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_WriteLine_WontIndentAfterWrite": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteIf_Interpolation_Syntax": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteLineIf_Interpolation_Syntax": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteLineIf": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteLineIf_Interpolation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_WriteLine_Indents": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Write": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Fail": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Asserts_Interpolation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteIf_Interpolation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Debug_Write_Indents": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_UpdatingDebugIndentation_UpdatesTraceIndentation_AndViceVersa": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_Write_Indents": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_WriteNull_SkipsIndentation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Asserts_Interpolation_Syntax": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Debug_WriteLine_Indents": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_Refresh_ResetsIndentSize": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Print": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Condition_ShouldAppend_Matches": {
+        "Pass": 2
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.IndentLevel_Set_GetReturnsExpected": {
+        "Pass": 3
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Debug_WriteNull_SkipsIndentation": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Trace_WriteLineNull_IndentsEmptyStringProperly": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteIfHandler_AppendOverloads_MatchStringBuilderHandler": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.IndentSize_Set_GetReturnsExpected": {
+        "Pass": 6
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteLine": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.Debug_WriteLine_SameIndentationForBothTraceAndDebug": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.DebugHandler_AppendOverloads_MatchStringBuilderHandler": {
+        "Pass": 1
+      },
+      "System.Diagnostics.Tests.DebugTestsUsingListeners.WriteIf": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true
+}
