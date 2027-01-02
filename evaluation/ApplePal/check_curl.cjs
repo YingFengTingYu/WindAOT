@@ -1,18 +1,21 @@
-// Loopback only. Use a fresh client process for each CA selection because
-// WindAOT's curl transport reads DN2CPP_HTTP_CAINFO once per process.
+// One loopback client process per trust policy. Compare curl's own CA
+// selection with SocketsHttpHandler's X509ChainPolicy and ALPN behavior.
 const { execFile, execFileSync } = require('node:child_process')
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
-const { createServer } = require('node:https')
-const { createSecureServer } = require('node:http2')
+const https = require('node:https')
+const http2 = require('node:http2')
 const { tmpdir } = require('node:os')
 const { join, resolve } = require('node:path')
 const { promisify } = require('node:util')
 const { once } = require('node:events')
 
 const [generator, client, flag] = process.argv.slice(2)
-if (!generator || !client || (flag && flag !== '--http2'))
-    throw new Error('Expected Fixtures.dll and the exported Http executable, optionally --http2')
-const h2 = flag === '--http2'
+const modes = ['--http2', '--framework-system', '--framework-mbedtls']
+if (!generator || !client || process.argv.length > 5 || (flag !== undefined && !modes.includes(flag)))
+    throw new Error('Expected Fixtures.dll, client executable and optionally ' + modes.join(' or '))
+const framework = flag?.startsWith('--framework-')
+const mbed = flag === '--framework-mbedtls'
+const h2 = framework || flag === '--http2'
 const payload = Buffer.alloc(98317)
 for (let i = 0; i < payload.length; ++i) payload[i] = (i * 31 + 17) & 255
 
@@ -21,24 +24,41 @@ function pem(file, label) {
     return ['-----BEGIN ' + label + '-----', ...data, '-----END ' + label + '-----', ''].join('\n')
 }
 
+function rejected(scenario, output) {
+    if (!framework) return /^REJECT .*certificat/i.test(output)
+    if (mbed) return output.startsWith('REJECT PlatformNotSupportedException Mbed TLS SslStream does not support ALPN')
+    const reason = {
+        default: /PartialChain|UntrustedRoot/,
+        root: /PartialChain|UntrustedRoot/,
+        name: /RemoteCertificateNameMismatch/,
+        expired: /NotTimeValid/,
+        'client-only': /NotValidForUsage/,
+    }[scenario]
+    return output.startsWith('REJECT AuthenticationException ') && reason.test(output)
+}
+
 async function exchange(dir, version, scenario) {
+    const plain = version === 'h2c'
     const key = scenario === 'ec' ? 'ec' : 'rsa'
     const cert = scenario === 'expired' || scenario === 'client-only' ? scenario : key
-    const success = scenario === 'rsa' || scenario === 'ec'
-    const host = scenario === 'name' ? '127.0.0.1' : 'localhost'
-    const chain = pem(join(dir, cert + '.der'), 'CERTIFICATE') +
-        (cert === key ? pem(join(dir, 'issuer.der'), 'CERTIFICATE') : '')
+    const success = plain || (!mbed && (scenario === 'rsa' || scenario === 'ec'))
     const requests = []
-    let connections = 0
+    let connections = 0, handshakes = 0
     const sockets = new Set()
-    const server = (h2 ? createSecureServer : createServer)({
-        minVersion: version, maxVersion: version, cert: chain,
+    const server = plain ? http2.createServer() : (h2 ? http2.createSecureServer : https.createServer)({
+        minVersion: version, maxVersion: version,
+        cert: pem(join(dir, cert + '.der'), 'CERTIFICATE') +
+            (cert === key ? pem(join(dir, 'issuer.der'), 'CERTIFICATE') : ''),
         key: pem(join(dir, key + '.pk8'), 'PRIVATE KEY'),
-    }, (req, res) => {
-        const request = [req.socket.getProtocol(), req.socket.servername, req.method, req.url, req.httpVersion]
+    })
+    server.on('secureConnection', () => handshakes++)
+    server.on('request', (req, res) => {
+        const request = [req.method, req.url, req.httpVersion]
+        if (!plain) request.push(req.socket.getProtocol(), req.socket.servername)
         requests.push(request)
         if (h2) {
-            request.push(req.socket.alpnProtocol)
+            if (!plain) request.push(req.socket.alpnProtocol)
+            if (framework) request.push(req.headers[':authority'])
             const chunks = []
             req.on('data', chunk => chunks.push(chunk))
             req.on('end', () => {
@@ -63,23 +83,39 @@ async function exchange(dir, version, scenario) {
     try {
         const env = { ...process.env, NO_PROXY: '*', no_proxy: '*' }
         delete env.DN2CPP_HTTP_CAINFO
-        if (scenario !== 'default')
-            env.DN2CPP_HTTP_CAINFO = join(dir, scenario === 'root' ? 'other.pem' : 'root.pem')
-        const result = await promisify(execFile)(resolve(client),
-            [h2 ? '--verify-h2' : '--verify-https', host, String(server.address().port)], { env, timeout: 20000 })
+        delete env.DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK
+        const port = String(server.address().port)
+        const root = scenario === 'root' ? 'other' : 'root'
+        let args
+        if (framework) {
+            // Only the system TLS 1.3 client opts into Network.framework.
+            if (!mbed && version === 'TLSv1.3') env.DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK = '1'
+            const anchor = plain || scenario === 'default' ? '-' : join(dir, root + '.der')
+            args = [plain ? 'plain' : scenario === 'name' ? 'name' : 'tls', port, anchor]
+        } else {
+            if (scenario !== 'default') env.DN2CPP_HTTP_CAINFO = join(dir, root + '.pem')
+            args = [h2 ? '--verify-h2' : '--verify-https', scenario === 'name' ? '127.0.0.1' : 'localhost', port]
+        }
+        const result = await promisify(execFile)(resolve(client), args, { env, timeout: 20000 })
             .catch(error => {
                 if (error.code !== 3) throw error
                 return error
             })
         const output = result.stdout.trim()
-        const expected = h2 ? [version, 'localhost', 'POST', '/verified', '2.0', 'h2', true]
-            : [version, 'localhost', 'GET', '/verified', '1.1']
+        if (env.DN2CPP_GC_STATS === '1' && ['0', '1'].includes(env.DN2CPP_GC_INCREMENTAL)) {
+            const collector = env.DN2CPP_GC_INCREMENTAL === '1' ? 'incremental' : 'stop-the-world'
+            if (!result.stderr.includes('GC mode: ' + collector))
+                throw new Error('Expected native GC mode ' + collector)
+        }
+        const expected = plain ? ['POST', '/verified', '2.0', 'localhost', true]
+            : h2 ? ['POST', '/verified', '2.0', version, 'localhost', 'h2', ...(framework ? ['localhost'] : []), true]
+            : ['GET', '/verified', '1.1', version, 'localhost']
         const ok = success
-            ? output === (h2 ? 'PASS verified HTTP/2' : 'PASS verified HTTPS') &&
+            ? result.code === undefined && output === (h2 ? 'PASS verified HTTP/2' : 'PASS verified HTTPS') &&
                 JSON.stringify(requests) === JSON.stringify([expected])
-            : result.code === 3 && /^REJECT .*certificat/i.test(output) && requests.length === 0
+            : result.code === 3 && rejected(scenario, output) && requests.length === 0 && (!mbed || handshakes === 0)
         if (!ok || connections !== 1)
-            throw new Error(JSON.stringify({ version, scenario, connections, requests, output }))
+            throw new Error(JSON.stringify({ version, scenario, connections, handshakes, requests, output }))
         console.log('PASS', h2 ? 'h2' : 'http/1.1', version, scenario, 'requests=' + requests.length)
     } finally {
         server.close()
@@ -88,15 +124,19 @@ async function exchange(dir, version, scenario) {
 }
 
 async function main() {
-    const temp = mkdtempSync(join(tmpdir(), 'wind-apple-curl-'))
+    const temp = mkdtempSync(join(tmpdir(), 'wind-apple-http-'))
     const dir = join(temp, 'fixtures')
     try {
         execFileSync('dotnet', [resolve(generator), dir, '--localhost'])
-        for (const name of ['root', 'other'])
-            writeFileSync(join(dir, name + '.pem'), pem(join(dir, name + '.der'), 'CERTIFICATE'))
+        if (framework) {
+            await exchange(dir, 'h2c', 'plain')
+        } else {
+            for (const name of ['root', 'other'])
+                writeFileSync(join(dir, name + '.pem'), pem(join(dir, name + '.der'), 'CERTIFICATE'))
+        }
+        const cases = mbed ? ['rsa'] : ['rsa', 'ec', 'default', 'root', 'name', 'expired', 'client-only']
         for (const version of ['TLSv1.2', 'TLSv1.3'])
-            for (const scenario of ['rsa', 'ec', 'default', 'root', 'name', 'expired', 'client-only'])
-                await exchange(dir, version, scenario)
+            for (const scenario of cases) await exchange(dir, version, scenario)
     } finally {
         rmSync(temp, { recursive: true })
     }

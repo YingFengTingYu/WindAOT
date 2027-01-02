@@ -11,25 +11,7 @@ if (args is ["--verify-https" or "--verify-h2", "localhost" or "127.0.0.1", var 
     try
     {
         string uri = $"https://{args[1]}:{tlsPort}/verified";
-        if (args[0] == "--verify-h2")
-        {
-            // Exceed the default HTTP/2 flow control window in both directions.
-            byte[] bytes = new byte[98317];
-            for (int i = 0; i < bytes.Length; i++) bytes[i] = unchecked((byte)(i * 31 + 17));
-            using var request = new HttpRequestMessage(HttpMethod.Post, uri)
-            {
-                Version = System.Net.HttpVersion.Version20,
-                VersionPolicy = HttpVersionPolicy.RequestVersionExact,
-                Content = new ByteArrayContent(bytes)
-            };
-            using var reply = http.SendAsync(request).GetAwaiter().GetResult();
-            if (reply.Version != System.Net.HttpVersion.Version20 || reply.StatusCode != System.Net.HttpStatusCode.OK)
-                return 2;
-            Array.Reverse(bytes);
-            if (!reply.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult().AsSpan().SequenceEqual(bytes)) return 2;
-            Console.WriteLine("PASS verified HTTP/2");
-            return 0;
-        }
+        if (args[0] == "--verify-h2") return VerifyHttp2.Send(http, uri);
         string body = http.GetStringAsync(uri).GetAwaiter().GetResult();
         if (body != "verified") return 2;
         Console.WriteLine("PASS verified HTTPS");

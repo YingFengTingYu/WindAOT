@@ -157,9 +157,9 @@ xcrun clang -std=c11 -DWIND_CURL_ONLY -Ithird_party/mbedtls/include \
 build_apple_probe "$suite/Http" curl-on --platform macos --portable-http --tls-provider mbedtls
 for target in curl-only curl-on; do
     for gc in 0 1; do
-        DN2CPP_GC_INCREMENTAL="$gc" node evaluation/ApplePal/check_curl.cjs \
+        DN2CPP_GC_INCREMENTAL="$gc" DN2CPP_GC_STATS=1 node evaluation/ApplePal/check_curl.cjs \
             "$work/fixtures/Fixtures.dll" "$work/$target/Http/build/bin/Http"
-        DN2CPP_GC_INCREMENTAL="$gc" node evaluation/ApplePal/check_curl.cjs \
+        DN2CPP_GC_INCREMENTAL="$gc" DN2CPP_GC_STATS=1 node evaluation/ApplePal/check_curl.cjs \
             "$work/fixtures/Fixtures.dll" "$work/$target/Http/build/bin/Http" --http2
     done
 done
@@ -170,6 +170,23 @@ python3 -B "$suite/check_http.py" "$work/curl-off/Http/build/bin/Http"
 [check_curl.cjs](check_curl.cjs) 给证书生成器传入 `--localhost`，仅将测试叶证书的 DNS SAN 设为 localhost。对 HTTP/1.1 和 HTTP/2 分别运行 TLS 1.2 和 1.3。每组都应有两个成功请求和五个证书错误。HTTP/2 客户端要求精确版本，服务端核对 ALPN 和 98,317 字节的二进制 POST 后将正文倒序返回，客户端逐字节检查。失败用例必须建立到测试端口的 TCP 连接并报告证书错误，服务端不得收到 HTTP 请求。禁用模式由另一个独立服务端核实没有发起 TLS 连接。
 
 `curl-only` 保留托管 `system`，其 Mbed TLS 归档不含托管 PAL 的线程配置。直接链接此归档测试时需要 `-DWIND_CURL_ONLY`，以保证熵上下文的布局一致。旧系统计时器回退启用时，另加 `-DMBEDTLS_PLATFORM_MS_TIME_ALT`。
+
+### 验证框架 HTTP/2
+
+使用独立的 [FrameworkHttp](../Apple/FrameworkHttp) 客户端，和 curl 使用同一个回环服务、一次性签发的证书及二进制报文校验。客户端限定 TCP 目的地为 127.0.0.1，通过 Host 指定待验证的 DNS 名，只在本次请求的策略中加入测试根。省略根、错误根、名称、日期、证书用途分别检查认证错误原因。以下命令沿用上文的构建函数和 Fixtures.dll。
+
+```bash
+build_apple_probe evaluation/Apple/FrameworkHttp framework-system --platform macos
+build_apple_probe evaluation/Apple/FrameworkHttp framework-mbedtls --platform macos --tls-provider mbedtls
+for target in framework-system framework-mbedtls; do
+    for gc in 0 1; do
+        DN2CPP_GC_INCREMENTAL="$gc" DN2CPP_GC_STATS=1 node evaluation/ApplePal/check_curl.cjs \
+            "$work/fixtures/Fixtures.dll" "$work/$target/FrameworkHttp/build/bin/FrameworkHttp" "--$target"
+    done
+done
+```
+
+两组都应通过明文 HTTP/2。系统组的 TLS 1.2 使用默认设置，仅对 TLS 1.3 客户端子进程设置 `DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK=1`。Mbed TLS 组要求客户端明确拒绝 ALPN，服务端不能完成握手或收到请求。没有切换 HTTP 版本、重试明文或设置证书验证回调。传入上述 GC 环境变量时，脚本也会检查每个进程的真实收集器。
 
 ### 验证时间和协议计时器
 

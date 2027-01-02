@@ -13,7 +13,7 @@
 | [文件和目录](#文件与目录) | 路径、编码、时间戳、文件句柄、异步读写和桌面 FSEvents | 移动框架缺少文件监听。跨容器、iCloud 和文件提供器未实测 |
 | [内存映射](#内存映射) | 本地文件、匿名映射、共享视图、写时复制和释放顺序 | Unix 不支持按名称打开映射。未测跨应用与可执行映射 |
 | [Socket](#socket-和框架-http) | DNS、TCP、UDP、事件与取消、包信息、支持时的 Unix 域套接字 | 受 BCL 开关和沙箱约束。未测外部网络、多播及真实网络切换 |
-| [HTTP](#可选-curl-传输) | 框架 HTTP/1.1、HTTPS 回环、重定向、取消、流回调。可选 curl 另测 HTTP/2 双向传输和独立 CA 策略 | curl 不实现托管流回调。未测框架 HTTP/2、HTTP/3 或外部代理 |
+| [HTTP](#可选-curl-传输) | 框架 HTTP/1.1、HTTP/2、HTTPS 回环、重定向、取消、流回调。可选 curl 另测 HTTP/2 和独立 CA 策略 | curl 不实现托管流回调。未测 HTTP/3 或外部代理 |
 | [线程与同步](#线程事件和同步) | 线程启动、优先级、GC 栈根、内存屏障、事件、等待、监视器、信号量、线程局部存储 | Unix 不支持命名事件。跨进程互斥仅在 macOS 命令行实测 |
 | [全球化](#全球化与日历) | 桌面 ICU、移动混合模式、规范化、排序、日期、日本纪年、IANA 时区和不变模式 | 混合模式不支持数字排序。不同系统数据版本的文化与时区未穷举 |
 | [进程与控制台](#进程与控制台) | macOS 子进程及终端、Mac Catalyst 自身 CPU 时间、移动进程身份及控制台能力查询 | 移动目标的进程时间与交互式终端接口有限。未在沙箱中试启外部进程 |
@@ -49,7 +49,7 @@
 
 Mac Catalyst 的 TLS 1.3 错误用途用例中，服务端会拒绝自己的客户端专用证书。原版 .NET 的 Network.framework 客户端偶尔先收到传输 EOF。测试只在双方均未认证、未写入应用数据且服务端明确报告 Mbed TLS 握手失败时接受这种结果。它不计作客户端检查了证书用途。客户端用途检查另由 Node 提供错误证书并要求 Mbed TLS 返回相应错误位。同步及异步服务端拒绝另复跑了 20 次。
 
-管道测试的错误用途用例现在区分客户端报告的用途错误（Mbed TLS 的错误位掩码 4096或原版 .NET 的 `NotValidForUsage`）和 Mbed TLS 服务端在发证前报告的握手失败（`-0x6e00`）。仅两端报错不足以通过。[诊断回归](../evaluation/PortableTLS/Managed/test_wire.py)的四组检查及 macOS arm64 的 58 项托管断言、108 项握手复测通过。与原版 .NET TLS 1.2 服务端配对时，WindAOT 客户端的同步与异步用例都报告了用途位。
+管道测试的错误用途用例现在区分客户端报告的用途错误（Mbed TLS 的错误位掩码 4096 或原版 .NET 的 `NotValidForUsage`）和 Mbed TLS 服务端在发证前报告的握手失败（`-0x6e00`）。仅两端报错不足以通过。[诊断回归](../evaluation/PortableTLS/Managed/test_wire.py)的四组检查及 macOS arm64 的 58 项托管断言、108 项握手复测通过。与原版 .NET TLS 1.2 服务端配对时，WindAOT 客户端的同步与异步用例都报告了用途位。
 
 macOS arm64 还用 `--portable-http` 同时链接了 curl 与同一份 Mbed TLS，链、策略、密钥和 108 项 TLS 交互通过。这组管道测试没有调用 HTTP 处理器。模拟器管道测试通过 `simctl spawn` 启动，应用沙箱需另测。
 
@@ -199,6 +199,17 @@ macOS arm64 的下列原生程序均与 CoreCLR 输出逐行相同。
 - [HttpLoopback](../evaluation/HttpLoopback) 通过单个连接验证重定向、响应头、二进制 POST、复用和取消。[HttpCallback](../evaluation/HttpCallback) 与 [UnixHttpCallback](../evaluation/UnixHttpCallback) 覆盖流回调、分块、尾部字段、取消、异常和 Unix 域 HTTP。
 
 测试不依赖外网。未验证局域网访问授权、蜂窝网络、组播、网络切换、后台挂起或代理。iOS 和 tvOS 的目标 BCL 主动禁用 Unix 域套接字，不能以模拟器底层是否能创建描述符判断可用性。
+
+### 框架 HTTP/2
+
+[独立框架客户端](../evaluation/ApplePal/README.md#验证框架-http2)和下文的 curl 使用同一个 Node 回环服务端。两者都要求精确版本，核对 98,317 字节二进制 POST 及倒序回包。HTTPS 还要核对双端实际的 HTTP 版本、TLS 版本、SNI 与 `h2` 协商。下表为 macOS arm64 每种 GC 的结果。
+
+| 客户端 | 明文 HTTP/2 | 仅 TLS 1.2 的服务端 | 仅 TLS 1.3 的服务端 |
+| --- | --- | --- | --- |
+| 系统 SslStream | 通过 | 默认设置下两种身份通过、五组证书拒绝通过 | 仅在客户端显式启用 Network.framework 后两种身份通过、五组证书拒绝通过 |
+| 托管 Mbed TLS | 通过 | ALPN 不受支持，明确拒绝 | ALPN 不受支持，明确拒绝 |
+
+系统组与 CoreCLR 的 15 项输出一致。拒绝分别要求链不完整或根不受信、名称不匹配、时间无效和用途错误。Mbed TLS 组要求 `PlatformNotSupportedException` 提及 ALPN，服务端未完成握手，未收到请求。两组均无版本降级。单独保留系统原始环境的对照中，客户端允许 TLS 1.2 和 1.3，连接仅提供 TLS 1.3 的服务端时报告 `bad protocol version`。该组原版 .NET 和 WindAOT 行为一致，未计作证书验证通过。未改变系统开关默认值，未在移动应用中测试 HTTP/2。
 
 ### 可选 curl 传输
 
