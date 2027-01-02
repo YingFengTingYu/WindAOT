@@ -192,16 +192,16 @@ minimum(kernel32.dll 5.1 AssignProcessToJobObject BindIoCompletionCallback Cance
     FreeLibrary FreeLibraryAndExitThread GetACP GetCPInfo GetCPInfoExW GetCalendarInfoW
     GetCommandLineA GetCommandLineW GetConsoleCP GetConsoleMode GetConsoleOutputCP
     GetCurrentDirectoryW GetCurrentProcess GetCurrentProcessId GetCurrentThread GetCurrentThreadId
-    GetEnvironmentStringsW GetEnvironmentVariableA GetEnvironmentVariableW GetExitCodeProcess
-    GetExitCodeThread GetFileAttributesExW GetFileSizeEx GetFileType GetFullPathNameW
-    GetHandleInformation GetLastError GetLocaleInfoW GetLogicalProcessorInformation
+    GetDriveTypeW GetEnvironmentStringsW GetEnvironmentVariableA GetEnvironmentVariableW GetExitCodeProcess
+    GetExitCodeThread GetFileAttributesExW GetFileInformationByHandle GetFileSizeEx GetFileType GetFullPathNameW
+    GetHandleInformation GetLastError GetLocaleInfoW GetLogicalDrives GetLogicalProcessorInformation
     GetLongPathNameW GetModuleFileNameA GetModuleFileNameW GetModuleHandleA GetModuleHandleExW
     GetModuleHandleW GetNativeSystemInfo GetNumaHighestNodeNumber GetOEMCP GetOverlappedResult
     GetProcAddress GetProcessAffinityMask GetProcessHeap GetProcessId GetProcessTimes
     GetStartupInfoW GetStdHandle GetStringTypeW GetSystemDirectoryW GetSystemInfo
     GetSystemTimeAsFileTime GetThreadContext GetThreadIOPendingFlag GetThreadPriority
     GetThreadTimes GetTickCount GetTimeZoneInformation GetUserDefaultLCID GetUserDefaultUILanguage
-    GetVersionExW GlobalAlloc GlobalMemoryStatusEx HeapAlloc HeapFree HeapQueryInformation
+    GetVersionExW GetVolumeInformationW GlobalAlloc GlobalMemoryStatusEx HeapAlloc HeapFree HeapQueryInformation
     HeapReAlloc HeapSize InitializeCriticalSection InitializeCriticalSectionAndSpinCount
     InitializeSListHead InterlockedFlushSList InterlockedPopEntrySList InterlockedPushEntrySList
     IsDebuggerPresent IsProcessorFeaturePresent IsValidCodePage IsValidLocale IsWow64Process

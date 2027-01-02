@@ -31,6 +31,7 @@ int main(void)
     FARPROC volatile target = (FARPROC)CreateMutexExW;
     target = (FARPROC)CreateSemaphoreExW;
     target = (FARPROC)QueryFullProcessImageNameW;
+    target = (FARPROC)GetFinalPathNameByHandleW;
     target = (FARPROC)AddMandatoryAce;
     target = (FARPROC)BCryptDuplicateHash;
     target = (FARPROC)InitializeProcThreadAttributeList;

@@ -157,6 +157,8 @@ internal sealed partial class CppEmitter
             "CloseThreadpoolWait" => ret == "void" && ps is ["intptr_t"],
             "GetFileInformationByHandleEx" or "SetFileInformationByHandle" =>
                 ret == "int32_t" && ps is ["intptr_t", "int32_t", "void*", "uint32_t"],
+            "GetFinalPathNameByHandleW" => ret == "uint32_t" &&
+                ps is ["intptr_t", "void*", "uint32_t", "uint32_t"],
             "CancelIoEx" => ret == "int32_t" && ps is ["intptr_t", "void*"],
             "ReadFile" or "WriteFile" => ret == "int32_t" &&
                 ps is ["intptr_t", "void*", "int32_t", "intptr_t", "void*"],

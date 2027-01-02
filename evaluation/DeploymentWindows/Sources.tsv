@@ -197,6 +197,7 @@ kernel32.dll	GetCurrentProcessorNumberEx	6.1	https://learn.microsoft.com/en-us/w
 kernel32.dll	GetCurrentThread	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentthread
 kernel32.dll	GetCurrentThreadId	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentthreadid
 kernel32.dll	GetCurrentThreadStackLimits	6.2	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentthreadstacklimits
+kernel32.dll	GetDriveTypeW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getdrivetypew
 kernel32.dll	GetDynamicTimeZoneInformation	6.0	https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-getdynamictimezoneinformation
 kernel32.dll	GetEnabledXStateFeatures	6.1	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getenabledxstatefeatures
 kernel32.dll	GetEnvironmentStringsW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getenvironmentstringsw
@@ -205,6 +206,7 @@ kernel32.dll	GetEnvironmentVariableW	5.1	https://learn.microsoft.com/en-us/windo
 kernel32.dll	GetExitCodeProcess	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodeprocess
 kernel32.dll	GetExitCodeThread	5.1	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodethread
 kernel32.dll	GetFileAttributesExW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfileattributesexw
+kernel32.dll	GetFileInformationByHandle	5.1	https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfileinformationbyhandle
 kernel32.dll	GetFileInformationByHandleEx	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getfileinformationbyhandleex
 kernel32.dll	GetFileSizeEx	5.1	https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfilesizeex
 kernel32.dll	GetFileType	5.1	https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfiletype
@@ -214,6 +216,7 @@ kernel32.dll	GetHandleInformation	5.1	https://learn.microsoft.com/en-us/windows/
 kernel32.dll	GetLastError	5.1	https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-getlasterror
 kernel32.dll	GetLocaleInfoEx	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getlocaleinfoex
 kernel32.dll	GetLocaleInfoW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getlocaleinfow
+kernel32.dll	GetLogicalDrives	5.1	https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getlogicaldrives
 kernel32.dll	GetLogicalProcessorInformation	5.1	https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlogicalprocessorinformation
 kernel32.dll	GetLogicalProcessorInformationEx	6.1	https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlogicalprocessorinformationex
 kernel32.dll	GetLongPathNameW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getlongpathnamew
@@ -259,6 +262,7 @@ kernel32.dll	GetUserDefaultLocaleName	6.0	https://learn.microsoft.com/en-us/wind
 kernel32.dll	GetUserDefaultUILanguage	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getuserdefaultuilanguage
 kernel32.dll	GetUserPreferredUILanguages	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getuserpreferreduilanguages
 kernel32.dll	GetVersionExW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getversionexw
+kernel32.dll	GetVolumeInformationW	5.1	https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationw
 kernel32.dll	GlobalAlloc	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-globalalloc
 kernel32.dll	GlobalMemoryStatusEx	5.1	https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-globalmemorystatusex
 kernel32.dll	HeapAlloc	5.1	https://learn.microsoft.com/en-us/windows/win32/api/heapapi/nf-heapapi-heapalloc

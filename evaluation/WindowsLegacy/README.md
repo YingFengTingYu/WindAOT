@@ -54,6 +54,13 @@ exports against .NET 11.
 `LegacyHandles` checks that `Environment.WorkingSet` reports a positive,
 page-aligned size. The XP and Vista targets use the original Psapi entry
 point. A direct Kernel32 import of the K32 name requires Windows 7.
+The test also creates and removes a local NTFS junction and verifies the
+identity of its final target through a marker file. CoreLib uses
+[GetFinalPathNameByHandleW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfinalpathnamebyhandlew)
+on Vista and later. On XP the adapter supports normalized DOS paths on
+local fixed or RAM drives. It checks the volume and file index when
+reopening the long path. Other formats and unidentifiable volumes fail
+explicitly.
 `LegacyProtectedMemory` appends, edits, copies and clears a `SecureString`
 with public sample text across multiple protection blocks. It compares the
 unmarshalled result with the expected text and checks the original copy.
@@ -145,7 +152,12 @@ does not authenticate, send traffic or imply support for a TLS version.
 ```powershell
 cl /nologo /EHsc /O1 /MT /D_WIN32_WINNT=0x0501 /DWINVER=0x0501 evaluation/WindowsLegacy/ProviderBindings.cpp /Fo:"$out/ProviderBindings.obj" /Fe:"$out/ProviderBindings.exe" /link /subsystem:console,5.01
 cl /nologo /EHsc /O1 /MT /D_WIN32_WINNT=0x0501 /DWINVER=0x0501 evaluation/WindowsLegacy/ProtectedMemory.cpp /Fo:"$out/ProtectedMemory.obj" /Fe:"$out/ProtectedMemory.exe" /link /subsystem:console,5.01
+cl /nologo /EHsc /O1 /MT /D_WIN32_WINNT=0x0501 /DWINVER=0x0501 evaluation/WindowsLegacy/FinalPath.cpp /Fo:"$out/FinalPath.obj" /Fe:"$out/FinalPath.exe" /link /subsystem:console,5.01
 ```
+
+`FinalPath.exe` exercises the XP implementation directly, including on
+newer hosts. It verifies a size query, insufficient and exact buffers,
+the DOS prefix, unsupported flags, null output and an invalid handle.
 
 `ProtectedMemory.exe` additionally checks that the legacy operation changes
 the bytes and restores them on decryption, rejects an 8-byte input and an

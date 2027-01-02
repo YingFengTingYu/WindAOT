@@ -145,6 +145,7 @@ link_probe(legacy LEGACY_IMPORTS /NODEFAULTLIB /ENTRY:main kernel32.lib ole32.li
 expect(legacy.exe x64 5.2 fail "direct kernel32.dll!CreateMutexExW requires Windows 6.0"
     "direct kernel32.dll!CreateSemaphoreExW requires Windows 6.0"
     "direct kernel32.dll!QueryFullProcessImageNameW requires Windows 6.0"
+    "direct kernel32.dll!GetFinalPathNameByHandleW requires Windows 6.0"
     "direct advapi32.dll!AddMandatoryAce requires Windows 6.0"
     "direct bcrypt.dll!BCryptDuplicateHash requires Windows 6.0"
     "direct kernel32.dll!InitializeProcThreadAttributeList requires Windows 6.0"
@@ -153,7 +154,7 @@ expect(legacy.exe x64 5.2 fail "direct kernel32.dll!CreateMutexExW requires Wind
 expect(legacy.exe x64 6.0 fail "direct kernel32.dll!ResolveLocaleName requires Windows 6.1"
     "direct kernel32.dll!K32GetProcessMemoryInfo requires Windows 6.1"
     "direct ole32.dll!CoGetApartmentType requires Windows 6.1")
-expect(legacy.exe x64 6.1 pass "direct 12, delay 0, unverified 0")
+expect(legacy.exe x64 6.1 pass "direct 13, delay 0, unverified 0")
 
 link_probe(xp XP_IMPORTS /NODEFAULTLIB /ENTRY:main /OSVERSION:5.2
     kernel32.lib ole32.lib advapi32.lib ws2_32.lib)

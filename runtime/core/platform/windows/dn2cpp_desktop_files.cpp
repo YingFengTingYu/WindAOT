@@ -27,65 +27,17 @@ extern "C" int32_t WINAPI dn2cpp_win_SetThreadErrorMode(uint32_t mode, void* pre
 #endif
 
 #ifdef DN2CPP_WIN32_XP
-#include <winternl.h>
+#include "dn2cpp_xp_files.h"
 
-namespace
+extern "C" uint32_t WINAPI dn2cpp_win_GetFinalPathNameByHandleW(intptr_t file, void* output,
+    uint32_t capacity, uint32_t flags)
 {
-BOOL unavailable()
-{
-    ::SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
-    return FALSE;
-}
-
-// Native file information queries use the same layouts as these particular
-// Win32 classes, with different class numbers. In particular the 64-bit
-// EndOfFile operation does not disturb the source handle's seek position.
-BOOL file_information(intptr_t file, int kind, void* buffer, uint32_t size, bool set)
-{
-    using Operation = NTSTATUS (NTAPI*)(HANDLE, PIO_STATUS_BLOCK, PVOID, ULONG, ULONG);
-    using Translate = ULONG (NTAPI*)(NTSTATUS);
-    DN2CPP_LOCAL_STATIC(auto, ntdll, ::GetModuleHandleW(L"ntdll.dll"));
-    DN2CPP_LOCAL_STATIC(auto, query, reinterpret_cast<Operation>(::GetProcAddress(ntdll, "NtQueryInformationFile")));
-    DN2CPP_LOCAL_STATIC(auto, change, reinterpret_cast<Operation>(::GetProcAddress(ntdll, "NtSetInformationFile")));
-    DN2CPP_LOCAL_STATIC(auto, translate, reinterpret_cast<Translate>(::GetProcAddress(ntdll, "RtlNtStatusToDosError")));
-    Operation operation = set ? change : query;
-    if (!operation || !translate) return unavailable();
-    ULONG info = 0;
-    switch (kind)
-    {
-        case 0: info = 4; break;                       // FileBasicInformation
-        case 1: if (!set) info = 5; break;             // FileStandardInformation
-        case 2: if (!set) info = 9; break;             // FileNameInformation
-        case 4: if (set) info = 13; break;             // FileDispositionInformation
-        case 5: if (set) info = 19; break;             // FileAllocationInformation
-        case 6: if (set) info = 20; break;             // FileEndOfFileInformation
-        case 7: if (!set) info = 22; break;            // FileStreamInformation
-        case 8: if (!set) info = 28; break;            // FileCompressionInformation
-        case 9: if (!set) info = 35; break;            // FileAttributeTagInformation
-    }
-    if (!info) return unavailable();
-    if (!buffer || !size) { ::SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
-    constexpr NTSTATUS pending = 0x103;
-    IO_STATUS_BLOCK ios{};
-    ios.Status = pending;
-    HANDLE handle = reinterpret_cast<HANDLE>(file);
-    NTSTATUS status = operation(handle, &ios, buffer, size, info);
-    if (status == pending)
-    {
-        // Other I/O on this handle can also signal it. Keep the status
-        // block and buffer alive until this particular request completes.
-        volatile IO_STATUS_BLOCK* completion = &ios;
-        do
-        {
-            DWORD wait = ::WaitForSingleObject(handle, 10);
-            status = completion->Status;
-            if (status == pending && wait != WAIT_TIMEOUT) ::Sleep(1);
-        } while (status == pending);
-    }
-    if (status == 0) return TRUE;
-    ::SetLastError(translate(status));
-    return FALSE;
-}
+    using Query = DWORD (WINAPI*)(HANDLE, LPWSTR, DWORD, DWORD);
+    DN2CPP_LOCAL_STATIC(auto, query, dn2cpp_xp::kernel<Query>("GetFinalPathNameByHandleW"));
+    auto handle = reinterpret_cast<HANDLE>(file);
+    auto buffer = static_cast<wchar_t*>(output);
+    if (query) return query(handle, buffer, capacity, flags);
+    return dn2cpp_xp::final_path(handle, buffer, capacity, flags);
 }
 
 extern "C" int32_t WINAPI dn2cpp_win_GetFileInformationByHandleEx(intptr_t file, int32_t kind, void* out, uint32_t size)
@@ -93,7 +45,7 @@ extern "C" int32_t WINAPI dn2cpp_win_GetFileInformationByHandleEx(intptr_t file,
     using Get = BOOL (WINAPI*)(intptr_t, int32_t, void*, uint32_t);
     DN2CPP_LOCAL_STATIC(auto, get, dn2cpp_xp::kernel<Get>("GetFileInformationByHandleEx"));
     if (get) return get(file, kind, out, size);
-    return file_information(file, kind, out, size, false);
+    return dn2cpp_xp::file_information(file, kind, out, size, false);
 }
 
 extern "C" int32_t WINAPI dn2cpp_win_SetFileInformationByHandle(intptr_t file, int32_t kind, void* data, uint32_t size)
@@ -101,7 +53,7 @@ extern "C" int32_t WINAPI dn2cpp_win_SetFileInformationByHandle(intptr_t file, i
     using Set = BOOL (WINAPI*)(intptr_t, int32_t, void*, uint32_t);
     DN2CPP_LOCAL_STATIC(auto, set, dn2cpp_xp::kernel<Set>("SetFileInformationByHandle"));
     if (set) return set(file, kind, data, size);
-    return file_information(file, kind, data, size, true);
+    return dn2cpp_xp::file_information(file, kind, data, size, true);
 }
 
 extern "C" int32_t WINAPI dn2cpp_win_CancelIoEx(intptr_t file, void* overlapped)
@@ -116,7 +68,7 @@ extern "C" int32_t WINAPI dn2cpp_win_CancelSynchronousIo(intptr_t thread)
 {
     using Cancel = BOOL (WINAPI*)(intptr_t);
     DN2CPP_LOCAL_STATIC(auto, cancel, dn2cpp_xp::kernel<Cancel>("CancelSynchronousIo"));
-    return cancel ? cancel(thread) : unavailable();
+    return cancel ? cancel(thread) : dn2cpp_xp::file_unavailable();
 }
 
 void dn2cpp_win_check_sync_pipe(intptr_t file)
@@ -132,7 +84,7 @@ extern "C" int32_t WINAPI dn2cpp_win_SetFileCompletionNotificationModes(intptr_t
     DN2CPP_LOCAL_STATIC(auto, set, dn2cpp_xp::kernel<Set>("SetFileCompletionNotificationModes"));
     // False leaves normal IOCP notifications enabled, including synchronous
     // completions. The socket PAL uses this result to choose its wait path.
-    return set ? set(file, flags) : unavailable();
+    return set ? set(file, flags) : dn2cpp_xp::file_unavailable();
 }
 
 // The portable pool binds through BindIoCompletionCallback on XP. Keep
