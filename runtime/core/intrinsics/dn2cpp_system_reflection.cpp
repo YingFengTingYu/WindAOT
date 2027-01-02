@@ -3920,6 +3920,29 @@ static Dn2CppObject* dn2cpp_meta_method_generic_count(const Dn2CppTypeInfo* cons
     return dn2cpp_box(&dn2cpp_int32_type, &count, sizeof(count));
 }
 
+// Reflection invokes the same array shape helpers used by ordinary lowered calls.
+static Dn2CppObject* dn2cpp_meta_array_length(const Dn2CppTypeInfo* const*, Dn2CppObject* receiver, Dn2CppObject** argv)
+{
+    int32_t result = dn2cpp_array_get_length_dyn(receiver, *static_cast<int32_t*>(dn2cpp_unbox(argv[0], &dn2cpp_int32_type)));
+    return dn2cpp_box(&dn2cpp_int32_type, &result, sizeof(result));
+}
+
+static Dn2CppObject* dn2cpp_meta_array_lower_bound(const Dn2CppTypeInfo* const*, Dn2CppObject* receiver, Dn2CppObject** argv)
+{
+    int32_t result = dn2cpp_array_get_lower_bound_dyn(receiver, *static_cast<int32_t*>(dn2cpp_unbox(argv[0], &dn2cpp_int32_type)));
+    return dn2cpp_box(&dn2cpp_int32_type, &result, sizeof(result));
+}
+
+static Dn2CppObject* dn2cpp_meta_array_upper_bound(const Dn2CppTypeInfo* const*, Dn2CppObject* receiver, Dn2CppObject** argv)
+{
+    int32_t result = dn2cpp_array_get_upper_bound_dyn(receiver, *static_cast<int32_t*>(dn2cpp_unbox(argv[0], &dn2cpp_int32_type)));
+    return dn2cpp_box(&dn2cpp_int32_type, &result, sizeof(result));
+}
+
+static const Dn2CppParamInfo g_meta_params_dimension[] = {
+    { &dn2cpp_int32_type, "dimension", {}, 0, 0, nullptr, 0, nullptr, 0, 1 },
+};
+
 static const Dn2CppParamInfo g_meta_params_obj[] = {
     { &dn2cpp_object_type, "obj", {}, 0, 0, nullptr, 0, nullptr, 0, 1 },
 };
@@ -3942,6 +3965,12 @@ static const Dn2CppMethodGenericParameter g_meta_unsafe_sizeof_generic_parameter
 // The transpiler's CoreIntrinsics.IsObjectMemberRowName lists the gated rows' names,
 // and its CallableIntercepts catalog rows list every member here.
 static const Dn2CppMetaMember g_meta_members[] = {
+    { "System.Array", "GetLength", 0, &dn2cpp_int32_type, DN2CPP_MTHA_PUBLIC, 0x0086,
+      dn2cpp_meta_array_length, g_meta_params_dimension, 1, false },
+    { "System.Array", "GetLowerBound", 0, &dn2cpp_int32_type, DN2CPP_MTHA_PUBLIC, 0x0086,
+      dn2cpp_meta_array_lower_bound, g_meta_params_dimension, 1, false },
+    { "System.Array", "GetUpperBound", 0, &dn2cpp_int32_type, DN2CPP_MTHA_PUBLIC, 0x0086,
+      dn2cpp_meta_array_upper_bound, g_meta_params_dimension, 1, false },
     // Runtime-owned MethodInfo has no emitted member table or managed vtable.
     { "System.Reflection.MethodInfo", "get_GenericParameterCount", 0, &dn2cpp_int32_type,
       0 /* instance, non-public */, 0x0BC3, dn2cpp_meta_method_generic_count,
@@ -5183,6 +5212,8 @@ static bool dn2cpp_meta_declares(const Dn2CppTypeInfo* ti, const Dn2CppMetaMembe
 {
     if (std::strcmp(d->typeName, "System.Exception") == 0)
         return ti == &dn2cpp_exception_type;
+    if (std::strcmp(d->typeName, "System.Array") == 0)
+        return (ti->flags & DN2CPP_TF_SYSTEM_ARRAY) != 0;
     return ti->name != nullptr && std::strcmp(ti->name, d->typeName) == 0;
 }
 
@@ -5337,12 +5368,14 @@ static bool dn2cpp_meta_emitted_on_level(const Dn2CppMethodCandidates& cands,
     return false;
 }
 
-// Object's complete family is enumerable; partial intrinsic member catalogs are not.
+// Object's family and the fully implemented array shape query rows are enumerable;
+// other partial intrinsic member catalogs are named-lookups only.
 static bool dn2cpp_meta_family(const Dn2CppMetaMember* d)
 {
     return std::strcmp(d->typeName, "System.Object") == 0
         || std::strcmp(d->typeName, "System.ValueType") == 0
-        || std::strcmp(d->typeName, "System.Exception") == 0;
+        || std::strcmp(d->typeName, "System.Exception") == 0
+        || std::strcmp(d->typeName, "System.Array") == 0;
 }
 
 static bool dn2cpp_meta_family_name(const Dn2CppMethodInfo& row)

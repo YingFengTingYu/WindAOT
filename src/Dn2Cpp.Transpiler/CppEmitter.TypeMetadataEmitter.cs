@@ -2834,7 +2834,10 @@ internal sealed partial class CppEmitter
         private void NoteDelegateMethodCatalog()
         {
             var knownTaskRows = _c.NamedTaskFromResultClosures.ToLookup(m => m.DeclaringClass);
-            if (!OrdinaryDelegateCatalog && knownTaskRows.Count == 0)
+            // Array's runtime-owned shape descriptors need their real declaration
+            // tokens even when no delegate binding is used by the application.
+            if (!OrdinaryDelegateCatalog && knownTaskRows.Count == 0
+                && !_c.Classes.Any(c => c.FullName == "System.Array" && _c.KeepsReflectionMetadata(c)))
                 return;
             _delegateTaskRows = knownTaskRows;
             // Runtime symbols exist independently of the class layout walk. Minimal
@@ -2852,7 +2855,8 @@ internal sealed partial class CppEmitter
                 // Object descriptors need their declaration tokens for delegate
                 // equality even when the program never reads Delegate.Method.
                 bool includeOrdinaryRows = _c.ReadsDelegateMethod || OrdinaryDelegateCatalog && cls.FullName == "System.Object";
-                if (!includeOrdinaryRows && !knownTaskRows.Contains(cls))
+                bool arrayShapeRows = cls.FullName == "System.Array";
+                if (!includeOrdinaryRows && !knownTaskRows.Contains(cls) && !arrayShapeRows)
                     continue;
                 if (_e.SkipsCanonicalMetadata(cls) || !_c.KeepsReflectionMetadata(cls)
                     || (CoreIntrinsics.RuntimeTypeInfoSymbol(cls) is null && !_e.IsOpaque(cls))
@@ -2878,6 +2882,10 @@ internal sealed partial class CppEmitter
                         if (target.DeclaringClass == cls && !methods.Contains(target))
                             methods.Add(target);
                 }
+                if (arrayShapeRows)
+                    foreach (var method in cls.Methods)
+                        if (!method.Handle.IsNil && CoreIntrinsics.RuntimeCatalogAnswers(method) && !methods.Contains(method))
+                            methods.Add(method);
                 foreach (var method in knownTaskRows[cls])
                     if (!methods.Contains(method))
                         methods.Add(method);

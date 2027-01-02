@@ -783,6 +783,13 @@ internal sealed partial class Compilation
                                 RecordDefinitionRows(definition, SelectMembers(definition, memberKind, name,
                                     flags, lookupTypes, arity, api.Op == ReflectionOp.GetMember, returns));
                 }
+        // Inherited method lookups on a statically known array must retain
+        // the actual System.Array declaration, including runtime-owned shape methods.
+        if (memberKinds.Any(k => k is null or LookupMemberKind.Method)
+            && flagSet.Any(flags => (flags & ReflectionApis.DeclaredOnly) == 0)
+            && owners.Items.Any(e => e.Type?.Kind is TypeKind.SZArray or TypeKind.MDArray)
+            && FindClassByFullName("System.Array") is { } arrayOwner)
+            NoteReflectionMetadataOwner(arrayOwner);
         if (memberKinds.Any(k => k is null or LookupMemberKind.Property)
             && owners.Items.Any(e => e.Type?.Kind is TypeKind.SZArray or TypeKind.MDArray))
             foreach (int flags in flagSet)

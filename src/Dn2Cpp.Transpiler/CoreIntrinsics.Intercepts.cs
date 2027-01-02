@@ -4137,6 +4137,10 @@ internal static partial class CoreIntrinsics
             extra: static m => m.Name is "ToString" or "Equals" or "GetHashCode"),
         new(CallableBody.Ordinary, runtimeCatalog: true, typeGate: "System.Exception",
             extra: static m => m.Name is "ToString" or "GetType"),
+        new(CallableBody.Ordinary, runtimeCatalog: true, typeGate: "System.Array",
+            extra: static m => !m.IsStatic && m.Name is ("GetLength" or "GetLowerBound" or "GetUpperBound")
+                && m.Signature.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }
+                && m.Signature.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]),
         new(CallableBody.Ordinary, runtimeCatalog: true, typeGate: "System.Reflection.MethodInfo",
             nameGate: "get_GenericParameterCount"),
         new(CallableBody.Ordinary, runtimeCatalog: true, typeGate: "System.Runtime.CompilerServices.Unsafe",
