@@ -13,7 +13,7 @@ internal static partial class CoreIntrinsics
 
     // Only the locale data providers use the OS-specific date path. Parsing,
     // casing and comparisons keep their existing folds.
-    // A null result keeps both CoreLib branches for the optional Windows NLS probe.
+    // A null result keeps both CoreLib branches for the NLS or ICU availability probe.
     internal static bool? FoldCultureQuery(MethodInfo caller, string owner, string name, bool fallback)
     {
         // The SDK invariant switch is a target decision. In particular the
@@ -31,11 +31,11 @@ internal static partial class CoreIntrinsics
         if (compilation.UseNamedDateData && owner == "System.Globalization.GlobalizationMode"
             && caller.Module.AssemblyName == "System.Private.CoreLib" && caller.Module == caller.DeclaringClass.Module)
         {
-            // Japanese eras and the current calendar era require their real named ICU data.
-            // Keep the original invariant fallback if the optional PAL cannot load ICU.
-            if (compilation.TargetsLinux && compilation.UseIcuDateData && name == "get_Invariant"
+            // Keep CoreLib's fallback if ICU fails to load. Hybrid Apple
+            // runtimes use the Foundation calendar PAL with no ICU loader.
+            if (compilation.UseNamedEraData && name == "get_Invariant"
                 && (IsCalendarCurrentEraBody(caller) || IsJapaneseIcuEraBody(caller)))
-                return null;
+                return compilation.UseAppleHybridDateData ? false : null;
             if (compilation.UseWindowsDateData && name == "get_Invariant" && caller.DeclaringClass.FullName == "System.Globalization.CultureInfo"
                 && caller.Name == "GetUserDefaultLocaleName") return false;
             // DefaultCalendar queries the OS even for CultureData.Invariant.
@@ -176,7 +176,7 @@ internal sealed partial class MethodCompiler
     // validation and the deep copy rules in the corresponding CoreLib bodies.
     private bool TryCultureStorage(Instruction insn)
     {
-        bool eraQuery = Comp.TargetsLinux && Comp.UseIcuDateData && CoreIntrinsics.IsCalendarCurrentEraBody(_method);
+        bool eraQuery = Comp.UseNamedEraData && CoreIntrinsics.IsCalendarCurrentEraBody(_method);
         if (!eraQuery && _method.DeclaringClass.FullName is not ("System.Globalization.CultureInfo" or "System.Globalization.DateTimeFormatInfo")
             || _method.Module.AssemblyName != "System.Private.CoreLib"
             || _method.DeclaringClass.Module != _method.Module) return false;

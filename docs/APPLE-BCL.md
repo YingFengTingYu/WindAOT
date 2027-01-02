@@ -134,3 +134,11 @@ Mac Catalyst 的 `Process.TotalProcessorTime` 原先被替换成默认值，在�
 | iOS 27.2 模拟器安装应用 | 两种 GC 下进程 ID 与环境值相同。总、用户及内核 CPU 时间和启动时间均按该平台的实现抛出 `PlatformNotSupportedException` |
 
 没有在移动沙箱中尝试启动外部进程，也未验证其他应用的信息访问权限。终端与移动控制台的行为不同，见[移动控制台边界](#移动控制台和文件监听的边界)。
+
+## 全球化与日历
+
+`Calendar.CurrentEra` 原先在 Apple 目标返回不变日历的纪元，显式指定令和年号能通过的日期在使用当前纪年时换算错误。已恢复 `CalendarData.GetCalendarCurrentEra` 与 `JapaneseCalendar.IcuGetJapaneseEras` 的目标程序集逻辑。macOS 使用现有的 ICU 可用性检查。其余 Apple 目标沿用 Foundation 混合模式。显式 `--invariant-globalization true` 仍优先。
+
+- [纪年测试](../evaluation/ApplePal/Eras.cs)检查 2019 年 4 月 30 日和 5 月 1 日的年号、年数、名称，以及当前纪年与目标日历最新纪年的等价性。macOS 和 Mac Catalyst arm64 独立程序匹配 CoreCLR，iOS 27.2 arm64 模拟器进程通过两种 GC。关闭 ILDiet 的 macOS arm64 应用和 tvOS 27.2 arm64 模拟器安装应用也通过两种 GC。
+- macOS arm64 的 CultureOrdering 和 CultureCalendars 输出与 CoreCLR 一致。主程序另查 Unicode 规范化、德语和瑞典语排序、中日文日期往返及本地时区换算。混合模式对 `NumericOrdering` 抛出平台不支持异常。系统数据版本会影响可用文化、显示名和历法，未穷举这些差异。
+- [不变模式](../evaluation/AndroidGlobalization)在 macOS arm64、iOS 模拟器 arm64 通过。两者的 PAL 导入表与最终镜像均无全球化符号。完整包的链接命令仍列出静态归档。另用没有全球化归档的精简 I/O 包，交叉链接 macOS 10.9 的 i386 和 x86_64 目标，后者在 Rosetta 下通过两种 GC。

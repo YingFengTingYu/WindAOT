@@ -270,6 +270,7 @@ internal static partial class Program
             }
             Mappings();
             Cultures();
+            Eras();
             Primitives();
             Transport(args.Contains("--mbedtls"));
             Console.WriteLine("PASS Apple PAL");

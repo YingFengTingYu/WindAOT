@@ -1995,7 +1995,7 @@ internal sealed partial class MethodCompiler
                 EmitFoldedBoolean(folded);
             else
             {
-                if (_c.TargetsLinux && _c.UseIcuDateData)
+                if (_c.UseIcuEraData)
                 {
                     _c.NeedsCalendarIcuProbe = true;
                     Push(StackKind.I4, "int32_t", "!dn2cpp_calendar_icu_available()");

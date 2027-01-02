@@ -28,6 +28,8 @@ internal sealed partial class Compilation
     internal bool UseWindowsDateData => !InvariantGlobalization && _targetOS == "windows";
     internal bool UseIcuDateData { get; private set; }
     internal bool UseAppleHybridDateData { get; private set; }
+    internal bool UseIcuEraData => UseIcuDateData && (TargetsLinux || TargetsApple);
+    internal bool UseNamedEraData => UseIcuEraData || UseAppleHybridDateData;
     internal bool UseAndroidIcu => TargetsAndroid && UseIcuDateData;
     internal bool UseBclNormalization => UseAndroidIcu || (TargetsApple && UseNamedDateData);
     internal bool UseNamedDateData => UseWindowsDateData || UseIcuDateData || UseAppleHybridDateData;

@@ -7465,7 +7465,7 @@ internal sealed partial class Compilation
             or "GlobalizationNative_GetLocaleInfoInt" or "GlobalizationNative_GetLocaleTimeFormat"
             or "GlobalizationNative_GetCalendars" or "GlobalizationNative_GetCalendarInfo"
             or "GlobalizationNative_EnumCalendarInfo" or "GlobalizationNative_IsPredefinedLocale"
-            || TargetsLinux && (p.RawEntryPoint is "GlobalizationNative_GetLatestJapaneseEra" or "GlobalizationNative_GetJapaneseEraStartDate")
+            || UseIcuEraData && (p.RawEntryPoint is "GlobalizationNative_GetLatestJapaneseEra" or "GlobalizationNative_GetJapaneseEraStartDate")
             || UseAndroidIcu && (p.RawEntryPoint is "GlobalizationNative_IsNormalized"
                 or "GlobalizationNative_NormalizeString" || IsAndroidIcuLoader(method)))
         && CoreIntrinsics.PiAbsentGlobalizationNative.Matches(method)
