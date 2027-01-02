@@ -2140,7 +2140,7 @@ static const Dn2CppTypeInfo* dn2cpp_resolve_type_name(const char* s, size_t len,
         if (s[at - 1] == '*')
             at--;
         else
-            while (at > 0 && s[at - 1] == ',' && end - at < 32)
+            while (at > 0 && s[at - 1] == ',')
                 at--;
         return at > 0 && s[at - 1] == '[' ? at - 1 : end;
     };
@@ -2161,6 +2161,10 @@ static const Dn2CppTypeInfo* dn2cpp_resolve_type_name(const char* s, size_t len,
             while (s[close] != ']') // suffixStart validated this suffix
                 close++;
             const bool nonSz = close != at + 1;
+            // A valid element with an impossible array rank raises TypeLoadException
+            // even in a non-throwing name lookup. An unresolved element still returns null.
+            if (s[at + 1] != '*' && close - at > 32)
+                dn2cpp_throw_type_load();
             const int32_t rank = s[at + 1] == '*' ? 1 : static_cast<int32_t>(close - at);
             shape = dn2cpp_find_array_ti_rank(shape, rank, nonSz);
             at = close + 1;
@@ -13388,7 +13392,12 @@ int32_t dn2cpp_memberinfo_metadata_token(Dn2CppObject* m)
     if (m->type == &dn2cpp_eventinfo_type)
         return reinterpret_cast<Dn2CppEventRef*>(m)->event->metadataToken;
     if (const auto* ti = dn2cpp_member_type_info(m))
+    {
+        // Arrays have no TypeDef row. CoreCLR reports the typed-nil TypeDef token.
+        if ((ti->flags & DN2CPP_TF_ARRAY) != 0)
+            return 0x02000000;
         return ti->reflection().metadataToken;
+    }
     return 0;
 }
 
