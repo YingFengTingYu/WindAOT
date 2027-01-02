@@ -65,6 +65,19 @@ extern "C" bool wa_mbed_threading_ready() {
 }
 #endif
 
+#if defined(DN2CPP_LEGACY_WINDOWS)
+// Loading a certificate is distinct from accepting its extensions for
+// authentication. The chain and TLS adapters apply their own policy later.
+extern "C" int32_t wa_app_certificate_validate(const uint8_t* der, int32_t size) {
+    if (!der || size <= 0 || size > wa_security::max_der) return WA_INVALID;
+    wa_security::Certificates parsed;
+    int rc = mbedtls_x509_crt_parse_der(&parsed.head, der, static_cast<size_t>(size));
+    if (rc == MBEDTLS_ERR_X509_UNKNOWN_SIG_ALG || rc == MBEDTLS_ERR_X509_FEATURE_UNAVAILABLE)
+        return WA_UNSUPPORTED;
+    return !rc && parsed.head.raw.len == static_cast<size_t>(size) ? WA_SUCCESS : WA_INVALID;
+}
+#endif
+
 namespace wa_security {
 VerificationTime::VerificationTime(int64_t seconds)
     : previous_active(override_active), previous_value(verification_time), valid(false) {

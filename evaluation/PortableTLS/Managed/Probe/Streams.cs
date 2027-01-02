@@ -70,7 +70,7 @@ internal static partial class Program
         Check(transport.CanRead, "leaveOpen");
     }
 
-    private static X509Certificate2 WithKey(X509Certificate2 cert, string algorithm)
+    private static X509Certificate2 WithKey(X509Certificate2 cert, string algorithm, bool ephemeral = false)
     {
         byte[] bytes = FileBytes(algorithm + ".pk8");
         try
@@ -79,7 +79,7 @@ internal static partial class Program
             key.ImportPkcs8PrivateKey(bytes, out int n);
             if (n != bytes.Length) throw new InvalidDataException("test PKCS8 length");
             var copy = key is RSA rsa ? cert.CopyWithPrivateKey(rsa) : cert.CopyWithPrivateKey((ECDsa)key);
-            if (_strict || !OperatingSystem.IsWindows()) return copy;
+            if (ephemeral || _strict || !OperatingSystem.IsWindows()) return copy;
             // Schannel requires a key container. Do not install a trust root
             // or request PersistKeySet. Disposal removes the temporary key.
             using (copy)

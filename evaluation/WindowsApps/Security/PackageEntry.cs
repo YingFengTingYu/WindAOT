@@ -8,8 +8,11 @@ internal static class PackageEntry
     {
         try
         {
-            Program.RunPackage(args.Single());
-            return 0;
+            string mode = args.Single();
+            bool proof = mode.EndsWith("-proof", StringComparison.Ordinal);
+            int count = Program.RunPackage(proof ? mode[..^6] : mode);
+            // Store 8.1's CRT can suppress redirected console output.
+            return proof ? 100 + count : 0;
         }
         catch (Exception e)
         {
@@ -21,12 +24,14 @@ internal static class PackageEntry
 
 internal static partial class Program
 {
-    internal static void RunPackage(string mode)
+    internal static int RunPackage(string mode)
     {
-        if (mode is not ("stock" or "portable" or "disabled")) throw new ArgumentException(mode);
+        if (mode is not ("stock" or "portable" or "disabled" or "legacy" or "legacy-disabled" or "reference"))
+            throw new ArgumentException(mode);
         _dir = Path.Combine(AppContext.BaseDirectory, "tls-fixtures");
-        _strict = mode == "portable";
-        bool disabled = mode == "disabled";
+        _strict = mode is "portable" or "legacy";
+        bool disabled = mode is "disabled" or "legacy-disabled";
+        if (mode is "legacy" or "legacy-disabled" or "reference") Certificates(mode != "reference");
         Chains(disabled);
         if (_strict || disabled) StreamPolicy(disabled);
         if (!disabled)
@@ -43,6 +48,7 @@ internal static partial class Program
             }
         }
         Console.WriteLine($"PASS {mode} {_checks} security checks");
+        return _checks;
     }
 
     // Two real SslStreams in one AppContainer. No sockets, loopback exemptions,

@@ -39,10 +39,10 @@ internal static class CryptoPolicy
             return choice?.ToLowerInvariant() switch
             {
                 null or "disabled" => ManagedCryptoRoute.Disabled,
-                "mbedtls" when windowsModel == "uwp" => ManagedCryptoRoute.MbedTls,
+                "mbedtls" when windowsModel == "uwp" || provider == CryptoProvider.MbedTls => ManagedCryptoRoute.MbedTls,
                 _ => throw new ArgumentException($"Unsupported --tls-provider '{choice}' for {windowsModel}. " +
                     "The Windows app SDK does not expose Schannel's SSPI stream API. " +
-                    "Use disabled or explicitly select mbedtls for UWP.")
+                    "Use disabled or explicitly select mbedtls. Store and Phone 8.x also require --crypto-backend portable.")
             };
         }
         if (platform != "linux" && provider != CryptoProvider.Platform)

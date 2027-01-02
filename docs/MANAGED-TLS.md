@@ -10,7 +10,8 @@
 | Linux，独立动态 OpenSSL PAL | `--crypto-backend openssl --tls-provider openssl` | 原版 OpenSSL 链处理器和流实现，保留上游版本检查 |
 | Windows 桌面、具备加密 PAL 的 Android | `--tls-provider mbedtls` | 平台证书对象和密钥，实现链与流的 Mbed TLS PAL |
 | UWP | 默认 `disabled`，可选 `--tls-provider mbedtls` | 平台 CNG 密钥和证书对象，Mbed TLS 处理自定义根链和流。[安全探针和静态审计](../evaluation/WindowsApps/Security/README.md) |
-| Store、Phone 8.x | 默认平台后端，可选 `--crypto-backend portable` | [密码原语和平台随机源](../evaluation/WindowsApps/Crypto/README.md)。只选密码后端时托管链和流保持禁用 |
+| Store、Phone 8.x | 默认平台后端，可选 `--crypto-backend portable` | [密码原语和平台随机源](../evaluation/WindowsApps/Crypto/README.md)、[RSA 和 ECDsa](../evaluation/WindowsApps/CryptoKeys/README.md)、DER/PEM 单证书。只选密码后端时托管链和流保持禁用 |
+| Store、Phone 8.x 的离线证书链和 TLS | `--crypto-backend portable --tls-provider mbedtls` | 复用 UWP 的 Mbed TLS 验证策略和流适配。8.x 没有系统证书上下文，[证书与密钥](../evaluation/WindowsApps/Security/README.md)由进程持有 |
 | Linux，显式便携实现 | `--crypto-backend portable --tls-provider mbedtls` | 便携密钥接口和 Mbed TLS PAL。当前只完成静态分派检查 |
 | Linux，已有便携加密调用 | 只写 `--crypto-backend portable` | 保留已有独立 curl 传输，未选择托管链和 TLS，调用明确失败 |
 | 禁用 | `--tls-provider disabled` | 拒绝托管链与认证，禁止内置 curl 使用 HTTPS，含重定向。Linux 还可用 `--crypto-backend disabled` 禁用该组密码调用 |
@@ -19,7 +20,7 @@ MSBuild 属性为 `WindAOTCryptoBackend` 和 `WindAOTTlsProvider`。`--crypto-ba
 
 `--portable-http` 或 `WindAOTPortableHttp=true` 只选择便携 HTTP 传输。`false` 和省略该属性都保留目标原有的选择。随附的 curl 可以在 Windows 桌面（Vista 起）、Apple、Android 和 Linux 使用 Mbed TLS 处理 HTTPS。选择动态 OpenSSL 或禁用 TLS 时，curl 只支持明文 HTTP，也拒绝跳转到 HTTPS。打包的 Windows 应用默认使用 `--tls-provider disabled`，各自的 HTTP 宿主单独处理网络请求。
 
-Linux 的便携密钥实现对应 `CryptoNative_*`。Apple 框架调用 `AppleCryptoNative_*`，Windows 和 Android 也使用各自的平台密钥接口。Apple 可以选择便携 HTTP，托管证书链和流目前只接受 `system` 或 `disabled`。例如在 macOS 上可同时使用 `--portable-http --tls-provider system`。
+Linux 的便携密钥实现对应 `CryptoNative_*`。Apple 框架调用 `AppleCryptoNative_*`，Windows 桌面、UWP 和 Android 使用各自的平台密钥接口。Apple 可以选择便携 HTTP，托管证书链和流目前只接受 `system` 或 `disabled`。例如在 macOS 上可同时使用 `--portable-http --tls-provider system`。
 
 直接构建 [dn2cpp 运行库](../runtime/cmake/dn2cpp_security.cmake) 时，在新的 CMake 构建目录中，`DN2CPP_CRYPTO_BACKEND` 的 `AUTO`、`OPENSSL`、`PORTABLE`、`DISABLED` 分别默认配对 `DN2CPP_TLS_PROVIDER` 的 `SYSTEM`、`OPENSSL`、`UNAVAILABLE`、`DISABLED`。打包的 Windows 目标默认使用 `AUTO` 和 `DISABLED`。UWP 另接受 `AUTO` 和 `MBEDTLS`。`UNAVAILABLE` 表示未选择托管链和流，仅供原生构建使用。只要便携密钥、托管适配器或 curl HTTPS 其中之一需要 Mbed TLS，构建就会包含同一份随附库。只为 curl 的 HTTPS 编译内嵌 CA 证书包。
 

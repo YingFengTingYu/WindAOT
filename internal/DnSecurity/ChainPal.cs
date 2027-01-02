@@ -43,8 +43,18 @@ public static unsafe class ChainPal
     {
         lock (SyncRoot(chain))
         {
-            if (certificate == null || certificate.Handle == IntPtr.Zero)
-                throw new ArgumentException("Missing or invalid leaf certificate.", nameof(certificate));
+            // Portable certificates have no Windows CERT_CONTEXT. The
+            // framework's raw data property validates PAL lifetime on all
+            // targets and also supplies the DER that the chain actually uses.
+            try
+            {
+                if (certificate == null || certificate.RawDataMemory.IsEmpty)
+                    throw new ArgumentException("Missing or invalid leaf certificate.", nameof(certificate));
+            }
+            catch (CryptographicException error)
+            {
+                throw new ArgumentException("Missing or invalid leaf certificate.", nameof(certificate), error);
+            }
             if (MachineContext(chain))
                 throw new PlatformNotSupportedException("Mbed TLS does not provide the OS machine store.");
             chain.Reset();
@@ -106,7 +116,7 @@ public static unsafe class ChainPal
 
     private static void Add(nint context, int role, X509Certificate2 certificate)
     {
-        byte[] raw = certificate.RawData;
+        ReadOnlySpan<byte> raw = certificate.RawDataMemory.Span;
         fixed (byte* data = raw) RequireSuccess(Native.wa_chain_add(context, role, data, raw.Length));
     }
 

@@ -16,7 +16,7 @@ python -B windows/build.py --jobs 4 --diagnostics
 
 ### 应用联网
 
-Store 8.x 和 Phone 8.1 默认通过 WinRT 提供散列、HMAC、AES 和 PBKDF2 子集。Phone 8.0 的平台后端只提供系统随机源。四种历史应用模型都可在导出时用 `--crypto-backend portable` 选择内置 Mbed TLS 的密码原语，随机数仍来自系统。该选项单独使用时不会开启托管 TLS。
+Store 8.x 和 Phone 8.1 默认通过 WinRT 提供散列、HMAC、AES 和 PBKDF2 子集。Phone 8.0 的平台后端只提供系统随机源。四种历史应用模型都可在导出时用 `--crypto-backend portable` 选择内置 Mbed TLS 的密码原语、RSA、ECDsa 和单个 DER/PEM 证书，随机数仍来自系统。需要托管链和流时再加 `--tls-provider mbedtls`，根证书与吊销策略要求同 UWP 的 Mbed TLS 配置。8.x 便携证书没有 Windows 原生句柄、持久密钥容器和系统信任库。
 
 从 DLL 导出需要访问公网的应用时，加入 `--windows-internet-client`。该选项在生成的 UWP、Store 和 Phone 8.1 AppX 清单中声明 `internetClient`，在 Phone 8.0 XAP 中声明 `ID_CAP_NETWORKING`。默认不会添加联网权限。已有的 UWP 项目直接配置自己的清单。访问局域网需要与目标网络匹配的其他清单能力。
 

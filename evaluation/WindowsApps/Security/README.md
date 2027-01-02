@@ -20,6 +20,27 @@ Windows SDK 10.0.22621.0 和 10.0.26100.0 的 `sspi.h` 在桌面、系统或游�
 
 74 项包含 RSA、ECDSA 密钥往返，链元素和聚合状态，签名错误、非 CA、有效期边界、策略拒绝，同步和异步握手，双向 33001 字节传输及 `close_notify`。错误主机名、错误根和过期叶证书必须给出相应验证标志。客户端专用 EKU 还可能由服务端在出示证书前拒绝，此项只断言无法认证。桌面 CoreCLR 的 `stock` 对照通过 34 项。Mbed TLS 导出报告一处框架反射警告，来自 `AsnDecoder.ReadNamedBitListValue` 的动态类型特性查询。未在 AppContainer 激活这些包，不能据此推断历史系统的密钥存储权限。
 
+## Windows Store 和 Phone 8.x
+
+默认不启用便携证书。显式选择 `--crypto-backend portable` 才会在经验证的 .NET 11 IL 实现中接入[单证书 PAL](../../../internal/DnSecurity/AppCertificate.cs)。Mbed TLS 检查 DER，框架 ASN.1 解码器读取元数据。TLS 对端验证和独立链验证都使用原始 DER。显示名称的选取参照 [CertGetNameStringW](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certgetnamestringw)，不参与域名校验。根证书由调用方提供，样本中的私钥只供本地测试。
+
+- [证书检查](Certificates.cs)覆盖文件、DER、单个 PEM、版本、名称、序列号、摘要、扩展、复制与私钥关联。拒绝截断、尾随内容、多段 PEM、错误密钥和已释放输入。
+- 可从公开 BCL 方法取得 [RSA 与 ECDsa 密钥](../CryptoKeys/README.md)。证书只导出 DER。Windows `CERT_CONTEXT`、持久化密钥、系统证书存储、PFX 导出和多值 X.500 名称显示不可用，相关路径抛出 `PlatformNotSupportedException`。未提供 PKCS#12 加载器或通用系统 OID 注册表。
+- 再选 `--tls-provider mbedtls` 后，使用与 UWP 相同的链和握手验证。只支持显式根、`NoCheck` 和禁用下载的策略，不能用来满足系统根或吊销检查要求。支持的协议、选项及拒绝清单见[验证策略](../../../docs/MANAGED-TLS.md#支持的策略)。
+- 两个 Phone SDK 的库含 `GetCPInfo`，但应用分区头文件和公开清单均排除它。框架查询明确失败，锁定的 `Marshal.GetSystemMaxDBCSCharSize` 自行使用失败回退值 2。Store 和 UWP 仍用实际系统查询。8.x 不提供的桌面令牌查询在框架调用边界拒绝。
+
+2027-01-02 的[包、PE 和控制台结果](legacy.json)使用 11.0.1 源码实现包。默认 ILDiet，Store 8.0 x86 特意关闭 ILDiet。四个 PC 对照每个通过 74 项链、密钥和握手检查以及 17 项证书检查。另用 Store 8.0 x64 复核只选择便携密码库的配置。PC 是无包身份的重链接运行，表内未计设备激活。
+
+| 系统和配置 | x86 / x64 / ARM32 的 PE 导入数 | PC 桌面对照 |
+| --- | --- | --- |
+| Store 8.0，便携密码库与 TLS | 230 / 232 / 223 | x86、x64 各 91 项 |
+| Store 8.1，便携密码库与 TLS | 225 / 228 / 222 | x86、x64 各 91 项 |
+| Phone 8.0 Native，便携密码库与 TLS | 229 / 无此目标 / 222 | XAP 交叉构建 |
+| Phone 8.1 WinRT，便携密码库与 TLS | 222 / 无此目标 / 219 | AppX 交叉构建 |
+| Store 8.0，只选便携密码库 | 未测 / 226 / 未测 | 21 项，含禁用链与流 |
+
+检查脚本会核对导出策略、真实 PE、证书内容、包哈希和缺失导入。Store 8.1 的旧 CRT 可能无重定向输出，Store 对照用 `-proof` 后缀让程序在所有检查通过后返回 100 加实际检查数。常规模式成功返回 0。CoreCLR 的 `reference` 对照通过 47 项，其中 13 项与便携证书行为一致。
+
 ## 复现
 
 按[准备工具链](../README.md)配置工具、锁定运行时包和相应 Windows SDK。使用独立的空目录。以下命令以 UWP x64 为例。
@@ -40,3 +61,16 @@ py -3 -B evaluation/WindowsApps/Security/check.py "$root/default" "$root/opt" --
 ```
 
 去掉 `--controls` 只检查包、PE、分派和测试数据。控制组仅适用于本机刚构建的可信 PC 项目。另在已配置开发部署的设备上，用系统激活应用并向入口传 `portable` 或 `disabled`，检查 LocalState 中的断言和退出码。
+
+8.x 将目标、SDK 和工具链切换到相应的 [Store 或 Phone 目标](../README.md#8x-目标)。Store 的审核脚本还需传入构建时的 `--kits`。例如使用下列命令复现 Store 8.0 x64。
+
+```powershell
+dotnet "$root/AppSecurity.dll" reference
+dotnet $tool "$root/AppSecurity.dll" --runtime-pack $pack --platform windows --target x64 `
+  --windows-model store --windows-sdk 8.0 --content $fixtures --crypto-backend portable `
+  --tls-provider mbedtls -o "$root/store"
+py -3 -B "$root/store/windows/build.py" --kits $storeKits --clang $clang --diagnostics
+py -3 -B evaluation/WindowsApps/Security/check.py "$root/store" --kits $storeKits --controls --out "$root/store.json"
+```
+
+使用正式应用入口时，8.x 传 `legacy` 或 `legacy-disabled`，不带 `-proof`。测试工程和私有适配层需要已验证的 IL 实现包。含预编译原生代码的实现可能不满足 IL 改写条件，遇到拒绝应使用锁定的源码构建包。

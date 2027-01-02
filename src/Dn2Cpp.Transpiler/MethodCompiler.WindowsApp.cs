@@ -20,6 +20,9 @@ internal sealed partial class MethodCompiler
         }
         if (_c.WindowsAppModel is "store" or "phone80" or "phone81")
         {
+            if (import.ModuleName.Equals("advapi32.dll", StringComparison.OrdinalIgnoreCase) &&
+                import.EntryPoint is "OpenProcessToken" or "OpenThreadToken" or "GetTokenInformation")
+                return "The Windows 8.x app partitions do not provide WindowsIdentity token queries.";
             if (import.ModuleName.Equals("crypt32.dll", StringComparison.OrdinalIgnoreCase) ||
                 import.ModuleName.Equals("ncrypt.dll", StringComparison.OrdinalIgnoreCase) ||
                 (import.ModuleName.Equals("advapi32.dll", StringComparison.OrdinalIgnoreCase) &&

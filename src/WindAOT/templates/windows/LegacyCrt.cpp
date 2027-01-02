@@ -20,6 +20,15 @@ int epoch = INT_MIN;
 }
 
 extern "C" {
+// Phone 8.0/8.1 import libraries resolve GetCPInfo but the public app
+// contracts exclude it. Report the failed query without writing a CPINFO.
+// CoreLib Marshal.GetSystemMaxDBCSCharSize handles this case itself.
+BOOL WINAPI windaot_GetCPInfo(UINT, void*)
+{
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
 __declspec(thread) int _Init_thread_epoch = INT_MIN;
 
 void __cdecl _Init_thread_header(int* guard)

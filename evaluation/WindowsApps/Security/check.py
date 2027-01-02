@@ -35,6 +35,15 @@ def inspect(folder):
     require('CreateFile2' in symbols, 'Missing app file route')
     if row['model'] == 'uwp' and tls == 'mbedtls':
         require({'BCryptGenRandom', 'NCryptImportKey', 'NCryptExportKey'} <= symbols, 'Missing platform keys')
+    if row['model'] != 'uwp':
+        require(policy['provider'] == 'mbedtls', '8.x probe needs the portable crypto provider')
+        require(b'dn2cpp_pinvoke_wa_app_certificate_validate_' in header, 'Missing certificate parser')
+        require(not {'crypt32.dll', 'ncrypt.dll', 'bcrypt.dll', 'bcryptprimitives.dll'} & imports.keys(),
+                'Desktop certificate/key library in an 8.x app')
+        require(not any(name.startswith(('BCrypt', 'NCrypt', 'CryptAcquire', 'CertGet')) for name in symbols),
+                'Unavailable certificate/key import')
+        if row['model'] == 'phone80':
+            require('rand_s' in imports.get('msvcr110.dll', []), 'Missing Phone 8.0 CRT entropy')
     with ZipFile(build / receipt['package']) as archive:
         names = {unquote(n).replace('\\', '/'): n for n in archive.namelist()}
         fixtures = folder / 'runfiles/tls-fixtures'
@@ -46,17 +55,22 @@ def inspect(folder):
 
 
 def control(folder, row, args):
-    mode = 'portable' if row['cryptoPolicy']['nativeTls'] == 'mbedtls' else 'disabled'
-    cmd = [sys.executable, '-B', APPS / 'console_host.py', folder, '--argument', mode]
-    if row['model'] == 'store' and args.kits:
-        cmd.extend(['--kits', args.kits])
+    enabled = row['cryptoPolicy']['nativeTls'] == 'mbedtls'
+    store = row['model'] == 'store'
+    mode = ('legacy' if enabled else 'legacy-disabled') if store else ('portable' if enabled else 'disabled')
+    expected = (74 if enabled else 4) + (17 if store else 0)
+    exit_code = 100 + expected if store else 0
+    cmd = [sys.executable, '-B', APPS / 'console_host.py', folder, '--argument', mode + ('-proof' if store else '')]
+    if store:
+        require(args.kits, 'Pass --kits for Store controls')
+        cmd.extend(['--kits', args.kits, '--expected-exit-code', str(exit_code)])
     completed = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(completed.stdout.decode(errors='replace'), flush=True)
     completed.check_returncode()
-    summary = re.findall(rb'PASS (\w+) (\d+) security checks', completed.stdout)
-    expected = 74 if mode == 'portable' else 4
-    require(summary == [(mode.encode(), str(expected).encode())], 'Wrong control or check count')
-    row['unpackagedControl'] = {'mode': mode, 'checks': expected, 'exitCode': 0}
+    summary = re.findall(rb'PASS ([\w-]+) (\d+) security checks', completed.stdout)
+    if summary or not (store and row['sdk'] == '8.1'):
+        require(summary == [(mode.encode(), str(expected).encode())], 'Wrong control or check count')
+    row['unpackagedControl'] = {'mode': mode, 'checks': expected, 'exitCode': exit_code}
 
 
 def main():

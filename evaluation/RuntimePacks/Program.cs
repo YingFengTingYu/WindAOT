@@ -266,6 +266,8 @@ foreach (string model in new[] { "uwp", "store", "phone80", "phone81" })
     if (model != "uwp")
     {
         Require(CryptoProvider.MbedTls.TlsRoute("windows", null, model) == ManagedCryptoRoute.Disabled, "8.x portable defaults");
+        Require(CryptoProvider.MbedTls.TlsRoute("windows", "mbedtls", model) == ManagedCryptoRoute.MbedTls, "8.x managed TLS");
+        Reject(() => CryptoProvider.Platform.TlsRoute("windows", "mbedtls", model), "crypto-backend portable");
         Reject(() => CryptoProvider.MbedTls.TlsRoute("windows", "system", model), "tls-provider");
     }
 }

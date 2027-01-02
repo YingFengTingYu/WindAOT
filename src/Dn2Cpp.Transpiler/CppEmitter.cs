@@ -9816,6 +9816,8 @@ internal sealed partial class CppEmitter
             // use CreateFile2 and preserve the handle used for enumeration.
             bool redirect = pinv.EntryPoint switch
             {
+                "GetCPInfo" when model is "phone80" or "phone81" =>
+                    ret == "int32_t" && ps is ["uint32_t", "void*"],
                 "CloseHandle" or "GetFileType" => ret == "int32_t" && ps is ["intptr_t"],
                 "GetFullPathNameW" => ret == "uint32_t" && ps is ["void*", "uint32_t", "void*", "intptr_t"],
                 "GetLongPathNameW" => ret == "uint32_t" && ps is ["void*", "void*", "uint32_t"],

@@ -60,7 +60,11 @@ internal sealed partial class SecurityOverlay : IDisposable
         var adapter = resolver.Load(adapterIndex).MainModule;
         Bind(Crypto, (module, pal) =>
         {
-            if (_portableAppCrypto) PatchAppKeys(module, pal);
+            if (_portableAppCrypto)
+            {
+                PatchAppKeys(module, pal);
+                PatchAppCertificates(module, pal);
+            }
             if (_managedTls) PatchChain(module, pal);
         });
         if (_managedTls) Bind(Security, PatchStream);
