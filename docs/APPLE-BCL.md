@@ -95,6 +95,8 @@ Mac Catalyst arm64 运行 56 项通过。iOS 27.2 arm64 模拟器进程运行同
 | macOS arm64、iOS 27.2 arm64 模拟器安装应用 | 两种 GC 均通过 [ApplePal](../evaluation/ApplePal/Mappings.cs) 的非对齐跨页视图、写回、写时复制、匿名映射共享、只读流、释放映射后继续读取及 `leaveOpen` |
 | macOS 10.9 目标，SDK 10.13 | 用精简 I/O PAL 交叉链接 i386 和 x86_64 的 MappedOpenExisting，检查部署版本、SDK 和架构。x86_64 在当前 macOS 的 Rosetta 下通过两种 GC，未在 10.9 上执行 |
 
+ILDiet 与代码生成在选择映射和日历实现时，统一处理内部平台名 `macos`、`osx` 和 `darwin`。CLI、目标包身份与 ILDiet 的请求摘要保持原约定。RuntimePacks 的别名、托管密码与 TLS 路由、Apple 包和 Mach-O 对象检查以及 TargetProfiles 通过。对照下述五组跨平台导出，固定包括 Dn2Cpp.Runtime 在内的内置依赖程序集，生成目录仍逐字节一致。
+
 范围限本进程可写临时目录。未测试跨应用共享、超大文件或可执行映射。
 
 ## 文件与目录

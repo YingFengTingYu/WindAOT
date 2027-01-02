@@ -527,7 +527,8 @@ internal sealed partial class AssemblyDiet
                                     && m.ReturnType.MetadataType == MetadataType.String))
                                 MarkMethod(m);
                 }
-                if (!_request.IsInvariant && _request.TargetOS is ("windows" or "win" or "linux" or "android" or "macos" or "osx" or "ios" or "maccatalyst" or "tvos" or "visionos" or "watchos")
+                if (!_request.IsInvariant && CoreIntrinsicTypeMaps.NormalizeTargetOS(_request.TargetOS) is
+                    ("windows" or "linux" or "android" or "osx" or "ios" or "maccatalyst" or "tvos" or "visionos" or "watchos")
                     && (method.Name == "get_DateTimeFormat" || CoreIntrinsicTypeMaps.IsCultureCalendarGetterName(method.Name))
                     && IsCopiedCultureIdentityBody(method, method.DeclaringType.FullName)
                     && method.Module.GetType("System.Globalization.CultureData") is { } dateData

@@ -604,12 +604,7 @@ internal sealed partial class Compilation
         JavaMarshalEnabled = options.JavaMarshalEnabled;
         InvariantGlobalization = options.IsInvariant;
         PredefinedCulturesOnly = options.RestrictCultures;
-        _targetOS = options.TargetOS?.ToLowerInvariant() switch
-        {
-            "macos" or "darwin" => "osx",
-            "win" => "windows",
-            var value => value,
-        };
+        _targetOS = CoreIntrinsicTypeMaps.NormalizeTargetOS(options.TargetOS?.ToLowerInvariant());
         _appleSimulator = options.VerifiedFramework?.AppleSimulator == true;
         _targetLibc = options.TargetLibc;
         UsePortableMemoryMaps = CoreIntrinsicTypeMaps.UsePortableMemoryMaps(_targetOS);

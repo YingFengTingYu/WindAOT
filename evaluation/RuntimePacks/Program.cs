@@ -226,6 +226,12 @@ foreach (string rid in new[] { "osx-arm64", "osx-x64", "ios-arm64", "iossimulato
 foreach (var profile in profiles)
     Require(CoreIntrinsicTypeMaps.UsePortableMemoryMaps(profile.RidOS) == (profile.System == TargetSystem.Android),
         "Wrong memory mapping implementation for " + profile.RidOS);
+foreach (string spelling in new[] { "osx", "macos", "darwin" })
+    Require(CoreIntrinsicTypeMaps.NormalizeTargetOS(spelling) == "osx" &&
+        !CoreIntrinsicTypeMaps.UsePortableMemoryMaps(spelling), "Inconsistent Darwin mapping for " + spelling);
+Require(CoreIntrinsicTypeMaps.NormalizeTargetOS("win") == "windows" &&
+    !CoreIntrinsicTypeMaps.UsePortableMemoryMaps("win") && CoreIntrinsicTypeMaps.UsePortableMemoryMaps("android"),
+    "Non-Apple mapping selection");
 
 const string Manifest = "windaot-runtime.json";
 var win = Desktop("windows", "x64");
