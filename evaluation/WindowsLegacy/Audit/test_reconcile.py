@@ -188,6 +188,27 @@ class AuditTests(unittest.TestCase):
             (self.base / "scan").write_text(json.dumps(assembly))
             self.assertEqual(self.run_audit(tag, managed="scan"), 1)
             self.assertEqual(next(rec.rows(self.base / tag / "pending.tsv", "entry"))["entry"], name)
+            matrix = list(rec.rows(self.base / tag / "managed-matrix.tsv", "entry profile:xp-x86 ids"))
+            self.assertEqual(len(matrix), 1)
+            self.assertEqual((matrix[0]["entry"], matrix[0]["profile:xp-x86"], matrix[0]["ids"]),
+                             (name, "unverified", "1"))
+
+    def test_matrix_keeps_mixed_bindings_and_skips_opaque_targets(self):
+        item = self.item
+        path = self.base / "matrix.tsv"
+        rec.write_managed_matrix(path, ["x86", "x64", "absent"], [
+            (item, 10, "x86", "guarded"),
+            (replace(item, module="KERNEL32", kind="LibraryImport"), 2, "x86", "unverified"),
+            (replace(item, arch="x64"), 13, "x64", "direct"),
+            (replace(item, module="QCall"), 3, "x86", "unverified"),
+            (replace(item, module=""), 4, "x86", "unverified"),
+            (replace(item, entry=""), 5, "x86", "unverified"),
+        ])
+        matrix = list(rec.rows(path, "module entry profile:x86 profile:x64 profile:absent ids"))
+        self.assertEqual(matrix, [{
+            "assembly": item.owner, "module": item.module, "entry": item.entry, "ids": "2,10,13",
+            "profile:x86": "guarded,unverified", "profile:x64": "direct", "profile:absent": "",
+        }])
 
     def test_wrong_archive_arch_and_truncated_members(self):
         tsv(self.base / "archives.tsv", "arch archive sha256 objects imports unverified",

@@ -228,8 +228,15 @@ py -B -m unittest discover -s evaluation/WindowsLegacy/Audit
   conclusion about a C++11 application.
 
 `inventory.tsv` records every observation. Join it by `id` to
-`resolutions.tsv` for each profile's chain and result. `summary.tsv` and
-`groups.tsv` count observations, including overlapping generated methods,
+`resolutions.tsv` for each profile's chain and result. For a side-by-side
+view, open `managed-matrix.tsv`. It groups named framework declarations
+and lookups by assembly, normalized DLL and requested entry. Each profile
+column retains every distinct classification for that spelling. A blank
+cell means no matching observation. Follow the comma-separated `ids`
+to see the individual signatures, spellings and lookup chains. Opaque
+calls and internal providers remain in the full inventory.
+
+`summary.tsv` and `groups.tsv` count observations, including overlapping generated methods,
 repeated sites, optional calls and alternate providers. `gaps.tsv` keeps
 named discrepancies. `direct` means that this spelling resolves on that
 profile. It does not establish reachability or behavior. Read `guarded`,

@@ -445,6 +445,25 @@ def suite_groups(spec, base, record):
             yield "calls", dict(name=name, path=suite["calls"], **common)
 
 
+def write_managed_matrix(path, profiles, decisions):
+    # A LibraryImport declaration, a generated method and an overload can
+    # share a spelling without sharing the same binding or result.
+    cells = defaultdict(lambda: defaultdict(set))
+    ids = defaultdict(set)
+    for item, number, profile, category in decisions:
+        if not item.module or not item.entry or item.module in INTERNAL:
+            continue
+        key = item.owner, dll(item.module), item.entry
+        cells[key][profile].add(category)
+        ids[key].add(number)
+    with path.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.writer(output, delimiter="\t", lineterminator="\n")
+        writer.writerow(["assembly", "module", "entry", *("profile:" + p for p in profiles), "ids"])
+        for key, values in sorted(cells.items()):
+            statuses = [",".join(sorted(values.get(p, ()))) for p in profiles]
+            writer.writerow([*key, *statuses, ",".join(map(str, sorted(ids[key])))])
+
+
 def audit(manifest, out):
     base = manifest.resolve().parent
     spec = json.loads(manifest.read_bytes())
@@ -454,9 +473,10 @@ def audit(manifest, out):
     rules = policies()
     approved = {(r["kind"], r["owner"], r["sha256"]) for r in rows(HERE / "reviewed.tsv", "kind owner sha256")}
     out.mkdir(exist_ok=True, parents=True)
-    require(not any((out / f).exists() for f in ("inventory.tsv", "resolutions.tsv", "summary.tsv")),
+    require(not any((out / f).exists() for f in ("inventory.tsv", "resolutions.tsv", "summary.tsv", "managed-matrix.tsv")),
             "Select a fresh output directory")
     observations = []
+    managed_decisions = []
     matched_imports = set()
     helpers = set()
     checksums = {}
@@ -532,6 +552,8 @@ def audit(manifest, out):
                         value = cache[request]
                     status, chain = value
                     category = verdict(item, status, review)
+                    if item.kind in {"ImplMap", "LibraryImport", "managed-lookup"}:
+                        managed_decisions.append((item, number, key, category))
                     counts[key, item.kind, status, category] += 1
                     totals[key, item.group, item.kind, status, category] += 1
                     if item.kind == "pe-direct" and status != "present":
@@ -547,6 +569,7 @@ def audit(manifest, out):
         require(observations, "No evidence supplied")
 
     tsv(out / "resolutions.tsv", "id profile kind module entry status category chain", results())
+    write_managed_matrix(out / "managed-matrix.tsv", profiles, managed_decisions)
     tsv(out / "inventory.tsv", "id " + " ".join(Observation.__annotations__) + " policy rationale", observations)
     tsv(out / "summary.tsv", "profile kind status category count", ((*key, n) for key, n in sorted(counts.items())))
     tsv(out / "groups.tsv", "profile group kind status category count",
