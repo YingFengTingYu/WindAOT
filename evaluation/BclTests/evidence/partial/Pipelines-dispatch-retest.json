@@ -1,0 +1,42 @@
+{
+  "project": "src/libraries/System.IO.Pipelines/tests/System.IO.Pipelines.Tests.csproj",
+  "assembly": "System.IO.Pipelines.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "input_sha256": "0fa7138a6b7fcd19de452b193bb3e1519c87c485d40b11c5f562bab9ffb31ccb",
+  "input_path": "official-runtime/artifacts/bin/System.IO.Pipelines.Tests/Release/net11.0/publish/System.IO.Pipelines.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "state": "native_partial",
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_changes": "686f1a21d7d57e5be1be8d2fbc4d27f82cb7fdfd",
+  "scope": "Original test assembly and assertions; all 456 native-discovered tests pass; 142 reference cases not discovered. Prior two ExceptionDispatchInfo failures now pass. Not a complete suite pass. Two focused native probes matched reference (shadow stack and non-tail calls). Native PC unwinding can omit frames lost to compiler tail calls.",
+  "counts": {
+    "reference": {
+      "total": 598,
+      "passed": 598,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 456,
+      "passed": 456,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "missing_by_method_and_status": 142,
+  "extra_by_method_and_status": 0,
+  "xml": {
+    "reference": {
+      "sha256": "478cadbc54d962f60def3e245111deb85c308243fabf6d10d27258def67bca4e",
+      "gzip_sha256": "cc536cfa6af522d79a6e295116d032056ec88246cf340650aa1c1eff4892f0e3"
+    },
+    "native": {
+      "sha256": "c3e2849ab7d03d5b386c3d2353de4c6e2a92274c5d0b244c5a71cdc070d38604",
+      "gzip_sha256": "e9bdf99a24f1751e747842716ac1acc125bd3a84a18369befbffb689cb0d596c"
+    }
+  },
+  "elf_sha256": "c3fbc00646d5e5bb2e689af8a1e07b31135b6f2d7df7828a01465b12332d9e7b"
+}

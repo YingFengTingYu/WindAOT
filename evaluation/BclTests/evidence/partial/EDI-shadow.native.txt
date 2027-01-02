@@ -1,0 +1,4 @@
+Capture:True:True
+First:True:writer:True:True:1
+Second:True:True:False:True:1
+Clean:False:True:0
