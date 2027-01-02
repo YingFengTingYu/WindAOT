@@ -35,3 +35,9 @@ dotnet exec --fx-version 11.0.1 "$out/bin/TlsWeb.dll" apple13
 | Store 8.1 | 1、0 | 0、0 |
 
 Windows 11 10.0.26300.0 上的 12 次激活均通过 TCP、认证、ALPN 及 HTTP/1.1 200 检查，Main 均返回 0。只有 7 次记录到进程正常退出。UWP ARM32、ARM64 和两代 Store ARM32 仅交叉编译。初次 Store 8.0 连接到两站点时，便携策略拒绝了对端的非关键扩展。[离线扩展测试](../../OfflineExtensions/README.md)覆盖了适配后仍须拒绝的情形。本测试手写 HTTP/1.1 请求，系统 `HttpClient` 的独立结果见[托管 HTTP 探针](../../Http/Managed/README.md)。
+
+## Phone 默认 Winsock 路径
+
+在上述导出参数中改用 `--windows-model phone80 --windows-sdk 8.0` 或 `--windows-model phone81 --windows-sdk 8.1`，两者搭配 `--crypto-backend portable`，架构选择 x86、ARM32。[四份包](phone-winsock.json)都通过链接、目标架构和 PublicAPI 检查，未部署。
+
+`SocketAsyncEventArgs` 的可达实现会保留 `StartThreadpoolIo` 和 `SetFileCompletionNotificationModes`。[SDK 矩阵](../../Capabilities/sdk.json)中，这两个入口在两代 Phone 的两个架构均缺少应用分区声明、导入和 PublicAPI 支持。修复前这四次导出都因两个外部符号缺失而无法链接。修复后逐项核对生成的框架方法均抛出 `PlatformNotSupportedException`，没有引入这两个 PE 导入。异步绑定也可能先遇到已有的线程池 I/O 拒绝。默认 Winsock 的同步 UDP 仍使用系统 `sendto` 和 `recvfrom`。这些包只能证明不支持的调用有明确的失败路径，不计作真实 TLS 联网成功。

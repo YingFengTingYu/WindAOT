@@ -15,6 +15,15 @@ internal sealed partial class MethodCompiler
         if (_c.WindowsAppModel == "phone80" && import.EntryPoint == "QueryUnbiasedInterruptTime"
             && import.ModuleName.Equals("kernel32.dll", StringComparison.OrdinalIgnoreCase))
             return PhoneClockUnavailable;
+        // Phone exposes synchronous Winsock, but neither 8.x app partition
+        // provides the completion APIs retained by SocketAsyncEventArgs.
+        if (_c.WindowsAppModel is "phone80" or "phone81" &&
+            import.ModuleName.Equals("kernel32.dll", StringComparison.OrdinalIgnoreCase) &&
+            ((import.EntryPoint == "StartThreadpoolIo" &&
+              import.NativeSignature(method.Signature) is ("void", ["intptr_t"])) ||
+             (import.EntryPoint == "SetFileCompletionNotificationModes" &&
+              import.NativeSignature(method.Signature) is ("int32_t", ["intptr_t", "uint8_t"]))))
+            return "Windows Phone 8.x apps do not expose Windows thread-pool I/O completion APIs.";
         if (import.ModuleName.Equals("dnsapi.dll", StringComparison.OrdinalIgnoreCase) &&
             (import.EntryPoint is "DnsQueryEx" or "DnsCancelQuery" ||
              (_c.WindowsAppModel != "uwp" && import.EntryPoint == "DnsFree")))
