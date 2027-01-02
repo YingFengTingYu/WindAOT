@@ -357,6 +357,23 @@ void dn2cpp_exception_restore_trace(Dn2CppExceptionObject* ex, Dn2CppString* tex
     dn2cpp_publish_trace(ex, nullptr, remote ? localText : text, remote ? text : remoteText);
 }
 
+// Restore the immutable captured prefix. Replaying the same dispatch state
+// more than once must not accumulate the previous replay's current frames.
+void dn2cpp_exception_restore_dispatch(Dn2CppObject* obj, Dn2CppString* snapshot)
+{
+    dn2cpp_null_check(obj);
+    if (obj->type == nullptr || !dn2cpp_type_is_exception(obj->type)) return;
+    auto* ex = static_cast<Dn2CppExceptionObject*>(obj);
+    Dn2CppString* prefix = nullptr;
+    if (snapshot != nullptr)
+    {
+        static constexpr char16_t marker[] = u"\n--- End of stack trace from previous location ---\n";
+        prefix = dn2cpp_string_concat2(snapshot, dn2cpp_string_literal(marker,
+            static_cast<int32_t>(sizeof(marker) / sizeof(marker[0]) - 1)));
+    }
+    dn2cpp_publish_trace(ex, nullptr, nullptr, prefix);
+}
+
 static void dn2cpp_capture_frames(Dn2CppObject* obj, const Dn2CppExcTrace* frames)
 {
     // A new throw replaces the local trace but keeps its remote prefix.
