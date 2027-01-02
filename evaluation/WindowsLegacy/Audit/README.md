@@ -1,5 +1,8 @@
 # Win32 compatibility evidence
 
+See the [desktop audit and execution results](Results.md) for the tested
+toolchain, guest architectures, counts and open issues.
+
 Run the collectors on a verified WindAOT pack, the exact libraries used
 by the build and a reference installation of each target OS. Keep the
 raw files for that run. A declaration, a member of a static library,

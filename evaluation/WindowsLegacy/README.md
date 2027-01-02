@@ -1,5 +1,9 @@
 # Win32 downlevel regression runs
 
+The [desktop results](Audit/Results.md) separate build and loader checks
+from the two GC runs on each guest. They also list unsupported operations,
+the Vista timeout and the remaining gaps in the [API audit](Audit/README.md).
+
 Use an x86 or x64 VS developer shell with Python 3.11+, Ninja, CMake, dumpbin,
 the .NET 11 SDK, the locked WindAOT portable pack for that architecture and a
 Release build of the CLI. See [Windows builds](../../src/WindAOT/templates/build-windows.md)
