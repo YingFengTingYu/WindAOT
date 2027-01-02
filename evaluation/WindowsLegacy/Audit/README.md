@@ -240,7 +240,10 @@ provider candidates must not be promoted to loader dependencies.
 
 The check returns nonzero for unresolved direct PE imports (`blockers.tsv`),
 uncovered target groups, changed reviewed inputs or new untriaged
-framework and resolved native lookup gaps (`pending.tsv`). Missing delay
+framework, resolved native lookup and SDK/COFF source gaps
+(`pending.tsv`). The [direct source reviews](source-policy.tsv) and
+[dynamic probe reviews](native-policy.tsv) are independent even when
+both reference the same symbol in one file. Missing delay
 imports remain visible for individual review. A clean exit does not
 establish complete support. In particular, inspect each `unverified`
 result, test applicable guards on the target, and retain the actual

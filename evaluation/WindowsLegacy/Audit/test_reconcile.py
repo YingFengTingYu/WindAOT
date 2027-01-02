@@ -129,6 +129,27 @@ class AuditTests(unittest.TestCase):
         self.assertEqual([(rows[0].site, bool(bindings)) for rows, bindings in batches if rows],
                          [("A", True), ("B", False)])
 
+    def test_probes_and_conditional_source_references_have_separate_reviews(self):
+        rules = rec.policies()
+        path = "runtime/core/platform/windows/dn2cpp_pal_windows.cpp"
+        key = "kernel32.dll", "FlushProcessWriteBuffers", path
+        self.assertIn(("source", *key), rules)
+        self.assertIn(("native", *key), rules)
+        item = replace(self.item, entry=key[1], owner=path, review="source")
+        approved = {("native", path, item.sha256)}
+        self.assertIsNone(rec.reviewed(item, rules, approved, set()))
+        approved.add(("source", path, item.sha256))
+        self.assertEqual(rec.reviewed(item, rules, approved, set())[0], "guarded")
+
+    def test_typed_provider_requires_same_arch_reviewed_helper(self):
+        item = replace(self.item, kind="emitted", module="bcrypt.dll", entry="BCryptExportKey",
+                       binding="dn2cpp_win_require_bcrypt", owner="", review="")
+        self.assertIsNone(rec.reviewed(item, {}, set(), set()))
+        helpers = {("x86", rec.BCRYPT_ADAPTER)}
+        self.assertEqual(rec.reviewed(item, {}, set(), set(), helpers)[0], "unsupported")
+        for other in (replace(item, arch="x64"), replace(item, owner="App"), replace(item, module="other.dll")):
+            self.assertIsNone(rec.reviewed(other, {}, set(), set(), helpers))
+
     def test_guest_receipt_and_architecture_must_match(self):
         system = "version=5.1.2600 sp=3 arch=0"
         spec = dict(self.profile, receipt="receipt", system=system)

@@ -23,6 +23,7 @@ AUTO = {"kernel32.dll", "ntdll.dll", "ole32.dll", "BCrypt.dll", "ws2_32.dll", "a
         "iphlpapi.dll", "secur32.dll"}
 CATEGORIES = {"guarded", "unsupported", "required", "unverified"}
 UNKNOWN = {"no-reference", "unverified", "cycle", "contract", "unknown-name", "not-system"}
+BCRYPT_ADAPTER = "runtime/core/platform/windows/dn2cpp_desktop_crypto.cpp"
 # Only reviewed literal export lookups. A nearby string on its own cannot
 # establish which module supplied the handle.
 NAMED = {
@@ -230,9 +231,12 @@ def native_items(path, arch):
         review = kind in {"lookup", "load"} and row["evidence"] not in {"unverified", "handle-candidate"}
         if kind == "load" and row["evidence"] == "dispatch-name":
             review = False
+        # Keep reviews of direct source branches distinct from reviews of
+        # runtime probes. A single file can have both for the same export.
+        direct = kind in {"call", "reference"} and row["evidence"].startswith(("sdk", "coff"))
         yield Observation(arch, "native", "source-" + kind, row["module"], entry, row["file"],
                           row["line"], row["evidence"], sha256=row["sha256"], detail=json_text(row),
-                          review="native" if review else "")
+                          review="native" if review else "source" if direct else "")
 
 
 def call_items(path, group):
@@ -324,12 +328,14 @@ def read_profiles(spec, base):
 
 def policies():
     result = {}
-    for family, owner in [("managed", "assembly"), ("native", "file")]:
+    for family, owner in [("managed", "assembly"), ("native", "file"), ("source", "file")]:
         for row in rows(HERE / (family + "-policy.tsv"), f"module entry {owner} category evidence"):
-            key = family, row["module"], row["entry"], row[owner]
-            require(key not in result and row["category"] in CATEGORIES and row["evidence"].strip() and
-                    row["module"] == dll(row["module"]), f"Invalid review: {key}")
-            result[key] = row["category"], row["evidence"]
+            entries = row["entry"].split(" ") if family == "source" else [row["entry"]]
+            for entry in entries:
+                key = family, row["module"], entry, row[owner]
+                require(entry and key not in result and row["category"] in CATEGORIES and row["evidence"].strip()
+                        and row["module"] == dll(row["module"]), f"Invalid review: {key}")
+                result[key] = row["category"], row["evidence"]
     return result
 
 
@@ -337,7 +343,12 @@ def review_key(item, entry):
     return ("managed" if item.review == "emitted" else item.review, dll(item.module), entry, item.owner)
 
 
-def reviewed(item, rules, approved, imports):
+def reviewed(item, rules, approved, imports, helpers=()):
+    if (item.kind == "emitted" and item.binding == "dn2cpp_win_require_bcrypt"
+            and not item.owner and item.module == "bcrypt.dll" and (item.arch, BCRYPT_ADAPTER) in helpers):
+        # These generated thunks report an unavailable provider before
+        # invoking it. The same entry can have a separate BCL fallback.
+        return "unsupported", "dn2cpp_win_require_bcrypt throws PlatformNotSupportedException if the export is absent."
     if not item.review or not item.module or not item.entry:
         return None
     if item.review == "emitted":
@@ -447,6 +458,7 @@ def audit(manifest, out):
             "Select a fresh output directory")
     observations = []
     matched_imports = set()
+    helpers = set()
     checksums = {}
     counts, totals, problems, gaps, uncovered, pending = Counter(), Counter(), [], set(), set(), set()
     observed = set()
@@ -460,7 +472,7 @@ def audit(manifest, out):
 
     def batches():
         record(manifest)
-        for name in ("managed-policy.tsv", "native-policy.tsv", "reviewed.tsv"):
+        for name in ("managed-policy.tsv", "native-policy.tsv", "source-policy.tsv", "reviewed.tsv"):
             record(HERE / name)
         for profile in spec["profiles"]:
             for field in ("catalog", "contracts", "forwarders", "winhttp", "receipt"):
@@ -498,8 +510,10 @@ def audit(manifest, out):
                     path = json.loads(item.detail)["searchPath"]
                     matched_imports.add((item.arch, item.owner, item.module, item.entry, item.spelling,
                                          str(int(path is not None)), str(path or 0)))
-                review = reviewed(item, rules, approved, matched_imports)
-                if item.review in {"native", "managed"} and any(
+                if item.review == "native" and ("native", item.owner, item.sha256) in approved:
+                    helpers.add((item.arch, item.owner))
+                review = reviewed(item, rules, approved, matched_imports, helpers)
+                if item.review in {"native", "managed", "source"} and any(
                         review_key(item, n) in rules for n in names(item.entry, item.spelling)):
                     observed.add((item.review, item.owner, item.sha256))
                 number = len(observations) + 1
@@ -523,7 +537,7 @@ def audit(manifest, out):
                     if item.kind == "pe-direct" and status != "present":
                         problems.append((number, key, item.site, item.module, item.entry, status, chain))
                     if status not in ("present", "not-system") and item.module and item.entry:
-                        if item.review in {"managed", "native"} and not review:
+                        if item.review in {"managed", "native", "source"} and not review:
                             pending.add((key, item.kind, item.module, item.entry, item.owner, status))
                         gaps.add((key, item.group, item.kind, item.module, item.entry, item.owner, item.binding, status, category,
                                   review[1] if review else ""))

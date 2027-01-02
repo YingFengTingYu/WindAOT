@@ -141,3 +141,27 @@ references or delay imports.
   Likewise, the XP `FreeAddrInfoExW` adapter throws on a miss, while the
   normal DNS worker path uses `GetAddrInfoW` and needs no Ex release.
   Keep these distinctions when combining native and managed results.
+
+## Direct calls in source
+
+[source-policy.tsv](source-policy.tsv) covers calls and references with
+SDK or COFF evidence. Each row names one file, a provider DLL and one or
+more space-separated exact symbols sharing the same rationale. Review
+the preprocessor branch and the selected build configuration together.
+For example, `LoadPackagedLibrary` belongs to an app target. The bundled
+curl transport is unavailable on XP even though the default desktop HTTP
+path works there. These decisions are separate from the reviews of
+runtime probes in [native-policy.tsv](native-policy.tsv).
+
+The SDK index can match unrelated local identifiers such as `block`
+or list an alternate provider for `BCryptGenRandom`. Keep ambiguous
+matches and lexical CRT candidates unverified. The development-only
+upstream collector's atomic header also needs independent x86 validation.
+Running both incremental collection settings does not exercise that
+alternative build. Use archive and linked image evidence for the actual
+toolchain. Source reviews cannot clear delay imports or loader failures.
+
+The emitted `dn2cpp_win_require_bcrypt` helper throws when it cannot
+resolve an entry. That classification requires the reviewed desktop
+crypto adapter in the same architecture's native inputs. Inspect the
+managed caller separately for a higher-level fallback.
