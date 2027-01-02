@@ -1,0 +1,10 @@
+WindAOT 0.3.0-preview.2+e9f2b199ba482bf20e2baef336dcf4fea7a4093c | Probe | 0 local references
+Application requests Microsoft.NETCore.App 11.0.0, compiling against 11.0.1.
+Target linux-x64 | sysv-amd64 LP64 | source CoreCLR 11.0.1-windaot.coreclr.linux-x64
+InvariantGlobalization=False (cli), PredefinedCulturesOnly=False (default)
+ILDiet: removed 0 types and 0 methods
+ILDiet: counters types.metadata=767 types.runtime=767 types.members=4 types.explicit=0 methods.metadata=9127 methods.body=9127 methods.evidence-body=0 methods.stub=0 methods.removed=0 decode.signature=23514 decode.body=8425 decode.max-per-method=1 summary.methods=366 summary.unknown=104 summary.budget=0 rules.reflection=2418 rules.demand=3128 rules.opaque=0 scope.unknown-members.types=0 scope.unknown-types.types=4 work=1696454 work.budget=180837376 fallback=0 fallback.assemblies=0 registry.factories.kept=0 registry.factories.redirected=0 registry.factories.unknown=0 registry.scripts.kept=0 registry.scripts.filtered=0
+dn2cpp: 62 assemblies, 11306 types, 3169 reachable methods -> /workspace/scratch/b2aa4140656f/bcl-matrix/apm-args-probe/export-compiler-apm-args/generated/generated.cpp (+8 split TUs, generated.h)
+dn2cpp: shared-generics: 864 instantiations in 502 groups, 443/503 bodies shared, 130 rgctx slots in 59 tables, 48 forwarders
+dn2cpp: shared-generics fallbacks: type-identity=10 enum-tryformat=7 ldftn=7 enum-tostring=4 fixed-vector-value-element=2 newobj=2 builder-format=1 fixed-vector-element=1 typeinfo=1
+C++11 AOT project: /workspace/scratch/b2aa4140656f/bcl-matrix/apm-args-probe/export-compiler-apm-args

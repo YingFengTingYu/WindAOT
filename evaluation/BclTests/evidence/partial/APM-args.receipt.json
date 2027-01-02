@@ -1,0 +1,17 @@
+{
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_changes": "dee8b18dd1843ee3f905b3f88a76c95523e0602a",
+  "scope": "Focused native probe only: actual 1/2/3 typed Begin argument overloads, generic TaskFactory<int>, write side effect and invalid creation options. Original Pipelines full discovery rerun pending. Baseline export fails, patched binary matches original CoreCLR output.",
+  "old_export_exit": 2,
+  "new_export_exit": 0,
+  "native_exit": 0,
+  "diff_exit": 0,
+  "sha256": {
+    "Program.cs": "47cf1af24f5ac323d3048eae54966d0bf2d55b7fdcfa71d21a26b8db228bdc05",
+    "reference.txt": "24c8dcb068507854f775ea138198a04c1c98e709aff3ad6dffc5a29228df58ba",
+    "native.txt": "24c8dcb068507854f775ea138198a04c1c98e709aff3ad6dffc5a29228df58ba",
+    "export-compiler-dispatch-trace2.log": "c6b6cbb143d4c994f77a24db9404f6cba2120ed3afdb43565f2f42e8f0cc777b",
+    "export-compiler-apm-args.log": "b2ea9c229a3bb7c62db988725e1f6b835977bb9991b5b137d0f878f90e450aec"
+  },
+  "elf_sha256": "788ab7f6b93fc852f24d7c1f86ccdb1ef0cdd66ecbbe219e81fa6b5605bce589"
+}

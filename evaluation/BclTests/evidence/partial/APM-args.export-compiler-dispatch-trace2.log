@@ -1,0 +1,7 @@
+WindAOT 0.3.0-preview.2+e9f2b199ba482bf20e2baef336dcf4fea7a4093c | Probe | 0 local references
+Application requests Microsoft.NETCore.App 11.0.0, compiling against 11.0.1.
+Target linux-x64 | sysv-amd64 LP64 | source CoreCLR 11.0.1-windaot.coreclr.linux-x64
+InvariantGlobalization=False (cli), PredefinedCulturesOnly=False (default)
+ILDiet: removed 0 types and 0 methods
+ILDiet: counters types.metadata=758 types.runtime=758 types.members=4 types.explicit=0 methods.metadata=9085 methods.body=9085 methods.evidence-body=0 methods.stub=0 methods.removed=0 decode.signature=23474 decode.body=8384 decode.max-per-method=1 summary.methods=366 summary.unknown=104 summary.budget=0 rules.reflection=2418 rules.demand=3046 rules.opaque=0 scope.unknown-members.types=0 scope.unknown-types.types=4 work=1691778 work.budget=180837376 fallback=0 fallback.assemblies=0 registry.factories.kept=0 registry.factories.redirected=0 registry.factories.unknown=0 registry.scripts.kept=0 registry.scripts.filtered=0
+error: Program.Main: generic intrinsic System.Threading.Tasks.TaskFactory::FromAsync<2> has no intrinsic mapping yet
