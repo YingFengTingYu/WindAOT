@@ -1,0 +1,1 @@
+Main c968fed75262ff292c27eb3eb7d23bc831cbdbad. Linux x64 CoreCLR/native output identical (31 observations). Tests preserve inherited Object methods, distinguish overridden vs hidden slots, DeclaredOnly, interfaces, open/closed generic types, GetMember vs GetMembers vs GetMethods agreement, and real reflection invocation.

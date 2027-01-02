@@ -1,0 +1,31 @@
+Base:Instance, Static, Public:mixed:.ctor:Base|Equals:Object|Field:Base|Foo:Base|GetHashCode:Object|GetType:Object|ToString:Object
+Base:Instance, Static, Public:all:.ctor:Base|Equals:Object|Field:Base|Foo:Base|GetHashCode:Object|GetType:Object|ToString:Object
+Base:Instance, Static, Public:method-match:True
+Base:Instance, Static, Public:equal:True
+Derived:Instance, Static, Public:mixed:.ctor:Derived|Bar:Derived|Equals:Object|Field:Base|Foo:Base|GetHashCode:Object|GetType:Object|ToString:Derived
+Derived:Instance, Static, Public:all:.ctor:Derived|Bar:Derived|Equals:Object|Field:Base|Foo:Base|GetHashCode:Object|GetType:Object|ToString:Derived
+Derived:Instance, Static, Public:method-match:True
+Derived:Instance, Static, Public:equal:True
+Hidden:Instance, Static, Public:mixed:.ctor:Hidden|Equals:Object|Field:Base|Foo:Base|GetHashCode:Object|GetType:Object|ToString:Hidden|ToString:Object
+Hidden:Instance, Static, Public:all:.ctor:Hidden|Equals:Object|Field:Base|Foo:Base|GetHashCode:Object|GetType:Object|ToString:Hidden|ToString:Object
+Hidden:Instance, Static, Public:method-match:True
+Hidden:Instance, Static, Public:equal:True
+Derived:DeclaredOnly, Instance, Static, Public:mixed:.ctor:Derived|Bar:Derived|ToString:Derived
+Derived:DeclaredOnly, Instance, Static, Public:all:.ctor:Derived|Bar:Derived|ToString:Derived
+Derived:DeclaredOnly, Instance, Static, Public:method-match:True
+Derived:DeclaredOnly, Instance, Static, Public:equal:True
+Generic`1:Instance, Static, Public:mixed:.ctor:Generic`1|Equals:Object|Foo:Generic`1|GetHashCode:Object|GetType:Object|ToString:Object|Value:Generic`1
+Generic`1:Instance, Static, Public:all:.ctor:Generic`1|Equals:Object|Foo:Generic`1|GetHashCode:Object|GetType:Object|ToString:Object|Value:Generic`1
+Generic`1:Instance, Static, Public:method-match:True
+Generic`1:Instance, Static, Public:equal:True
+Generic`1:Instance, Static, Public:mixed:.ctor:Generic`1|Equals:Object|Foo:Generic`1|GetHashCode:Object|GetType:Object|ToString:Object|Value:Generic`1
+Generic`1:Instance, Static, Public:all:.ctor:Generic`1|Equals:Object|Foo:Generic`1|GetHashCode:Object|GetType:Object|ToString:Object|Value:Generic`1
+Generic`1:Instance, Static, Public:method-match:True
+Generic`1:Instance, Static, Public:equal:True
+IThing:Instance, Static, Public:mixed:Foo:IThing
+IThing:Instance, Static, Public:all:Foo:IThing
+IThing:Instance, Static, Public:method-match:True
+IThing:Instance, Static, Public:equal:True
+named:ToString:Derived
+named-inherited:GetType:Object
+invoke:derived
