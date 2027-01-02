@@ -1,0 +1,239 @@
+{
+  "project": "src/libraries/System.Private.Xml.Linq/tests/xNodeReader/System.Xml.Linq.xNodeReader.Tests.csproj",
+  "assembly": "System.Xml.Linq.xNodeReader.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 15.15,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 18.19,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 3.84,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 135.02,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 1,
+      "elapsed": 2.81,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "configure-shared-runtime-1": {
+      "exit": 0,
+      "elapsed": 0.57,
+      "log": "configure-shared-runtime-1.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 542.83,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.01,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 2.02,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "f6548e321a25c66a50371808be279f568ab04a6172f7e83814307ea23c3aad7b",
+  "input_path": "official-runtime/artifacts/bin/System.Xml.Linq.xNodeReader.Tests/Release/net11.0/publish/System.Xml.Linq.xNodeReader.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "reference": {
+    "assembly": {
+      "name": "System.Xml.Linq.xNodeReader.Tests.dll",
+      "environment": "64-bit .NET .NET 11.0 [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "20:27:40",
+      "total": "21",
+      "passed": "21",
+      "failed": "0",
+      "skipped": "0",
+      "time": "3.358",
+      "errors": "0"
+    },
+    "by_method": {
+      "CoreXml.Test.XLinq.XNodeReaderFunctionalTests.RunTests": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeThrowsOnOutOfRangeUpperBound": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeThrowsOnNegativeIndicesOnXNodes": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnNonInteractiveMode": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeThrowsOnAttributeCountPlusOne": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeIntThrowsInNonInteractiveMode": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnAttributeCountPlusOne": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnIndexMinusTwo": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeThrowsOnIndexMinusTwo": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeThrowsOnIndexMinusOne": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnOutOfRangeUpperBound": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnNegativeIndicesOnXNodes": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnAttributeCount": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeThrowsOnAttributeCount": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeStringReturnsNullInNonInteractiveMode": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnIndexMinusOne": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.XNodeReaderFunctionalTests+XNodeReaderTests+TCReadOuterXml.ReadOuterXmlOnXmlDeclarationAttributes": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.XNodeReaderFunctionalTests+XNodeReaderTests+TCReadEndElement.TestReadEndElementOnEndElementWithoutNamespace": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.XNodeReaderFunctionalTests+XNodeReaderTests+TCReadEndElement.TestReadEndElementOnEndElementWithNamespace": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.FunctionalTests_XNodeReaderTests_TCRegressions1.EnsureReadToFollowingMovesToAttributeAndNotToDtd": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.FunctionalTests_XNodeReaderTests_TCRegressions1.IncorrentBehaviorOfReadAttributeValue": {
+        "Pass": 1
+      }
+    }
+  },
+  "runtime_cache": {
+    "export": "asn1-bounded-retest/build/dn2cpp-targets.cmake",
+    "original_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45",
+    "shared_pal_sha256": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+  },
+  "elf_sha256": "d949676bbecf36ccef19fb921163007542ff596ebc7abbdccdaebecdef7a6a06",
+  "native": {
+    "assembly": {
+      "name": "System.Xml.Linq.xNodeReader.Tests.dll",
+      "environment": "64-bit .NET  [collection-per-class, non-parallel]",
+      "test-framework": "xUnit.net 2.9.3.0",
+      "run-date": "2027-01-01",
+      "run-time": "20:39:05",
+      "total": "21",
+      "passed": "21",
+      "failed": "0",
+      "skipped": "0",
+      "time": "1.836",
+      "errors": "0"
+    },
+    "by_method": {
+      "CoreXml.Test.XLinq.XNodeReaderFunctionalTests+XNodeReaderTests+TCReadEndElement.TestReadEndElementOnEndElementWithoutNamespace": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.XNodeReaderFunctionalTests+XNodeReaderTests+TCReadEndElement.TestReadEndElementOnEndElementWithNamespace": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.XNodeReaderFunctionalTests.RunTests": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.FunctionalTests_XNodeReaderTests_TCRegressions1.EnsureReadToFollowingMovesToAttributeAndNotToDtd": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.FunctionalTests_XNodeReaderTests_TCRegressions1.IncorrentBehaviorOfReadAttributeValue": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeThrowsOnOutOfRangeUpperBound": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeThrowsOnNegativeIndicesOnXNodes": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnNonInteractiveMode": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeThrowsOnAttributeCountPlusOne": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeIntThrowsInNonInteractiveMode": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnAttributeCountPlusOne": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnIndexMinusTwo": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeThrowsOnIndexMinusTwo": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeThrowsOnIndexMinusOne": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnOutOfRangeUpperBound": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnNegativeIndicesOnXNodes": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnAttributeCount": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeThrowsOnAttributeCount": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.GetAttributeStringReturnsNullInNonInteractiveMode": {
+        "Pass": 1
+      },
+      "System.Xml.Linq.xNodeReader.Tests.XNodeReaderAttributeTests.IndexerThrowsOnIndexMinusOne": {
+        "Pass": 1
+      },
+      "CoreXml.Test.XLinq.XNodeReaderFunctionalTests+XNodeReaderTests+TCReadOuterXml.ReadOuterXmlOnXmlDeclarationAttributes": {
+        "Pass": 1
+      }
+    }
+  },
+  "method_multiplicity_status_match": true,
+  "case_names_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_tested_changes": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "xml": {
+    "reference": {
+      "sha256": "dbc47c39d184fd635114b31e575479d68f0f84a68fc0c3dc208c82d888064f73",
+      "gzip_sha256": "abd62580625c7a14fb1fa4f1b417c9e2e2dbad23051c6ce0e40c35b6597134d5"
+    },
+    "native": {
+      "sha256": "427b18cf1be5a5364e2fb40750d668401392f37ea3aa8e411ced7a4b45647fc9",
+      "gzip_sha256": "eff3230fcb2ce6929679831ed17d1c404c1aad73240f6df227a14c60b7441075"
+    }
+  }
+}
