@@ -1,0 +1,84 @@
+{
+  "project": "src/libraries/System.Net.WebHeaderCollection/tests/System.Net.WebHeaderCollection.Tests.csproj",
+  "assembly": "System.Net.WebHeaderCollection.Tests",
+  "tfm": "net11.0",
+  "target": "linux-x64",
+  "state": "native_match",
+  "phases": {
+    "restore-0": {
+      "exit": 0,
+      "elapsed": 3.64,
+      "log": "restore-0.log"
+    },
+    "managed-build": {
+      "exit": 0,
+      "elapsed": 7.31,
+      "log": "managed-build.log"
+    },
+    "reference": {
+      "exit": 0,
+      "elapsed": 0.93,
+      "log": "reference.log"
+    },
+    "wind-export": {
+      "exit": 0,
+      "elapsed": 74.56,
+      "log": "wind-export.log"
+    },
+    "configure-shared-runtime-0": {
+      "exit": 0,
+      "elapsed": 2.21,
+      "log": "configure-shared-runtime-0.log"
+    },
+    "native-build": {
+      "exit": 0,
+      "elapsed": 159.37,
+      "log": "native-build.log"
+    },
+    "elf": {
+      "exit": 0,
+      "elapsed": 0.09,
+      "log": "elf.log"
+    },
+    "native": {
+      "exit": 0,
+      "elapsed": 0.11,
+      "log": "native.log"
+    }
+  },
+  "input_sha256": "8c0aec69d21b72bcd09b9e473ba1cdbc050b2b1e9d99f82fbfc3f4cbc7840aaa",
+  "input_path": "official-runtime/artifacts/bin/System.Net.WebHeaderCollection.Tests/Release/net11.0/publish/System.Net.WebHeaderCollection.Tests.dll",
+  "test_fixture_sha256": {
+    "xunit.runner.json": "5ccd7c6b58ecd5b8d66bc20e448066b82e30de53fe3952406ba39a37fc595c6e"
+  },
+  "elf_sha256": "0864018947a5e9e54b744678f92902b3df03cd82962186c0718b2a011a756cb3",
+  "method_multiplicity_status_match": true,
+  "upstream": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "windaot_compiler_baseline": "cb835b945099a19fc1c57651a3ba763d7a442f69",
+  "scope": "Unmodified official assembly and assertions; 111 tests pass. Exact display names and statuses compared.",
+  "counts": {
+    "reference": {
+      "total": 111,
+      "passed": 111,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native": {
+      "total": 111,
+      "passed": 111,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "case_names_status_match": true,
+  "xml": {
+    "reference": {
+      "sha256": "5e8411e4e6fba90d348e296a28395d9bc99084abbe88721067c71bbb1a57398e",
+      "gzip_sha256": "3ae0aa01c718f9d412f91c723fb2849e5f6862b07cbf61cccb0883e8ff75eb85"
+    },
+    "native": {
+      "sha256": "82cb160e3d34dfd179cac57979ee3f7dcea6cce2ce7b96fd6d7f6e2b3d54559d",
+      "gzip_sha256": "e43e51b918493e3f3d814067ad01f718d79e131ca8435145c227bf5bdb22a032"
+    }
+  }
+}
