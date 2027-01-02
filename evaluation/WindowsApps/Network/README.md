@@ -16,6 +16,7 @@
 - Store 8.0 的应用 API 清单不包含这些 Winsock 调用。8.1 清单中有部分同名项，但本次使用的 Store SDK 缺少对应的 Winsock 2 头文件和导入库。现有证据无法据此断言 8.1 系统完全没有这些 API。两个版本均能使用 WinRT 网络接口。
 - Phone 的 `ws2_32.lib` 中包含 `GetAddrInfoW`、`FreeAddrInfoW`、`GetAddrInfoExW`、`FreeAddrInfoExW` 和 `GetAddrInfoExCancel`。Phone 分区头文件和两版 PublicAPI 清单没有公开这五项。现有 `getaddrinfo` 不能直接接收 .NET 传入的 UTF-16 参数和结果布局。
 - [IPv6 探针](Scope.cs) 检查普通地址及数字接口索引。应用分区没有公开 `ConvertInterfaceNameToLuidW` 和 `ConvertInterfaceLuidToIndex`。UWP 的 `if_nametoindex` 也受头文件分区限制。WindAOT 在解析命名作用域时抛出 `PlatformNotSupportedException`，防止将指定接口静默替换为索引零。
+- [公有站点 SslStream](TlsWeb/README.md)使用 `TcpClient`、显式 Mbed TLS 和来自仓库 CA 包的单个自定义根。六个签名 PC 包分别完成 TLS 1.2、1.3 的认证、ALPN 与 HEAD。
 - [联网签名包](../Http/Managed/README.md)记录 UWP、Store 8.0/8.1 的 x86 与 x64 实测，包括 HTTPS 失败、版本策略、AppContainer 身份和进程码。
 - [HTTP 证书策略和异常对照](HttpBridge/README.md) 测试三种传输。[SslStream 回环测试](TlsTcp/README.md) 另在 Store 8.0 和 UWP 上验证 `TcpClient.GetStream()` 承载的 TLS 1.2 和 1.3。
 - 由 WindAOT 生成清单时，只有显式指定 `--windows-internet-client` 才会添加 AppX 的 `internetClient` 或 Phone 8.0 XAP 的 `ID_CAP_NETWORKING`。原有 UWP 项目由自己的清单控制。联网声明不会提供缺失的 ABI，也不保证本机回环、局域网或监听权限。
