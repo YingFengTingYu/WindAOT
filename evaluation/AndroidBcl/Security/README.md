@@ -64,20 +64,32 @@ foreach ($provider in 'system','mbedtls') {
 
 ## 源码包的 x86 可选组
 
-[.NET 11 Android SDK 支持的 RID](https://learn.microsoft.com/en-us/dotnet/android/messages/xa0036) 为 android-arm、android-arm64 和 android-x64。WindAOT 的 `android-x86` 使用独立源码构建的 CoreLib 和原有 Android 共享 IL 层。仅在显式选项下，从 [Microsoft.NETCore.App.Runtime.Mono.android-x86 11.0.1](https://www.nuget.org/packages/Microsoft.NETCore.App.Runtime.Mono.android-x86/11.0.1) 读取 JNI 加密 SO 和对应 JAR。不导入 Mono 托管程序集、运行时、系统或全球化库。仍需 invariant 全球化，最低 API 24。r16b 不接入该组，x86 不因此获得官方 SDK 捕获资格。
+[.NET 11 Android SDK 支持的 RID](https://learn.microsoft.com/en-us/dotnet/android/messages/xa0036) 为 android-arm、android-arm64 和 android-x64。WindAOT 的 `android-x86` 使用独立源码构建的 CoreLib 和原有 Android 共享 IL 层。创建时可从 [Microsoft.NETCore.App.Runtime.Mono.android-x86 11.0.1](https://www.nuget.org/packages/Microsoft.NETCore.App.Runtime.Mono.android-x86/11.0.1) 选择两组原生文件。两组都要求 API 24，不导入 Mono 托管程序集、运行时或 `libSystem.Native.so`。r16b 跳过两组，x86 不因此获得官方 SDK 捕获资格。
 
-`pack.py audit --android-x86-crypto` 沿用上游包签名及发布版本核验，比较已有 Android 层与新增组的许可文件。创建时按 [锁文件](../../../src/WindAOT/Targets/net11.0.lock.json) 复核整个归档及两个文件的摘要。正式 NuGet 与本机工作负载的 JAR 容器摘要不同，锁定正式 NuGet 的原始字节。跨 ABI 打包时继续逐个比较 Java 类。
+| `pack.py create` 额外选项 | x86 原生文件 | 单 x86 包校验文件数 |
+| --- | --- | ---: |
+| 省略 | 无，沿用旧包 | 184 |
+| `--android-x86-globalization` | `libSystem.Globalization.Native.so` | 185 |
+| `--android-x86-crypto` | JNI 加密 SO 和对应 JAR | 186 |
+| 同时传入两项 | 以上三件 | 187 |
 
-从既有四 ABI 的源码包 `$old` 复用锁定的 x86 CoreLib。下列 `--download` 只向工作目录获取缺少的固定 NuGet 归档，也可以改用 `--packages <本地缓存>`。首次生成完整源码包时按 [BCL 说明](../../../tools/Bcl/README.md)使用相同的创建选项。
+缺少全球化组时显式选择 `--invariant-globalization true`。有该组时选择不变模式依旧不导出全球化 SO。库加载时通过 [Android 的 ICU 适配器](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/System.Globalization.Native/pal_icushim.c#L198-L232) 查找设备上的 ICU 数据与函数，仍需运行 [AndroidGlobalization](../../AndroidGlobalization/Program.cs) 的 `full` 和 `invariant` 两种模式来验证实际行为。
+
+`pack.py audit` 会复核基线已包含的 x86 组。若基线还没有相应记录，传入与创建时相同的选项即可生成候选记录。审核时核对微软签名、发布版本和既有 Android 层的许可文件。创建时按 [锁文件](../../../src/WindAOT/Targets/net11.0.lock.json) 比对整个归档和所选文件的摘要。正式 NuGet 与本机工作负载的 JAR 容器摘要不同，锁定正式 NuGet 的原始字节。跨 ABI 打包时逐个比较 Java 类。单组可以完整省略，JNI 组只要出现一个文件便要求两件齐全。
+
+从既有四 ABI 无 x86 原生组的源码包 `$old` 复用已锁定的 CoreLib。以下命令在新目录构建双组包。使用空缓存时 `--download` 只向工作目录获取缺少的固定 NuGet 归档。离线时将两处 `--packages` 改为指向已有完整缓存。首次生成完整源码包时按 [BCL 说明](../../../tools/Bcl/README.md)使用相同的创建选项。
 
 ```powershell
 py -3 -B tools/Bcl/pack.py verify "$old"
 py -3 -B tools/Bcl/pack.py create --cores "$old/targets" --target android-x86 `
-    --android-x86-crypto --download "$w/cache" --out "$w/x86"
+    --android-x86-crypto --android-x86-globalization --packages "$w/cache" --download "$w/cache" --out "$w/x86"
 py -3 -B tools/Bcl/pack.py verify "$w/x86"
+py -3 -B "$src/X86Pack/check.py" --source "$old" --packages "$w/cache" --work "$w/matrix"
 dotnet build "$src/X86Pack/X86Pack.csproj" -c Release --source "$w/empty" `
     "-p:BaseIntermediateOutputPath=$w/x86-check-obj/" -o "$w/x86-check"
-dotnet "$w/x86-check/X86Pack.dll" "$w/x86" "$old" "$w/check-output"
+dotnet "$w/x86-check/X86Pack.dll" "$w/matrix/crypto" "$old" "$w/check-output" "$w/matrix/icu" "$w/matrix/both"
 ```
 
-[独立加载器回归](X86Pack/Program.cs)直接编译目标包解析源码，Windows x64 主机通过 15 项。包括保留原始托管摘要、默认系统路径、显式 Mbed TLS、旧包无能力时的拒绝、API 23 拒绝、legacy 隔离、161 个不同原生导入全部匹配、缺失导入拒绝及其余三个 ABI 的 Java 类比对。旧四 ABI 包校验 205 个文件，只加 x86 组后为 207 个。另验证缺失或替换任一文件、额外文件和仅选其他 ABI 均失败。这些是静态及主机验证，未计作 Android 设备执行。
+[打包回归](X86Pack/check.py)验证省略开关的 x86 签名复审重现完整锁记录，四种布局均通过。七个负例包括错误目标、改动三件文件中的任一件、缺少 JNI 组一件和额外文件。脚本只改动新建工作目录里的副本。[独立加载器回归](X86Pack/Program.cs)直接编译目标包解析源码，Windows x64 主机通过 23 项，包括保留托管摘要、默认系统路径与显式 Mbed TLS、缺少对应能力时拒绝、API 23 拒绝、legacy 隔离、161 个加密和 37 个全球化导入匹配、缺失导入拒绝及其余三个 ABI 的 Java 类比对。
+
+旧四 ABI 包校验 205 个文件，加密单组 207 个，双组 208 个。只读核查 `AndroidGlobalization` 的 x86、x86_64 两份导出，完整全球化模式均携带对应锁定库，不变模式均未携带该库或声明其摘要。四份导出都未启用历史工具链，也未打包未用到的加密库。这些是静态及主机验证，未计作 Android 设备执行。

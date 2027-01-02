@@ -436,6 +436,9 @@
       "sha512": "x1ivWuYGYxVrIu7noRJe5Wmodq9S6nadzBTdBiTP42sA2z5E6kxpNQdcC74/MAhcUgvaspqqJVatbWWvHN1k5A=="
     },
     "mono.android-x86": {
+      "globalization": {
+        "libSystem.Globalization.Native.so": "208cbca3fc96312564a3ca9168bdc18ef27c32e1ed8690da872be1cdc0917862"
+      },
       "native": {
         "libSystem.Security.Cryptography.Native.Android.jar": "52b0c60818a7ae5a0468fb50d71ef590858d0e1714a83a5d24f48b1ed03a1c61",
         "libSystem.Security.Cryptography.Native.Android.so": "15b4b9397b274c0f27e54d378e161f89d251261c1177705c052cf34f164213c3"

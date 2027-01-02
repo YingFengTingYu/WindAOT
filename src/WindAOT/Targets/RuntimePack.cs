@@ -246,21 +246,32 @@ internal sealed partial class RuntimePack
         _notices = Path.Combine(target, "notices");
         string donor = SourceBuilt ? RuntimeBaseline.Layer(profile.RidOS).GetProperty("source").GetString()! : Rid;
         CaptureGroup(_notices, RuntimeBaseline.Package(donor).GetProperty("notices"));
-        // The optional x86 group contains only the standalone JNI PAL. It
-        // supplies neither a Mono framework nor globalization or an XA host.
-        if (!legacy && SourceBuilt && Rid == "android-x86" && Path.Exists(Path.Combine(target, "native")))
+        // x86 may carry either or both independent native groups, never
+        // a Mono framework or an XA host. Any member requires the entire group.
+        string native = Path.Combine(target, "native");
+        if (!legacy && SourceBuilt && Rid == "android-x86" && Path.Exists(native))
         {
-            _native = CaptureGroup(Path.Combine(target, "native"),
-                RuntimeBaseline.Package("mono.android-x86").GetProperty("native"), profile);
+            CheckPath(native);
+            var package = RuntimeBaseline.Package("mono.android-x86");
+            var files = Directory.GetFileSystemEntries(native);
+            foreach (string key in new[] { "native", "globalization" })
+            {
+                var group = package.GetProperty(key);
+                if (!group.EnumerateObject().Any(item => files.Contains(Path.Combine(native, item.Name)))) continue;
+                var assets = CaptureGroup(native, group, profile, exact: false);
+                if (key == "globalization") GlobalizationLibrary = assets.Single();
+                _native = [.. _native, .. assets];
+            }
+            if (_native.Length == 0 || files.Length != _native.Length)
+                throw new InvalidDataException($"Unexpected assets in {native}.");
         }
         else if (!legacy && RuntimeBaseline.HasOfficial(Rid) &&
             (profile.IsApple || profile.System is TargetSystem.Android or TargetSystem.Linux))
         {
             string key = profile.System == TargetSystem.Android ? Rid : "nativeaot." + Rid;
-            _native = CaptureGroup(Path.Combine(target, "native"), RuntimeBaseline.Package(key).GetProperty("native"),
-                profile);
+            _native = CaptureGroup(native, RuntimeBaseline.Package(key).GetProperty("native"), profile);
             if (profile.System == TargetSystem.Android)
-                GlobalizationLibrary = Path.Combine(target, "native", "libSystem.Globalization.Native.so");
+                GlobalizationLibrary = Path.Combine(native, "libSystem.Globalization.Native.so");
         }
     }
 

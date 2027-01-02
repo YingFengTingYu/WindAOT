@@ -18,9 +18,10 @@ PREFIX = "microsoft.netcore.app.runtime."
 CORE = "System.Private.CoreLib.dll"
 NOTICES = ("LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT")
 ANDROID = ("libSystem.Native.so", "libSystem.Globalization.Native.so")
-ANDROID_X86_CRYPTO = "mono.android-x86"
+ANDROID_X86_PAL = "mono.android-x86"
 ANDROID_CRYPTO = ("libSystem.Security.Cryptography.Native.Android.so",
                   "libSystem.Security.Cryptography.Native.Android.jar")
+X86_GROUPS = {"native": ANDROID_CRYPTO, "globalization": ("libSystem.Globalization.Native.so",)}
 LINUX = ("libSystem.Native.a", "libSystem.Globalization.Native.a",
          "libSystem.Security.Cryptography.Native.OpenSsl.a")
 APPLE = ("libaotminipal.a", "libSystem.Native.a", "libSystem.Globalization.Native.a",
@@ -118,18 +119,27 @@ def sha512(file):
     return base64.b64encode(h.digest()).decode()
 
 
+def x86_groups(args, baseline=None):
+    # An audit must retain every previously locked group, even without
+    # command-line switches. Only creation has an empty default selection.
+    existing = (baseline or {}).get("packages", {}).get(ANDROID_X86_PAL, {})
+    requested = {"native": getattr(args, "android_x86_crypto", False),
+                 "globalization": getattr(args, "android_x86_globalization", False)}
+    return [key for key in X86_GROUPS if key in existing or requested[key]]
+
+
 def payload(nupkg, lock, suffix):
-    rid = "android-x86" if suffix == ANDROID_X86_CRYPTO else suffix.removeprefix("nativeaot.")
+    rid = "android-x86" if suffix == ANDROID_X86_PAL else suffix.removeprefix("nativeaot.")
     native = "runtimes/" + rid + "/native/"
     managed = "runtimes/" + rid + "/lib/" + lock["tfm"] + "/"
     with ZipFile(nupkg) as z:
         require(len(set(z.namelist())) == len(z.namelist()), "Duplicate ZIP entry")
         rev = z.read("Microsoft.NETCore.App.versions.txt").decode("utf-8-sig").splitlines()
         require(rev == [lock["vmrCommit"], lock["version"]], f"Wrong product revision: {nupkg}")
-        if suffix == ANDROID_X86_CRYPTO:
-            # Only the standalone JNI PAL and its Java classes. Keep the
-            # source CoreLib and both existing pure IL layers unchanged.
-            return {}, {name: z.read(native + name) for name in ANDROID_CRYPTO}, {name: z.read(name) for name in NOTICES}
+        if suffix == ANDROID_X86_PAL:
+            # Only native assets. Keep the source CoreLib and both existing IL layers.
+            pal = {name: z.read(native + name) for names in X86_GROUPS.values() for name in names}
+            return {}, pal, {name: z.read(name) for name in NOTICES}
         libraries = {}
         for entry in z.namelist():
             if entry.startswith(managed) and entry.endswith(".dll"):
@@ -191,6 +201,18 @@ def audited_cores(root, lock):
     return records
 
 
+def audit_x86_pals(args, lock, candidate):
+    groups = x86_groups(args, lock)
+    if not groups:
+        return
+    path = package(args, lock, ANDROID_X86_PAL, audit=True)
+    _, pal, notices = payload(path, lock, ANDROID_X86_PAL)
+    donor = candidate["packages"]["nativeaot." + SOURCES["android"]]
+    require(hashes(notices) == donor["notices"], "Different notices for the Android x86 PAL")
+    item = {key: {name: digest(pal[name]) for name in X86_GROUPS[key]} for key in groups}
+    candidate["packages"][ANDROID_X86_PAL] = dict(sha512=sha512(path), **item)
+
+
 def audit(args, lock):
     # The audit writes an unapproved candidate. An upgrade must review the
     # inventory and pin fresh CoreLib builds before replacing the embedded lock.
@@ -211,12 +233,7 @@ def audit(args, lock):
                     stage(Path(tmp) / rid, dlls)
                     inputs.append(f"{rid}={Path(tmp) / rid}")
                 candidate["packages"][suffix] = item
-        if getattr(args, "android_x86_crypto", False):
-            path = package(args, lock, ANDROID_X86_CRYPTO, audit=True)
-            _, pal, notices = payload(path, lock, ANDROID_X86_CRYPTO)
-            donor = candidate["packages"]["nativeaot." + SOURCES["android"]]
-            require(hashes(notices) == donor["notices"], "Different notices for the Android x86 cryptography PAL")
-            candidate["packages"][ANDROID_X86_CRYPTO] = dict(sha512=sha512(path), native=hashes(pal))
+        audit_x86_pals(args, lock, candidate)
         raw = args.out / "libraries.json"
         subprocess.run(["dotnet", args.auditor, "--out", raw, *inputs], check=True)
         report = read(raw)
@@ -268,9 +285,9 @@ def manifest(lock, rids, source):
     return result
 
 
-def native_package(rid, android_x86_crypto=False):
-    if rid == "android-x86" and android_x86_crypto:
-        return ANDROID_X86_CRYPTO
+def native_package(rid, x86_pal=False):
+    if rid == "android-x86" and x86_pal:
+        return ANDROID_X86_PAL
     if rid in CONTROLS:
         if rid.startswith("android-"):
             return rid
@@ -284,9 +301,9 @@ def create(args, lock):
         args.target = list(lock["coreLibs"]) if args.cores else CONTROLS
     doc = manifest(lock, args.target, args.cores is not None)
     require(doc["targets"], "No audited targets for the selected flavor")
-    x86_crypto = getattr(args, "android_x86_crypto", False)
-    require(not x86_crypto or (args.cores is not None and "android-x86" in doc["targets"]),
-            "--android-x86-crypto requires --cores and an android-x86 target")
+    groups = x86_groups(args)
+    require(not groups or (args.cores is not None and "android-x86" in doc["targets"]),
+            "--android-x86-crypto/--android-x86-globalization require --cores and an android-x86 target")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     require(not args.out.exists(), f"Output exists: {args.out}")
     with tempfile.TemporaryDirectory(dir=args.out.parent) as tmp:
@@ -321,10 +338,13 @@ def create(args, lock):
                 stage(root / "layers" / target["layers"][0], libs)
                 suffix = rid
             stage(base / "notices", notices[suffix])
-            if native := native_package(rid, x86_crypto):
+            if native := native_package(rid, bool(groups)):
                 if native not in natives:
                     load(native)
-                stage(base / "native", natives[native])
+                pal = natives[native]
+                if native == ANDROID_X86_PAL:
+                    pal = {name: pal[name] for key in groups for name in X86_GROUPS[key]}
+                stage(base / "native", pal)
         write(root / "windaot-runtime.json", doc)
         verify(root, lock)
         root.rename(args.out)
@@ -368,13 +388,19 @@ def verify(root, lock):
             suffix = lock["layers"][platform(rid)]["source"]
             require(digest((base / CORE).read_bytes()) == target["coreLib"], f"Wrong CoreLib for {rid}")
             files.add(f"targets/{rid}/{CORE}")
-        # Existing source bundles may omit the entire x86 PAL directory.
-        native = native_package(rid, (base / "native").exists())
-        for folder, key in (("notices", suffix), ("native", native)):
-            if key:
-                for name, sha in lock["packages"][key][folder].items():
-                    require(digest((base / folder / name).read_bytes()) == sha, f"{rid}: changed {name}")
-                    files.add(f"targets/{rid}/{folder}/{name}")
+        groups = [("notices", lock["packages"][suffix]["notices"])]
+        if native := native_package(rid, (base / "native").exists()):
+            record = lock["packages"][native]
+            if native == ANDROID_X86_PAL:
+                for key, names in X86_GROUPS.items():
+                    if any((base / "native" / name) in entries for name in names):
+                        groups.append(("native", record[key]))
+            else:
+                groups.append(("native", record["native"]))
+        for folder, group in groups:
+            for name, sha in group.items():
+                require(digest((base / folder / name).read_bytes()) == sha, f"{rid}: changed {name}")
+                files.add(f"targets/{rid}/{folder}/{name}")
     expected = {root / name for name in files}
     expected.update(root / p for name in files for p in Path(name).parents if p != Path("."))
     require(entries == expected, f"Unexpected or missing pack entries: {sorted(entries ^ expected)[:3]}")
@@ -394,6 +420,8 @@ def main():
     for cmd in (scan, build):
         cmd.add_argument("--android-x86-crypto", action="store_true",
                          help="Include the API 24 Android x86 JNI cryptography PAL for source-built packs")
+        cmd.add_argument("--android-x86-globalization", action="store_true",
+                         help="Include the API 24 Android x86 ICU PAL for source-built packs")
         cmd.add_argument("--packages", type=Path, action="append", default=[], help="NuGet-format cache, repeatable")
         cmd.add_argument("--download", type=Path, help="Opt into fetching missing archives into a separate directory")
         cmd.add_argument("--cores", type=Path, help="Root of audited CoreCLR IL-only source builds")
