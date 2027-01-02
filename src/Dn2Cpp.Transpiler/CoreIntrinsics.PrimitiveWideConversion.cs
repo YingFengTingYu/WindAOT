@@ -21,6 +21,7 @@ internal static partial class CoreIntrinsics
             case "System.Int128": assembly = "System.Private.CoreLib"; ns = "System"; name = "Int128"; break;
             case "System.UInt128": assembly = "System.Private.CoreLib"; ns = "System"; name = "UInt128"; break;
             case "System.Half": assembly = "System.Private.CoreLib"; ns = "System"; name = "Half"; break;
+            case "System.Runtime.InteropServices.NFloat": assembly = "System.Private.CoreLib"; ns = "System.Runtime.InteropServices"; name = "NFloat"; break;
             case "System.Numerics.BigInteger": assembly = "System.Runtime.Numerics"; ns = "System.Numerics"; name = "BigInteger"; break;
             default: return false;
         }
