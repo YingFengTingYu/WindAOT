@@ -17,7 +17,7 @@ MSBuild 属性为 `WindAOTCryptoBackend` 和 `WindAOTTlsProvider`。`--crypto-ba
 
 `--portable-http` 或 `WindAOTPortableHttp=true` 只选择便携 HTTP 传输。`false` 和省略该属性都保留目标原有的选择。随附的 curl 可以在 Windows 桌面（Vista 起）、Apple、Android 和 Linux 使用 Mbed TLS 处理 HTTPS。选择动态 OpenSSL 或禁用 TLS 时，curl 只支持明文 HTTP，也拒绝跳转到 HTTPS。打包的 Windows 应用固定使用 `--tls-provider disabled`，各自的 HTTP 宿主单独处理网络请求。
 
-Linux 的便携密钥实现对应 `CryptoNative_*`。Apple 框架调用 `AppleCryptoNative_*`，Windows 和 Android 也使用各自的平台密钥接口。Apple 六个平台共用同一个选择器。选择 `mbedtls` 仍需目标的 `libSystem.Security.Cryptography.Native.Apple.a`。只带基础 PAL 的旧目标会在导出前收到缺库诊断。托管 Mbed TLS 用 [SecRandomCopyBytes](https://developer.apple.com/documentation/security/secrandomcopybytes(_:_:_:)) 取熵，失败时拒绝继续。详见 [Apple 验证矩阵](APPLE-BCL.md)。
+Linux 的便携密钥实现对应 `CryptoNative_*`。Apple 框架调用 `AppleCryptoNative_*`，Windows 和 Android 也使用各自的平台密钥接口。Apple 六个平台共用同一个选择器。选择 `mbedtls` 仍需目标的 `libSystem.Security.Cryptography.Native.Apple.a`。只带基础 PAL 的旧目标会在导出前收到缺库诊断。Apple 的托管 Mbed TLS 及 curl 使用的 Mbed TLS 都用 [SecRandomCopyBytes](https://developer.apple.com/documentation/security/secrandomcopybytes(_:_:_:)) 取熵，失败时拒绝继续。详见 [Apple 验证矩阵](APPLE-BCL.md)。
 
 在 Apple 上省略 `--portable-http` 时，使用 `SslStream` 的框架 HTTP 路径也受以下策略约束。普通 HTTPS 的默认系统信任不适用于这个离线后端。平台 SDK 的原生 HTTP 处理器和显式选择的 curl 各自管理 TLS。导出时不要用切换 HTTP 传输的方式绕过应用要求的信任策略。
 

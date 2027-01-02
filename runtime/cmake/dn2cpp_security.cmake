@@ -73,12 +73,27 @@ function(dn2cpp_apple_check_monotonic_clock)
     cmake_pop_check_state()
 endfunction()
 
-function(dn2cpp_apple_mbed_clock target)
+# Probe with the real CPU and deployment target. The same SDK can have
+# TLV support on ARM64 but not ARMv7. Standalone PAL tests need this too.
+function(dn2cpp_apple_check_thread_local)
+    include(CheckCXXSourceCompiles)
+    check_cxx_source_compiles("static thread_local int value;
+        int main() { return ++value; }" DN2CPP_HAS_APPLE_THREAD_LOCAL)
+endfunction()
+
+function(dn2cpp_apple_mbed_platform target)
     dn2cpp_apple_check_monotonic_clock()
     if(NOT DN2CPP_APPLE_HAS_MONOTONIC_CLOCK)
         target_sources(${target} PRIVATE "${DN2CPP_ROOT}/runtime/core/platform/apple/dn2cpp_apple_mbed_clock.c")
         target_compile_definitions(${target} PUBLIC MBEDTLS_PLATFORM_MS_TIME_ALT)
     endif()
+    # Sandboxed applications need no device-file access for entropy. This
+    # also applies when only curl uses Mbed TLS and managed TLS is system.
+    target_sources(${target} PRIVATE
+        "${DN2CPP_ROOT}/runtime/core/platform/apple/dn2cpp_apple_entropy.c")
+    target_compile_definitions(${target} PUBLIC
+        MBEDTLS_NO_PLATFORM_ENTROPY MBEDTLS_ENTROPY_HARDWARE_ALT)
+    target_link_libraries(${target} PUBLIC "-framework Security")
 endfunction()
 
 # One vendored Mbed TLS configuration for the managed PAL, curl and any
@@ -107,18 +122,13 @@ function(dn2cpp_add_security_pal target)
         find_package(Threads REQUIRED)
         target_link_libraries(${target} PUBLIC Threads::Threads)
         if(APPLE)
-            dn2cpp_apple_mbed_clock(${target})
+            dn2cpp_apple_mbed_platform(${target})
+            dn2cpp_apple_check_thread_local()
             # The PAL is a separate archive, outside dn2cpp_runtime's usage
             # requirements. Standalone probes can also use the keyed fallback.
             if(NOT DN2CPP_HAS_APPLE_THREAD_LOCAL)
                 target_compile_definitions(${target} PRIVATE DN2CPP_PTHREAD_TLS)
             endif()
-            # Sandboxed applications need no device-file access for entropy.
-            target_sources(${target} PRIVATE
-                "${DN2CPP_ROOT}/runtime/core/platform/apple/dn2cpp_apple_entropy.c")
-            target_compile_definitions(${target} PUBLIC
-                MBEDTLS_NO_PLATFORM_ENTROPY MBEDTLS_ENTROPY_HARDWARE_ALT)
-            target_link_libraries(${target} PUBLIC "-framework Security")
         endif()
     endif()
 endfunction()

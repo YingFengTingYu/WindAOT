@@ -641,11 +641,7 @@ if(DN2CPP_RUNTIME_EXPORT)
     endif()
 else()
     if(APPLE)
-        # Probe the compiler with the real CPU and deployment target. The
-        # same SDK can have TLV support on ARM64 but not on ARMv7.
-        include(CheckCXXSourceCompiles)
-        check_cxx_source_compiles("static thread_local int value;
-            int main() { return ++value; }" DN2CPP_HAS_APPLE_THREAD_LOCAL)
+        dn2cpp_apple_check_thread_local()
     endif()
     # The vendored Highway headers do not recognize every Linux compiler
     # target. Let those targets use the existing scalar vector implementation.
@@ -813,7 +809,7 @@ else()
         if(DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
             dn2cpp_add_security_pal(dn2cpp_mbedtls)
         elseif(APPLE)
-            dn2cpp_apple_mbed_clock(dn2cpp_mbedtls)
+            dn2cpp_apple_mbed_platform(dn2cpp_mbedtls)
         endif()
         list(APPEND _rt_export_targets dn2cpp_mbedtls)
     endif()

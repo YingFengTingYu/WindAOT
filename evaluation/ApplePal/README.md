@@ -149,16 +149,25 @@ Mbed TLS 路径检查 27 项证书链、27 项策略与取消、4 项平台密�
 沿用 `suite`、`work`、`build_apple_probe` 和已编译的 Fixtures.dll。测试在 Mac 上启动回环服务端。每个请求用单独的客户端进程，临时 CA、证书和私钥自动清理。使用 Node.js 24.24.0 验证。
 
 ```bash
+build_apple_probe "$suite/Http" curl-only --platform macos --portable-http
+xcrun clang -std=c11 -DWIND_CURL_ONLY -Ithird_party/mbedtls/include \
+    evaluation/ApplePal/entropy.c "$work/curl-only/Http/build/native/runtime/libdn2cpp_mbedtls.a" \
+    -framework Security -o "$work/curl-entropy"
+"$work/curl-entropy"
 build_apple_probe "$suite/Http" curl-on --platform macos --portable-http --tls-provider mbedtls
-for gc in 0 1; do
-    DN2CPP_GC_INCREMENTAL="$gc" node evaluation/ApplePal/check_curl.cjs \
-        "$work/fixtures/Fixtures.dll" "$work/curl-on/Http/build/bin/Http"
+for target in curl-only curl-on; do
+    for gc in 0 1; do
+        DN2CPP_GC_INCREMENTAL="$gc" node evaluation/ApplePal/check_curl.cjs \
+            "$work/fixtures/Fixtures.dll" "$work/$target/Http/build/bin/Http"
+    done
 done
 build_apple_probe "$suite/Http" curl-off --platform macos --portable-http --tls-provider disabled
 python3 -B "$suite/check_http.py" "$work/curl-off/Http/build/bin/Http"
 ```
 
 [check_curl.cjs](check_curl.cjs) 给证书生成器传入 `--localhost`，仅将测试叶证书的 DNS SAN 设为 localhost。每个 TLS 版本都应有两个成功请求和五个证书错误。失败用例必须建立到测试端口的 TCP 连接并报告证书错误，服务端不得收到 HTTP 请求。禁用模式由另一个独立服务端核实没有发起 TLS 连接。
+
+`curl-only` 保留托管 `system`，其 Mbed TLS 归档不含托管 PAL 的线程配置。直接链接此归档测试时需要 `-DWIND_CURL_ONLY`，以保证熵上下文的布局一致。旧系统计时器回退启用时，另加 `-DMBEDTLS_PLATFORM_MS_TIME_ALT`。
 
 ### 验证时间和协议计时器
 

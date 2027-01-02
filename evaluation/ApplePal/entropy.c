@@ -1,6 +1,9 @@
 // Link the production archive. Only the second poller sees a simulated failure.
 #include <Security/SecRandom.h>
+// The curl-only archive has no managed PAL or threading extensions.
+#ifndef WIND_CURL_ONLY
 #define MBEDTLS_USER_CONFIG_FILE "windaot_mbed_config.h"
+#endif
 #define MBEDTLS_NO_PLATFORM_ENTROPY
 #define MBEDTLS_ENTROPY_HARDWARE_ALT
 #include <mbedtls/entropy.h>
