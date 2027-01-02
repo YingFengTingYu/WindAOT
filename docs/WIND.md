@@ -3,6 +3,7 @@
 本文对应 **0.3.0 Preview 2 分支源码**，尚未发布。已发布的自举包请按[对应版本随包的说明](../README.md#已发布的自举工具包)使用。源码新增的目标、模板和参数需要配套的转换器。
 
 - [参数速查](OPTIONS.md)列出命令行、MSBuild 和原生构建选项。
+- [Windows 打包应用 BCL 矩阵](WINDOWS-APP-BCL.md)区分 UWP、Store 和 Phone 的运行库能力、SDK 限制与测试层次。
 - [平台支持与实测矩阵](PLATFORMS.md)按目标区分原生执行、模拟器运行和编译链接。[Preview 2 回归记录](../evaluation/Preview2/README.md)单列本轮验证范围。
 
 WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，目的仅为适配更老的平台。

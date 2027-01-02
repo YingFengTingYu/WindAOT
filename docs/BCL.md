@@ -1,6 +1,8 @@
 # 基础类库与运行库的分工
 
-WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅为适配更老的平台。转换器从主机的 .NET 框架读取包括 `System.Private.CoreLib`、集合、LINQ 和 `System.Text.Json` 在内的可达 IL。目标工程使用 C++11 运行库。
+WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，面向较早的平台。转换器从[目标运行时包](WIND.md#选择目标-bcl)读取包括 `System.Private.CoreLib`、集合、LINQ 和 `System.Text.Json` 在内的可达 IL。当前源码默认使用[锁定的 .NET 11.0.1 实现](../src/WindAOT/Targets/net11.0.lock.json)。目标工程使用 C++11 运行库。
+
+同一个 Windows RID 可以对应桌面、UWP、Store 或 Phone 应用分区。[Windows 打包应用能力矩阵](WINDOWS-APP-BCL.md)分别列出框架实现、PAL 分派、SDK 限制、后端选择及可以复核的运行证据。
 
 ## 选择实现
 

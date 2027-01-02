@@ -27,11 +27,11 @@
 
 | `--windows-model` | 运行 | 编译链接与限制 |
 | --- | --- | --- |
-| `uwp` / `uap` | Windows 11 激活了 x86、x64 AppX，含[现代 .NET UWP 原项目](../evaluation/WindowsApps/Projects.md)。 | ARM32、ARM64 和 Mobile 目标完成交叉构建。 |
-| `store` 8.0 / 8.1 | 两代 x86、x64 AppX 均在 Windows 11 激活。 | ARM32 只交叉构建。未证明原版 8.x 或 RT 的包激活与运行。 |
+| `uwp` / `uap` | Windows 11 激活了 x86、x64 AppX，含[现代 .NET UWP 原项目](../evaluation/WindowsApps/Projects.md)。[ARM32 来宾](../evaluation/WindowsApps/ArmLab/README.md)还激活了独立 BCL 探针。 | ARM64 和 Mobile 专项目标完成交叉构建。 |
+| `store` 8.0 / 8.1 | 两代 x86、x64 AppX 均在 Windows 11 激活。ARM32 测试包在 Windows 10 来宾激活。 | 部分进程在 Main 返回 0 后仍以非零码退出。未证明原版 8.x 或 RT 的包激活与运行。 |
 | `phone81` / `phone80` | 仅部分 Phone 8.0 ARM 映像在 Windows 11 的 [WPR 兼容层](../evaluation/WindowsApps/PhoneRunner.md#常规验证)运行。 | x86、ARM32 分别生成 8.1 AppX 或 8.0 XAP。未验证手机安装。Phone 8.0 仅覆盖 Modern Native，不支持 Silverlight、XNA 或手机 CLR。 |
 
-[应用包验收记录](../evaluation/WindowsApps/README.md#已验证范围)区分包激活、托管入口和进程退出。首批 6 个 WindAOT 探针的 Main 均返回 0，其中 5 个进程退出码为 1，详见[窗口退出对照](../evaluation/WindowsApps/WindowClose.md)。未完成商店认证。
+[应用包验收记录](../evaluation/WindowsApps/README.md#已验证范围)区分包激活、托管入口和进程退出。首批 6 个 WindAOT 探针的 Main 均返回 0，其中 5 个进程退出码为 1，详见[窗口退出对照](../evaluation/WindowsApps/WindowClose.md)。[BCL 能力矩阵](WINDOWS-APP-BCL.md)另列 SDK、静态包及无包身份对照的范围。未完成商店认证。
 
 ## Linux
 

@@ -4,14 +4,25 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 
 ## 独立 BCL 对照
 
-[SDK 探针](Capabilities/sdk.py)逐架构编译应用分区声明并核对真实导入库与应用 API 清单，另从 SDK 的 WinMD 读取所查成员。2027-01-02 的[矩阵](Capabilities/sdk.json)覆盖 14 个目标、192 个原生入口和 30 个 WinRT 成员。`H`、`L`、`A` 分别表示声明、导入库和清单匹配，`n` 仅为同名项，`?` 表示缺少适用的清单。头文件和导入库必须来自相同的目标分区，单项命中不能证明设备可用。
+[BCL 能力矩阵](../../docs/WINDOWS-APP-BCL.md)按应用模型区分已接入的功能、尚未接入的系统能力和应用分区不可用的入口。签名 AppX 的测试方法见[本机签名包](Signed.md)和 [Windows 10 ARM32 来宾](ArmLab/README.md)。下列各项分别标明签名激活、无包身份的桌面对照和交叉构建。
+
+[SDK 探针](Capabilities/sdk.py)逐架构编译应用分区声明并核对真实导入库与应用 API 清单，另从 SDK 的 WinMD 读取所查成员。2027-01-02 的[矩阵](Capabilities/sdk.json)覆盖 14 个目标、201 个原生入口和 30 个 WinRT 成员。`H`、`L`、`A` 分别表示声明、导入库和清单匹配，`n` 仅为同名项，`?` 表示缺少适用的清单。头文件和导入库必须来自相同的目标分区，单项命中不能证明设备可用。
 
 先用导出工程的 `windows/build.py` 检查 SDK、CRT、清单和 PE，再运行探针。在可注册开发包的设备上用下文的 `Activate.ps1`。另可在 Windows x86/x64 PC 执行 [console_host.py](console_host.py)，它会重新核验包与 EXE 哈希、导入和 VCLibs，将同一次构建的托管转译对象与原生运行库换用[控制台入口](ConsoleHost.cpp)重链接。只用于刚构建的可信项目。这个进程没有包身份，不能验证 AppContainer 权限、激活与生命周期。Store 8.x 还需传入构建时的 `--kits` 等 SDK 参数。
 
 | 最小用例 | 应用模型行为 | 本轮验证 |
 | --- | --- | --- |
 | [线程、区域性与反射](BclBehavior/README.md) | 检查 Monitor、线程局部状态、等待、Task、固定区域性、反射保留及动态代码开关 | 五个应用模型均通过打包检查。PC 与交叉构建结果分列在[记录](BclBehavior/behavior.json)中 |
-| [官方 BCL 用例与异步 I/O](Official/README.md) | UWP 的异步绑定使用 CoreLib 的 `CreateThreadpoolIo` 分支。通用工作队列和等待保持原有实现 | UWP x64 默认与显式 Mbed TLS 各通过 9 个上游 Fact，x86 和 x64 各 32 轮 I/O 压力对照和未处理异常退出检查。ARM32、ARM64 交叉编译 |
+| [前台线程与退出](EntryLifetime/README.md) | STA、MTA 等待前台线程后触发 ProcessExit，区分入口结果与系统退出码 | 本机 UWP 和两代 Store 的 x86、x64 各两种入口、两种参数，加六次复测。30 次输出与入口码匹配，15 次请求 0 中有 3 次进程码为 0 |
+| [计时与超时](Clock/README.md) | 直接和反射读取计时器、信号量超时。Phone 8.0 缺少排除休眠时间的导入 | 三份签名包通过断言，Store 8.0 x64 正常退出 |
+| [文件映射](Mapping/README.md) | LocalFolder 创建、覆盖和同名冲突 | 六份签名包通过断言，五份正常退出 |
+| [官方 AES 用例](Official/AesTransforms/README.md) | 上游 AesCornerTests | 五份签名包各通过 8 项 |
+| [离线证书扩展](OfflineExtensions/README.md) | 明确信任根、用途、有效期及扩展处理 | 六份签名包各通过 24 项，三份正常退出 |
+| [官方 BCL 用例与异步 I/O](Official/README.md) | UWP 的异步绑定使用 CoreLib 的 `CreateThreadpoolIo` 分支。通用工作队列和等待保持原有实现 | UWP x86、x64 默认与显式 Mbed TLS 均通过 9 个上游 Fact。两个架构各做 32 轮 I/O 压力对照和未处理异常退出检查。ARM32 另运行不要求环回的 8 个用例 |
+| [目录和异步文件](Files/README.md) | 校验目录身份和 Unicode 递归筛选，另以异步文件检查读写、预先取消和重开 | 14 个目录探针，UWP 四架构另有 I/O 包，x86 与 x64 的桌面对照 |
+| [基元](Crypto/README.md)、[密钥](CryptoKeys/README.md)和[证书](CertificateInfo/README.md) | 区分 UWP 系统实现、8.x WinRT 和便携实现。验证合法输入、认证失败、空输入与操作限制 | SDK 和密钥接口按模型核对，另有 Windows .NET 互操作对照 |
+| [系统链](SystemChain/README.md)、[应用策略](ChainUsage/README.md)与[托管 TLS](Security/README.md) | 单独指定链后端，或显式启用 Mbed TLS。验证错误名称、用途、有效期、信任根和 ALPN | UWP 系统链 28 项。14 个 ALPN 静态包，UWP 桌面对照各 84 项、Store 各 101 项 |
+| [网络](Network/README.md) | 分列 DNS、Socket、出站 TCP 和三条 HTTP 路径。另见[独立 TLS 对端](Network/TlsTcp/README.md) | UWP 和 Store 8.0 的 x64 桌面对照分别验证 SNI、ALPN、同步 TLS 1.2、异步 TLS 1.3 与双向关闭 |
 | [IPAddress 作用域](Network/Scope.cs) | IPv6 数字接口索引保留。应用分区缺少名称到接口索引的 IP Helper 入口，遇到接口名时抛出 `PlatformNotSupportedException`，防止静默变成索引 0 | UWP x64 26100，PE 195 个导入，WACK 通过。Windows 11 26300 控制台对照通过。开发者注册返回 `0x80073CFF`，未激活 |
 | [异常重抛](../ScalarFrames/Program.cs) | VC11 用单元素计数构造保留第一段异常帧。重复和嵌套的 `ExceptionDispatchInfo` 在 GC 后仍保持正确的帧边界 | Store 8.0 x64，PE 197 个导入，WACK 6.2 通过。CoreCLR 与控制台均输出 `Scalar frames passed`。控制台传 `--argument=--dispatch-trace` |
 
@@ -42,9 +53,9 @@ py -3 -B evaluation/WindowsApps/console_host.py "$dest/scope"
 | 模型 | SDK 和工具集 | 模板编译与打包 | WindAOT 验证 |
 | --- | --- | --- | --- |
 | `uwp` 或同义的 `uap` | 10.0.26100.0 / v145 | x86、x64、ARM64 | Windows 11 x86、x64 激活和测试通过，ARM64 交叉构建 |
-| `uwp` | 10.0.22621.0 / v143 | ARM32 | ARM32 Universal 使用显式外部 BCL，Mobile 使用内置 BCL，均交叉构建 |
+| `uwp` | 10.0.22621.0 / v143 | ARM32 | Universal 另在 Windows 10 ARM32 15035 来宾执行部分 BCL 包，Mobile 仅交叉构建 |
 | `uwp --windows-family mobile` | 10.0.26100.0 / v145 | 同 UWP | x86 模拟器目标交叉构建。ARM32 对应移动设备 |
-| `store` | 8.0 / v110、8.1 / v120 | 两代 x86、x64 都在 Windows 11 激活，ARM32 交叉构建 | 两代 x86、x64 在 Windows 11 激活和测试通过，ARM32 交叉构建 |
+| `store` | 8.0 / v110、8.1 / v120 | 两代 x86、x64 都在 Windows 11 激活，ARM32 交叉构建 | 两代 x86、x64 在 Windows 11 激活，ARM32 在 Windows 10 15035 来宾执行部分 BCL 包 |
 | `phone81` | 8.1 / v120_wp81 | x86 和 ARM32 WinRT AppX | x86 模拟器与 ARM32 实机目标交叉构建 |
 | `phone80` | 8.0 / v110_wp80 | x86 和 ARM32 Modern Native XAP。WPR 只看到模板清屏 | x86 模拟器目标交叉构建，ARM32 设备目标另经 WPR 执行 |
 
@@ -165,9 +176,9 @@ Store 和 Phone 可用上述 DLL 导出命令替换输入，使用 `--compact-co
 
 Direct3D 构建使用目标 SDK 的 `fxc.exe` 预编译着色器。用上面的 DLL 步骤将输入换成 [FrameProbe](Frames/FrameProbe.csproj) 默认 MTA 版本，构建时选择 `--direct3d --diagnostics`。执行 `pwsh -File evaluation/WindowsApps/Check-Gradient.ps1 -Appx $package -Out $newDirectory`，旧 Store 包按需附加 `-Framework $matchingSignedVCLibs`。脚本用 `hold` 激活，等待 24 帧完成，取样最后一帧再发出关闭请求。六个窗口宽度的 1/4、1/2、3/4 处 RGB 均为 (192,230,63)、(128,230,127)、(64,230,191)。该模式验证显示与关闭，普通启动另行验证 Main。首次 Store 8.0 x86 取样成功后遇到日志文件共享冲突，改为共享读取并对锁冲突限时重试后全部复测通过。
 
-UWP 的 HTTP 和 HTTPS 使用 Windows 原生传输。构建 SDK 和最低系统都达到 10.0.20348.0 时选用 WinHTTP，其他 UWP 目标使用 Windows.Web.Http。[本机回环测试](Http/check.py) 分别验证两种传输的流式读写、中止、重定向、策略和不受信任的证书。用 Store CRT 对同一对象做链接检查，实际请求由桌面进程执行。测试没有添加回环豁免，也没有验证 AppContainer 内的网络能力。
+UWP 的 HTTP 和 HTTPS 使用 Windows 原生传输。构建 SDK 和最低系统都达到 10.0.20348.0 时选用 WinHTTP，其他 UWP 目标使用 Windows.Web.Http。[本机回环测试](Http/check.py) 分别验证两种传输的流式读写、中止、重定向、策略和不受信任的证书。用 Store CRT 对同一对象做链接检查，实际请求由桌面进程执行。这组桌面回环未添加豁免，包内联网另测。
 
-Windows Store 和 Phone 8.0、8.1 共用 [StreamSocket 后端](../../src/WindAOT/templates/windows/StoreHttp.cpp)。在 Windows x64 主机运行 `py -3 -B evaluation/WindowsApps/Http/store.py` 可测试本地 HTTP/1.0 和 HTTP/1.1、请求和响应分块、上传流量控制、尾标、取消和不受信任的 TLS 证书。另见[三种传输的托管回环测试](Network/HttpBridge/README.md)。要验证应用本身能否联网，请另用 [托管 HttpClient 探针](Http/Managed/README.md) 构建并运行显式声明联网能力的包。目标设备上的网络策略及操作系统 TLS 支持仍会影响结果。
+Windows Store 和 Phone 8.0、8.1 共用 [StreamSocket 后端](../../src/WindAOT/templates/windows/StoreHttp.cpp)。在 Windows x64 主机运行 `py -3 -B evaluation/WindowsApps/Http/store.py` 可测试本地 HTTP/1.0 和 HTTP/1.1、请求和响应分块、上传流量控制、尾标、取消和不受信任的 TLS 证书。另见[三种传输的托管回环测试](Network/HttpBridge/README.md)。本机签名包显式声明联网能力，见 [HttpClient 联网实测](Http/Managed/README.md)和 [TcpClient + SslStream 联网实测](Network/TlsWeb/README.md)。两代 Store 的系统 HTTPS 未收到完整响应，显式 Mbed TLS 路径完成了请求。目标设备上的网络策略及操作系统 TLS 支持仍会影响结果。
 
 [WindAOT.Windows](../../src/WindAOT.Windows) 提供 HSTRING 和接口所有权操作。[探针](Managed/Program.cs) 演示 WinRTMethod、Cdecl 原始导入、HRESULT 和尾置返回指针。指定 `--winmd` 后，转换器读取原始接口、IID、重载名和槽位，校验静态导入并生成 QueryInterface 和调用代码。构建会核对 SDK 元数据哈希。项目记录保留在 `windaot.json`，工具链和 PE 导入核查记录在 `toolchain.json` 与 `package.json`。
 
