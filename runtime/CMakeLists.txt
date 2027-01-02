@@ -115,11 +115,7 @@ include(CheckLinkerFlag)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_native_assets.cmake")
 
 # ── Options / inputs ──────────────────────────────────────────────────────────
-option(DN2CPP_USE_GC      "Compile and link the vendored Boehm-Demers-Weiser GC" ON)
-set(DN2CPP_GC_BACKEND     "unity" CACHE STRING "GC source tree: unity (Unity fork) | upstream (bdwgc 8.2.8, development-only)")
-if(NOT DN2CPP_GC_BACKEND STREQUAL "unity" AND NOT DN2CPP_GC_BACKEND STREQUAL "upstream")
-    message(FATAL_ERROR "DN2CPP_GC_BACKEND=${DN2CPP_GC_BACKEND} is not a valid GC source tree; use unity or upstream")
-endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_gc.cmake")
 option(DN2CPP_USE_ZLIB    "Compile and link the vendored zlib for System.IO.Compression" ON)
 option(DN2CPP_USE_BROTLI  "Compile and link the vendored brotli for System.IO.Compression.Brotli" ON)
 option(DN2CPP_USE_ZSTD    "Compile and link the vendored Zstandard for System.IO.Compression" ON)
@@ -153,7 +149,6 @@ option(DN2CPP_WASM_SIMD   "Compile the wasm runtime and app with SIMD (-msimd128
 option(DN2CPP_GODOT       "Build the Godot GDExtension runtime library"           OFF)
 option(DN2CPP_GDEXTENSION "Build the app (DN2CPP_APP_DIR) as a shared library"    OFF)
 option(DN2CPP_SHARED      "Build the app (DN2CPP_APP_DIR) as a plain shared library (no Godot runtime; exports the [UnmanagedCallersOnly] entry points)" OFF)
-option(DN2CPP_GC_INCREMENTAL_DEFAULT "Default the .NET-module app to incremental GC" ON)
 set(DN2CPP_APP_DIR        ""    CACHE PATH     "Transpiler output dir to build into a final binary")
 set(DN2CPP_APP_NAME       "app" CACHE STRING   "Name of the app target (and of the output file in every lane but DN2CPP_GDEXTENSION)")
 set(DN2CPP_APP_LINK_FLAGS ""    CACHE STRING   "Extra link flags for the app (e.g. -L<dir>)")
@@ -612,6 +607,7 @@ if(DN2CPP_RUNTIME_EXPORT)
     # Per-app configure: pull in dn2cpp::dn2cpp_runtime / _godot (with their
     # INTERFACE include dirs, compile defs and link deps) built once elsewhere.
     include("${DN2CPP_RUNTIME_EXPORT}")
+    dn2cpp_check_gc_import()
     if(_desktop_variant)
         get_property(_desktop_import TARGET dn2cpp::dn2cpp_runtime PROPERTY DN2CPP_WINDOWS_DESKTOP)
         if((_desktop_import OR _dn2cpp_win32_dll_tls) AND NOT _desktop_import STREQUAL _desktop_variant)
@@ -704,140 +700,8 @@ else()
 
     set(_rt_export_targets dn2cpp_runtime)
 
-    # Vendored bdw-gc amalgamation, compiled as C and warning-suppressed (third-party
-    # source). Thread-aware with compiler builtin atomics, matching BDWGC_CFLAGS.
     if(DN2CPP_USE_GC)
-        if(DN2CPP_GC_BACKEND STREQUAL "upstream")
-            set(_dn2cpp_gc_root "${DN2CPP_ROOT}/third_party/bdwgc-upstream")
-        else()
-            set(_dn2cpp_gc_root "${DN2CPP_ROOT}/third_party/bdwgc")
-        endif()
-        add_library(dn2cpp_gc STATIC "${_dn2cpp_gc_root}/extra/gc.c")
-        if(CMAKE_SYSTEM_NAME STREQUAL "watchOS")
-            # watchOS excludes the Mach thread state/suspend interfaces. Use
-            # the collector's pthread stop protocol, including for simulators.
-            if(NOT DN2CPP_GC_BACKEND STREQUAL "unity")
-                message(FATAL_ERROR "watchOS requires the bundled Unity collector")
-            endif()
-            target_compile_definitions(dn2cpp_gc PUBLIC GC_WIND_WATCHOS
-                PRIVATE SIG_SUSPEND=SIGUSR1 SIG_THR_RESTART=SIGUSR2 GC_EXPLICIT_SIGNALS_UNBLOCK)
-        endif()
-        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "musl")
-            # Older collector ports infer main-image DATASTART from __environ,
-            # which in musl resides in libc rather than the executable's crt0.
-            # Use the collector's normal ELF data-start search, including its
-            # existing GC_no_dls path for WindAOT's explicit image roots.
-            target_compile_definitions(dn2cpp_gc PRIVATE GC_WIND_MUSL)
-        endif()
-        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "bionic")
-            # This is a Bionic libc ABI, even when the application's OS is
-            # Linux and __ANDROID__ is intentionally absent. Reuse the
-            # collector's Bionic pthread, data-start and loader handling;
-            # do not enable Android/JNI in generated application code.
-            target_compile_definitions(dn2cpp_gc PUBLIC HOST_ANDROID=1)
-        endif()
-        # Both collectors keep SPARC register-window flushing and stack
-        # clearing in a separate assembly file. Probe the collector compiler
-        # so that auto exports also work with an alias for the target CPU.
-        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            include(CheckCSourceCompiles)
-            check_c_source_compiles("#if !defined(__sparc__) && !defined(sparc)\n#error not SPARC\n#endif\nint main(void){return 0;}" DN2CPP_GC_SPARC)
-            if(DN2CPP_GC_SPARC)
-                enable_language(ASM)
-                target_sources(dn2cpp_gc PRIVATE "${_dn2cpp_gc_root}/sparc_mach_dep.S")
-            endif()
-        endif()
-        if(EMSCRIPTEN)
-            # No GC_THREADS — the wasm build is single-threaded; upstream's
-            # EMSCRIPTEN arm #errors under it, the Unity fork's does not, but
-            # neither backend needs it here. GC_DISABLE_INCREMENTAL — there is no
-            # mprotect-based dirty-bit VDB on wasm, a belt to the runtime's own
-            # force-off of incremental mode. _GNU_SOURCE — emscripten's unistd.h
-            # hides the sbrk() declaration behind it, and os_dep.c's EMSCRIPTEN arm
-            # calls sbrk() unconditionally, so without it the gc lib fails to build.
-            # Propagate the collector's exact incremental setting to the store helpers.
-            target_compile_definitions(dn2cpp_gc
-                PUBLIC GC_DISABLE_INCREMENTAL
-                PRIVATE GC_BUILTIN_ATOMIC NO_EXECUTE_PERMISSION _GNU_SOURCE)
-        else()
-            target_compile_definitions(dn2cpp_gc PRIVATE GC_THREADS GC_BUILTIN_ATOMIC NO_EXECUTE_PERMISSION)
-        endif()
-        if(WIND_WINDOWS_MODEL AND NOT WIND_WINDOWS_MODEL STREQUAL "uwp")
-            if(NOT DN2CPP_GC_BACKEND STREQUAL "unity")
-                message(FATAL_ERROR "8.x packages require the cooperative Win32 collector in the bundled GC.")
-            endif()
-            # Only the main image and registered stacks are scanned. No
-            # unloading DLL mappings or SEH recovery during marking (clang
-            # cannot compile a Windows ARM32 __try block).
-            target_compile_definitions(dn2cpp_gc PUBLIC GC_WIND_COOPERATIVE GC_DISABLE_INCREMENTAL GC_NO_THREAD_REDIRECTS
-                PRIVATE GC_NO_THREADS_DISCOVERY NO_WRAP_MARK_SOME)
-        endif()
-        if(DN2CPP_GC_BACKEND STREQUAL "upstream")
-            # The fork forces MANUAL_VDB unconditionally in its private gcconfig.h;
-            # upstream defaults it off, so it must be told explicitly here or
-            # GC_enable_incremental picks page-protection VDB instead, and the
-            # emitted write barriers (GC_end_stubborn_change) stop being the
-            # dirty-bit source the two backends otherwise share.
-            target_compile_definitions(dn2cpp_gc PRIVATE MANUAL_VDB)
-        elseif(NOT EMSCRIPTEN)
-            # Small objects come from per-thread free lists. PUBLIC because the
-            # collector then also counts a thread's requests, and the runtime must not.
-            # USE_SPIN_LOCK keeps the allocator lock, which threads still share for
-            # refills, from becoming a pthread mutex.
-            target_compile_definitions(dn2cpp_gc PUBLIC THREAD_LOCAL_ALLOC PRIVATE USE_SPIN_LOCK)
-            if(_dn2cpp_win32_dll_tls)
-                # Select the collector's existing TlsAlloc backend as well.
-                target_compile_definitions(dn2cpp_gc PRIVATE USE_WIN32_SPECIFIC)
-            endif()
-            if(CMAKE_SYSTEM_NAME STREQUAL "Windows" AND NOT WINDOWS_STORE AND NOT WIND_WINDOWS_MODEL)
-                # Enable the measured size classes only in desktop Unity builds.
-                # gc_tiny_fl.h also checks the compiler target and block size.
-                target_compile_definitions(dn2cpp_gc PUBLIC DN2CPP_GC_MEDIUM_LISTS)
-            endif()
-            if(ANDROID)
-                # r16b's unified link.h declares link_map and r_debug at every API.
-                if(ANDROID_PLATFORM_LEVEL LESS 21)
-                    target_compile_definitions(dn2cpp_gc PRIVATE GC_DONT_DEFINE_LINK_MAP)
-                    if(CMAKE_ANDROID_ARCH_ABI MATCHES "^armeabi")
-                        # The runtime unmasks these signals before GC_INIT instead.
-                        target_compile_definitions(dn2cpp_gc PRIVATE NO_SIGNALS_UNBLOCK_IN_MAIN)
-                    endif()
-                endif()
-                if(CMAKE_ANDROID_ARCH_ABI STREQUAL "mips64")
-                    # r16b's MIPS64 Bionic setjmp and unified jmp_buf disagree.
-                    # Let the compiler spill the actual callee-saved registers.
-                    target_compile_definitions(dn2cpp_gc PRIVATE HAVE_BUILTIN_UNWIND_INIT)
-                endif()
-            endif()
-            if(APPLE AND NOT DN2CPP_HAS_APPLE_THREAD_LOCAL)
-                target_compile_definitions(dn2cpp_gc PRIVATE USE_PTHREAD_SPECIFIC)
-            elseif(NOT WIN32)
-                # Modern Apple and Android would get a pthread key instead, whose destructor
-                # outlives an unloaded library. Windows compilers select their own kind.
-                target_compile_definitions(dn2cpp_gc PRIVATE USE_COMPILER_TLS)
-            endif()
-        endif()
-        if(WIN32)
-            # gc_config_macros.h auto-defines GC_DLL (-> GC_API = __declspec(dllimport)
-            # at every include site, gc.c's own included as well) whenever _DLL is
-            # defined and GC_NOT_DLL/GC_DLL are not. _DLL is a CRT-model macro, not a
-            # statement about *this* library: MSVC's dynamic CRT defines it whether or
-            # not what is being built is a DLL. The MSVC arm at the top of this file
-            # pins the static CRT, so nothing defines _DLL and the auto-define does
-            # not fire — but GC_NOT_DLL stays, unconditionally, because the correctness
-            # of a static link must not ride on a CRT choice made elsewhere in the file.
-            # Whenever the auto-define does fire, every consumer (dn2cpp_runtime, and
-            # the app's generated*.cpp, which both include <gc.h>) emits an __imp_GC_*
-            # dllimport reference instead of a plain static-link one, and the final link
-            # fails with dozens of LNK2019s even though dn2cpp_gc.lib is right there on
-            # the command line — a failure that names the CRT nowhere. GC_NOT_DLL is
-            # bdwgc's documented opt-out for exactly this static-linking case, and this
-            # library is statically linked into every target here on either CRT; PUBLIC
-            # so it reaches every consumer's own <gc.h> include, not just this TU's.
-            target_compile_definitions(dn2cpp_gc PUBLIC GC_NOT_DLL)
-        endif()
-        _dn2cpp_compile_options_silent(dn2cpp_gc)
-        target_include_directories(dn2cpp_gc PUBLIC "${_dn2cpp_gc_root}/include")
+        dn2cpp_add_gc()
         list(APPEND _rt_export_targets dn2cpp_gc)
     endif()
 
@@ -1342,9 +1206,6 @@ else()
     endif()
 
     if(DN2CPP_JAVA_MARSHAL)
-        if(NOT DN2CPP_USE_GC)
-            message(FATAL_ERROR "Java reference tracking requires the GC.")
-        endif()
         target_sources(dn2cpp_runtime PRIVATE "${DN2CPP_ROOT}/runtime/core/dn2cpp_java_marshal.cpp")
         target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_JAVA_MARSHAL)
     endif()
@@ -1519,12 +1380,6 @@ else()
     if(DN2CPP_USE_GC)
         # PUBLIC so the app's generated*.cpp inherit the GC define + gc.h include too.
         target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_USE_BOEHM_GC)
-        # GC_THREADS only off wasm: the wasm build is single-threaded (and the
-        # upstream tree's EMSCRIPTEN arm #errors under it), so it must not reach
-        # any consumer's <gc.h> on the wasm axis.
-        if(NOT EMSCRIPTEN)
-            target_compile_definitions(dn2cpp_runtime PUBLIC GC_THREADS)
-        endif()
         target_link_libraries(dn2cpp_runtime PUBLIC dn2cpp_gc)
     endif()
     # PUBLIC on both: the guards are inline functions in dn2cpp_core.h, so the

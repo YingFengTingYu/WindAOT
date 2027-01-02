@@ -11,7 +11,7 @@ set(DN2CPP_NO_PREBUILT ON)
 add_subdirectory("../../runtime" runtime EXCLUDE_FROM_ALL)
 
 add_executable(collector_word word.c)
-target_compile_definitions(collector_word PRIVATE GC_BUILTIN_ATOMIC GC_THREADS)
+target_compile_definitions(collector_word PRIVATE GC_BUILTIN_ATOMIC)
 target_link_libraries(collector_word PRIVATE dn2cpp_gc)
 if(MSVC)
     get_target_property(crt dn2cpp_gc MSVC_RUNTIME_LIBRARY)

@@ -2,6 +2,9 @@
 #include <stdio.h>
 #define AO_REQUIRE_CAS
 #include <private/gc_atomic_ops.h>
+#ifndef GC_THREADS
+#error The native collector must export GC_THREADS to its consumers
+#endif
 
 int main(void)
 {

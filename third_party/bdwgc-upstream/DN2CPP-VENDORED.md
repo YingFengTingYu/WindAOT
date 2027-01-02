@@ -3,10 +3,11 @@
 This tree is the **pre-fork upstream bdw-gc snapshot**, kept as a
 development-only alternate GC backend. The production backend is the Unity
 fork in `third_party/bdwgc/` (see its `DN2CPP-VENDORED.md`); this tree is
-selected instead with the CMake option `-DDN2CPP_GC_BACKEND=upstream`, is not
-shipped in the CLI package, and exists for local behavioral comparison against
-plain upstream and for fallback verification when a fork-origin bug is
-suspected.
+included alongside the Unity fork in the CLI's native source package.
+Select `-DDN2CPP_GC_BACKEND=upstream` in the runtime or generated CMake
+project for behavioral comparisons. watchOS and Windows 8.x packages
+require the Unity fork's thread suspension support. An imported runtime
+must match the requested collector.
 
 ## Version
 

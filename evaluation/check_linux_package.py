@@ -60,7 +60,8 @@ APPLE_RUNTIME_FILES = (
     "runtime/core/platform/posix/dn2cpp_setattrlist.cpp",
 )
 JAVA_MARSHAL_FILES = ("runtime/core/dn2cpp_java_marshal.h", "runtime/core/dn2cpp_java_marshal.cpp")
-BUILD_MODULES = ("runtime/cmake/WindConfiguration.cmake", "runtime/cmake/WindSymbols.cmake")
+GC_MODULE = "runtime/cmake/dn2cpp_gc.cmake"
+BUILD_MODULES = ("runtime/cmake/WindConfiguration.cmake", "runtime/cmake/WindSymbols.cmake", GC_MODULE)
 SPARC_FILES = ("third_party/bdwgc/sparc_mach_dep.S", "third_party/bdwgc-upstream/sparc_mach_dep.S")
 RUNTIME_HEADERS = {
     "runtime/core/dn2cpp_core.h": "runtime/core/dn2cpp_thread_local.h",
@@ -185,9 +186,11 @@ def check_sdk(actual, native, android_host, cmake=b"", *, runtime=None):
         dependency = Path(module).name.encode()
         if dependency in build or dependency in cmake:
             check_runtime(module)
-    if b"sparc_mach_dep.S" in build:
+    # Older packages kept the collector rules in runtime/CMakeLists.txt.
+    collector = runtime[GC_MODULE] if Path(GC_MODULE).name.encode() in build else build
+    if b"sparc_mach_dep.S" in collector:
         for assembly in SPARC_FILES:
-            if assembly.encode() in build or Path(assembly).parent.as_posix().encode() + b'"' in build:
+            if assembly.encode() in collector or Path(assembly).parent.as_posix().encode() + b'"' in collector:
                 check_runtime(assembly)
     for source, header in RUNTIME_HEADERS.items():
         if header in runtime or Path(header).name.encode() in runtime.get(source, b""):
