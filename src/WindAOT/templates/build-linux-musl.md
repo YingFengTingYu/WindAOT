@@ -13,7 +13,9 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build --target app --parallel 2
 ```
 
-`LinuxMuslToolchain.cmake` 是可选的交叉编译示例；已有正确 musl sysroot 的用户可以使用自己的 CMake 工具链。构建端将验证 CPU、ABI、libc，链接后会核对 ELF interpreter 及 GLIBC 版本，拒绝 glibc 或静态 ELF。预编译的 native runtime 同样必须标明 musl。
+`LinuxMuslToolchain.cmake` 是可选的交叉编译示例。显式传入的 `CMAKE_C_COMPILER` 和 `CMAKE_CXX_COMPILER` 优先于 `CC` 和 `CXX`。可另选 `CMAKE_ASM_COMPILER`。若编译器不提供 `-print-sysroot`，请传入 `-DCMAKE_SYSROOT=/absolute/path/to/sysroot`。更换工具链时使用新的构建目录，也可直接使用自己的工具链文件。
+
+构建端将验证 CPU、ABI、libc，链接后会核对 ELF interpreter 及 GLIBC 版本，拒绝 glibc 或静态 ELF。预编译的 native runtime 同样必须标明 musl。
 
 构建结果位于 `build/bin`，默认 Release 剥离符号。运行系统必须有与产物匹配的 musl loader 和 C++ 运行库。非 invariant globalization 需对应 musl ICU。`runtimePack.rid`、`baseVersion`、`palMode`、`palSha256` 锁定实际所用的 native PAL；若 `external`，需通过 `DN2CPP_NATIVEAOT_PAL_DIR` 指定匹配 RID 的原生库。不要用宿主 glibc 库补齐。对于没有官方 NativeAOT PAL 的架构，只能使用经验证的内置 PAL 和相应的功能范围。
 
