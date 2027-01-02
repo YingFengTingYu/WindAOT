@@ -19,12 +19,12 @@ internal static partial class Program
         Console.WriteLine("FAIL Documents log " + error.GetType().Name);
     }
 
-    private static void OpenLog()
+    private static void OpenLog(string? resultsFolder)
     {
-        if (!OperatingSystem.IsIOS()) return;
+        if (resultsFolder == null && !OperatingSystem.IsIOS()) return;
         try
         {
-            string folder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            string folder = resultsFolder ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             Check(Path.IsPathFullyQualified(folder), "documents path");
             string path = Path.Combine(folder, "LegacyBcl.log");
             if (File.Exists(path))
@@ -193,8 +193,20 @@ internal static partial class Program
 
     private static int Main()
     {
+#if LEGACY_SUITE
+        return RunSuite();
+#else
+        return SelfTests(null);
+#endif
+    }
+
+    private static string Summary() =>
+        $"{RuntimeInformation.RuntimeIdentifier}   OK {passed}   FAIL {failures.Count}   SKIP {skipped}";
+
+    private static int SelfTests(string? resultsFolder)
+    {
         string rid = RuntimeInformation.RuntimeIdentifier;
-        OpenLog();
+        OpenLog(resultsFolder);
         Report($"WindAOT Legacy BCL   {rid}   {IntPtr.Size * 8} bit");
         Run("Numbers and GUID", Numbers);
         Run("Secure random bytes", RandomBytes);
@@ -228,7 +240,6 @@ internal static partial class Program
         Skip("Other crypto, X509 and TLS", "no Apple crypto PAL");
 #endif
         if (failures.Count != 0) Report("Failed groups " + string.Join(", ", failures));
-        string Summary() => $"{rid}   OK {passed}   FAIL {failures.Count}   SKIP {skipped}";
         string summary = Summary();
         if (logFile != null)
         {

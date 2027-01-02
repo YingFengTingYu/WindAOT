@@ -8,7 +8,13 @@
     <DefineConstants Condition="'$(LegacyNetwork)' == 'true'">$(DefineConstants);LEGACY_NETWORK</DefineConstants>
     <DefineConstants Condition="'$(LegacyCrypto)' == 'basic' Or '$(LegacyCrypto)' == 'extended'">$(DefineConstants);LEGACY_CRYPTO</DefineConstants>
     <DefineConstants Condition="'$(LegacyCrypto)' == 'extended'">$(DefineConstants);LEGACY_CRYPTO_EXTENDED</DefineConstants>
+    <DefineConstants Condition="'$(LegacyLauncherDir)' != ''">$(DefineConstants);LEGACY_SUITE</DefineConstants>
   </PropertyGroup>
+  <ItemGroup Condition="'$(LegacyLauncherDir)' != ''">
+    <RuntimeHostConfigurationOption Include="System.Xml.XmlResolver.IsNetworkingEnabledByDefault" Value="false" />
+    <Reference Include="LegacyOfficial" HintPath="$(LegacyLauncherDir)/LegacyOfficial.dll" />
+    <Reference Include="xunit.execution.dotnet" HintPath="$(LegacyLauncherDir)/xunit.execution.dotnet.dll" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="../../ApplePal/FileContents.cs;../../ApplePal/Mappings.cs;../../ApplePal/Processes.cs" />
     <Compile Include="../../ApplePal/Reflection.cs;../../ApplePal/Synchronization.cs" />

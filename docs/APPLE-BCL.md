@@ -346,6 +346,8 @@ macOS arm64 的 GenericReflectionCalls（显式传入项目的 `rd.xml`）、Ref
 
 ## 精简 I/O PAL
 
+[旧 iOS 合包测试](../evaluation/Apple/LEGACY.md#一个应用检查两组结果)将带网络与 CommonCrypto 的自测和 230 项官方用例放在同一应用中。三份输入分别在 CoreCLR 上完成两轮，macOS arm64 原生程序在两种 GC 下均通过 22 组自测及全部官方用例。分别让日志、XML 和总记录不可写，再分别阻止三个旧文件备份，CoreCLR 和原生程序均拒绝这六种故障。三份未签名 IPA 的完整性、导入、SDK 及 ABI 已核对，ARMv7 的 11 个初始化指针均保留 Thumb 位。尚未在旧 iOS 真机运行。此前的 [iPad mini 4 验证](../evaluation/Apple/LEGACY.md#ipad-mini-4-真机验证)覆盖 BclAbi。
+
 [机器可读记录](../evaluation/Apple/LegacyBclResults.json)区分设备、模拟器、Mac 与原生检查。应用输入、目标映像、未签名包和日志的摘要分别记录。
 
 面向旧 iOS 的 [LegacyBcl 测试包和复现步骤](../evaluation/Apple/LEGACY.md#旧-ios-的托管-bcl-测试)把检查延伸到 UIKit 中实际运行的文件、线程、反射、内存映射、随机数和回环网络。基础版 12 组和网络版 18 组都已在现代 iPad 模拟器以两种 GC 实跑。iOS 4.0 ARMv6、7.0 ARMv7、7.0 ARM64 三个设备包只验证到未签名 IPA。此前 iPad mini 4 的真机记录只涉及 `BclAbi`。

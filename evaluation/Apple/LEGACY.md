@@ -305,6 +305,30 @@ Mac arm64 和 iOS 27.2 arm64 模拟器两种 GC 分别通过 14 组和 22 组。
 
 x86 系列由相同源码单独构建，保留了独立的输入摘要。各运行目标均与 CoreCLR 的 230 个名称一致，无失败、错误或跳过。两个模拟器还逐字节核对了上一轮 XML。独立检查向同一入口的判定函数送入 10 组异常结果，包括零项、少项、重名替换、错误计数和跳过，均被拒绝。
 
+### 一个应用检查两组结果
+
+在 iOS 10 上每种架构只需安装一个[合包测试](LegacyBcl/Suite.cs)。应用先运行带网络与密码的自测，再用同一进程运行 230 项官方用例。三个单切片有不同的应用 ID，可单独安装。两个原有入口继续用于分别冷启动、排查原生崩溃或卡住的位置。
+
+用本分支的 `check_official.py --invariant --prepare-only` 在空目录重新准备输入，旧版入口没有供合包调用的 `LegacyOfficial.Run`。沿用[独立官方包的构建命令](#从图标运行官方用例)，两处 `--legacy-official "$prepared"` 改为 `--legacy-suite "$prepared"`，另选新的 `--save-ipa` 输出路径。ARMv6 必须有新版收包支持。三者都使用 `--minimal --with-io --with-crypto` 的外部包和 `--portable-http`。导出前对照 CoreCLR 基线、入口和依赖摘要，导出后逐个核实托管输入。映射测试临时目录以稳定 PDB 路径，不更改产品默认设置。
+
+| 图标 | RID | 最低 iOS / SDK | 自测通过 / 失败 / 跳过 | 官方通过 |
+| --- | --- | --- | --- | --- |
+| RunARM64 | ios-arm64 | 7.0 / 9.3 | 22 / 0 / 2 | 230 / 230 |
+| RunARMv7 | ios-arm | 7.0 / 9.3 | 22 / 0 / 2 | 230 / 230 |
+| RunARMv6 | ios-armv6 | 4.0 / 4.0 | 20 / 0 / 2 | 230 / 230 |
+
+无 IPv6 时少通过一组、多跳过一组。两个固定跳过项是命名文化数据及 X509/TLS。ARMv6 的 iOS 4 配置没有编入 AES-CBC 与 PBKDF2。网络只在本机回环。不会安装系统根或修改信任设置。
+
+用匹配的开发签名安装，点图标启动。核对本次屏幕顶部的 `Exit code 0`、末尾的系统版本、`SELF PASS` 计数、`OFFICIAL PASS 230/230 verified` 和 `OVERALL PASS` 对应的 RID 及位宽。即使自测出现托管异常，仍会尝试官方用例，总判定保持失败。若发生原生崩溃，记录最后一条 `RUN`。如果在托管入口之前退出，磁盘上可能只有旧结果。
+
+应用的 Documents 中保留本轮 `LegacyBcl.log`、`LegacyOfficial.xml` 和 `LegacyRun.log`，以及可用时的 `.previous` 备份。最后一份日志记录启动阶段及前两份文件的摘要。复制三份本轮原始文件后，在仓库根目录运行下列命令，校验组别、跳过原因、XML 每项名称、文件摘要和合并判定。需保留仓库内的 ApplePal 清单和校验模块。其他部署版本按编译时配置显式传 `--crypto basic`（低于 iOS 5）或 `--crypto extended`。
+
+```sh
+python3 -B evaluation/Apple/check_legacy_log.py --suite --rid ios-arm64 "$results/RunARM64"
+python3 -B evaluation/Apple/check_legacy_log.py --suite --rid ios-arm "$results/RunARMv7"
+python3 -B evaluation/Apple/check_legacy_log.py --suite --rid ios-armv6 "$results/RunARMv6"
+```
+
 ## iPad mini 4 真机验证
 
 2027 年 1 月 2 日，在一台 iPad mini 4（`iPad5,1`，iOS 10.0.2，14A456）上分别安装三份开发签名的单切片应用。三份应用都使用 [a9792c1a](https://github.com/YingFengTingYu/WindAOT/commit/a9792c1a18cae317580902992a0cc7217f1d5b80) 的同一份 `net11.0` [BclAbi](../BclAbi/Program.cs) 输入、原始 UIKit 控制台入口、各自的 portable CoreLib 和匹配的基础 PAL。通过 `--apple-native` 加入的本地观察代码从进程主映像读取 CPU 类型和子类型，将日志保存到应用的 Documents 目录。

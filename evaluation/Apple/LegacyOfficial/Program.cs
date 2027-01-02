@@ -5,9 +5,9 @@ using System.Xml.Linq;
 
 // The iOS launcher supplies no test runner arguments. Keep the upstream
 // assembly unchanged and run it with the same options as the CoreCLR baseline.
-internal static class Program
+public static class LegacyOfficial
 {
-    private const int Expected = 230;
+    public const int Expected = 230;
     private const string NamesSha256 = "03f0ebd90c6d3aac35ffba775a6f3cd11f5b1a80c13be9f5d4a787305c9d5daf";
 
     private static bool Verify(XElement assembly)
@@ -27,15 +27,17 @@ internal static class Program
         return Convert.ToHexStringLower(SHA256.HashData(bytes)) == NamesSha256;
     }
 
-    public static int Main()
+    public static int Main() => Run(null);
+
+    public static int Run(string? resultsFolder)
     {
         string rid = RuntimeInformation.RuntimeIdentifier;
         Console.WriteLine($"RUN {rid} BCL {Expected} invariant");
         try
         {
-            string folder = OperatingSystem.IsIOS()
+            string folder = resultsFolder ?? (OperatingSystem.IsIOS()
                 ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
-                : Environment.GetEnvironmentVariable("TEST_RESULTS_DIR") ?? Directory.CreateTempSubdirectory().FullName;
+                : Environment.GetEnvironmentVariable("TEST_RESULTS_DIR") ?? Directory.CreateTempSubdirectory().FullName);
             if (!Path.IsPathFullyQualified(folder)) throw new IOException("Missing results directory");
             string path = Path.Combine(folder, "LegacyOfficial.xml");
             if (File.Exists(path)) File.Move(path, Path.Combine(folder, "LegacyOfficial.previous.xml"), true);
