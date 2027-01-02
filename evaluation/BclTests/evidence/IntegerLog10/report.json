@@ -1,0 +1,17 @@
+{
+  "target": "linux-x64",
+  "probe": "Integer Log10 direct and generic IBinaryInteger<T> calls",
+  "reference_output_lines": 206,
+  "stdout_exact_match": true,
+  "native_exit": 0,
+  "input_sha256": "370805401aac779b61760fd2ac73687e2a2c68981af3a0c945256d4c03d6edf2",
+  "source_sha256": "0032deb9c0fb778200fb3849719a5743e34971d200ccc641c880a39084b97e98",
+  "elf_sha256": "d0dd855ea3f444045636cda578c1821644166643416d21f165238fad58c7e335",
+  "coverage": "Powers of ten boundaries, zero, max uint64/nuint, signed negatives with argument name, subword, 32- and 64-bit integer, native-width, generic dispatch",
+  "candidate_compiler_files": {
+    "MethodCompiler.Call.cs": "3b4fe38ebaa2395f761d1e542cfc3a77b995321937dfa164d0865b010c6264c6",
+    "MethodCompiler.EmitIntrinsic.Math.cs": "a40b45ed0307dbd7982f8c46fece72160a55a86539ca6409d3a0c4ad50ea90ec"
+  },
+  "original_official_blocker": "System.Runtime.Serialization.Schema.Tests: System.Byte.Log10 calls System.UInt32.Log10 lacking intrinsic mapping; whole-project retest in progress.",
+  "main_fix": "8644815a81f9d22183126d2f6ab5de3081fc4b62"
+}
