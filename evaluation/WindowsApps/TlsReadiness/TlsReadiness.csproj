@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <StartupObject>ReadinessEntry</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Reentry/**/*.cs" />
+    <Compile Include="../../PortableTLS/Managed/Probe/Program.cs" Link="Fixtures.cs" />
+    <Compile Include="../../PortableTLS/Managed/Probe/Streams.cs" Link="Streams.cs" />
+  </ItemGroup>
+</Project>

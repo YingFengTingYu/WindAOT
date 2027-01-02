@@ -39,6 +39,7 @@ Linux 的便携密钥实现对应 `CryptoNative_*`。Apple 框架调用 `AppleCr
 * 客户端和服务端均须指定 TLS 1.2、TLS 1.3 或两者，要求加密，关闭 `AllowRenegotiation` 和 `AllowTlsResume`。使用库提供的 AES-GCM 套件，TLS 1.2 限 ECDHE。服务端使用带可导出 RSA 或 ECDSA 私钥的 `X509Certificate2`，本轮验证了直接由受信根签发的服务端证书。此路径不支持客户端证书认证、证书选择回调、证书上下文、自定义密码套件或签名策略。协商结果使用 `NegotiatedCipherSuite`，旧密码算法属性和通道绑定会抛出不支持异常。
 * Windows 打包应用显式选用 Mbed TLS 后可在两端设置 `ApplicationProtocols`。双方均提供列表时，服务端按优先顺序选取共同协议，没有交集则握手失败。对端不协商时 `NegotiatedApplicationProtocol` 为默认值。[ALPN](https://www.rfc-editor.org/rfc/rfc7301#section-3) 的协议名按字节传递，每项 1 至 255 字节，含长度前缀的列表最多 65,533 字节，实际握手还受 TLS 记录容量限制。[Mbed TLS 的配置接口](https://mbed-tls.readthedocs.io/projects/api/en/v3.6.4/api/file/ssl_8h/) 使用以 NUL 结尾的字符串，带内嵌零字节的标识符会被明确拒绝。其他平台的便携流仍拒绝非空协议列表。协商协议名不会自动提供 HTTP/2 传输。见[包测试](../evaluation/WindowsApps/Security/README.md)和[独立 TLS 对端](../evaluation/WindowsApps/Network/TlsTcp/README.md)。
 * 无法执行所选策略时使用 `PlatformNotSupportedException` 或拒绝认证。请求系统信任、在线或离线吊销时应使用真正具备该能力的后端。不得为适配此实现而关闭应用原有验证。TLS 数据只在认证后交付，收到 `close_notify` 才视为正常结束。底层流意外终止会使会话失败。
+* 同步或异步的零长度读取等待可交付的明文或 `close_notify`，不消费下一次读取的数据。先处理已缓存的记录，再检查取消。等待底层读取时由调用方取消，可保留不完整的密文继续读。握手和写入中途失败仍会使会话失效。同一时刻只允许一个读者和一个写者。
 * curl 的 HTTPS 与托管流有独立生命周期。使用便携 HTTP 传输时，无法执行的托管证书策略、客户端证书或流回调在发送前报错。需要这些策略时选择能执行策略的框架传输。
 
 ## 实现与目标包
@@ -65,6 +66,8 @@ Windows x64 使用 MSVC Release。开启和关闭 ILDiet 时均通过下表的 W
 每组 112 项包含 24 项成功互传、64 项客户端证书拒绝、8 项服务端因自身证书用途不符拒绝握手、16 项截断拒绝。同步和异步都使用分片传输及跨记录负载。Android shell 测试为避免 Windows adb 的文本转换，仅在测试管道上对密文做可逆十六进制编码。Windows 禁用模式另验证了 4 项链和认证拒绝，以及本机 HTTP 直连、跳转和自定义策略。Android ARM32/ARM64 已检查导出和依赖，未验证设备运行。Linux 新适配仅核对转译和分派，旧实验结果单独保留。
 
 [复现步骤与测试代码](../evaluation/PortableTLS/Managed/README.md) 使用临时测试证书，不安装任何系统信任根。
+
+另见 [Windows 应用包的读取、取消和重入测试](../evaluation/WindowsApps/TlsReadiness/README.md)。本轮 Windows x86、x64 便携后端各复跑链、选项、密钥和互操作，分别通过 27、27、4、112 项。Windows x64 默认后端复跑系统链与互操作，分别通过 18、96 项。
 
 在仓库根目录可运行以下配置检查，无需目标 SDK 或测试证书。它们分别检查托管分派、原生配置矩阵和 MSBuild 实际传给驱动的参数。原生配置测试模拟目标标记，不代表在目标设备上完成了 TLS 握手。
 

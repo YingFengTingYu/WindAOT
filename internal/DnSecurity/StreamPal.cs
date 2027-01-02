@@ -274,6 +274,8 @@ public sealed partial class StreamPal
     }
     private void Release()
     {
+        CryptographicOperations.ZeroMemory(_readAhead.Span);
+        _readAhead = default;
         if (_native != 0) { Native.wa_tls_destroy(_native); _native = 0; }
         if (!_exposed) _peer?.Dispose();
         _peer = null;

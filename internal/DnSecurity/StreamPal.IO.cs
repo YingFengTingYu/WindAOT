@@ -7,6 +7,8 @@ namespace WindAOT.Security;
 public sealed partial class StreamPal
 {
     private const int Block = 16384;
+    private const int CanceledRead = -1;
+    private Memory<byte> _readAhead;
 
     public int Read(byte[] buffer, int offset, int count) =>
         ReadCore(Segment(buffer, offset, count), false, default).GetAwaiter().GetResult();
@@ -55,20 +57,62 @@ public sealed partial class StreamPal
 
     private async Task<int> ReadCore(Memory<byte> buffer, bool useAsync, CancellationToken token)
     {
-        token.ThrowIfCancellationRequested();
+        bool buffered;
         lock (_gate)
         {
             RequireReady();
             if (_reading) throw new NotSupportedException("Concurrent TLS reads are not supported.");
-            if (_peerClosed || buffer.IsEmpty) return 0;
+            if (_peerClosed) return 0;
             _reading = true;
+            buffered = !_readAhead.IsEmpty;
         }
+        byte[]? probe = null;
         try
         {
-            return await Pump(Operation.Read, buffer[..Math.Min(buffer.Length, Block)], useAsync, token).ConfigureAwait(false);
+            if (buffered)
+            {
+                if (buffer.IsEmpty) return 0;
+                // MemoryManager.GetSpan can call back into this stream. Claim
+                // the reader first and recheck the state after the callback.
+                Span<byte> destination = buffer.Span;
+                lock (_gate)
+                {
+                    CheckState();
+                    int count = Math.Min(_readAhead.Length, destination.Length);
+                    Span<byte> consumed = _readAhead.Span[..count];
+                    consumed.CopyTo(destination);
+                    CryptographicOperations.ZeroMemory(consumed);
+                    _readAhead = count == _readAhead.Length ? default : _readAhead[count..];
+                    return count;
+                }
+            }
+            // A zero-byte read waits for authenticated plaintext or close_notify.
+            // The transport alone cannot distinguish data from a partial record.
+            Memory<byte> target = buffer.IsEmpty ? (probe = new byte[Block]) : buffer[..Math.Min(buffer.Length, Block)];
+            int n = await Pump(Operation.Read, target, useAsync, token).ConfigureAwait(false);
+            if (n != CanceledRead)
+            {
+                if (probe == null || n == 0) return n;
+                lock (_gate)
+                {
+                    CheckState();
+                    _readAhead = probe.AsMemory(0, n);
+                    probe = null;
+                }
+                return 0;
+            }
         }
-        catch { Fail(); throw; }
-        finally { lock (_gate) _reading = false; }
+        catch
+        {
+            if (!buffered) Fail();
+            throw;
+        }
+        finally
+        {
+            if (probe != null) CryptographicOperations.ZeroMemory(probe);
+            lock (_gate) _reading = false;
+        }
+        throw new OperationCanceledException(token);
     }
 
     private async Task WriteCore(ReadOnlyMemory<byte> buffer, bool useAsync, CancellationToken token, bool close)
@@ -97,21 +141,22 @@ public sealed partial class StreamPal
 
     // Serialize PAL calls only. One reader may be waiting in the managed
     // transport while one writer encrypts. No managed memory stays pinned
-    // across a transport call or await. A cancelled in-flight record faults
-    // the whole session so it cannot resume with missing bytes.
+    // across a transport call or await. Only a cancelled transport read with
+    // no outgoing flight is resumable. Handshakes and writes still fail closed.
     private async Task<int> Pump(Operation op, ReadOnlyMemory<byte> data, bool useAsync, CancellationToken token)
     {
         byte[]? input = null;
         while (true)
         {
-            token.ThrowIfCancellationRequested();
+            if (op != Operation.Read) token.ThrowIfCancellationRequested();
             int status, transferred;
             string? error = null;
             byte[]? flight;
+            ReadOnlySpan<byte> bytes = data.Span;
             lock (_gate)
             {
                 CheckState();
-                status = Step(op, data, out transferred);
+                status = Step(op, bytes, out transferred);
                 flight = Drain();
                 if (status < 0) error = Diagnostic();
                 if (status == Native.PeerClosed && op == Operation.Read) _peerClosed = true;
@@ -138,9 +183,20 @@ public sealed partial class StreamPal
             if (status == Native.PeerClosed && op == Operation.Read) return 0;
             if (status != Native.NeedInput || op is not (Operation.Read or Operation.Handshake))
                 throw new IOException("Unexpected TLS operation state.");
+            // Process buffered records before testing cancellation, as SslStream
+            // does. Mbed TLS retains any partial ciphertext across WANT_READ.
+            if (op == Operation.Read && token.IsCancellationRequested) return CanceledRead;
             input ??= new byte[Block + 512];
-            int read = useAsync ? await _inner.ReadAsync(input.AsMemory(), token).ConfigureAwait(false) :
-                _inner.Read(input, 0, input.Length);
+            int read;
+            try
+            {
+                read = useAsync ? await _inner.ReadAsync(input.AsMemory(), token).ConfigureAwait(false) :
+                    _inner.Read(input, 0, input.Length);
+            }
+            catch (OperationCanceledException) when (op == Operation.Read && token.IsCancellationRequested)
+            {
+                return CanceledRead;
+            }
             if (read <= 0 || read > input.Length)
             {
                 if (op == Operation.Handshake) throw new AuthenticationException("Unexpected EOF during the TLS handshake.");
@@ -151,10 +207,10 @@ public sealed partial class StreamPal
     }
 
     // For WA_READ, data always originated as writable Memory<byte> in ReadCore.
-    private unsafe int Step(Operation op, ReadOnlyMemory<byte> data, out int transferred)
+    private unsafe int Step(Operation op, ReadOnlySpan<byte> data, out int transferred)
     {
         int n = 0, status;
-        fixed (byte* p = data.Span) status = Native.wa_tls_step(_native, (int)op, p, data.Length, &n);
+        fixed (byte* p = data) status = Native.wa_tls_step(_native, (int)op, p, data.Length, &n);
         transferred = n;
         return status;
     }
