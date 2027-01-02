@@ -1,0 +1,13 @@
+{
+  "production_commit": "04b75fbcab0fdacfa5fd4e4581d4c59dd62d4159",
+  "target": "linux-x64",
+  "compiler_build_exit": 0,
+  "managed_build_exit": 0,
+  "export_exit": 0,
+  "configure_exit": 0,
+  "native_build_exit": 0,
+  "native_exit": 0,
+  "byte_comparison_exit": 0,
+  "output_bytes": 168,
+  "scope": "Independent regression for String.Concat/Join and StringBuilder.AppendJoin of Rune and custom value type sequences. Original System.IO.Tests project is not counted as passed; full retest pending."
+}
