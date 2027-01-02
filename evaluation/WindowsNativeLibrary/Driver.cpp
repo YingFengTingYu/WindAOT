@@ -1,7 +1,40 @@
 #include <windows.h>
+#include <atomic>
 #include <cstdio>
 #include <cstdint>
 #include <thread>
+
+static bool simultaneous_first_use(HMODULE image)
+{
+    typedef int (__stdcall *Check)();
+    Check check = reinterpret_cast<Check>(GetProcAddress(image, "CheckThread"));
+    if (!check) return false;
+
+    const int count = 8;
+    std::thread workers[count];
+    std::atomic<int> ready{0};
+    std::atomic<bool> go{false};
+    int results[count] = {};
+    for (int i = 0; i < count; ++i)
+    {
+        workers[i] = std::thread([&, i] {
+            int first = check();
+            ++ready;
+            while (!go.load()) std::this_thread::yield();
+            results[i] = first == 1 ? check() : -5;
+        });
+    }
+    while (ready.load() < count) Sleep(1);
+    go.store(true);
+    for (auto& worker : workers) worker.join();
+    for (int result : results)
+        if (result != 100)
+        {
+            std::printf("Concurrent first use failed: %d\n", result);
+            return false;
+        }
+    return true;
+}
 
 int main()
 {
@@ -32,6 +65,7 @@ int main()
     Echo echo = reinterpret_cast<Echo>(GetProcAddress(again, "Echo"));
     if (!echo || echo(240, -9, 51000, -1800, true, 0x96ea) != 0x96ea ||
         echo(240, -9, 51000, -1800, false, 0x96ea) != 0) return 8;
+    if (!simultaneous_first_use(again)) return 9;
     if (!FreeLibrary(again)) return 7;
     std::puts("Two native callers, one managed image");
     return 100;

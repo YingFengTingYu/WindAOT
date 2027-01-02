@@ -81,7 +81,7 @@ if(MSVC)
         else()
             add_link_options(/APPCONTAINER)
         endif()
-    else()
+    elseif(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
         set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     endif()
     # CMake's Windows-MSVC platform defaults omit C++ unwinding for ARM32.
@@ -588,6 +588,20 @@ if(ANDROID AND TARGET System.Security.Cryptography.Native.Android)
     set(_dn2cpp_android_crypto ON)
 endif()
 set(_dn2cpp_explicit_runtime OFF)
+if(MSVC AND WINDAOT_MIN_OS AND NOT WINDOWS_STORE AND NOT WIND_WINDOWS_MODEL)
+    # Baseline-specific PAL entry points and CRT linkage must match the
+    # native app. Store a plain value, not a generator expression.
+    set(_desktop_crt MT)
+    if(CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL")
+        set(_desktop_crt MD)
+    endif()
+    set(_desktop_variant "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}/${WINDAOT_MIN_OS}/${_desktop_crt}")
+    if(DN2CPP_SHARED AND WINDAOT_MIN_OS VERSION_LESS "6.0")
+        # An XP LoadLibrary DLL needs a different TLS ABI from an EXE.
+        set(_dn2cpp_win32_dll_tls ON)
+        string(APPEND _desktop_variant "/dynamic-tls")
+    endif()
+endif()
 if(DN2CPP_RUNTIME_EXPORT)
     set(_dn2cpp_explicit_runtime ON)
 elseif(DN2CPP_CRYPTO_BACKEND STREQUAL "AUTO" AND DN2CPP_TLS_PROVIDER STREQUAL "SYSTEM" AND NOT DN2CPP_INVARIANT_GLOBALIZATION AND NOT DN2CPP_PREDEFINED_CULTURES_ONLY AND NOT DN2CPP_OPENSSL_PAL
@@ -598,6 +612,12 @@ if(DN2CPP_RUNTIME_EXPORT)
     # Per-app configure: pull in dn2cpp::dn2cpp_runtime / _godot (with their
     # INTERFACE include dirs, compile defs and link deps) built once elsewhere.
     include("${DN2CPP_RUNTIME_EXPORT}")
+    if(_desktop_variant)
+        get_property(_desktop_import TARGET dn2cpp::dn2cpp_runtime PROPERTY DN2CPP_WINDOWS_DESKTOP)
+        if((_desktop_import OR _dn2cpp_win32_dll_tls) AND NOT _desktop_import STREQUAL _desktop_variant)
+            message(FATAL_ERROR "Imported Windows runtime ${_desktop_import} differs from ${_desktop_variant}. Build a matching runtime or omit DN2CPP_RUNTIME_EXPORT.")
+        endif()
+    endif()
     get_property(_runtime_crypto_backend TARGET dn2cpp::dn2cpp_runtime PROPERTY DN2CPP_CRYPTO_BACKEND)
     if(NOT _runtime_crypto_backend)
         set(_runtime_crypto_backend "AUTO")
@@ -765,6 +785,10 @@ else()
             # USE_SPIN_LOCK keeps the allocator lock, which threads still share for
             # refills, from becoming a pthread mutex.
             target_compile_definitions(dn2cpp_gc PUBLIC THREAD_LOCAL_ALLOC PRIVATE USE_SPIN_LOCK)
+            if(_dn2cpp_win32_dll_tls)
+                # Select the collector's existing TlsAlloc backend as well.
+                target_compile_definitions(dn2cpp_gc PRIVATE USE_WIN32_SPECIFIC)
+            endif()
             if(CMAKE_SYSTEM_NAME STREQUAL "Windows" AND NOT WINDOWS_STORE AND NOT WIND_WINDOWS_MODEL)
                 # Enable the measured size classes only in desktop Unity builds.
                 # gc_tiny_fl.h also checks the compiler target and block size.
@@ -1305,6 +1329,12 @@ else()
     if(APPLE AND NOT DN2CPP_HAS_APPLE_THREAD_LOCAL)
         target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_PTHREAD_TLS)
     endif()
+    if(_dn2cpp_win32_dll_tls)
+        # MSVC also accesses static TLS for its local static initialization
+        # epoch. The generated image initializer uses an explicit once flag.
+        target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_WIN32_DLL_TLS)
+        target_compile_options(dn2cpp_runtime PUBLIC "$<$<COMPILE_LANGUAGE:CXX>:/Zc:threadSafeInit->")
+    endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "musl")
         # musl does not define a public libc macro; publish the verified export
         # target contract to runtime headers and consumers.
@@ -1377,6 +1407,10 @@ else()
     set_property(TARGET dn2cpp_runtime PROPERTY DN2CPP_CRYPTO_BACKEND "${DN2CPP_CRYPTO_BACKEND}")
     set_property(TARGET dn2cpp_runtime PROPERTY DN2CPP_TLS_PROVIDER "${DN2CPP_TLS_PROVIDER}")
     set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES DN2CPP_TLS_PROVIDER)
+    if(_desktop_variant)
+        set_property(TARGET dn2cpp_runtime PROPERTY DN2CPP_WINDOWS_DESKTOP "${_desktop_variant}")
+        set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES DN2CPP_WINDOWS_DESKTOP)
+    endif()
     if(DN2CPP_TLS_PROVIDER STREQUAL "MBEDTLS")
         target_link_libraries(dn2cpp_runtime PUBLIC dn2cpp_mbedtls)
     elseif(DN2CPP_TLS_PROVIDER STREQUAL "DISABLED")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise unchanged NativeAOT SmokeTests using the Windows x64 SDK and WindAOT CLI."""
+"""Exercise unchanged NativeAOT SmokeTests using the Windows SDK and WindAOT CLI."""
 import argparse
 import ctypes
 import json
@@ -110,7 +110,7 @@ def execute(args, key, files):
         source.write_bytes(files[name])
         inputs[name] = sha(source)
     report = dict(upstream_commit=COMMIT, archive_sha256=ARCHIVE_SHA256, project=key,
-                  expected_exit=EXPECTED_EXIT, source_sha256=inputs, target="win-x64",
+                  expected_exit=EXPECTED_EXIT, source_sha256=inputs, target="win-" + args.arch,
                   tool_sha256=sha(args.tool), steps={})
     if args.tool.with_suffix(".dll").is_file():
         report["compiler_assembly_sha256"] = sha(args.tool.with_suffix(".dll"))
@@ -141,7 +141,7 @@ def execute(args, key, files):
     common = ["-p:TargetFramework=net11.0", "-p:EnableDefaultCompileItems=false",
               "-p:EmbedUntrackedSources=false", f"-p:PathMap={src}=/_/SmokeTests",
               "-p:EnableAggressiveTrimming=true", "-p:NuGetAudit=false", "-p:Configuration=Release",
-              "-p:TargetArchitecture=x64", "-p:TargetsWindows=true", "-p:TargetOS=windows",
+              "-p:TargetArchitecture=" + args.arch, "-p:TargetsWindows=true", "-p:TargetOS=windows",
               "-p:ImportDirectoryBuildProps=false"]
     if key in FACTS:
         if build_fact_generator(out, step):
@@ -198,8 +198,18 @@ def execute(args, key, files):
             "set(CLR_CMAKE_HOST_WIN32 ON)\nadd_compile_definitions(TARGET_WINDOWS)\n"
             'add_subdirectory("' + original.parent.as_posix() + '" native)\n', encoding="utf-8")
         dep = out / "companion"
+        companion_flags = []
+        if args.min_os or args.export_only:
+            # Use the selected PE floor on both sides of the interop test.
+            # Keep the upstream source and its CMake project untouched.
+            companion_flags.extend(["-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
+                                    "-DCMAKE_SHARED_LINKER_FLAGS=/SUBSYSTEM:WINDOWS," + (args.min_os or "6.1")])
+        if key == "PInvoke/PInvoke" and args.arch == "x86":
+            # The unannotated CheckString callback is used as StringFuncPtr
+            # (__stdcall). The convention is significant on x86 only.
+            companion_flags.append("-DCMAKE_CXX_FLAGS=/Gz")
         if step("companion-configure", ["cmake", "-G", "Ninja", "-S", wrapper, "-B", dep,
-                                        "-DCMAKE_BUILD_TYPE=Release"]):
+                                        "-DCMAKE_BUILD_TYPE=Release", *companion_flags]):
             return finish("native-companion-configure-failed")
         if step("companion-build", ["cmake", "--build", dep, "--parallel", args.jobs]):
             return finish("native-companion-build-failed")
@@ -211,7 +221,16 @@ def execute(args, key, files):
             env["PATH"] = str(dep / "native") + os.pathsep + env["PATH"]
 
     # The apphost (not dotnet.exe) owns the main module's Win32 resources.
-    code = step("coreclr", [managed / (name + ".exe")], timeout=180)
+    control_command = [managed / (name + ".exe")]
+    if args.arch == "x86" and report.get("companion"):
+        # TargetArchitecture alone leaves the standalone SDK apphost at the
+        # host bitness. A 64-bit control cannot load the x86 companion.
+        root = os.environ.get("DOTNET_ROOT_X86")
+        if not root and os.environ.get("ProgramFiles(x86)"):
+            root = Path(os.environ["ProgramFiles(x86)"]) / "dotnet"
+        if root and (Path(root) / "dotnet.exe").is_file():
+            control_command = [Path(root) / "dotnet.exe", dll]
+    code = step("coreclr", control_command, timeout=180)
     report["coreclr_matches_expected"] = code == EXPECTED_EXIT
     if args.nativeaot_packages:
         # The SDK removes the global TargetFramework property while evaluating
@@ -221,7 +240,7 @@ def execute(args, key, files):
         sdk_props = [p for p in common if not p.startswith("-p:TargetFramework=")]
         control = out / "sdk-control"
         if not step("nativeaot-build", ["dotnet", "publish", project, *sdk_props, "-p:PublishAot=true",
-                                         "-p:RuntimeFrameworkVersion=11.0.1", "-r", "win-x64", "-m:1",
+                                         "-p:RuntimeFrameworkVersion=11.0.1", "-r", report["target"], "-m:1",
                                          "--source", out / "feed", "-o", control], sdk, timeout=3600):
             if key in FACTS:
                 generated = list((project.parent / "obj").rglob("SimpleRunner.g.cs"))
@@ -271,7 +290,9 @@ def execute(args, key, files):
         report["configuration_warning"] = "ILC executable size and instruction set policy contrast"
     cli = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
     gen, native = out / "generated", out / "native"
-    if step("export", [*cli, dll, "--platform", "windows", "--target", "x64",
+    if args.min_os:
+        options.extend(["--min-os", args.min_os])
+    if step("export", [*cli, dll, "--platform", "windows", "--target", args.arch,
                        "--runtime-pack", args.runtime_pack, "--jobs", args.jobs, *options, "-o", gen], wind, 3600):
         return finish("windaot-export-failed")
     emitted = json.loads((gen / "windaot.json").read_bytes())
@@ -309,12 +330,13 @@ def execute(args, key, files):
                   tool_version=emitted["version"], generated_translation_units=emitted["translationUnits"])
     if (emitted["assemblies"][0]["Sha256"].lower() != report["managed_sha256"] or
             report["runtime_pack"]["manifestSha256"].lower() != sha(args.runtime_pack / "windaot-runtime.json") or
-            report["runtime_pack"]["rid"] != "win-x64"):
+            report["runtime_pack"]["rid"] != report["target"] or
+            (args.min_os and report["target_profile"]["minOS"] != args.min_os)):
         return finish("windaot-input-mismatch")
     if args.export_only:
         return finish("export-only")
     if step("configure", ["cmake", "-S", gen, "-B", native, "-G", "Ninja",
-                          "-DCMAKE_BUILD_TYPE=Release", "-DWINDAOT_BUILD_ARCH=x64"], wind):
+                          "-DCMAKE_BUILD_TYPE=Release", "-DWINDAOT_BUILD_ARCH=" + args.arch], wind):
         return finish("native-configure-failed")
     if step("compile", ["cmake", "--build", native, "--target", "app", "--parallel", args.jobs], wind, 7200):
         return finish("native-compile-failed")
@@ -335,6 +357,9 @@ def main():
         ap.add_argument("--" + key, type=Path, required=True)
     ap.add_argument("--nativeaot-packages", type=Path, help="Offline .NET 11.0.1 SDK NativeAOT control cache")
     ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--arch", choices=("x64", "x86"), default="x64")
+    ap.add_argument("--min-os", choices=("5.1", "5.2", "6.0", "6.1", "6.2", "6.3", "10.0"),
+                    help="Windows deployment target for the WindAOT export and its native companion")
     ap.add_argument("--reflection-discovery", choices=("strict", "retained"), default="retained")
     ap.add_argument("--reflection-members", choices=("project", "default", "roots", "usage"), default="project",
                     help="Map IlcTrimMetadata for every project or use an explicit comparison policy")
@@ -344,8 +369,9 @@ def main():
     modes.add_argument("--export-only", action="store_true")
     modes.add_argument("--controls-only", action="store_true")
     args = ap.parse_args()
-    if os.name != "nt" or os.environ.get("VSCMD_ARG_TGT_ARCH") not in ("x64", "amd64"):
-        ap.error("Use a Windows x64 VS developer shell")
+    if os.name != "nt" or os.environ.get("VSCMD_ARG_TGT_ARCH") not in (
+            ("x64", "amd64") if args.arch == "x64" else ("x86",)):
+        ap.error(f"Use a Windows {args.arch} VS developer shell")
     if not 1 <= args.jobs <= 64:
         ap.error("--jobs must be between 1 and 64")
     for key in ("archive", "tool", "runtime_pack", "out", "nativeaot_packages"):

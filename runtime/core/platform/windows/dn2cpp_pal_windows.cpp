@@ -24,6 +24,13 @@
 #include "dn2cpp_core.h"
 
 #include <windows.h>
+#include "dn2cpp_xp.h"
+#ifdef DN2CPP_WIN32_XP
+#include <mutex>
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
+#include "dn2cpp_xp_locale.h"
+#endif
+#endif
 
 #include <cerrno>
 #include <climits>
@@ -144,7 +151,11 @@ int32_t dn2cpp_pal_default_locale_name(char* buf, size_t size)
         return 0;
     buf[0] = '\0';
     wchar_t wide[LOCALE_NAME_MAX_LENGTH] = {0};
+#ifdef DN2CPP_WIN32_XP
+    int n = dn2cpp_xp::default_name(wide, LOCALE_NAME_MAX_LENGTH);
+#else
     int n = ::GetUserDefaultLocaleName(wide, LOCALE_NAME_MAX_LENGTH);
+#endif
     if (n <= 1) // 0 = failure; 1 = the terminating NUL alone (the invariant locale)
         return 0;
     int written = ::WideCharToMultiByte(CP_UTF8, 0, wide, n - 1, buf,
@@ -160,11 +171,26 @@ int32_t dn2cpp_pal_user_ui_locale_name(char* buf, size_t size)
     if (buf == nullptr || size == 0)
         return 0;
     buf[0] = '\0';
+#ifdef DN2CPP_WIN32_XP
+    using Languages = BOOL (WINAPI*)(DWORD, PULONG, PWSTR, PULONG);
+    DN2CPP_LOCAL_STATIC(auto, languages, dn2cpp_xp::kernel<Languages>("GetUserPreferredUILanguages"));
+    if (!languages)
+    {
+        const auto name = dn2cpp_xp::locale_name(MAKELCID(::GetUserDefaultUILanguage(), SORT_DEFAULT));
+        if (name.empty()) return 0;
+        int n = ::WideCharToMultiByte(CP_UTF8, 0, name.c_str(), -1, buf, static_cast<int>(size), nullptr, nullptr);
+        return n > 0 ? n - 1 : 0;
+    }
+    const DWORD languageName = 0x8; // MUI_LANGUAGE_NAME
+#else
+    auto languages = &::GetUserPreferredUILanguages;
+    const DWORD languageName = MUI_LANGUAGE_NAME;
+#endif
     ULONG count = 0, chars = 0;
-    if (!::GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, nullptr, &chars) || chars < 2)
+    if (!languages(languageName, &count, nullptr, &chars) || chars < 2)
         return 0;
     std::vector<wchar_t> names(chars);
-    if (!::GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, names.data(), &chars)
+    if (!languages(languageName, &count, names.data(), &chars)
         || count == 0 || names[0] == L'\0')
         return 0;
     // -1 selects the first NUL-terminated name in the multi-string.
@@ -190,28 +216,43 @@ int32_t dn2cpp_pal_numeric_fallback_locale_name(char* buf, size_t size)
 bool dn2cpp_pal_locale_name_supported(const char16_t* name, int32_t length)
 {
     std::wstring resolved(reinterpret_cast<const wchar_t*>(name), static_cast<size_t>(length));
+#ifdef DN2CPP_WIN32_XP
+    return dn2cpp_xp::supports(resolved);
+#else
     wchar_t locale[LOCALE_NAME_MAX_LENGTH];
     return ::GetLocaleInfoEx(resolved.c_str(), LOCALE_SNAME, locale, LOCALE_NAME_MAX_LENGTH) != 0;
+#endif
 }
 
 bool dn2cpp_pal_locale_number_overrides(const char16_t* name, int32_t length,
     Dn2CppPalLocaleNumberOverrides* values)
 {
     wchar_t userLocale[LOCALE_NAME_MAX_LENGTH];
+#ifdef DN2CPP_WIN32_XP
+    if (!dn2cpp_xp::default_name(userLocale, LOCALE_NAME_MAX_LENGTH))
+#else
     if (::GetUserDefaultLocaleName(userLocale, LOCALE_NAME_MAX_LENGTH) == 0)
+#endif
         return false;
     std::wstring resolved(reinterpret_cast<const wchar_t*>(name), static_cast<size_t>(length));
     if (resolved != userLocale)
         return false;
     std::memset(values, 0, sizeof(*values));
+    auto query = [&](LCTYPE field, wchar_t* buffer, int capacity) {
+#ifdef DN2CPP_WIN32_XP
+        return ::GetLocaleInfoW(LOCALE_USER_DEFAULT, field, buffer, capacity);
+#else
+        return ::GetLocaleInfoEx(resolved.c_str(), field, buffer, capacity);
+#endif
+    };
     auto readString = [&](LCTYPE field, char16_t (&buffer)[530]) {
-        if (::GetLocaleInfoEx(resolved.c_str(), field,
+        if (query(field,
             reinterpret_cast<wchar_t*>(buffer), static_cast<int>(sizeof(buffer) / sizeof(char16_t))) == 0)
             buffer[0] = u'\0';
     };
     auto readNumber = [&](LCTYPE field) {
         DWORD value = 0;
-        ::GetLocaleInfoEx(resolved.c_str(), field | LOCALE_RETURN_NUMBER,
+        query(field | LOCALE_RETURN_NUMBER,
             reinterpret_cast<wchar_t*>(&value), sizeof(value) / sizeof(wchar_t));
         return static_cast<int32_t>(value);
     };
@@ -298,7 +339,23 @@ void dn2cpp_pal_membarrier_processwide(void)
     // The OS call MemoryBarrierProcessWide binds to on real .NET: every thread of
     // this process observes a full barrier before this returns (kernel-issued IPI
     // to each core running one of our threads).
+#ifdef DN2CPP_WIN32_XP
+    DN2CPP_LOCAL_STATIC(auto, flush, dn2cpp_xp::kernel<void (WINAPI*)()>("FlushProcessWriteBuffers"));
+    if (flush) { flush(); return; }
+    // As in the POSIX PAL, dirty a dedicated page before revoking access.
+    // Invalidating its translation requires a process-wide TLB shootdown.
+    DN2CPP_LOCAL_DEFAULT(std::mutex, lock);
+    std::lock_guard<std::mutex> guard(lock);
+    static void* page = ::VirtualAlloc(nullptr, 1, MEM_COMMIT | MEM_RESERVE, PAGE_NOACCESS);
+    DWORD old;
+    if (!page || !::VirtualProtect(page, 1, PAGE_READWRITE, &old))
+        dn2cpp_throw_platform_not_supported("Cannot allocate a process barrier page");
+    *static_cast<volatile char*>(page) = 1;
+    if (!::VirtualProtect(page, 1, PAGE_NOACCESS, &old))
+        dn2cpp_throw_platform_not_supported("Cannot protect the process barrier page");
+#else
     ::FlushProcessWriteBuffers();
+#endif
 }
 
 void dn2cpp_pal_localtime(int64_t unixSeconds, std::tm* out)
@@ -331,7 +388,15 @@ int32_t dn2cpp_pal_backtrace(void** buf, int32_t max)
 #if defined(DN2CPP_LEGACY_WINDOWS) && (defined(DN2CPP_WINDOWS_PHONE) || WIND_CRT_VERSION < 1800)
     return 0; // No native capture API in these partitions.
 #else
+#ifdef DN2CPP_WIN32_XP
+    using Capture = USHORT (WINAPI*)(ULONG, ULONG, PVOID*, PULONG);
+    DN2CPP_LOCAL_STATIC(auto, capture, reinterpret_cast<Capture>(
+        ::GetProcAddress(::GetModuleHandleW(L"ntdll.dll"), "RtlCaptureStackBackTrace")));
+    if (!capture) return 0;
+    USHORT written = capture(0, static_cast<ULONG>(max > 63 ? 63 : max), buf, nullptr);
+#else
     USHORT written = ::RtlCaptureStackBackTrace(0, static_cast<ULONG>(max), buf, nullptr);
+#endif
 #if defined(_M_X64) || defined(_M_ARM64)
     // Convert each return address to its function's ENTRY address, per the
     // PAL contract (dn2cpp_pal.h): the consumer exact-matches entries against

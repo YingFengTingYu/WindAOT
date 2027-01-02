@@ -35,6 +35,8 @@
 // are project-wide compile definitions (runtime/CMakeLists.txt's MSVC arm), not
 // repeated here — see platform/windows/dn2cpp_pal_windows.cpp's header comment.
 #include <windows.h>
+#include "platform/windows/dn2cpp_desktop_library.h"
+#include "platform/windows/dn2cpp_xp_memory.h"
 #include <objbase.h> // CoTaskMemFree
 #include <io.h>     // _setmode / _fileno — put stdout/stderr in binary mode at init
 #include <fcntl.h>  // _O_BINARY
@@ -1208,6 +1210,8 @@ static void* dn2cpp_native_load_exact(const std::string& name, uint32_t flags = 
     if (flags || wide.find_first_of(L":/\\") != std::wstring::npos)
         return nullptr;
     return static_cast<void*>(::LoadPackagedLibrary(wide.c_str(), 0));
+#elif _WIN32_WINNT < 0x0602
+    return dn2cpp_desktop::load_library(wide.c_str(), nullptr, flags);
 #else
     return static_cast<void*>(::LoadLibraryExW(wide.c_str(), nullptr,
         static_cast<DWORD>(flags)));
@@ -1458,9 +1462,11 @@ static void* lookup_import(Lookup lookup, const char* entryPoint, int32_t spelli
 }
 #endif
 
-void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
-    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling)
+static void* resolve_pinvoke_import(const char* moduleName, const char* entryPoint,
+    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling,
+    int32_t stdcallBytes)
 {
+    (void)stdcallBytes;
     Dn2CppObject* resolver = nullptr;
     Dn2CppPInvokeResolverInvoke invoke = nullptr;
     {
@@ -1490,14 +1496,65 @@ void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
             }, entryPoint, spelling))
             return symbol;
 #endif
+#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0601
+    // Restrict the adapters to the framework's exact System32 imports.
+    // An application resolver and NativeLibrary.GetExport keep native semantics.
+    if (!handle && searchPathHasValue && searchPathValue == 0x800 && !spelling)
+    {
+        if (!std::strcmp(assemblyName, "System.Private.CoreLib") && !std::strcmp(moduleName, "kernel32.dll"))
+            if (void* calendar = dn2cpp_win_calendar_import(entryPoint))
+                return calendar;
+#ifdef DN2CPP_WIN32_XP
+        if (void* symbol = dn2cpp_xp::shell_import(assemblyName, moduleName, entryPoint))
+            return symbol;
+        if (!std::strcmp(assemblyName, "System.Private.CoreLib") && !std::strcmp(moduleName, "crypt32.dll"))
+            if (void* memory = dn2cpp_xp::memory_import(entryPoint))
+                return memory;
+#endif
+        if (!std::strcmp(moduleName, "sspicli.dll") &&
+            (!std::strcmp(assemblyName, "System.Net.Security") ||
+             !std::strcmp(assemblyName, "System.Security.Principal.Windows")))
+        {
+            if (auto symbol = dn2cpp_desktop::sspi_address(entryPoint))
+                return reinterpret_cast<void*>(symbol);
+            dn2cpp_throw_platform_not_supported("The requested SSPI or LSA function is unavailable on this Windows version");
+        }
+    }
+#endif
+#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0602
+    const char* optional = !handle && searchPathHasValue && !spelling
+        ? dn2cpp_desktop::missing_provider(assemblyName, moduleName, entryPoint, searchPathValue) : nullptr;
+    if (optional)
+    {
+        handle = dn2cpp_native_library_load_name(moduleName, 0, searchPathHasValue, searchPathValue);
+        if (!handle)
+        {
+            DWORD error = ::GetLastError();
+            if (error == ERROR_MOD_NOT_FOUND || error == ERROR_FILE_NOT_FOUND)
+                dn2cpp_throw_platform_not_supported(optional);
+            dn2cpp_throw_dll_not_found(moduleName);
+        }
+    }
+#endif
     if (handle == nullptr)
         handle = dn2cpp_native_library_load_name(moduleName, 1,
             searchPathHasValue, searchPathValue);
 #ifdef _WIN32
-    auto lookup = [handle](const char* name) {
+    auto lookup = [=](const char* name) {
+#if !defined(DN2CPP_WINDOWS_APP) && (defined(_M_IX86) || defined(__i386__))
+        return dn2cpp_desktop::import_address(static_cast<HMODULE>(handle), name, stdcallBytes);
+#else
         return reinterpret_cast<void*>(::GetProcAddress(static_cast<HMODULE>(handle), name));
+#endif
     };
     void* symbol = lookup_import(lookup, entryPoint, spelling);
+#if !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0602
+    if (!symbol && optional)
+    {
+        ::FreeLibrary(static_cast<HMODULE>(handle));
+        dn2cpp_throw_platform_not_supported(optional);
+    }
+#endif
 #else
     (void)spelling;
     void* symbol = ::dlsym(handle, entryPoint);
@@ -1506,3 +1563,18 @@ void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
         dn2cpp_throw_entry_point_not_found(entryPoint);
     return symbol;
 }
+
+void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
+    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling)
+{
+    return resolve_pinvoke_import(moduleName, entryPoint, assemblyName, searchPathHasValue, searchPathValue, spelling, -1);
+}
+
+#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && (defined(_M_IX86) || defined(__i386__))
+void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
+    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling,
+    int32_t stdcallBytes)
+{
+    return resolve_pinvoke_import(moduleName, entryPoint, assemblyName, searchPathHasValue, searchPathValue, spelling, stdcallBytes);
+}
+#endif

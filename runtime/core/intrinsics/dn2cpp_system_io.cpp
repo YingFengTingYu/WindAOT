@@ -820,7 +820,7 @@ int32_t dn2cpp_env_is_64_bit_os()
 // Win32-style error numbers for the library-generated last-error stub.
 static std::mutex& dn2cpp_environment_lock()
 {
-    static auto& lock = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(auto&, lock, dn2cpp_never_destroyed<std::mutex>());
     return lock;
 }
 
@@ -1184,12 +1184,12 @@ struct Dn2CppExecutablePath
 
 const Dn2CppExecutablePath& dn2cpp_executable_path()
 {
-    static const Dn2CppExecutablePath cached = []
+    DN2CPP_LOCAL_STATIC(const Dn2CppExecutablePath, cached, []
     {
         Dn2CppExecutablePath p{};
         p.ok = dn2cpp_pal_executable_path(p.path, sizeof(p.path)) == 0;
         return p;
-    }();
+    }());
     return cached;
 }
 } // namespace

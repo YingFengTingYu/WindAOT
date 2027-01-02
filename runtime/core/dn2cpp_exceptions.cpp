@@ -257,7 +257,7 @@ static constexpr int32_t kExcTraceMax = 64;
 // every platform anyway.
 static constexpr int32_t kShadowStackCap = 1024;
 
-#ifndef DN2CPP_PTHREAD_TLS
+#ifndef DN2CPP_KEYED_TLS
 DN2CPP_CONSTINIT thread_local Dn2CppShadowStack* dn2cpp_shadow_tls = nullptr;
 #endif
 
@@ -311,6 +311,23 @@ bool dn2cpp_shadow_stack_is_enabled()
     return g_shadow_stack_enabled;
 }
 
+// DispatchState.StackTrace holds an immutable, GC-scanned chain of the
+// original frame blocks. Keep rendered text separate: serialized strings
+// have no method identities, hidden flags or file information to recover.
+namespace {
+struct Dn2CppDispatchFrames : Dn2CppObject
+{
+    const Dn2CppExcTrace* frames;
+    Dn2CppDispatchFrames* previous;
+};
+extern const Dn2CppType dispatch_frames_object;
+const Dn2CppTypeInfo dispatch_frames_type = dn2cpp_ti_with_typeobject(
+    { "System.Exception+DispatchFrames", nullptr, nullptr, nullptr, nullptr,
+      0, 0, 0, 0, 0, 0, (int32_t)sizeof(Dn2CppDispatchFrames), 0, 0, 0, 0, 0, {} },
+    &dispatch_frames_object);
+const Dn2CppType dispatch_frames_object = { { &dn2cpp_type_type }, &dispatch_frames_type };
+}
+
 // Serialized stack strings are managed references. Keep the exception
 // prefix and atomic frame allocations unchanged. Only a restored trace
 // needs this separate GC-scanned record.
@@ -319,6 +336,7 @@ struct Dn2CppSerializedTrace : Dn2CppExcTrace
     const Dn2CppExcTrace* frames;
     Dn2CppString* local;
     Dn2CppString* remote;
+    Dn2CppDispatchFrames* previous;
 };
 
 static const Dn2CppSerializedTrace* dn2cpp_saved_trace(const Dn2CppExcTrace* trace)
@@ -333,16 +351,18 @@ static const Dn2CppExcTrace* dn2cpp_captured_frames(const Dn2CppExcTrace* trace)
 }
 
 static void dn2cpp_publish_trace(Dn2CppExceptionObject* ex, const Dn2CppExcTrace* frames,
-                                 Dn2CppString* local, Dn2CppString* remote)
+                                 Dn2CppString* local, Dn2CppString* remote,
+                                 Dn2CppDispatchFrames* previous = nullptr)
 {
     const Dn2CppExcTrace* trace = frames;
-    if (local != nullptr || remote != nullptr)
+    if (local != nullptr || remote != nullptr || previous != nullptr)
     {
         auto* saved = new (dn2cpp_alloc(sizeof(Dn2CppSerializedTrace))) Dn2CppSerializedTrace{};
         saved->kind = 2;
         dn2cpp_gc_store_ref(&saved->frames, frames);
         dn2cpp_gc_store_ref(&saved->local, local);
         dn2cpp_gc_store_ref(&saved->remote, remote);
+        dn2cpp_gc_store_ref(&saved->previous, previous);
         trace = saved;
     }
     dn2cpp_gc_store_ref(&ex->trace, trace);
@@ -357,9 +377,25 @@ void dn2cpp_exception_restore_trace(Dn2CppExceptionObject* ex, Dn2CppString* tex
     dn2cpp_publish_trace(ex, nullptr, remote ? localText : text, remote ? text : remoteText);
 }
 
+Dn2CppObject* dn2cpp_exception_capture_dispatch(Dn2CppObject* obj, Dn2CppString** text)
+{
+    *text = dn2cpp_exception_stacktrace(obj);
+    if (obj->type == nullptr || !dn2cpp_type_is_exception(obj->type)) return nullptr;
+    const auto* trace = static_cast<Dn2CppExceptionObject*>(obj)->trace;
+    const auto* saved = dn2cpp_saved_trace(trace);
+    auto* previous = saved != nullptr ? saved->previous : nullptr;
+    const auto* frames = dn2cpp_captured_frames(trace);
+    if (frames == nullptr) return previous;
+    auto* capture = new (dn2cpp_alloc(sizeof(Dn2CppDispatchFrames))) Dn2CppDispatchFrames{};
+    capture->type = &dispatch_frames_type;
+    dn2cpp_gc_store_ref(&capture->frames, frames);
+    dn2cpp_gc_store_ref(&capture->previous, previous);
+    return capture;
+}
+
 // Restore the immutable captured prefix. Replaying the same dispatch state
 // more than once must not accumulate the previous replay's current frames.
-void dn2cpp_exception_restore_dispatch(Dn2CppObject* obj, Dn2CppString* snapshot)
+void dn2cpp_exception_restore_dispatch(Dn2CppObject* obj, Dn2CppString* snapshot, Dn2CppObject* frames)
 {
     dn2cpp_null_check(obj);
     if (obj->type == nullptr || !dn2cpp_type_is_exception(obj->type)) return;
@@ -371,7 +407,9 @@ void dn2cpp_exception_restore_dispatch(Dn2CppObject* obj, Dn2CppString* snapshot
         prefix = dn2cpp_string_concat2(snapshot, dn2cpp_string_literal(marker,
             static_cast<int32_t>(sizeof(marker) / sizeof(marker[0]) - 1)));
     }
-    dn2cpp_publish_trace(ex, nullptr, nullptr, prefix);
+    auto* previous = frames != nullptr && frames->type == &dispatch_frames_type
+        ? static_cast<Dn2CppDispatchFrames*>(frames) : nullptr;
+    dn2cpp_publish_trace(ex, nullptr, nullptr, prefix, previous);
 }
 
 static void dn2cpp_capture_frames(Dn2CppObject* obj, const Dn2CppExcTrace* frames)
@@ -379,7 +417,8 @@ static void dn2cpp_capture_frames(Dn2CppObject* obj, const Dn2CppExcTrace* frame
     // A new throw replaces the local trace but keeps its remote prefix.
     auto* ex = static_cast<Dn2CppExceptionObject*>(obj);
     const auto* saved = dn2cpp_saved_trace(ex->trace);
-    dn2cpp_publish_trace(ex, frames, nullptr, saved != nullptr ? saved->remote : nullptr);
+    dn2cpp_publish_trace(ex, frames, nullptr, saved != nullptr ? saved->remote : nullptr,
+                         saved != nullptr ? saved->previous : nullptr);
 }
 
 void dn2cpp_exc_stamp_trace(Dn2CppObject* obj, Dn2CppString* assembly)
@@ -1545,8 +1584,8 @@ struct Dn2CppExcFrameIndex
 
 static std::vector<Dn2CppExcFrameEntry>& dn2cpp_exc_fn_index()
 {
-    static Dn2CppExcFrameIndex& state = dn2cpp_never_destroyed<Dn2CppExcFrameIndex>();
-    std::call_once(state.once, []
+    DN2CPP_LOCAL_STATIC(Dn2CppExcFrameIndex&, state, dn2cpp_never_destroyed<Dn2CppExcFrameIndex>());
+    std::call_once(state.once, [&]
     {
         std::vector<Dn2CppExcFrameEntry> rows;
         auto addMethod = [&rows](Dn2CppMetadataHandle<Dn2CppMethodInfo> mi)
@@ -2261,6 +2300,8 @@ static Dn2CppStackTrace* dn2cpp_stacktrace_wrap(Dn2CppArrayRef* frames, int32_t 
     st->type = &dn2cpp_stacktrace_type;
     dn2cpp_gc_store_ref(&st->frames, frames);
     st->dropped = dropped;
+    st->segments = nullptr;
+    st->segmentCount = 0;
     return st;
 }
 
@@ -2313,28 +2354,22 @@ Dn2CppStackTrace* dn2cpp_stacktrace_new(const Dn2CppTypeInfo* frameArrTi, int32_
 // UNCONDITIONALLY of --shadow-stack: the stamped trace exists flag-off too
 // (kind 0) and ex.StackTrace already renders it there, so answering
 // "unavailable" beside it would be the silent inconsistency §4-B forbids.
-Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrTi,
-                                                 Dn2CppObject* ex, int32_t skipFrames, bool needFileInfo)
+static Dn2CppStackTrace* dn2cpp_stacktrace_segment(const Dn2CppTypeInfo* frameArrTi,
+    const Dn2CppExcTrace* trace, int32_t& skipFrames, bool needFileInfo)
 {
-    // Same shape test as the stamp: null, or a base chain that never reaches
-    // System.Exception (no trace slot to read), degrades to zero frames (real
-    // .NET throws ArgumentNullException on null — declared divergence). An
-    // UNTHROWN exception's trace is null: zero frames too (real .NET reports
-    // an empty trace there as well).
-    if (ex == nullptr || ex->type == nullptr || !dn2cpp_type_is_exception(ex->type))
-        return dn2cpp_stacktrace_empty(frameArrTi);
-    const auto* trace = dn2cpp_captured_frames(static_cast<Dn2CppExceptionObject*>(ex)->trace);
     if (trace == nullptr)
         return dn2cpp_stacktrace_empty(frameArrTi);
+    const int32_t skip = skipFrames;
     if (trace->kind == 1)
     {
+        skipFrames -= std::min(skipFrames, trace->dropped);
+        skipFrames -= std::min(skipFrames, trace->count);
         // The stamp already stores names innermost first.
-        return dn2cpp_stacktrace_shadow(frameArrTi, trace->count, trace->dropped, skipFrames, needFileInfo,
+        return dn2cpp_stacktrace_shadow(frameArrTi, trace->count, trace->dropped, skip, needFileInfo,
             [trace](int32_t i) { return Dn2CppShadowEntry{
                 static_cast<const char*>(trace->entries[i]),
                 static_cast<const Dn2CppTraceSite*>(trace->entries[trace->count + i]) }; });
     }
-    const int32_t skip = skipFrames < 0 ? 0 : skipFrames;
     // Kind 0: resolve each entry through the same helper the render uses, dropping
     // what does not resolve exactly as the render drops it — so skip counts only
     // frames a caller could observe (FrameCount and ToString stay consistent
@@ -2349,6 +2384,7 @@ Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrT
     }
     size_t start = static_cast<size_t>(skip) < lines.size()
         ? static_cast<size_t>(skip) : lines.size();
+    skipFrames -= static_cast<int32_t>(start);
     int32_t n = static_cast<int32_t>(lines.size() - start);
     Dn2CppArrayRef* frames = n > 0 ? dn2cpp_newarr_ref_t(n, frameArrTi)
                                    : dn2cpp_array_empty_ref(frameArrTi);
@@ -2360,6 +2396,59 @@ Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrT
         dn2cpp_gc_store_ref(&frames->data[i], reinterpret_cast<Dn2CppObject*>(frame));
     }
     return dn2cpp_stacktrace_wrap(frames, 0);
+}
+
+Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrTi,
+                                                 Dn2CppObject* ex, int32_t skipFrames, bool needFileInfo)
+{
+    // As at capture, only an Exception has a trace slot. Unthrown exceptions
+    // have no frames. Null also gives an empty trace (declared divergence).
+    if (ex == nullptr || ex->type == nullptr || !dn2cpp_type_is_exception(ex->type))
+        return dn2cpp_stacktrace_empty(frameArrTi);
+    const auto* trace = static_cast<Dn2CppExceptionObject*>(ex)->trace;
+    const auto* saved = dn2cpp_saved_trace(trace);
+    int32_t skip = skipFrames > 0 ? skipFrames : 0;
+    if (saved == nullptr || saved->previous == nullptr)
+        return dn2cpp_stacktrace_segment(frameArrTi, dn2cpp_captured_frames(trace), skip, needFileInfo);
+
+    // Walk iteratively, oldest first. Only the frame blocks are shared
+    // across replays. Materialize file info for this caller and consume
+    // skips across blocks without counting separators as stack frames.
+    std::vector<const Dn2CppExcTrace*> blocks{ saved->frames };
+    for (auto* p = saved->previous; p != nullptr; p = p->previous)
+        blocks.push_back(p->frames);
+    if (blocks.size() > INT32_MAX || blocks.size() > SIZE_MAX / sizeof(Dn2CppStackTrace::Segment))
+        dn2cpp_throw_out_of_memory();
+    auto* parts = dn2cpp_newarr_ref_t(static_cast<int32_t>(blocks.size()), &dn2cpp_array_ref_type);
+    int32_t count = 0, length = 0;
+    for (auto i = blocks.rbegin(); i != blocks.rend(); ++i)
+    {
+        auto* part = dn2cpp_stacktrace_segment(frameArrTi, *i, skip, needFileInfo);
+        if (part->frames->length == 0 && part->dropped == 0) continue;
+        if (part->frames->length > INT32_MAX - length) dn2cpp_throw_out_of_memory();
+        length += part->frames->length;
+        dn2cpp_gc_store_ref(&parts->data[count++], static_cast<Dn2CppObject*>(part));
+    }
+    dn2cpp_keep_alive(saved); // The vector's native storage is not GC-scanned.
+    if (count == 0) return dn2cpp_stacktrace_empty(frameArrTi);
+    if (count == 1) return static_cast<Dn2CppStackTrace*>(parts->data[0]);
+    auto* frames = dn2cpp_newarr_ref_t(length, frameArrTi);
+    auto* segments = static_cast<Dn2CppStackTrace::Segment*>(
+        dn2cpp_alloc_atomic(sizeof(Dn2CppStackTrace::Segment) * count));
+    int32_t offset = 0;
+    for (int32_t i = 0; i < count; ++i)
+    {
+        auto* part = static_cast<Dn2CppStackTrace*>(parts->data[i]);
+        segments[i] = { offset, part->dropped };
+        if (part->frames->length > 0)
+            dn2cpp_gc_memmove_refs(&frames->data[offset], part->frames->data,
+                                    part->frames->length * sizeof(Dn2CppObject*));
+        offset += part->frames->length;
+    }
+    auto* result = dn2cpp_stacktrace_wrap(frames, 0);
+    dn2cpp_gc_store_ref(&result->segments, segments);
+    result->segmentCount = count;
+    return result;
 }
 
 Dn2CppStackTrace* dn2cpp_stacktrace_of_frame(const Dn2CppTypeInfo* frameArrTi, Dn2CppObject* frame)
@@ -2401,28 +2490,32 @@ Dn2CppString* dn2cpp_stacktrace_tostring(Dn2CppObject* obj)
     // "Unavailable" is the answer ONLY when there is genuinely nothing: no
     // frames AND nothing dropped. A trace whose every frame fell past the
     // shadow-stack capacity still says what happened via the marker below.
-    if (st == nullptr || (st->frames->length == 0 && st->dropped == 0))
+    if (st == nullptr || (st->frames->length == 0 && st->dropped == 0 && st->segmentCount == 0))
         return dn2cpp_string_from_utf8(k_stacktrace_unavailable,
                                        static_cast<int32_t>(std::strlen(k_stacktrace_unavailable)));
     std::string s;
-    if (st->dropped > 0)
+    const Dn2CppStackTrace::Segment local{ 0, st->dropped };
+    const auto* segments = st->segments != nullptr ? st->segments : &local;
+    const int32_t count = st->segmentCount > 0 ? st->segmentCount : 1;
+    for (int32_t part = 0; part < count; ++part)
     {
-        // The same capacity marker the exception-side kind-1 render prints, at
-        // the head — where the lost innermost frames would have been. A LINE,
-        // never a frame: FrameCount/GetFrames/GetFrame cover materialized
-        // frames only.
-        s += "   at <";
-        s += std::to_string(st->dropped);
-        s += " innermost frames past shadow-stack capacity>";
-        s += '\n';
-    }
-    for (int32_t i = 0; i < st->frames->length; i++)
-    {
-        auto* frame = reinterpret_cast<Dn2CppStackFrame*>(st->frames->data[i]);
-        if (frame != nullptr && frame->hidden)
-            continue;
-        s += "   at ";
-        dn2cpp_stackframe_render(s, frame);
+        if (part != 0 && !s.empty())
+            s += "--- End of stack trace from previous location ---\n";
+        if (segments[part].dropped > 0)
+        {
+            s += "   at <";
+            s += std::to_string(segments[part].dropped);
+            s += " innermost frames past shadow-stack capacity>\n";
+        }
+        const int32_t end = part + 1 < count ? segments[part + 1].start : st->frames->length;
+        for (int32_t i = segments[part].start; i < end; ++i)
+        {
+            auto* frame = reinterpret_cast<Dn2CppStackFrame*>(st->frames->data[i]);
+            if (frame != nullptr && frame->hidden)
+                continue;
+            s += "   at ";
+            dn2cpp_stackframe_render(s, frame);
+        }
     }
     return dn2cpp_string_from_utf8(s.c_str(), static_cast<int32_t>(s.size()));
 }

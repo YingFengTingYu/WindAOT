@@ -2404,7 +2404,7 @@ struct Dn2CppEmptyArrayPool
 
 Dn2CppEmptyArrayPool& dn2cpp_empty_array_pool()
 {
-    static Dn2CppEmptyArrayPool& pool = dn2cpp_never_destroyed<Dn2CppEmptyArrayPool>();
+    DN2CPP_LOCAL_STATIC(Dn2CppEmptyArrayPool&, pool, dn2cpp_never_destroyed<Dn2CppEmptyArrayPool>());
     return pool;
 }
 
@@ -2883,7 +2883,7 @@ struct Dn2CppStringInternPool
 
 Dn2CppStringInternPool& dn2cpp_string_intern_pool()
 {
-    static Dn2CppStringInternPool& pool = dn2cpp_never_destroyed<Dn2CppStringInternPool>();
+    DN2CPP_LOCAL_STATIC(Dn2CppStringInternPool&, pool, dn2cpp_never_destroyed<Dn2CppStringInternPool>());
     return pool;
 }
 

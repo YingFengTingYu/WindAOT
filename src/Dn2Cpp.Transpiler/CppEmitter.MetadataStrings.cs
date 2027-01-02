@@ -95,13 +95,38 @@ internal sealed partial class CppEmitter
         // Keep the suffix-folded pool contiguous so shared offsets remain valid.
         var pool = output.BeginDataBlock();
         pool.AppendLine("extern const char md_name_pool[] =");
-        if (layout.Roots.Count == 0)
-            pool.AppendLine("    \"\"");
-        for (int i = 0; i < layout.Roots.Count; i++)
-            pool.AppendLine("    \"" + CLiteral(_metadataNames[layout.Roots[i]])
-                + (i + 1 < layout.Roots.Count ? "\\0" : "") + "\"");
-        pool.AppendLine(";");
+        EmitNamePool(pool, _metadataNames, layout.Roots, layout.Bytes);
         EmitStackTraceNames(output, layout.Offsets);
+    }
+
+    private void EmitNamePool(StringBuilder pool, List<string> names, List<int> roots, long bytes)
+    {
+        // VC 19.16 limits the *concatenated* literal to 65535 bytes.
+        // A numeric initializer preserves all offsets, including suffixes
+        // that start in the middle of another name and the final NUL.
+        if (_c.TargetsWindows && _c.WindowsAppModel == null && bytes >= 65535)
+        {
+            pool.AppendLine("{");
+            foreach (int i in roots)
+            {
+                int column = 0;
+                foreach (byte b in Encoding.UTF8.GetBytes(names[i]))
+                {
+                    if (b > 127) pool.Append("static_cast<char>(").Append(b).Append("),");
+                    else pool.Append(b).Append(',');
+                    if (++column % 64 == 0) pool.AppendLine();
+                }
+                pool.AppendLine("0,");
+            }
+            pool.AppendLine("};");
+            return;
+        }
+        if (roots.Count == 0)
+            pool.AppendLine("    \"\"");
+        for (int i = 0; i < roots.Count; i++)
+            pool.AppendLine("    \"" + CLiteral(names[roots[i]])
+                + (i + 1 < roots.Count ? "\\0" : "") + "\"");
+        pool.AppendLine(";");
     }
 
     private void EmitTextOffsets(CppOutput output, string symbol, IEnumerable<uint> offsets)

@@ -12,6 +12,27 @@ pwsh -NoProfile -File .\Build.ps1 -Jobs 2
 
 普通桌面程序在 x86 和 x64 上默认面向 Windows 7（6.1），ARM32 默认 6.2，ARM64 默认 10.0。使用 `--min-os` 重新导出可调整版本，例如 `--target x86 --min-os 5.1` 或 `--target x64 --min-os 5.2`。XP 还需要兼容的编译器、运行库和系统 API。脚本和 CMake 会检查导出时选择的版本。
 
+XP x86 以 SP3 为基线，XP Professional x64 以 SP2 为基线。Vista 用 `--min-os 6.0`。这些目标默认优先选择 v141，显式选择 `--windows-toolset v141_xp` 时，Ninja 使用 v141 编译器系列，SDK 与 UCRT 分别选择。此选项不安装组件，也不隐式切换到 Windows 7.1A SDK。可将 `WINDAOT_V141_ROOT` 指向包含 `bin`、`include` 和 `lib` 的 MSVC 版本目录。
+
+例如，使用 MSVC 14.16、`--windows-sdk 10.0.26100.0` 的头文件及 UM 库和 SDK 10.0.17763 的静态 UCRT。下面的目录应包含 `x86\libucrt.lib` 或 `x64\libucrt.lib`。新版静态 UCRT 可能直接导入 XP 没有的函数。
+
+```powershell
+$env:WINDAOT_LEGACY_UCRT_ROOT = 'C:\Program Files (x86)\Windows Kits\10\Lib\10.0.17763.0\ucrt'
+.\Build.ps1 -Arch x86 -RuntimeLibrary MT -Jobs 2
+```
+
+`-UcrtLibraryDirectory` 可直接指定当前架构的 UCRT 库目录，优先于环境变量。`-CCompiler`、`-CxxCompiler` 和 `-Linker` 可分别指定兼容的编译器、链接器路径。请在匹配架构的开发者环境中提供所需的头文件与库。`-RuntimeLibrary MT` 使用静态 CRT（默认），`MD` 使用动态 CRT，后者需要目标系统已部署相容的运行库。切换架构、最低版本、工具链或 CRT 时请使用新的构建目录，并重建预编译运行时。
+
+XP 上使用默认桌面 HTTP 传输。内置 libcurl 需要 Vista 及以上版本。构建后请检查 PE 报告的直接导入、延迟导入和未确认项，并在目标系统上连同原生依赖一起验证。PE 版本号不包含 SP 级别。
+
+MSVC 19.16 在优化个别大型方法时可能长时间停留在同一源文件，或报告内部错误 C1001。定位出问题的生成文件后，可以只对该文件关闭优化。以下示例中的文件名需要按当前导出结果替换。
+
+```powershell
+.\Build.ps1 -UnoptimizedSource generated_b25.cpp -Jobs 1
+```
+
+此选项只接受当前桌面应用参与编译的生成文件名。它对选中的文件使用 `/Od` 并停用预编译头，其他源文件和运行时保留原编译选项。CMake 对应变量为 `WINDAOT_MSVC_UNOPTIMIZED_SOURCES`，多个文件用分号分隔。重新导出后文件编号可能变化，请重新核对。传入 `-UnoptimizedSource @()` 可清空同一构建目录中的设置。
+
 Windows 7 的 x86 和 x64 工程未指定工具集时，如果当前环境为 v145，脚本优先选用已安装的 v143。v145 的静态标准库可能直接导入 Windows 8 才提供的 `GetSystemTimePreciseAsFileTime`。可将 `WINDAOT_V143_ROOT` 指向独立安装的版本目录（包含 `bin`、`include`、`lib`，如 `VC\Tools\MSVC\14.44.35207`）。切换工具集时请使用新的构建目录。显式指定的 `--windows-toolset` 优先。
 
 默认使用 Release。显式传入 `-Configuration Debug` 可调试原生代码。
@@ -58,3 +79,11 @@ Windows x64 桌面控制台程序可在导出时指定 `--custom-native-main exe
 从原生宿主通过 `LoadLibraryW` 和 `GetProcAddress` 调用相应的 C 接口。
 第一次调用时，DLL 会固定自身并初始化运行时和托管模块。此后调用
 `FreeLibrary` 不能卸载托管映像，进程结束时由系统回收资源。
+
+以 `--min-os 5.2` 生成供 XP Professional x64 SP2 动态加载的 DLL 时，
+请使用该 DLL 构建的运行时。可执行文件的预编译运行时与它的线程存储方式不同。
+XP 不会为 `LoadLibraryW` 新加载的 DLL 分配静态 TLS。WindAOT 在此配置使用
+动态 TLS 和显式模块初始化同步，并检查最终 DLL 的 TLS 目录。
+自带的原生代码或静态库也要避免依赖静态 TLS。此配置关闭 MSVC 的
+`/Zc:threadSafeInit`，原生代码中的动态局部静态初始化若有并发访问，
+请用 `std::call_once` 等方式同步。

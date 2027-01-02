@@ -80,6 +80,10 @@ unsigned 8-bit and 16-bit arguments, bool, and a non-ASCII char return.
 Five fresh processes per configuration returned 100 for the SDK and
 each WindAOT GC mode. The probe retained default stack trace support.
 
+The current driver also checks thread statics and simultaneous first use
+of shared objects on eight registered native threads. For the XP x64
+configuration see the [downlevel run instructions](../../WindowsLegacy/README.md).
+
 The CLI rejected the original library without the option, a managed
 entry point in library mode, combining both host modes, x86, a
 conflicting feature value and a content file shadowing the DLL.

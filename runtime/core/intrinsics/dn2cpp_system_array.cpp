@@ -842,7 +842,7 @@ const Dn2CppTypeInfo* dn2cpp_array_ti(const Dn2CppTypeInfo* elem, int32_t rank, 
     nonSz = nonSz && rank == 1;
     if (const Dn2CppTypeInfo* st = dn2cpp_find_array_ti_rank(elem, rank, nonSz))
         return st;
-    static std::mutex& mtx = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(std::mutex&, mtx, dn2cpp_never_destroyed<std::mutex>());
     static Dn2CppDynArrayTiNode* head = nullptr;
     std::lock_guard<std::mutex> lk(mtx);
     for (Dn2CppDynArrayTiNode* n = head; n != nullptr; n = n->next)

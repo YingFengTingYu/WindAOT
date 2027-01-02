@@ -102,11 +102,11 @@ struct Dn2CppCulturePayload : Dn2CppNumberFormatInfo
 const Dn2CppNumberFormatInfo* dn2cpp_nfi_invariant()
 {
     // Static payloads also root their lazily allocated wrappers on Web.
-    static DN2CPP_GC_STATIC_ROOT Dn2CppCulturePayload inv = [] {
+    DN2CPP_LOCAL_STATIC(DN2CPP_GC_STATIC_ROOT Dn2CppCulturePayload, inv, [] {
         Dn2CppCulturePayload n{};
         dn2cpp_nfi_init_invariant(&n);
         return n;
-    }();
+    }());
     return &inv;
 }
 
@@ -207,7 +207,7 @@ const Dn2CppNumberFormatInfo* dn2cpp_culture_number_format(const Dn2CppNumberFor
         return culture;
     if (culture == dn2cpp_nfi_invariant())
         return dn2cpp_nfi_invariant_info();
-    static std::mutex& mutex = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(std::mutex&, mutex, dn2cpp_never_destroyed<std::mutex>());
     std::lock_guard<std::mutex> lock(mutex);
     if (culture->numberFormat != nullptr)
         return culture->numberFormat;
@@ -1374,7 +1374,7 @@ static size_t dn2cpp_culture_fallback_host()
 {
     // This descriptor cannot call by_name or host_default: either can be the
     // caller while resolving an undefined host locale for the first time.
-    static const size_t host = [] {
+    auto initialize = [] {
 #ifdef DN2CPP_ANDROID_ICU
         Dn2CppString* requested = dn2cpp_android_default_locale();
 #else
@@ -1400,7 +1400,8 @@ static size_t dn2cpp_culture_fallback_host()
         }
         Dn2CppString* canonical = requested != nullptr ? dn2cpp_culture_normalize_name(requested) : nullptr;
         return dn2cpp_culture_fallback_host_index(canonical);
-    }();
+    };
+    DN2CPP_LOCAL_STATIC(const size_t, host, initialize());
     return host;
 }
 
@@ -2462,7 +2463,7 @@ static Dn2CppString* dn2cpp_culture_data_name(const Dn2CppNumberFormatInfo* cult
     auto* data = payload->names;
     if (data == nullptr)
         return english ? dn2cpp_lit16(u"Invariant Language (Invariant Country)") : dn2cpp_lit16(u"");
-    static auto& mutex = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(auto&, mutex, dn2cpp_never_destroyed<std::mutex>());
     std::lock_guard<std::mutex> lock(mutex);
     auto*& slot = english ? data->english : data->parent;
     if (slot != nullptr)
@@ -2503,7 +2504,7 @@ Dn2CppString* dn2cpp_culture_english_name(const Dn2CppNumberFormatInfo* culture)
 // One lazy cache per CultureInfo, with an ordinary managed TextInfo identity.
 static std::mutex& dn2cpp_textinfo_mutex()
 {
-    static auto& mutex = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(auto&, mutex, dn2cpp_never_destroyed<std::mutex>());
     return mutex;
 }
 
@@ -2662,11 +2663,11 @@ Dn2CppNumberFormatInfo* dn2cpp_nfi_new()
 // singleton, but a distinct instance tagged isNfi (see the header note).
 const Dn2CppNumberFormatInfo* dn2cpp_nfi_invariant_info()
 {
-    static DN2CPP_GC_STATIC_ROOT Dn2CppNumberFormatInfo inv = [] {
+    DN2CPP_LOCAL_STATIC(DN2CPP_GC_STATIC_ROOT Dn2CppNumberFormatInfo, inv, [] {
         Dn2CppNumberFormatInfo n = *dn2cpp_nfi_invariant();
         n.isNfi = 1;
         return n;
-    }();
+    }());
     return &inv;
 }
 
@@ -2909,7 +2910,7 @@ Dn2CppObject* dn2cpp_nfi_wrap(const Dn2CppNumberFormatInfo* n, int32_t kind)
         || (kind != DN2CPP_NFI_KIND_CULTURE && n->isNfi != 0);
     // Both sides keep the identity alive. Once neither is reachable the
     // collector can reclaim the pair, including writable clones.
-    static std::mutex& g_nfiBoxMutex = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(std::mutex&, g_nfiBoxMutex, dn2cpp_never_destroyed<std::mutex>());
     std::lock_guard<std::mutex> lock(g_nfiBoxMutex);
     auto*& slot = number ? n->wrappers.number : n->wrappers.culture;
     if (slot != nullptr)

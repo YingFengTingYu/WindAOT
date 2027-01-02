@@ -1230,6 +1230,8 @@ internal sealed partial class CppEmitter
         o.Header.AppendLine("#pragma once");
         o.Header.AppendLine($"#include \"{_backend.RuntimeHeader}\"");
         o.Header.AppendLine("#include \"dn2cpp_endian.h\"");
+        if (_c.TargetsX86Desktop)
+            o.Header.AppendLine("#include \"platform/windows/dn2cpp_desktop_float.h\"");
         if (!_c.TargetsApple && _c.Modules.Any(m => m.MethodOrder is not null))
         {
             o.Header.AppendLine("#if defined(_MSC_VER)");
@@ -9593,10 +9595,15 @@ internal sealed partial class CppEmitter
                 .Select(symbol => $"dn2cpp_native_library_get_symbol(module, dn2cpp_string_from_chars(u\"{symbol}\", {symbol.Length}))"));
             sb.AppendLine("inline bool dn2cpp_calendar_nls_available() {");
             sb.AppendLine("    static const bool available = []() -> bool {");
+            sb.AppendLine("#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0601");
+            sb.AppendLine("        return " + string.Join(" && ", CoreIntrinsics.CalendarImports
+                .Select(symbol => $"dn2cpp_win_calendar_import(\"{symbol}\")")) + ";");
+            sb.AppendLine("#else");
             sb.AppendLine("        void* module = dn2cpp_native_library_load_name(\"kernel32.dll\", 0, 1, 0x800);");
             sb.AppendLine("        if (!module) return false;");
             sb.AppendLine($"        bool ok = {exports};");
             sb.AppendLine("        dn2cpp_native_library_free(module); return ok;");
+            sb.AppendLine("#endif");
             sb.AppendLine("    }();");
             sb.AppendLine("    return available;");
             sb.AppendLine("}");
@@ -9632,6 +9639,16 @@ internal sealed partial class CppEmitter
             var pinv = m.PInvoke!;
             var (ret, ps) = pinv.NativeSignature(m.Signature);
             string alias = pinv.CppAlias(m.Signature);
+            if (_c.IsDesktopFrameworkImport(m, pinv) &&
+                DesktopImportFloor(m.Module.AssemblyName, pinv, ret, ps) is { } floor)
+            {
+                // The native project can select the baseline after export.
+                // Preserve the SDK import in higher-baseline builds.
+                decls[alias] = TrackAddressNotification(m, pinv)
+                    ? EmitPInvokeDecl(pinv with { EntryPoint = "dn2cpp_win_tracked_" + pinv.EntryPoint }, alias, ret, ps)
+                    : DesktopImport(pinv, alias, ret, ps, floor);
+                continue;
+            }
             if (_c.WindowsAppModel is { } model && m.Module.IsTargetFramework &&
                 WindowsFrameworkImport(model, pinv, ret, ps) is { } pal)
                 pinv = pinv with { EntryPoint = pal };
@@ -11070,21 +11087,22 @@ internal sealed partial class CppEmitter
             // scanned bytes.
             string root = !f.IsThreadStatic && f.Type.ContainsGcReferences() ? "DN2CPP_GC_STATIC_ROOT " : "";
             var data = o.BeginDataBlock();
-            bool appleThreadLocal = f.IsThreadStatic && TargetsApple;
-            if (appleThreadLocal)
+            bool keyedThreadLocal = f.IsThreadStatic && (TargetsApple ||
+                (_c.TargetsWindows && _c.WindowsAppModel == null));
+            if (keyedThreadLocal)
             {
-                // Older Darwin deployment targets lack native TLVs. An external
+                // Older Darwin targets and XP DLLs need keyed TLS. An external
                 // inline accessor gives all TUs the same slot identity, with an
                 // addressable lvalue for ldsflda and by-ref interop.
-                o.Header.AppendLine("#ifdef DN2CPP_PTHREAD_TLS");
+                o.Header.AppendLine("#ifdef DN2CPP_KEYED_TLS");
                 o.Header.AppendLine($"inline {t}& tls_{f.CppStaticName}() {{ using T = {t}; DN2CPP_LOCAL_THREAD_VALUE(T, value); return value; }}");
                 o.Header.AppendLine($"#define {f.CppStaticName} (tls_{f.CppStaticName}())");
                 o.Header.AppendLine("#else");
-                data.AppendLine("#ifndef DN2CPP_PTHREAD_TLS");
+                data.AppendLine("#ifndef DN2CPP_KEYED_TLS");
             }
             o.Header.AppendLine($"{storage}extern {t} {f.CppStaticName};");
             data.AppendLine($"{root}DN2CPP_MAYBE_UNUSED {storage}{t} {f.CppStaticName} = {StaticInitialValue(f, t)};");
-            if (appleThreadLocal)
+            if (keyedThreadLocal)
             {
                 o.Header.AppendLine("#endif");
                 data.AppendLine("#endif");

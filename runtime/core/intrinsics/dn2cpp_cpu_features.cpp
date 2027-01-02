@@ -186,7 +186,16 @@ uint64_t dn2cpp_cpu_detect()
     // .NET also consults the Windows XState policy, independently of XCR0.
     // Apply it to the two VNNI encoding routes without changing other tokens.
 #if defined(_WIN32)
+#if !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT <= 0x0601
+    // Installed with Windows 7 SP1. Older loaders resolve imports even
+    // when OSXSAVE would have made the feature probe return early.
+    using QueryState = DWORD64 (WINAPI*)();
+    const auto queryState = reinterpret_cast<QueryState>(
+        ::GetProcAddress(::GetModuleHandleW(L"kernel32.dll"), "GetEnabledXStateFeatures"));
+    const DWORD64 enabledState = queryState ? queryState() : 0;
+#else
     const DWORD64 enabledState = ::GetEnabledXStateFeatures();
+#endif
     const bool vnniVexState = (enabledState & XSTATE_MASK_AVX) != 0;
 #ifdef XSTATE_MASK_AVX512
     const bool vnniEvexState = vnniVexState && (enabledState & XSTATE_MASK_AVX512) != 0;

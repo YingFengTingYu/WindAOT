@@ -7479,6 +7479,10 @@ internal sealed partial class Compilation
         _directPInvokes.Contains(pinv.ModuleName)
             || _directPInvokes.Contains(pinv.ModuleName + "!" + pinv.RawEntryPoint);
 
+    internal bool IsDesktopFrameworkImport(MethodInfo method, PInvokeInfo pinv) =>
+        TargetsWindows && WindowsAppModel == null && method.Module.IsTargetFramework
+        && !_directPInvokes.Contains("*") && !ExplicitDirectPInvoke(pinv);
+
     /// <summary>Normalize a <c>[DllImport]</c> module name to a <c>-l</c> library token,
     /// or null for an always-linked platform library that needs no flag. Strips a
     /// directory part, a shared-library extension (<c>.so[.N]</c> / <c>.dylib</c> /
@@ -7573,12 +7577,11 @@ internal sealed partial class Compilation
         if ((UsesUnixPal || _targetOS == "freebsd")
             && pinv.ModuleName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             return false;
-        // CoreCLR's one-shot CNG path probes Windows 10 before calling
-        // BCryptHash. An eager PE import would fail at load time on 8.x,
-        // before the BCL can select its incremental hashing path.
+        // Preserve the framework's one-shot hash and provider probes.
+        // Even a Windows 10 baseline does not imply the newer key APIs.
         if (_targetOS == "windows" && WindowsAppModel == null && method.Module.IsTargetFramework
             && assembly == "System.Security.Cryptography" && pinv.ModuleName == "BCrypt.dll"
-            && pinv.RawEntryPoint == "BCryptHash")
+            && pinv.RawEntryPoint is "BCryptHash" or "BCryptEncapsulate" or "BCryptDecapsulate")
             return false;
         // Match WindowsDateData's feature probe. An explicit direct binding
         // above still wins, as it does for any other platform import.

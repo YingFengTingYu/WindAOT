@@ -29,6 +29,7 @@
 #include "dn2cpp_wide_product.h"
 #include "dn2cpp_process_architecture.h"
 #include "dn2cpp_thread_local.h"
+#include "dn2cpp_local_static.h"
 
 template<class T, size_t N>
 constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
@@ -4166,7 +4167,7 @@ void dn2cpp_thread_finish_waits();
 // takes precedence when the entry point returns.
 inline std::atomic<int32_t>& dn2cpp_environment_exit_code()
 {
-    static std::atomic<int32_t> value{0};
+    DN2CPP_LOCAL_DIRECT(std::atomic<int32_t>, value, 0);
     return value;
 }
 
@@ -5186,7 +5187,7 @@ struct Dn2CppShadowStack
     int32_t cap;          // allocated capacity (0 if allocation failed: count-only mode)
     Dn2CppShadowEntry* frames; // never GC-scanned, malloc-managed
 };
-#ifdef DN2CPP_PTHREAD_TLS
+#ifdef DN2CPP_KEYED_TLS
 inline Dn2CppShadowStack*& dn2cpp_shadow_slot()
 {
     DN2CPP_LOCAL_THREAD_VALUE(Dn2CppShadowStack*, slot);
@@ -5301,7 +5302,8 @@ Dn2CppString* dn2cpp_exception_message(Dn2CppObject* ex);
 Dn2CppString* dn2cpp_exception_stacktrace(Dn2CppObject* ex);
 Dn2CppString* dn2cpp_exception_serialization_trace(Dn2CppExceptionObject* ex, bool remote);
 void dn2cpp_exception_restore_trace(Dn2CppExceptionObject* ex, Dn2CppString* text, bool remote);
-void dn2cpp_exception_restore_dispatch(Dn2CppObject* ex, Dn2CppString* snapshot);
+Dn2CppObject* dn2cpp_exception_capture_dispatch(Dn2CppObject* ex, Dn2CppString** text);
+void dn2cpp_exception_restore_dispatch(Dn2CppObject* ex, Dn2CppString* snapshot, Dn2CppObject* frames);
 
 // Diagnostic-only names for emitted methods without reflection member rows.
 struct Dn2CppStackName
@@ -5443,6 +5445,9 @@ struct Dn2CppStackTrace : Dn2CppObject
                               // would skew FrameCount/GetFrame(s) skip/count arithmetic
                               // and be iterated as if it were a method (the exception-side
                               // kind-1 render treats dropped as a line too, not an entry)
+    struct Segment { int32_t start, dropped; };
+    Segment* segments;        // only for a trace spanning dispatch boundaries
+    int32_t segmentCount;
 };
 extern const Dn2CppTypeInfo dn2cpp_stacktrace_type;
 extern const Dn2CppTypeInfo dn2cpp_stackframe_type;
@@ -6395,8 +6400,16 @@ using Dn2CppPInvokeResolverInvoke = intptr_t (*)(
     int32_t searchPathHasValue, int32_t searchPathValue);
 void dn2cpp_pinvoke_set_resolver(const char* assemblyName, Dn2CppObject* resolver,
     Dn2CppPInvokeResolverInvoke invoke);
+#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && _WIN32_WINNT < 0x0601
+void* dn2cpp_win_calendar_import(const char* name);
+#endif
 void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
     const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling = 0);
+#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP) && (defined(_M_IX86) || defined(__i386__))
+void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
+    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling,
+    int32_t stdcallBytes);
+#endif
 // The string-only NativeLibrary overload is a path load and probes exactly the
 // supplied spelling. The Assembly overload is a name load and applies the same
 // platform filename candidates and search-path policy as DllImport.

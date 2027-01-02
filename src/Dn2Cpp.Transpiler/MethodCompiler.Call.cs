@@ -1754,6 +1754,8 @@ internal sealed partial class MethodCompiler
 
     private void EmitManagedCall(MethodInfo callee, bool isCallvirt)
     {
+        if (callee.Name == "InvokeAsync" && _c.TargetsWindows && _c.WindowsAppModel == null)
+            EmitDesktopSyncPipeGuard(callee);
         // Native RuntimeType uses the intrinsic arm, while custom Type
         // instances dispatch through ordinary managed overrides/base bodies.
         if (isCallvirt && CoreIntrinsics.IsTypeGenericProperty(callee))

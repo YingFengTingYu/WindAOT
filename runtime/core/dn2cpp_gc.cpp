@@ -1258,7 +1258,7 @@ int raw_md_kind()
 {
     // Scan and clear like NORMAL, with a distinct kind so arbitrary GC buffers
     // can never be mistaken for an array header by an erased byref reader.
-    static const int kind = static_cast<int>(GC_new_kind(GC_new_free_list(), GC_DS_LENGTH, 1, 1));
+    DN2CPP_LOCAL_STATIC(const int, kind, static_cast<int>(GC_new_kind(GC_new_free_list(), GC_DS_LENGTH, 1, 1)));
     return kind;
 }
 #else
@@ -1272,13 +1272,13 @@ std::vector<RawMdRange>& raw_md_ranges()
 {
     // The calloc fallback never frees managed allocations; these owners have
     // the same lifetime. Boehm needs no registry or additional strong roots.
-    static auto& ranges = dn2cpp_never_destroyed<std::vector<RawMdRange>>();
+    DN2CPP_LOCAL_STATIC(auto&, ranges, dn2cpp_never_destroyed<std::vector<RawMdRange>>());
     return ranges;
 }
 
 std::mutex& raw_md_mutex()
 {
-    static auto& mutex = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(auto&, mutex, dn2cpp_never_destroyed<std::mutex>());
     return mutex;
 }
 #endif
@@ -1342,7 +1342,7 @@ static Dn2CppAtomicConstPtr<Dn2CppStaticArrayTable> g_static_arrays{nullptr};
 
 void dn2cpp_register_static_arrays(Dn2CppStaticArrayTable* table)
 {
-    static std::mutex registration;
+    DN2CPP_LOCAL_DEFAULT(std::mutex, registration);
     std::lock_guard<std::mutex> guard(registration);
     const auto* head = g_static_arrays.load(std::memory_order_relaxed);
     for (const auto* prior = head; prior; prior = prior->next)
@@ -2438,7 +2438,7 @@ void dn2cpp_ensure_finalizer_thread()
     // g_finalizer_ring is fully allocated — with a happens-before edge — before
     // any other thread's dn2cpp_register_finalizer call returns and reaches a
     // GC_MALLOC that could invoke the callback that writes into it.
-    static std::once_flag& once = dn2cpp_never_destroyed<std::once_flag>();
+    DN2CPP_LOCAL_STATIC(std::once_flag&, once, dn2cpp_never_destroyed<std::once_flag>());
     std::call_once(once, [] {
         g_finalizer_ring = static_cast<Dn2CppAtomicWord<Dn2CppObject*>*>(
             GC_MALLOC_UNCOLLECTABLE(sizeof(Dn2CppAtomicWord<Dn2CppObject*>) * kFinalizerRingCapacity));
@@ -2515,7 +2515,7 @@ void dn2cpp_set_signal_quiescer(Dn2CppSignalQuiescer stop)
 int32_t dn2cpp_runtime_quiesce(int32_t timeout_ms)
 {
     // Serialize whole quiesces: two callers joining the same handles is UB.
-    static std::mutex& mtx = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(std::mutex&, mtx, dn2cpp_never_destroyed<std::mutex>());
     std::lock_guard<std::mutex> lk(mtx);
     bool infinite = timeout_ms < 0;
     auto deadline = std::chrono::steady_clock::now()
@@ -2723,7 +2723,7 @@ static void* GC_CALLBACK dn2cpp_gc_finalizer_dispatch_busy(void* result)
 void dn2cpp_gc_note_external(uint64_t bytes, bool adding)
 {
 #ifdef DN2CPP_USE_BOEHM_GC
-    static std::mutex& gate = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(std::mutex&, gate, dn2cpp_never_destroyed<std::mutex>());
     static uint64_t live = 0, baseline = 0;
     static bool busy = false;
     {
@@ -2742,12 +2742,13 @@ void dn2cpp_gc_note_external(uint64_t bytes, bool adding)
     }
     struct Reset
     {
+        std::mutex& mutex;
         ~Reset()
         {
-            std::lock_guard<std::mutex> guard(gate);
+            std::lock_guard<std::mutex> guard(mutex);
             busy = false;
         }
-    } reset;
+    } reset{gate};
     dn2cpp_gc_collect();
 #else
     (void)bytes;
@@ -3492,7 +3493,7 @@ DependentAccess dn2cpp_access_dependent(Dn2CppDependentCell* cell, DependentOper
 #ifdef DN2CPP_USE_BOEHM_GC
         GC_call_with_alloc_lock(dn2cpp_access_dependent_locked, &op);
 #else
-        static std::mutex gate;
+        DN2CPP_LOCAL_DEFAULT(std::mutex, gate);
         std::lock_guard<std::mutex> lock(gate);
         dn2cpp_access_dependent_locked(&op);
 #endif
@@ -3558,15 +3559,23 @@ int32_t dn2cpp_current_processor_id()
 {
     // A stable per-thread round-robin id in [0, hardware_concurrency) — callers
     // (SharedArrayPoolPartitions) use it only as a partition-spreading hint.
-    static std::atomic<uint32_t> next{0};
-#if defined(__APPLE__)
-    static const uint32_t ncpu = static_cast<uint32_t>(dn2cpp_environment_processor_count());
-#else
-    static const uint32_t ncpu = std::max(1u, std::thread::hardware_concurrency());
-#endif
     struct ProcessorId
     {
-        int32_t value = static_cast<int32_t>(next.fetch_add(1, std::memory_order_relaxed) % ncpu);
+        int32_t value;
+        // An explicit constructor keeps v141 from looking up the enclosing
+        // function's locals in the TLS slot template at instantiation time.
+        ProcessorId()
+        {
+            DN2CPP_LOCAL_DIRECT(std::atomic<uint32_t>, next, 0);
+#if defined(__APPLE__)
+            static const uint32_t ncpu = static_cast<uint32_t>(dn2cpp_environment_processor_count());
+#elif defined(DN2CPP_WIN32_DLL_TLS)
+            const uint32_t ncpu = std::max(1u, std::thread::hardware_concurrency());
+#else
+            static const uint32_t ncpu = std::max(1u, std::thread::hardware_concurrency());
+#endif
+            value = static_cast<int32_t>(next.fetch_add(1, std::memory_order_relaxed) % ncpu);
+        }
     };
     DN2CPP_LOCAL_THREAD_VALUE(ProcessorId, id);
     return id.value;

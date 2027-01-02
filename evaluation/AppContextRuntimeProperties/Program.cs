@@ -4,6 +4,7 @@ static class Program
     [ModuleInitializer]
     internal static void BeforeMain()
     {
+        Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         Check("WindAOT.Test.中文??/\"字", "值??/\"\\末");
         Check("WindAOT.Test.Array", "[true,47,\"value\"]");
         Check("WindAOT.Test.Nested", "{\"a\":true,\"n\":47}");

@@ -6,6 +6,12 @@ internal static class Program
     [DllImport("ole32.dll")]
     private static extern int CoGetApartmentType(out int type, out int qualifier);
 
+    [DllImport("ole32.dll", ExactSpelling = true)]
+    private static extern int CoInitializeEx(nint reserved, uint flags);
+
+    [DllImport("ole32.dll", ExactSpelling = true)]
+    private static extern void CoUninitialize();
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern nint CreateWindowExW(uint extended, string className, string title, uint style,
         int x, int y, int width, int height, nint parent, nint menu, nint instance, nint parameter);
@@ -22,8 +28,18 @@ internal static class Program
     [ModuleInitializer]
     internal static void Initialize() => initializedInSta = IsSta();
 
-    private static bool IsSta() => Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
-        && CoGetApartmentType(out int kind, out _) == 0 && kind is 0 or 3;
+    private static bool IsSta()
+    {
+        if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA) return false;
+        if (OperatingSystem.IsWindowsVersionAtLeast(6, 1))
+            return CoGetApartmentType(out int kind, out _) == 0 && kind is 0 or 3;
+
+        // CoGetApartmentType was introduced in Windows 7. On XP/Vista only
+        // S_FALSE proves the STA was already initialized before this probe.
+        int hr = CoInitializeEx(0, 2 /* COINIT_APARTMENTTHREADED */);
+        if (hr >= 0) CoUninitialize();
+        return hr == 1;
+    }
 
     // A synchronous message to our own message-only window can finish only
     // while the receiving thread pumps. Bound both waits to diagnose a stall.

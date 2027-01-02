@@ -300,7 +300,7 @@ Dn2CppObject* dn2cpp_object_memberwise_clone(Dn2CppObject* obj)
     if (t == &dn2cpp_stringbuilder_type)
     {
         // Concurrent shallow clones can observe the same pending tail.
-        static auto& gate = dn2cpp_never_destroyed<std::mutex>();
+        DN2CPP_LOCAL_STATIC(auto&, gate, dn2cpp_never_destroyed<std::mutex>());
         std::lock_guard<std::mutex> lock(gate);
         dn2cpp_sb_initialize_tail(static_cast<Dn2CppStringBuilder*>(obj));
     }

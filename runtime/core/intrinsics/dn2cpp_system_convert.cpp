@@ -473,7 +473,7 @@ static int32_t dn2cpp_base64_decode_digit(char16_t c)
     // maps each base64 alphabet char to its 6-bit value and everything else
     // (including code units >= 0x80) to -1; it is built once from the encode
     // alphabet on first use.
-    static const std::array<int8_t, 128> table = [] {
+    DN2CPP_LOCAL_STATIC(const auto, table, [] {
         std::array<int8_t, 128> t{};
         t.fill(-1);
         const char* alpha =
@@ -481,7 +481,7 @@ static int32_t dn2cpp_base64_decode_digit(char16_t c)
         for (int8_t i = 0; alpha[i] != '\0'; i++)
             t[static_cast<unsigned char>(alpha[i])] = i;
         return t;
-    }();
+    }());
     return c < 128 ? table[c] : -1;
 }
 

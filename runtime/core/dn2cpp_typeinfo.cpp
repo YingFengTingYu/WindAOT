@@ -1205,7 +1205,7 @@ static const Dn2CppTypeRegIndex* dn2cpp_type_registry_index()
     const Dn2CppTypeRegIndex* idx = g_type_registry_index.load(std::memory_order_acquire);
     if (idx != nullptr)
         return idx;
-    static std::mutex& buildMtx = dn2cpp_never_destroyed<std::mutex>();
+    DN2CPP_LOCAL_STATIC(std::mutex&, buildMtx, dn2cpp_never_destroyed<std::mutex>());
     std::lock_guard<std::mutex> lk(buildMtx);
     idx = g_type_registry_index.load(std::memory_order_acquire);
     if (idx != nullptr)
@@ -1311,8 +1311,8 @@ const Dn2CppTypeInfo* dn2cpp_compound_type(int32_t kind, int32_t convention,
         if (children[i] == nullptr || children[i] == &dn2cpp_unresolved_metadata_type)
             dn2cpp_throw_platform_not_supported("Reflection: unresolved signature type");
     // Signature companions live for the process, like array TypeInfos.
-    static std::mutex& mutex = dn2cpp_never_destroyed<std::mutex>();
-    static auto& types = dn2cpp_never_destroyed<std::vector<Dn2CppSignatureType*>>();
+    DN2CPP_LOCAL_STATIC(std::mutex&, mutex, dn2cpp_never_destroyed<std::mutex>());
+    DN2CPP_LOCAL_STATIC(auto&, types, dn2cpp_never_destroyed<std::vector<Dn2CppSignatureType*>>());
     std::lock_guard<std::mutex> lock(mutex);
     for (auto* t : types)
         if (dn2cpp_signature_kind(&t->type) == kind && t->convention == convention

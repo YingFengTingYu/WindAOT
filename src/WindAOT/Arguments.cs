@@ -125,7 +125,7 @@ internal sealed class Arguments
         --windows-library                 Windows x64 DLL with named UnmanagedCallersOnly exports and no Main.
         --windows-model <model>           desktop (default), uwp (uap), store, phone81 (WinRT), phone80 (native).
         --windows-sdk <version>           Windows 10 SDK build (e.g. 10.0.26100.0) or historical 8.0 / 8.1 SDK.
-        --windows-toolset <toolset>       MSVC toolset family, e.g. v143. Historical targets pin their Store CRT.
+        --windows-toolset <toolset>       MSVC family, e.g. v143 or v141_xp (desktop x86/x64 only).
         --windows-family <family>         UWP universal (default), desktop or mobile (x86 emulator, arm32 device).
         --windows-package <name>          Package identity. Use a distinct name for development.
         --windows-publisher <subject>     Package publisher, e.g. "CN=Example".

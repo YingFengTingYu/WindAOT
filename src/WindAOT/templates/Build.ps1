@@ -7,7 +7,13 @@ param(
     [string] $RuntimeExport,
     [string] $BuildDirectory,
     [ValidateSet('5.1','5.2','6.0','6.1','6.2','6.3','10.0')][string] $MinOS,
-    [string] $NativeMainLibrary
+    [string] $NativeMainLibrary,
+    [string] $CCompiler,
+    [string] $CxxCompiler,
+    [string] $Linker,
+    [ValidateSet('MT','MD')][string] $RuntimeLibrary,
+    [string] $UcrtLibraryDirectory,
+    [string[]] $UnoptimizedSource
 )
 $ErrorActionPreference = 'Stop'
 $requestedSdk = $requestedTools = $null
@@ -45,7 +51,9 @@ $BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory)
 if ($RuntimeExport) { $RuntimeExport = (Resolve-Path -LiteralPath $RuntimeExport).ProviderPath }
 # MSVC, vcvars and the SDK call 32-bit ARM "arm", WindAOT calls it "arm32".
 $vcArch = if ($Arch -eq 'arm32') { 'arm' } else { $Arch }
-if ($env:VSCMD_ARG_TGT_ARCH -ne $vcArch -or !(Get-Command cl.exe -ErrorAction SilentlyContinue)) {
+$customCompiler = $CCompiler -or $CxxCompiler -or $env:CC -or $env:CXX
+if ($env:VSCMD_ARG_TGT_ARCH -ne $vcArch -or
+    (!$customCompiler -and !(Get-Command cl.exe -ErrorAction SilentlyContinue))) {
     $finder = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $components = @('Microsoft.VisualStudio.Component.VC.Tools.x86.x64')
     if ($Arch -eq 'arm64') { $components += 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' }
@@ -67,8 +75,12 @@ if ($env:VSCMD_ARG_TGT_ARCH -ne $vcArch -or !(Get-Command cl.exe -ErrorAction Si
 # The v145 static STL imports GetSystemTimePreciseAsFileTime (Windows 8).
 # Prefer the v143 downlevel implementation for a Windows 7 desktop export.
 # Keep an explicit toolset and older developer shells authoritative.
-$preferV143 = !$requestedTools -and $MinOS -eq '6.1' -and $Arch -in 'x86','x64' -and
+$legacy = $MinOS -in '5.1','5.2','6.0' -and $Arch -in 'x86','x64'
+$preferV141 = !$requestedTools -and !$customCompiler -and $legacy -and
+    $env:VCToolsVersion -match '^14\.[2-9]'
+$preferV143 = !$requestedTools -and !$customCompiler -and $MinOS -eq '6.1' -and $Arch -in 'x86','x64' -and
     $env:VCToolsVersion -match '^14\.5'
+if ($preferV141 -or $requestedTools -eq 'v141_xp') { $requestedTools = 'v141' }
 if ($preferV143) { $requestedTools = 'v143' }
 if ($requestedTools) {
     $versionPattern = switch ($requestedTools) {
@@ -85,9 +97,10 @@ if ($requestedTools) {
             $finder = [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFilesX86'), 'Microsoft Visual Studio\Installer\vswhere.exe')
         }
         $candidates = @(
-            if ($requestedTools -eq 'v143') {
-                $root = $env:WINDAOT_V143_ROOT
-                if (!$root) { $root = [Environment]::GetEnvironmentVariable('WINDAOT_V143_ROOT', 'User') }
+            if ($requestedTools -in 'v141','v143') {
+                $variable = 'WINDAOT_' + $requestedTools.ToUpperInvariant() + '_ROOT'
+                $root = [Environment]::GetEnvironmentVariable($variable)
+                if (!$root) { $root = [Environment]::GetEnvironmentVariable($variable, 'User') }
                 if ($root) { Get-Item -LiteralPath $root -ErrorAction SilentlyContinue }
             }
             if (Test-Path -LiteralPath $finder) {
@@ -107,6 +120,8 @@ if ($requestedTools) {
             $env:PATH = "$vc\bin\Hostx64\$vcArch;$vc\bin\Hostx64\x64;$env:PATH"
             $env:INCLUDE = "$vc\include;$env:INCLUDE"
             $env:LIB = "$vc\lib\$vcArch;$env:LIB"
+        } elseif ($preferV141) {
+            Write-Warning 'For XP or Vista use v141 and a compatible UCRT. The selected toolchain must pass the PE check.'
         } elseif ($preferV143) {
             Write-Warning 'MSVC v145 may import Windows 8 APIs. Install the v143 x86/x64 tools if the Windows 7 PE check fails.'
         } else {
@@ -143,10 +158,41 @@ if ($needSdk) {
     $env:INCLUDE = "$sdkInclude;$env:INCLUDE"
     $env:LIB = "$sdkLib;$env:LIB"
 }
-foreach ($tool in 'cmake.exe','ninja.exe','cl.exe') {
+if (!$UcrtLibraryDirectory -and $legacy -and $env:WINDAOT_LEGACY_UCRT_ROOT) {
+    $UcrtLibraryDirectory = Join-Path $env:WINDAOT_LEGACY_UCRT_ROOT $vcArch
+}
+if ($UcrtLibraryDirectory) {
+    $directory = (Resolve-Path -LiteralPath $UcrtLibraryDirectory -ErrorAction Stop).ProviderPath
+    $lib = if ($RuntimeLibrary -eq 'MD') { 'ucrt' } else { 'libucrt' }
+    if ($Configuration -eq 'Debug') { $lib += 'd' }
+    if (!(Test-Path -LiteralPath "$directory\$lib.lib" -PathType Leaf)) {
+        throw "Missing $lib.lib for $vcArch in $directory."
+    }
+    $env:LIB = "$directory;$env:LIB"
+}
+$requiredTools = @('cmake.exe','ninja.exe')
+if (!$customCompiler) { $requiredTools += 'cl.exe' }
+foreach ($tool in $requiredTools) {
     if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Missing $tool in the developer shell." }
 }
 $extra = @()
+if ($PSBoundParameters.ContainsKey('UnoptimizedSource')) {
+    $extra += "-DWINDAOT_MSVC_UNOPTIMIZED_SOURCES:STRING=$($UnoptimizedSource -join ';')"
+}
+foreach ($item in @(
+    @{ Key = 'CMAKE_C_COMPILER'; Value = $CCompiler },
+    @{ Key = 'CMAKE_CXX_COMPILER'; Value = $CxxCompiler },
+    @{ Key = 'CMAKE_LINKER'; Value = $Linker }
+)) {
+    if (!$item.Value) { continue }
+    $program = (Get-Command $item.Value -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $extra += "-D$($item.Key):FILEPATH=$program"
+}
+if ($RuntimeLibrary) {
+    $runtime = 'MultiThreaded$<$<CONFIG:Debug>:Debug>'
+    if ($RuntimeLibrary -eq 'MD') { $runtime += 'DLL' }
+    $extra += "-DCMAKE_MSVC_RUNTIME_LIBRARY:STRING=$runtime"
+}
 if ($NativeMainLibrary) {
     $library = (Resolve-Path -LiteralPath $NativeMainLibrary -ErrorAction Stop).ProviderPath
     $extra += "-DWINDAOT_NATIVE_MAIN_LIBRARY:FILEPATH=$library"
