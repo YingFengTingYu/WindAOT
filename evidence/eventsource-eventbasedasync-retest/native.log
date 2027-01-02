@@ -1,0 +1,6 @@
+Running assembly:System.ComponentModel.EventBasedAsync.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51
+[SKIP] System.ComponentModel.Tests.AsyncOperationFinalizerTests.Finalizer_OperationNotCompleted_CompletesOperation
+[SKIP] System.ComponentModel.Tests.AsyncOperationFinalizerTests.Finalizer_OperationCompleted_DoesNotCallOperationCompleted
+Finished System.ComponentModel.EventBasedAsync.Tests, Version=11.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51
+
+Tests run: 46, Errors: 0, Failures: 0, Skipped: 2. Time: 0.0296614s
